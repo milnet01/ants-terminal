@@ -12,6 +12,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapindex.h"
@@ -41,20 +42,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL store under XDG_DATA_HOME. Every case redirects XDG_DATA_HOME first, and
@@ -350,7 +338,7 @@ TEST(RoadmapRotateMinor, Inv1SectionsMoveWithContentUnchanged) {
     ASSERT_FALSE(root.isEmpty());
     settleRender(root);
 
-    const QByteArray liveBefore = readAll(livePath(root));
+    const QByteArray liveBefore = ants_test::slurpBytes(livePath(root));
     const QString b1 = bulletBlock(liveBefore, QStringLiteral("DEMO-0001"));
     const QString b2 = bulletBlock(liveBefore, QStringLiteral("DEMO-0002"));
     ASSERT_FALSE(b1.isEmpty());
@@ -361,8 +349,8 @@ TEST(RoadmapRotateMinor, Inv1SectionsMoveWithContentUnchanged) {
         << resp.value(QStringLiteral("code")).toString().toStdString() << ": "
         << resp.value(QStringLiteral("error")).toString().toStdString();
 
-    const QByteArray liveAfter = readAll(livePath(root));
-    const QByteArray archive   = readAll(archivePath(root));
+    const QByteArray liveAfter = ants_test::slurpBytes(livePath(root));
+    const QByteArray archive   = ants_test::slurpBytes(archivePath(root));
     ASSERT_FALSE(archive.isEmpty()) << "the archive must have been rendered";
 
     EXPECT_FALSE(liveAfter.contains("DEMO-0001"));
@@ -395,8 +383,8 @@ TEST(RoadmapRotateMinor, Inv2IdempotentAndDistinctFromNoMatch) {
         << first.value(QStringLiteral("error")).toString().toStdString();
     EXPECT_GT(first.value(QStringLiteral("sections_moved")).toInt(), 0);
 
-    const QByteArray liveAfterFirst    = readAll(livePath(root));
-    const QByteArray archiveAfterFirst = readAll(archivePath(root));
+    const QByteArray liveAfterFirst    = ants_test::slurpBytes(livePath(root));
+    const QByteArray archiveAfterFirst = ants_test::slurpBytes(archivePath(root));
 
     const QJsonObject second = rotate(rotateReq(root, QStringLiteral("0.7")));
     ASSERT_TRUE(second.value(QStringLiteral("ok")).toBool())
@@ -405,8 +393,8 @@ TEST(RoadmapRotateMinor, Inv2IdempotentAndDistinctFromNoMatch) {
     EXPECT_EQ(second.value(QStringLiteral("sections_moved")).toInt(), 0);
     EXPECT_TRUE(second.value(QStringLiteral("sections")).toArray().isEmpty());
 
-    EXPECT_EQ(readAll(livePath(root)), liveAfterFirst);
-    EXPECT_EQ(readAll(archivePath(root)), archiveAfterFirst);
+    EXPECT_EQ(ants_test::slurpBytes(livePath(root)), liveAfterFirst);
+    EXPECT_EQ(ants_test::slurpBytes(archivePath(root)), archiveAfterFirst);
 
     // The other empty case, so the two are shown to be distinguishable rather
     // than assumed to be.
@@ -443,14 +431,14 @@ TEST(RoadmapRotateMinor, Inv3OpenItemRefuses) {
             guard, tmp, twoMinorFixture(c.closedEmoji, c.childEmoji), &projectId);
         ASSERT_FALSE(root.isEmpty());
 
-        const QByteArray before = readAll(livePath(root));
+        const QByteArray before = ants_test::slurpBytes(livePath(root));
         ASSERT_FALSE(before.isEmpty());
 
         const QJsonObject resp = rotate(rotateReq(root, QStringLiteral("0.7")));
         EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
         EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
                   QStringLiteral("minor_not_closed"));
-        EXPECT_EQ(readAll(livePath(root)), before);
+        EXPECT_EQ(ants_test::slurpBytes(livePath(root)), before);
         EXPECT_FALSE(QFile::exists(archivePath(root)))
             << "a refused rotation must not create the archive";
     }
@@ -498,7 +486,7 @@ TEST(RoadmapRotateMinor, Inv4MatchAdmitsOnlyAReleaseDesignator) {
     EXPECT_EQ(resp.value(QStringLiteral("sections_moved")).toInt(), 3)
         << "exactly `## 0.7.0 …`, `## 0.7` and `## v0.7.x …` move";
 
-    const QByteArray archive = readAll(archivePath(root));
+    const QByteArray archive = ants_test::slurpBytes(archivePath(root));
     EXPECT_TRUE(archive.contains("DEMO-0001"));
     EXPECT_TRUE(archive.contains("DEMO-0002"));
     EXPECT_TRUE(archive.contains("DEMO-0005"))
@@ -651,13 +639,13 @@ TEST(RoadmapRotateMinor, Inv6NeverEmptiesTheLiveFile) {
     const QString root = seedMigrated(guard, tmp, md, &projectId);
     ASSERT_FALSE(root.isEmpty());
 
-    const QByteArray before = readAll(livePath(root));
+    const QByteArray before = ants_test::slurpBytes(livePath(root));
     const QJsonObject resp = rotate(rotateReq(root, QStringLiteral("0.7")));
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool())
         << dumpSections(projectId);
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_args"));
-    EXPECT_EQ(readAll(livePath(root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(livePath(root)), before);
     EXPECT_FALSE(QFile::exists(archivePath(root)));
 }
 
@@ -703,7 +691,7 @@ TEST(RoadmapRotateMinor, Inv7RetitleChangesTitleAndSlugOnly) {
 
     // The items filed under it are untouched, and the rendered heading carries
     // the new text.
-    const QByteArray live = readAll(livePath(root));
+    const QByteArray live = ants_test::slurpBytes(livePath(root));
     EXPECT_TRUE(live.contains(newTitle.toUtf8()));
     EXPECT_TRUE(live.contains("DEMO-0001"));
     EXPECT_TRUE(live.contains("DEMO-0002"));
@@ -723,12 +711,12 @@ TEST(RoadmapRotateMinor, Inv8DryRunMatchesTheRealRun) {
     ASSERT_FALSE(root.isEmpty());
 
     // Leg 1 — rotate_minor.
-    const QByteArray liveBefore = readAll(livePath(root));
+    const QByteArray liveBefore = ants_test::slurpBytes(livePath(root));
     const QJsonObject dry =
         rotate(rotateReq(root, QStringLiteral("0.7"), /*dryRun=*/true));
     ASSERT_TRUE(dry.value(QStringLiteral("ok")).toBool())
         << dry.value(QStringLiteral("error")).toString().toStdString();
-    EXPECT_EQ(readAll(livePath(root)), liveBefore);
+    EXPECT_EQ(ants_test::slurpBytes(livePath(root)), liveBefore);
     EXPECT_FALSE(QFile::exists(archivePath(root)));
 
     const QJsonObject real = rotate(rotateReq(root, QStringLiteral("0.7")));
@@ -748,15 +736,15 @@ TEST(RoadmapRotateMinor, Inv8DryRunMatchesTheRealRun) {
     const QString slug =
         RoadmapIndex::slugifyHeading(QString::fromUtf8(kOpenTitle));
     const QString newTitle = QStringLiteral("0.8.0 — shipped (2026-02-01)");
-    const QByteArray live2 = readAll(livePath(root));
-    const QByteArray arch2 = readAll(archivePath(root));
+    const QByteArray live2 = ants_test::slurpBytes(livePath(root));
+    const QByteArray arch2 = ants_test::slurpBytes(archivePath(root));
 
     const QJsonObject dryR =
         retitle(retitleReq(root, slug, newTitle, /*dryRun=*/true));
     ASSERT_TRUE(dryR.value(QStringLiteral("ok")).toBool())
         << dryR.value(QStringLiteral("error")).toString().toStdString();
-    EXPECT_EQ(readAll(livePath(root)), live2);
-    EXPECT_EQ(readAll(archivePath(root)), arch2);
+    EXPECT_EQ(ants_test::slurpBytes(livePath(root)), live2);
+    EXPECT_EQ(ants_test::slurpBytes(archivePath(root)), arch2);
 
     const QJsonObject realR = retitle(retitleReq(root, slug, newTitle));
     ASSERT_TRUE(realR.value(QStringLiteral("ok")).toBool())
@@ -863,7 +851,7 @@ TEST(RoadmapRotateMinor, Inv10PublishGateScopedNotBypassed) {
         &projectId);
     ASSERT_FALSE(root.isEmpty());
 
-    const QByteArray before = readAll(livePath(root));
+    const QByteArray before = ants_test::slurpBytes(livePath(root));
     const QJsonObject resp = rotate(rotateReq(root, QStringLiteral("0.7")));
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << "an offender under a different minor must no longer refuse a "
@@ -874,7 +862,7 @@ TEST(RoadmapRotateMinor, Inv10PublishGateScopedNotBypassed) {
     // changed. Without these the case would pass on a no-op that never ran.
     EXPECT_TRUE(QFile::exists(archivePath(root)))
         << "the rotation must have published its archive";
-    EXPECT_NE(readAll(livePath(root)), before)
+    EXPECT_NE(ants_test::slurpBytes(livePath(root)), before)
         << "the rotation must have rewritten the live roadmap";
 
     // That an untouched offender is not cured behind the caller's back is
@@ -954,7 +942,7 @@ TEST(RoadmapRotateMinor, Inv12SlugCollisionBothDirections) {
 
     // Forward — the new title slugifies onto a slug another section holds.
     {
-        const QByteArray before = readAll(livePath(root));
+        const QByteArray before = ants_test::slurpBytes(livePath(root));
         const QJsonObject resp = retitle(
             retitleReq(root, QStringLiteral("alpha"), QStringLiteral("Beta")));
         EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
@@ -962,20 +950,20 @@ TEST(RoadmapRotateMinor, Inv12SlugCollisionBothDirections) {
                   QStringLiteral("bad_args"));
         EXPECT_TRUE(rowOfSlug(projectId, QStringLiteral("alpha")).has_value());
         EXPECT_TRUE(rowOfSlug(projectId, QStringLiteral("beta")).has_value());
-        EXPECT_EQ(readAll(livePath(root)), before);
+        EXPECT_EQ(ants_test::slurpBytes(livePath(root)), before);
     }
 
     // Backward — retitling the un-suffixed HEAD frees `performance`, and the
     // next import would hand it to the `performance-2` section, changing the
     // slug of a section this call never touched.
     {
-        const QByteArray before = readAll(livePath(root));
+        const QByteArray before = ants_test::slurpBytes(livePath(root));
         const QJsonObject resp =
             retitle(retitleReq(root, head, QStringLiteral("Throughput")));
         EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
         EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
                   QStringLiteral("bad_args"));
-        EXPECT_EQ(readAll(livePath(root)), before);
+        EXPECT_EQ(ants_test::slurpBytes(livePath(root)), before);
     }
 
     // Safe 1 — the suffixed MEMBER. The head keeps deriving the base, so
@@ -1113,12 +1101,12 @@ TEST(RoadmapRotateMinor, Inv13LiveSideFreedBaseIsRefused) {
     ASSERT_EQ(slugOfTitle(projectId, QStringLiteral("Performance"), 1),
               QStringLiteral("performance-2"));
 
-    const QByteArray before = readAll(livePath(root));
+    const QByteArray before = ants_test::slurpBytes(livePath(root));
     const QJsonObject resp = rotate(rotateReq(root, QStringLiteral("0.7")));
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_args"));
-    EXPECT_EQ(readAll(livePath(root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(livePath(root)), before);
     EXPECT_FALSE(QFile::exists(archivePath(root)));
 }
 
@@ -1211,8 +1199,8 @@ TEST(RoadmapArchiveSection, MovesASectionAndItsChildrenAndSurvivesReimport) {
     EXPECT_EQ(r.value(QStringLiteral("sections_moved")).toInt(), 2)
         << "the ### child moves with its ##";
 
-    const QByteArray live = readAll(livePath(root));
-    const QByteArray arch = readAll(unversionedPath(root));
+    const QByteArray live = ants_test::slurpBytes(livePath(root));
+    const QByteArray arch = ants_test::slurpBytes(unversionedPath(root));
     EXPECT_FALSE(live.contains("DEMO-0011"));
     EXPECT_FALSE(live.contains("DEMO-0012"));
     EXPECT_TRUE(live.contains("DEMO-0013")) << "only the named section moves";
@@ -1229,7 +1217,7 @@ TEST(RoadmapArchiveSection, MovesASectionAndItsChildrenAndSurvivesReimport) {
     const QJsonObject r2 = archiveSection(
         root, RoadmapIndex::slugifyHeading(QString::fromUtf8(kOldTitle)));
     ASSERT_TRUE(r2.value(QStringLiteral("ok")).toBool()) << dumpJson(r2);
-    const QByteArray arch2 = readAll(unversionedPath(root));
+    const QByteArray arch2 = ants_test::slurpBytes(unversionedPath(root));
     EXPECT_TRUE(arch2.contains("DEMO-0011"));
     EXPECT_TRUE(arch2.contains("DEMO-0013"));
 
@@ -1327,14 +1315,14 @@ TEST(RoadmapArchiveSection, Refusals) {
     const QJsonObject later =
         archiveSection(twinRoot, slugOfTitle(twinId, QString::fromUtf8(kOldTitle), 1));
     ASSERT_TRUE(later.value(QStringLiteral("ok")).toBool()) << dumpJson(later);
-    const QByteArray filed = readAll(unversionedPath(twinRoot));
+    const QByteArray filed = ants_test::slurpBytes(unversionedPath(twinRoot));
     const QJsonObject earlier =
         archiveSection(twinRoot, slugOfTitle(twinId, QString::fromUtf8(kOldTitle), 0));
     EXPECT_EQ(earlier.value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_args")) << dumpJson(earlier);
     EXPECT_TRUE(earlier.value(QStringLiteral("error")).toString()
                     .contains(QStringLiteral("would re-slug"))) << dumpJson(earlier);
-    EXPECT_EQ(readAll(unversionedPath(twinRoot)), filed);
+    EXPECT_EQ(ants_test::slurpBytes(unversionedPath(twinRoot)), filed);
 }
 
 // ANTS-5777 — create_section's duplicate-version rule also reads sections
@@ -1352,7 +1340,7 @@ TEST(RoadmapRotateMinor, Ants5777CreateSectionRefusesAnArchivedVersion) {
     const QJsonObject rotated = rotate(rotateReq(root, QStringLiteral("0.7")));
     ASSERT_TRUE(rotated.value(QStringLiteral("ok")).toBool())
         << rotated.value(QStringLiteral("error")).toString().toStdString();
-    ASSERT_FALSE(readAll(livePath(root)).contains("## 0.7.0"))
+    ASSERT_FALSE(ants_test::slurpBytes(livePath(root)).contains("## 0.7.0"))
         << "setup: 0.7.0's heading must have left the live file";
 
     const auto create = [&](const QString &title) {
@@ -1439,8 +1427,8 @@ TEST(RoadmapRotatePhase, MovesAClosedPhaseAndSurvivesReimport) {
     EXPECT_EQ(r.value(QStringLiteral("sections_moved")).toInt(), 2)
         << "P01 and its ### child, not P01.5: " << dumpJson(r);
 
-    const QByteArray live = readAll(livePath(root));
-    const QByteArray arch = readAll(root + QStringLiteral("/docs/roadmap/P01.md"));
+    const QByteArray live = ants_test::slurpBytes(livePath(root));
+    const QByteArray arch = ants_test::slurpBytes(root + QStringLiteral("/docs/roadmap/P01.md"));
     EXPECT_FALSE(live.contains("DEMO-0021"));
     EXPECT_FALSE(live.contains("DEMO-0022"));
     EXPECT_TRUE(live.contains("DEMO-0023")) << "P01 does not claim P01.5";
@@ -1480,7 +1468,7 @@ TEST(RoadmapRotatePhase, Refusals) {
     qint64 projectId = 0;
     const QString root = seedMigrated(guard, tmp, phaseFixture(kConsidered), &projectId);
     ASSERT_FALSE(root.isEmpty());
-    const QByteArray before = readAll(livePath(root));
+    const QByteArray before = ants_test::slurpBytes(livePath(root));
 
     const QJsonObject open = rotatePhase(root, QStringLiteral("P01"));
     EXPECT_EQ(open.value(QStringLiteral("code")).toString(),
@@ -1511,7 +1499,7 @@ TEST(RoadmapRotatePhase, Refusals) {
     EXPECT_EQ(rc.cmdRoadmapLog(both).object().value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_args"));
 
-    EXPECT_EQ(readAll(livePath(root)), before) << "a refusal writes nothing";
+    EXPECT_EQ(ants_test::slurpBytes(livePath(root)), before) << "a refusal writes nothing";
 
     // Control on the same fixture: a closed, non-highest phase still rotates.
     const QJsonObject p02 = rotatePhase(root, QStringLiteral("P02"));
@@ -1565,14 +1553,14 @@ TEST(RoadmapRotatePhase, Ants7964TakesASubsectionWithNoParentLink) {
     const QString p02 = RoadmapIndex::slugifyHeading(QString::fromUtf8(kP02Title));
     const QString sub = createSubsection(root, p02, QStringLiteral("Build survey"));
     expectNoParentLink(projectId, sub);
-    ASSERT_TRUE(readAll(livePath(root)).contains("### Build survey"))
+    ASSERT_TRUE(ants_test::slurpBytes(livePath(root)).contains("### Build survey"))
         << "setup: the sub-section renders inside P02";
 
     const QJsonObject r = rotatePhase(root, QStringLiteral("P02"));
     ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dumpJson(r);
     EXPECT_EQ(r.value(QStringLiteral("sections_moved")).toInt(), 2)
         << "P02 and the ### rendered inside it: " << dumpJson(r);
-    EXPECT_FALSE(readAll(livePath(root)).contains("### Build survey"))
+    EXPECT_FALSE(ants_test::slurpBytes(livePath(root)).contains("### Build survey"))
         << "the sub-section was left in the live file";
 }
 
@@ -1640,7 +1628,7 @@ TEST(RoadmapArchiveSection, Ants7964TakesASubsectionWithNoParentLink) {
     ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dumpJson(r);
     EXPECT_EQ(r.value(QStringLiteral("sections_moved")).toInt(), 2)
         << "the ## and the ### rendered inside it: " << dumpJson(r);
-    EXPECT_FALSE(readAll(livePath(root)).contains("### Old survey"))
+    EXPECT_FALSE(ants_test::slurpBytes(livePath(root)).contains("### Old survey"))
         << "the sub-section was left in the live file";
 }
 

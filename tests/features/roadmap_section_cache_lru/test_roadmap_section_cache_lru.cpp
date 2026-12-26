@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 #include "../../_support/srcregex.h"
+#include "../../_support/testfiles.h"
 
 #include <string>
 
@@ -17,9 +18,7 @@
 namespace {
 
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 }  // namespace
 

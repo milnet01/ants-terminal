@@ -10,6 +10,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -38,20 +39,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 bool has(const std::string &hay, const char *needle) {
     return hay.find(needle) != std::string::npos;
@@ -212,7 +200,7 @@ TEST(RoadmapLogTrailerUndeclare, Inv1KindDeclarationDeletedKeepsColumn) {
     EXPECT_EQ(item->kind, QStringLiteral("implement"))
         << "an un-declared NOT NULL column keeps its value";
     EXPECT_TRUE(has(item->body.toStdString(), "The kind is unchanged."));
-    EXPECT_TRUE(has(readAll(roadmapPath(root)).toStdString(), "Kind: implement."))
+    EXPECT_TRUE(has(ants_test::slurpBytes(roadmapPath(root)).toStdString(), "Kind: implement."))
         << "the render re-emits the line canonically, so the file still declares it";
 }
 
@@ -268,7 +256,7 @@ TEST(RoadmapLogTrailerUndeclare, Inv3LanesDeletedEmptiesToDefault) {
     ASSERT_TRUE(item.has_value());
     EXPECT_TRUE(item->lanes.isEmpty())
         << "lanes: " << item->lanes.join(QStringLiteral(",")).toStdString();
-    EXPECT_FALSE(has(readAll(roadmapPath(root)).toStdString(), "Lanes: vt, core."));
+    EXPECT_FALSE(has(ants_test::slurpBytes(roadmapPath(root)).toStdString(), "Lanes: vt, core."));
 }
 
 TEST(RoadmapLogTrailerUndeclare, Inv3bEvidenceDeletedEmptiesToDefault) {
@@ -506,7 +494,7 @@ TEST(RoadmapLogTrailerUndeclare, Inv6DryRunAgreesWithTheRealCall) {
         qint64 projectId = 0;
         const QString root = seedMigrated(guard, tmp, &projectId);
         ASSERT_FALSE(root.isEmpty());
-        const QByteArray fileBefore = readAll(roadmapPath(root));
+        const QByteArray fileBefore = ants_test::slurpBytes(roadmapPath(root));
         const auto itemBefore = itemOf(QString::fromLatin1(c.id), projectId);
         ASSERT_TRUE(itemBefore.has_value());
 
@@ -517,7 +505,7 @@ TEST(RoadmapLogTrailerUndeclare, Inv6DryRunAgreesWithTheRealCall) {
         req[QStringLiteral("dry_run")] = true;
         const QJsonObject preview = rc.cmdRoadmapLogAmendBodyForTest(req).object();
 
-        EXPECT_EQ(readAll(roadmapPath(root)), fileBefore)
+        EXPECT_EQ(ants_test::slurpBytes(roadmapPath(root)), fileBefore)
             << "INV-6: a preview writes no file (" << c.oldText << ")";
         const auto itemAfterPreview = itemOf(QString::fromLatin1(c.id), projectId);
         ASSERT_TRUE(itemAfterPreview.has_value());
@@ -549,7 +537,7 @@ TEST(RoadmapLogTrailerUndeclare, Inv7MidLineKeyInNewTextRefuses) {
     qint64 projectId = 0;
     const QString root = seedMigrated(guard, tmp, &projectId);
     ASSERT_FALSE(root.isEmpty());
-    const QByteArray before = readAll(roadmapPath(root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(root));
     const auto stored = itemOf(QStringLiteral("DEMO-0007"), projectId);
     ASSERT_TRUE(stored.has_value());
 
@@ -570,7 +558,7 @@ TEST(RoadmapLogTrailerUndeclare, Inv7MidLineKeyInNewTextRefuses) {
          resp.value(QStringLiteral("hint")).toString()).toStdString();
     EXPECT_TRUE(has(err, "kind")) << err;
     EXPECT_TRUE(has(err, "new_text")) << "the refusal names the argument: " << err;
-    EXPECT_EQ(readAll(roadmapPath(root)), before) << "nothing written";
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(root)), before) << "nothing written";
     const auto after = itemOf(QStringLiteral("DEMO-0007"), projectId);
     ASSERT_TRUE(after.has_value());
     EXPECT_EQ(after->body, stored->body) << "the store row changed";

@@ -14,6 +14,7 @@
 #include "remotecontrol.h"
 #include "sessioncostverb.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <QDir>
 #include <QDirIterator>
@@ -69,22 +70,6 @@ std::function<quint32()> seq(QList<quint32> values) {
     };
 }
 
-QString readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly))
-        return {};
-    return QString::fromUtf8(f.readAll());
-}
-
-bool writeAll(const QString &path, const QString &text) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false;
-    f.write(text.toUtf8());
-    return true;
-}
-
 // Every file under `dir`, path → content. Two snapshots comparing equal is
 // "nothing was written".
 QMap<QString, QString> snapshot(const QString &dir) {
@@ -92,7 +77,7 @@ QMap<QString, QString> snapshot(const QString &dir) {
     QDirIterator it(dir, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString p = it.next();
-        out.insert(p, readAll(p));
+        out.insert(p, ants_test::slurpQString(p));
     }
     return out;
 }
@@ -173,7 +158,7 @@ TEST(RunTrace, StartMintsIdAndWritesNoTrackedFile) {
 TEST(RunTrace, StartRedrawsOnCollision) {
     Fixture fx;
     ASSERT_TRUE(fx.init());
-    ASSERT_TRUE(writeAll(fx.index(),
+    ASSERT_TRUE(ants_test::writeFile(fx.index(),
         QStringLiteral("Genre: record\n\n") + header()
         + QStringLiteral("\n|---|---|---|---|---|\n"
                          "| G-20260924-a3f1 | 2026-09-24 | x | 1 | done |\n")));
@@ -205,7 +190,7 @@ TEST(RunTrace, FinishRequiresLanes) {
 
     const QJsonObject ok = finishWith(fx, id, basicArgs(0));
     ASSERT_TRUE(ok.value(QStringLiteral("ok")).toBool()) << code(ok).toStdString();
-    EXPECT_TRUE(readAll(fx.index()).contains(
+    EXPECT_TRUE(ants_test::slurpQString(fx.index()).contains(
         QStringLiteral("| %1 | 2026-09-24 | docs/specs/x.md | 0 | ").arg(id)));
 }
 
@@ -216,7 +201,7 @@ TEST(RunTrace, FinishCreatesIndexWithHeader) {
     const QString id = startId(fx);
     const QJsonObject r = finishWith(fx, id, basicArgs(3));
     ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << code(r).toStdString();
-    const QString text = readAll(fx.index());
+    const QString text = ants_test::slurpQString(fx.index());
     EXPECT_TRUE(text.startsWith(QStringLiteral("Genre: record\n")));
     EXPECT_TRUE(text.contains(header() + QLatin1Char('\n')));
     const QString row = QStringLiteral(
@@ -229,7 +214,7 @@ TEST(RunTrace, FinishCreatesIndexWithHeader) {
                                                QStringLiteral("feature"), kNow(),
                                                false, seq({0x0001u}));
     finishWith(fx, r2.value(QStringLiteral("id")).toString(), basicArgs(1));
-    const QStringList lines = readAll(fx.index()).split(QLatin1Char('\n'));
+    const QStringList lines = ants_test::slurpQString(fx.index()).split(QLatin1Char('\n'));
     const int a = lines.indexOf(row);
     ASSERT_GE(a, 0);
     EXPECT_TRUE(lines.value(a + 1).startsWith(QStringLiteral("| V-20260924-0001 |")));
@@ -239,7 +224,7 @@ TEST(RunTrace, FinishCreatesIndexWithHeader) {
 TEST(RunTrace, ForeignIndexIsRefused) {
     Fixture fx;
     ASSERT_TRUE(fx.init());
-    ASSERT_TRUE(writeAll(fx.index(), QStringLiteral(
+    ASSERT_TRUE(ants_test::writeFile(fx.index(), QStringLiteral(
         "# Log\n\n| id | when |\n|---|---|\n| G-1 | today |\n")));
     const QString id = startId(fx);
     const auto before = snapshot(fx.paths.root);
@@ -258,7 +243,7 @@ TEST(RunTrace, CellsCannotBreakTheRow) {
     EXPECT_EQ(code(finishWith(fx, id, a)), QStringLiteral("bad_args"));
     a[QStringLiteral("outcome")] = QStringLiteral("x | y");
     ASSERT_TRUE(finishWith(fx, id, a).value(QStringLiteral("ok")).toBool());
-    EXPECT_TRUE(readAll(fx.index()).contains(
+    EXPECT_TRUE(ants_test::slurpQString(fx.index()).contains(
         QStringLiteral("| %1 | 2026-09-24 | a\\|b.md | 3 | x \\| y |").arg(id)));
 }
 
@@ -268,7 +253,7 @@ TEST(RunTrace, DetailFileBesideTheRow) {
     ASSERT_TRUE(fx.init());
     const QString id = startId(fx);
     ASSERT_TRUE(finishWith(fx, id, basicArgs()).value(QStringLiteral("ok")).toBool());
-    const QString detail = readAll(fx.at(QStringLiteral("docs/reviews/%1.md").arg(id)));
+    const QString detail = ants_test::slurpQString(fx.at(QStringLiteral("docs/reviews/%1.md").arg(id)));
     EXPECT_TRUE(detail.startsWith(QStringLiteral("Genre: record\n")));
     EXPECT_TRUE(detail.contains(QStringLiteral("Lanes read it.")));
 
@@ -278,11 +263,11 @@ TEST(RunTrace, DetailFileBesideTheRow) {
                                                seq({0x0002u}));
     const QString id2 = s2.value(QStringLiteral("id")).toString();
     const QString own = QStringLiteral("Genre: record\n\nmine\n");
-    ASSERT_TRUE(writeAll(fx.at(QStringLiteral("docs/reviews/%1.md").arg(id2)), own));
+    ASSERT_TRUE(ants_test::writeFile(fx.at(QStringLiteral("docs/reviews/%1.md").arg(id2)), own));
     QJsonObject a = basicArgs(0);
     a.remove(QStringLiteral("detail"));
     ASSERT_TRUE(finishWith(fx, id2, a).value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(readAll(fx.at(QStringLiteral("docs/reviews/%1.md").arg(id2))), own);
+    EXPECT_EQ(ants_test::slurpQString(fx.at(QStringLiteral("docs/reviews/%1.md").arg(id2))), own);
 
     // No `detail` and no file → missing_field.
     const QJsonObject s3 = RunTraceVerb::start(fx.paths, QStringLiteral("E"),
@@ -320,7 +305,7 @@ TEST(RunTrace, CostNeedsCoverageAndCountsEachMessageOnce) {
     const QString before = utcStamp(kNow().addSecs(-60));
     const QString after = utcStamp(kNow().addSecs(60));
     const QString transcript = fx.dir.filePath(QStringLiteral("t.jsonl"));
-    ASSERT_TRUE(writeAll(transcript,
+    ASSERT_TRUE(ants_test::writeFile(transcript,
         line(before, QStringLiteral("m0"), 1000, 1000, 1000, 1000) + '\n'
         + line(after, QStringLiteral("m1"), 10, 20, 30, 400) + '\n'
         + line(after, QStringLiteral("m1"), 10, 20, 30, 400) + '\n'
@@ -345,7 +330,7 @@ TEST(RunTrace, CostNeedsCoverageAndCountsEachMessageOnce) {
     a[QStringLiteral("lanes")] = 3;
 
     const QString tsv = fx.at(QStringLiteral("docs/reviews/run-costs.tsv"));
-    ASSERT_TRUE(writeAll(tsv, QStringLiteral("date\tsubject\n")));
+    ASSERT_TRUE(ants_test::writeFile(tsv, QStringLiteral("date\tsubject\n")));
     const auto snap = snapshot(fx.paths.root);
     EXPECT_EQ(code(finishWith(fx, id, a, false, transcript)),
               QStringLiteral("format_mismatch"));
@@ -360,7 +345,7 @@ TEST(RunTrace, CostNeedsCoverageAndCountsEachMessageOnce) {
     EXPECT_EQ(c.value(QStringLiteral("cache_reads")).toInt(), 400 + 40);
     EXPECT_EQ(c.value(QStringLiteral("messages_counted")).toInt(), 2);
     EXPECT_EQ(c.value(QStringLiteral("duplicate_lines_skipped")).toInt(), 1);
-    const QStringList rows = readAll(tsv).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    const QStringList rows = ants_test::slurpQString(tsv).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     ASSERT_EQ(rows.size(), 2);
     EXPECT_EQ(rows[0], QStringLiteral("date\tarm\tsubject\tkind\tloop\tagents\t"
                                       "new_tokens\tcache_reads\tverified\t"
@@ -439,19 +424,19 @@ TEST(RunTrace, GateLogKeyIsHonoured) {
               QStringLiteral("docs/reviews/gate-log.md"));
     EXPECT_TRUE(warn.isEmpty());
 
-    ASSERT_TRUE(writeAll(fx.at(QStringLiteral(".claude/workflow.json")),
+    ASSERT_TRUE(ants_test::writeFile(fx.at(QStringLiteral(".claude/workflow.json")),
                          QStringLiteral("{\"gate_log\": \"records/trace.md\"}")));
     EXPECT_EQ(RunTraceVerb::resolveIndex(fx.paths.root, &warn, &err),
               QStringLiteral("records/trace.md"));
 
-    ASSERT_TRUE(writeAll(fx.at(QStringLiteral(".claude/workflow.json")),
+    ASSERT_TRUE(ants_test::writeFile(fx.at(QStringLiteral(".claude/workflow.json")),
                          QStringLiteral("{not json")));
     warn.clear();
     EXPECT_EQ(RunTraceVerb::resolveIndex(fx.paths.root, &warn, &err),
               QStringLiteral("docs/reviews/gate-log.md"));
     EXPECT_FALSE(warn.isEmpty());
 
-    ASSERT_TRUE(writeAll(fx.at(QStringLiteral(".claude/workflow.json")),
+    ASSERT_TRUE(ants_test::writeFile(fx.at(QStringLiteral(".claude/workflow.json")),
                          QStringLiteral("{\"gate_log\": \"../outside.md\"}")));
     err.clear();
     EXPECT_TRUE(RunTraceVerb::resolveIndex(fx.paths.root, &warn, &err).isEmpty());
@@ -484,9 +469,9 @@ TEST(RunTrace, TranscriptIsNamedNeverGuessed) {
     ASSERT_TRUE(d.isValid());
     const QString projects = d.filePath(QStringLiteral("projects"));
     const QString inside = projects + QStringLiteral("/p/s.jsonl");
-    ASSERT_TRUE(writeAll(inside, QStringLiteral("{}\n")));
+    ASSERT_TRUE(ants_test::writeFile(inside, QStringLiteral("{}\n")));
     const QString outside = d.filePath(QStringLiteral("s.jsonl"));
-    ASSERT_TRUE(writeAll(outside, QStringLiteral("{}\n")));
+    ASSERT_TRUE(ants_test::writeFile(outside, QStringLiteral("{}\n")));
     EXPECT_TRUE(RunTraceVerb::transcriptAllowed(inside, {projects}));
     EXPECT_FALSE(RunTraceVerb::transcriptAllowed(outside, {projects}));
     EXPECT_FALSE(RunTraceVerb::transcriptAllowed(projects + QStringLiteral("/p/../../s.jsonl"),
@@ -570,7 +555,7 @@ TEST(RunTrace, Ants6271SessionIdResolvesLikeSessionCost) {
                      {QStringLiteral("timestamp"), after},
                      {QStringLiteral("message"), QJsonObject{{QStringLiteral("id"), QStringLiteral("m1")},
                                                              {QStringLiteral("usage"), u}}}};
-    ASSERT_TRUE(writeAll(tmp.filePath(QStringLiteral("cfg/projects/")) +
+    ASSERT_TRUE(ants_test::writeFile(tmp.filePath(QStringLiteral("cfg/projects/")) +
                              SessionCost::folderNameFor(root) + QStringLiteral("/abcdef12.jsonl"),
                          QString::fromUtf8(QJsonDocument(line).toJson(QJsonDocument::Compact)) + '\n'));
 
@@ -616,7 +601,7 @@ TEST(RunTrace, Ants6272UsageCountsAsSessionCostCounts) {
         return QString::fromUtf8(QJsonDocument(e).toJson(QJsonDocument::Compact)) + '\n';
     };
     const QString transcript = fx.dir.filePath(QStringLiteral("t.jsonl"));
-    ASSERT_TRUE(writeAll(transcript, line(QStringLiteral("m1"), 7, false)
+    ASSERT_TRUE(ants_test::writeFile(transcript, line(QStringLiteral("m1"), 7, false)
                                          + line(QStringLiteral("agent-m"), 100, true)
                                          + line(QString(), 1000, false)));
     QJsonObject a = basicArgs(3);
@@ -675,7 +660,7 @@ TEST(RunTrace, Ants5956GenreSearchMatchesDocLintHead) {
     ASSERT_FALSE(DocLint::declaredGenre(detail).isEmpty());
     a[QStringLiteral("detail")] = detail;
     ASSERT_TRUE(finishWith(fx, id, a).value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(readAll(fx.at(QStringLiteral("docs/reviews/%1.md").arg(id))), detail);
+    EXPECT_EQ(ants_test::slurpQString(fx.at(QStringLiteral("docs/reviews/%1.md").arg(id))), detail);
 }
 
 // ANTS-6637 — an index whose header has no separator row gets one, so the
@@ -683,13 +668,13 @@ TEST(RunTrace, Ants5956GenreSearchMatchesDocLintHead) {
 TEST(RunTrace, Ants6637HeaderWithoutSeparatorGetsOne) {
     Fixture fx;
     ASSERT_TRUE(fx.init());
-    ASSERT_TRUE(writeAll(fx.index(), QStringLiteral("Genre: record\n\n") + header()
+    ASSERT_TRUE(ants_test::writeFile(fx.index(), QStringLiteral("Genre: record\n\n") + header()
                                          + QStringLiteral("\n")));
     const QString id = startId(fx);
     ASSERT_FALSE(id.isEmpty());
     const QJsonObject r = finishWith(fx, id, basicArgs(3));
     ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << code(r).toStdString();
-    const QString text = readAll(fx.index());
+    const QString text = ants_test::slurpQString(fx.index());
     EXPECT_TRUE(text.contains(header() + QStringLiteral("\n|---|---|---|---|---|\n| ") + id))
         << text.toStdString();
     EXPECT_EQ(code(finishWith(fx, id, basicArgs(3))), QStringLiteral("already_recorded"));
@@ -705,7 +690,7 @@ TEST(RunTrace, Ants6637AgentSessionIdFindsTheSubagentsFolder) {
     ASSERT_TRUE(QDir().mkpath(cwd));
     const QString agent = projects + QLatin1Char('/') + SessionCost::folderNameFor(cwd)
                         + QStringLiteral("/abcdef12/subagents/agent-a1b2c3d4.jsonl");
-    ASSERT_TRUE(writeAll(agent, QStringLiteral("{}\n")));
+    ASSERT_TRUE(ants_test::writeFile(agent, QStringLiteral("{}\n")));
     EXPECT_EQ(RunTraceVerb::transcriptForSession({projects}, cwd, QStringLiteral("agent-a1b2c3d4")),
               agent);
     EXPECT_TRUE(RunTraceVerb::transcriptAllowed(agent, {projects}));
@@ -717,7 +702,7 @@ TEST(RunTrace, Ants6973RowWithoutClosingPipeKeepsItsLastCell) {
     Fixture fx;
     ASSERT_TRUE(fx.init());
     const QString id = QStringLiteral("G-20260924-a3f1");
-    ASSERT_TRUE(writeAll(fx.index(), QStringLiteral("Genre: record\n\n") + header()
+    ASSERT_TRUE(ants_test::writeFile(fx.index(), QStringLiteral("Genre: record\n\n") + header()
                                          + QStringLiteral("\n|---|---|---|---|---|\n| ") + id
                                          + QStringLiteral(" | 2026-09-24 | s | 3 | done\n")));
     const QJsonObject g = RunTraceVerb::get(fx.paths, id);

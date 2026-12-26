@@ -13,6 +13,7 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <string>
 
@@ -21,10 +22,7 @@ ANTS_TEST_SCOPE();
 namespace {
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
+using ants_test::contains;
 
 // A rollup (status emoji only), a narrator (prose, no id) and a real item.
 QJsonObject liveQuery(const QJsonObject &extra) {

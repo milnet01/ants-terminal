@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -24,9 +25,7 @@ ANTS_TEST_SCOPE();
 namespace {
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // Build N synthetic bullet objects of ~120 B each so they fit comfortably
 // under the soft cap individually but a long array breaches it.

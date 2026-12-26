@@ -8,6 +8,7 @@
 
 #include "../../_support/roadmap_migrated_store.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 #include "remotecontrol.h"
 #include "roadmaprender.h"
 #include "roadmapmigrate.h"
@@ -31,13 +32,7 @@
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &text) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false;
-    return f.write(text) == text.size();
-}
+using ants_test::writeFile;
 
 // An ants-v1 roadmap: the dialect gate in RoadmapSource::migratedProject()
 // serves the store only for this format, so a fixture without the marker would

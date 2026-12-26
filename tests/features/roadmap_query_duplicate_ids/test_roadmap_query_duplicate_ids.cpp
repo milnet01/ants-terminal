@@ -4,6 +4,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #include "roadmapindex.h"
 #include "remotecontrol.h"   // ANTS-4546 — drives the verb end to end
 
@@ -27,9 +28,7 @@ ANTS_TEST_SCOPE();
 namespace {
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 int count(const std::string &hay, const std::string &needle) {
     int n = 0;

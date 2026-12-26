@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #include "remotecontrol.h"
 
 #include <QByteArray>
@@ -35,10 +36,7 @@ ANTS_TEST_SCOPE();
 namespace {
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
+using ants_test::contains;
 
 // cmdRoadmapQuery on `md`, written to a fresh ROADMAP.md.
 QJsonObject liveQuery(const QByteArray &md, QJsonObject req) {

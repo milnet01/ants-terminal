@@ -19,12 +19,11 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 #include "../../_support/roadmap_cards.h"
+#include "../../_support/testfiles.h"
 namespace {
 
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 bool qcontains(const QString &hay, const char *needle) {
     return hay.contains(QString::fromUtf8(needle));

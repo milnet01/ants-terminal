@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 #include "../../_support/roadmap_migrated_store.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -53,8 +54,7 @@ struct Project {
     }
 
     QString text() const {
-        QFile f(dir.path() + QStringLiteral("/ROADMAP.md"));
-        return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        return ants_test::slurpQString(dir.path() + QStringLiteral("/ROADMAP.md"));
     }
 
     QJsonObject send(const char *op, QJsonObject req) const {

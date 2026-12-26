@@ -28,25 +28,14 @@
 #include <utility>
 #include <vector>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 using RoadmapParse::BulletRecord;
 using RoadmapSource::ReadError;
 
-bool writeFile(const QString &path, const QByteArray &text) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false;
-    return f.write(text) == text.size();
-}
-
-QString readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly))
-        return QString();
-    return QString::fromUtf8(f.readAll());
-}
+using ants_test::writeFile;
 
 // NEVER default-construct RoadmapStore: it resolves defaultPath() — the
 // developer's REAL store under XDG_DATA_HOME — so every case here would write
@@ -194,7 +183,7 @@ TEST(RoadmapReadSeam, Inv1DispatchMarker) {
         "  Layman: A thing.\n"
         "  Kind: implement.\n";
     ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), live));
-    const QString markdown = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QString markdown = ants_test::slurpQString(root + QStringLiteral("/ROADMAP.md"));
 
     auto store = openStore(dir.filePath(QStringLiteral("store.sqlite")),
                            RoadmapStore::Access::Bulk);
@@ -281,7 +270,7 @@ TEST(RoadmapReadSeam, Inv1DispatchMarker) {
             "- [x] First task\n"
             "- [ ] Second task\n";
         ASSERT_TRUE(writeFile(passRoot + QStringLiteral("/ROADMAP.md"), passHeadings));
-        const QString passMarkdown = readAll(passRoot + QStringLiteral("/ROADMAP.md"));
+        const QString passMarkdown = ants_test::slurpQString(passRoot + QStringLiteral("/ROADMAP.md"));
         // Confirm the fixture really is the dialect this case is about, so a
         // pass here cannot come from it having been read as ants-v1.
         bool sawSignal = false;
@@ -334,7 +323,7 @@ TEST(RoadmapReadSeam, Ants3815Inv5UnrecordedFormatDispatchesAsBefore) {
         "  Layman: A thing.\n"
         "  Kind: implement.\n";
     ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), live));
-    const QString markdown = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QString markdown = ants_test::slurpQString(root + QStringLiteral("/ROADMAP.md"));
 
     qint64 projectId = 0;
     ASSERT_TRUE(migrateInto(*store, root, &projectId));
@@ -386,7 +375,7 @@ TEST(RoadmapReadSeam, Ants3815Inv5UnrecordedFormatDispatchesAsBefore) {
             "- [x] First task\n"
             "- [ ] Second task\n";
         ASSERT_TRUE(writeFile(passRoot + QStringLiteral("/ROADMAP.md"), passHeadings));
-        const QString passMarkdown = readAll(passRoot + QStringLiteral("/ROADMAP.md"));
+        const QString passMarkdown = ants_test::slurpQString(passRoot + QStringLiteral("/ROADMAP.md"));
 
         qint64 passId = 0;
         ASSERT_TRUE(migrateInto(*store, passRoot, &passId, QStringLiteral("passdemo")));
@@ -455,7 +444,7 @@ TEST(RoadmapReadSeam, Ants3815Inv6StoredFormatDisagreeingWithTheFileRefuses) {
         "- [ ] An open item\n"
         "- [x] A closed one\n";
     ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), gfm));
-    const QString rewritten = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QString rewritten = ants_test::slurpQString(root + QStringLiteral("/ROADMAP.md"));
     {
         bool sawSignal = false;
         ASSERT_EQ(RoadmapParse::detectRoadmapFormat(rewritten.split('\n'), &sawSignal),
@@ -616,7 +605,7 @@ TEST(RoadmapReadSeam, Inv2BackendsAgree) {
         << outcome->gateFailures.join(QStringLiteral(", ")).toStdString();
     ASSERT_TRUE(outcome->committed);
 
-    const QString rendered = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QString rendered = ants_test::slurpQString(root + QStringLiteral("/ROADMAP.md"));
     ASSERT_FALSE(rendered.isEmpty());
 
     const QVector<BulletRecord> fromMarkdown = RoadmapParse::parseBullets(rendered);
@@ -861,7 +850,7 @@ TEST(RoadmapReadSeam, Ants6163ThreadedReadMatchesMarkdown) {
     ASSERT_TRUE(outcome.has_value()) << err.toStdString();
     ASSERT_TRUE(outcome->committed);
     const QVector<BulletRecord> fromMarkdown =
-        RoadmapParse::parseBullets(readAll(dir.filePath(QStringLiteral("ROADMAP.md"))));
+        RoadmapParse::parseBullets(ants_test::slurpQString(dir.filePath(QStringLiteral("ROADMAP.md"))));
 
     ReadError why = ReadError::TooLarge;
     const auto fromStore = RoadmapSource::bulletsFromStore(
@@ -1056,13 +1045,6 @@ namespace {
 
 using RoadmapSource::RoadmapText;
 
-QByteArray readAllBytes(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
-        return QByteArray();
-    return f.readAll();
-}
-
 // The byte offset at which `bytes`' kDetectorLineCap'th non-blank line ends,
 // and the length of the line after it. INV-1's bound is DERIVED from the
 // fixture rather than chosen: the reader may overshoot to finish the line it is
@@ -1146,7 +1128,7 @@ TEST(RoadmapReadSeam, Ants3863Inv1DispatchReadsOnlyTheDetectorWindow) {
     ASSERT_TRUE(writeFile(rm, big));
 
     const qint64 fileSize = QFileInfo(rm).size();
-    const PrefixBound bound = prefixBoundOf(readAllBytes(rm));
+    const PrefixBound bound = prefixBoundOf(ants_test::slurpBytes(rm));
     ASSERT_TRUE(bound.reached)
         << "the fixture must be long enough to reach the line cap, or this "
            "case bounds nothing";
@@ -1261,7 +1243,7 @@ TEST(RoadmapReadSeam, Ants3863Inv2BothProducersAgree) {
         ASSERT_TRUE(writeFile(path, fx.body));
 
         auto fileText = RoadmapText::fromFile(path);
-        auto memText  = RoadmapText::fromMemory(QString::fromUtf8(readAllBytes(path)));
+        auto memText  = RoadmapText::fromMemory(QString::fromUtf8(ants_test::slurpBytes(path)));
 
         const QStringList fromFilePrefix = fileText.detectionPrefix();
         const QStringList fromMemPrefix  = memText.detectionPrefix();

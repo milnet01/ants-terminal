@@ -19,6 +19,8 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 // Four bullets across three kinds, so a filter has something to exclude.
@@ -40,13 +42,7 @@ QByteArray roadmapWithKinds() {
         "  Source: test.\n");
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
 QStringList idsOf(const QJsonObject &resp) {
     QStringList out;

@@ -21,14 +21,11 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &bytes) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return f.write(bytes) == bytes.size();
-}
+using ants_test::writeFile;
 
 // "Dev experience" holds only SHIPPED work. That is the measured case: the
 // reporter's target section had active_count 0, so an active-only flag would

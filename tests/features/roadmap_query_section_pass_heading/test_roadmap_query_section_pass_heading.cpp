@@ -21,6 +21,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_RC_SOURCES
 #error "ANTS_RC_SOURCES compile definition required"
@@ -30,9 +31,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // A pass-headings roadmap (no ants-v1 emoji bullets) with TWO `#### Pass N.M`
 // headings + TWO `- **Status**:` markers — so the whole-file parse engages the

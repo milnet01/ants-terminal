@@ -17,6 +17,8 @@
 
 #include "remotecontrol.h"
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 QString freshRoadmap() {
@@ -53,13 +55,7 @@ QString freshRoadmap() {
         "\n");
 }
 
-bool writeFile(const QString &path, const QString &content) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) return false;
-    f.write(content.toUtf8());
-    f.close();
-    return true;
-}
+using ants_test::writeFile;
 
 QString readRoadmap(const QString &dir) {
     QFile f(dir + QStringLiteral("/ROADMAP.md"));
