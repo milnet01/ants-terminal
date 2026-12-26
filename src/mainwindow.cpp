@@ -631,12 +631,13 @@ MainWindow::MainWindow(bool quakeMode, bool e2eMode, QWidget *parent)
 
     // Cleanup old sessions at startup, then once every 24 h for long-running
     // instances (desktop-wide Quake tile, tmux-like usage).
-    SessionManager::cleanupOldSessions(30);
+    const auto cleanUp = [] {
+        if (SessionManager::ownsSavedTabs()) SessionManager::cleanupOldSessions(30);
+    };
+    cleanUp();
     auto *sessionCleanupTimer = new QTimer(this);
     sessionCleanupTimer->setInterval(24 * 60 * 60 * 1000);
-    connect(sessionCleanupTimer, &QTimer::timeout, this, []() {
-        SessionManager::cleanupOldSessions(30);
-    });
+    connect(sessionCleanupTimer, &QTimer::timeout, this, cleanUp);
     sessionCleanupTimer->start();
 
     // Remote-control server (first slice of the 0.8.0 Kitty-style
@@ -2278,6 +2279,8 @@ void MainWindow::closeEvent(QCloseEvent *event) {
             while (m_tabWidget->count() > 0)
                 performTabClose(m_tabWidget->count() - 1);
         });
+    } else {
+        SessionManager::markSavedTabsClosing();
     }
 
     QPoint realPos = m_posTracker->currentPos();

@@ -113,6 +113,17 @@ public:
     // ANTS-5654 — whether tab_order.txt exists, whatever it names.
     static bool hasTabOrder();
 
+    // ANTS-8089 — whether this process may restore, save and clean up the
+    // saved tabs. The first call settles it for the process's life; false
+    // means another running copy of Ants has them. GUI thread only, as are
+    // the two below. That first call can wait for a copy that is closing.
+    static bool ownsSavedTabs();
+    // The save at close is starting: a copy launched now waits for it.
+    static void markSavedTabsClosing();
+    // Finishes queued saves and lets the next copy have the saved tabs, before
+    // this process's slower teardown. ownsSavedTabs() is false from then on.
+    static void releaseSavedTabs();
+
     // Removes session files older than maxAgeDays, except one whose id
     // tab_order.txt names (ANTS-5225: a sleeping tab's file keeps its age).
     static void cleanupOldSessions(int maxAgeDays = 30);

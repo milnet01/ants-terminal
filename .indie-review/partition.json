@@ -630,6 +630,7 @@
         "src/projectlayoutengine.h",
         "src/projectsettings.cpp",
         "src/projectsettings.h",
+        "src/savedtabslock.h",
         "src/secureio.h",
         "src/sessionmanager.cpp",
         "src/sessionmanager.h",

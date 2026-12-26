@@ -522,7 +522,8 @@ private:
     // Persist the full current tab color list (by index) to
     // config.tab_color_sequence. Called after any tab-color mutation
     // and on app close. Independent of session persistence — the
-    // ordered list survives restart regardless.
+    // ordered list survives restart regardless. Only the copy of Ants that
+    // owns the saved tabs writes it (ANTS-8089).
     void saveTabColorSequence();
     // ANTS-7333 — the list saveTabColorSequence stores, and one tab's entry in
     // a tab_groups object (an invalid colour removes it).

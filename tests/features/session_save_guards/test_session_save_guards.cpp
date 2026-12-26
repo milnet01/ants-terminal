@@ -1,14 +1,19 @@
 // Session saves use per-process temp files and check writes — see spec.md.
 // ANTS-5106. Source-scrape of src/sessionmanager.cpp.
 
+#include "savedtabslock.h"
 #include "secureio.h"
 
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QString>
 #include <QTemporaryDir>
 
 #include <gtest/gtest.h>
+
+#include <memory>
+#include <thread>
 
 namespace {
 
@@ -103,4 +108,91 @@ TEST(SessionSaveGuards, FailedFsyncKeepsThePreviousFile) {
     ASSERT_TRUE(f.open(QIODevice::ReadOnly));
     EXPECT_EQ(f.readAll(), QByteArray("old\n"));
     EXPECT_FALSE(QFile::exists(tmpPath)) << "the temp file must be removed";
+}
+
+// INV-5 (ANTS-8089)
+TEST(SessionSaveGuards, Ants8089SecondCopyIsRefusedAtOnce) {
+    QTemporaryDir tmp;
+    const QString path = tmp.filePath(QStringLiteral("owner.lock"));
+    auto first = std::make_unique<SavedTabsLock>(path);
+    ASSERT_TRUE(first->held());
+
+    QElapsedTimer t;
+    t.start();
+    EXPECT_FALSE(SavedTabsLock(path).held()) << "a second copy took the first one's tabs";
+    EXPECT_LT(t.elapsed(), SavedTabsLock::kClosingWaitMs / 2) << "a second copy starts late";
+
+    first.reset();
+    EXPECT_TRUE(SavedTabsLock(path).held()) << "the next launch does not get the tabs back";
+}
+
+// INV-6 (ANTS-8089)
+TEST(SessionSaveGuards, Ants8089RelaunchWaitsForAClosingCopy) {
+    QTemporaryDir tmp;
+    const QString path = tmp.filePath(QStringLiteral("owner.lock"));
+    auto closing = std::make_unique<SavedTabsLock>(path);
+    closing->markClosing();
+    std::thread save([&closing] {
+        QThread::msleep(300);
+        closing.reset();
+    });
+    const SavedTabsLock relaunched(path);
+    save.join();
+    EXPECT_TRUE(relaunched.held()) << "a quick relaunch opens without the saved tabs";
+
+    // The mark does not outlive the copy that left it.
+    QElapsedTimer t;
+    t.start();
+    EXPECT_FALSE(SavedTabsLock(path).held());
+    EXPECT_LT(t.elapsed(), SavedTabsLock::kClosingWaitMs / 2);
+}
+
+// INV-6 (ANTS-8089) — a copy stuck while closing does not block the next for ever.
+TEST(SessionSaveGuards, Ants8089WaitForAClosingCopyEnds) {
+    QTemporaryDir tmp;
+    const QString path = tmp.filePath(QStringLiteral("owner.lock"));
+    SavedTabsLock stuck(path);
+    stuck.markClosing();
+    EXPECT_FALSE(SavedTabsLock(path, 100).held());
+}
+
+// INV-7 (ANTS-8089)
+TEST(SessionSaveGuards, Ants8089OnlyTheOwnerTouchesSavedTabs) {
+    struct Site { const char *file, *function, *guard, *touches; };
+    for (const Site &site : {
+             Site{"mainwindow_sessions.cpp", "void MainWindow::saveAllSessions(",
+                  "if (!SessionManager::ownsSavedTabs()) return;", "saveSession"},
+             Site{"mainwindow_sessions.cpp", "void MainWindow::saveTabOrderOnly(",
+                  "if (!SessionManager::ownsSavedTabs()) return;", "saveProcessTabOrder("},
+             Site{"mainwindow_sessions.cpp", "void MainWindow::restoreSessions(",
+                  "if (!SessionManager::ownsSavedTabs()) {", "loadTabOrder("},
+             Site{"mainwindow_tabcolors.cpp", "void MainWindow::saveTabColorSequence(",
+                  "if (!SessionManager::ownsSavedTabs()) return;", "setTabColorSequence("}}) {
+        const QString b = body(source(site.file), QString::fromLatin1(site.function));
+        ASSERT_FALSE(b.isEmpty()) << site.function;
+        const int guard = b.indexOf(QLatin1String(site.guard));
+        const int touches = b.indexOf(QLatin1String(site.touches));
+        ASSERT_GE(touches, 0) << site.function;
+        ASSERT_GE(guard, 0) << site.function << " does not ask who owns the saved tabs";
+        EXPECT_LT(guard, touches) << site.function;
+    }
+    // Every clean-up of old files asks first.
+    const QString window = source("mainwindow.cpp");
+    const QString cleanup = QStringLiteral("SessionManager::cleanupOldSessions(");
+    ASSERT_GE(window.count(cleanup), 1);
+    EXPECT_EQ(window.count(cleanup),
+              window.count(QStringLiteral("if (SessionManager::ownsSavedTabs()) ") + cleanup));
+}
+
+// INV-8 (ANTS-8089)
+TEST(SessionSaveGuards, Ants8089AClosingCopyMarksBeforeItSaves) {
+    for (const auto &[file, function] : {
+             std::pair{"mainwindow.cpp", "void MainWindow::closeEvent("},
+             std::pair{"mainwindow_sessions.cpp", "void MainWindow::saveSessionsForShutdown("}}) {
+        const QString b = body(source(file), QString::fromLatin1(function));
+        const int mark = b.indexOf(QStringLiteral("SessionManager::markSavedTabsClosing()"));
+        ASSERT_GE(mark, 0) << function;
+        EXPECT_LT(mark, b.indexOf(QStringLiteral("saveAllSessions("))) << function;
+    }
+    EXPECT_TRUE(source("main.cpp").contains(QStringLiteral("SessionManager::releaseSavedTabs")));
 }

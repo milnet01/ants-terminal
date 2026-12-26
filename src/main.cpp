@@ -3,6 +3,7 @@
 #include "appimagedesktop.h"
 #include "appimageenv.h"
 #include "claudesessionrequest.h"  // ANTS-7912 — --claude-session
+#include "sessionmanager.h"
 #include "claudeupdatewrapper.h"
 #include "quitsignals.h"
 #include "remotecontrol.h"
@@ -536,6 +537,10 @@ int main(int argc, char *argv[]) {
         window.saveSessionsForShutdown();
         QCoreApplication::quit();
     });
+
+    // ANTS-8089 — a relaunch need not wait for every shell here to end.
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app,
+                     &SessionManager::releaseSavedTabs);
 
     // Debug-only graceful auto-quit. Env-gated, no production effect.
     // Kept in tree for future LSan / shutdown-ordering investigations

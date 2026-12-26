@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "mainwindow_internal.h"
 #include "coloredtabbar.h"
+#include "sessionmanager.h"
 #include "tablistpanel.h"
 #include "terminalwidget.h"
 #include <QJsonObject>
@@ -292,6 +293,7 @@ QJsonArray MainWindow::tabColorSequenceShown() const {
 
 void MainWindow::saveTabColorSequence() {
     if (!m_coloredTabBar) return;
+    if (!SessionManager::ownsSavedTabs()) return;
     m_config.setTabColorSequence(tabColorSequenceShown());
 }
 

@@ -20,6 +20,7 @@ using namespace mainwindowdetail;
 
 void MainWindow::saveAllSessions(bool force) {
     if (!m_config.sessionPersistence()) return;
+    if (!SessionManager::ownsSavedTabs()) return;
     // Don't overwrite saved sessions if the app ran for less than 5 seconds —
     // this protects against test launches and immediate crashes wiping real data
     if (m_uptimeTimer.elapsed() < 5000) return;
@@ -124,6 +125,7 @@ void MainWindow::saveSessionsForShutdown() {
     // refuse the close to ask about the programs still running.
     m_closeConfirmed = true;
     if (m_sessionSaveTimer) m_sessionSaveTimer->stop();
+    SessionManager::markSavedTabsClosing();
     saveTabColorSequence();
     saveAllSessions(/*force=*/true);
 }
@@ -133,9 +135,10 @@ void MainWindow::saveSessionsForShutdown() {
 // Does NOT touch the per-tab
 // scrollback `.dat` files (saveAllSessions handles those, on
 // the 30 s timer + closeEvent). Mirrors saveAllSessions's
-// guards — sessionPersistence + 5 s uptime floor.
+// guards — sessionPersistence, ownsSavedTabs, 5 s uptime floor.
 void MainWindow::saveTabOrderOnly() {
     if (!m_config.sessionPersistence()) return;
+    if (!SessionManager::ownsSavedTabs()) return;
     if (m_uptimeTimer.elapsed() < 5000) return;
 
     int activeIndex = 0;
@@ -197,6 +200,14 @@ void MainWindow::restoreSessions() {
     if (restored) return;
     restored = true;
     if (!m_config.sessionPersistence()) return;
+    if (!SessionManager::ownsSavedTabs()) {
+        // Deferred: the status bar is built after this. Short enough to show
+        // whole at the default window size.
+        QTimer::singleShot(0, this, [this] {
+            showStatusMessage(tr("Tabs not saved"), 60000);
+        });
+        return;
+    }
 
     // Use saved tab order if available, fall back to file modification time
     int activeIndex = 0;

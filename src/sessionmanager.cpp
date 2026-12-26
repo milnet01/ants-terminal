@@ -1,5 +1,6 @@
 #include "sessionmanager.h"
 #include "configbackup.h"
+#include "savedtabslock.h"
 #include "secureio.h"
 #include "terminalgrid.h"
 
@@ -21,6 +22,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <memory>
+#include <optional>
 
 namespace {
 // A session file is <dir>/session_<id>.dat. Every build and parse of that
@@ -885,6 +888,24 @@ QStringList SessionManager::loadTabOrder(int *activeIndex) {
     }
 
     return valid;
+}
+
+// ANTS-8089 — empty until first asked for; null once released.
+static std::optional<std::unique_ptr<SavedTabsLock>> s_savedTabs;
+
+bool SessionManager::ownsSavedTabs() {
+    if (!s_savedTabs)
+        s_savedTabs = std::make_unique<SavedTabsLock>(sessionDir() + "/owner.lock");
+    return *s_savedTabs && (*s_savedTabs)->held();
+}
+
+void SessionManager::markSavedTabsClosing() {
+    if (ownsSavedTabs()) (*s_savedTabs)->markClosing();
+}
+
+void SessionManager::releaseSavedTabs() {
+    waitForPendingSaves();
+    s_savedTabs = nullptr;
 }
 
 void SessionManager::cleanupOldSessions(int maxAgeDays) {

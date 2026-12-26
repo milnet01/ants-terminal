@@ -182,6 +182,5 @@ Spec is met when:
   durability.
 - Crash-handler-driven async-signal-safe emergency save.
 - Cross-instance lock (multiple ants-terminal processes saving
-  to the same `~/.local/share/ants-terminal/sessions/` — already
-  handled by atomic rename, but contention on the same tab IDs
-  could produce write-amplification; out of scope here).
+  to the same `~/.local/share/ants-terminal/sessions/`): done by
+  ANTS-8089, in `tests/features/session_save_guards/spec.md`.
