@@ -71319,6 +71319,24 @@ minor tag (next: pre-0.8.0).
   Pairs with the request_secret verb.
   Idea from ray-amjad/claude-code-mods secret-box (MIT), written as Ants code; no code copied.
   Hot reload: the design states how it reaches a running terminal.
+  Design (2026-12-26). The pack's ants-bash-veto.sh runs only under
+  an .ants-project marker, so this is a separate script,
+  hooks/ants-env-guard.sh, that runs in every project. Register it in
+  both lists: tools/install-hooks.sh hook_entries and claudesetup.cpp
+  kPackHooks. Leave before starting jq unless the payload names .env,
+  git add or git commit. Move the command splitter (the awk scan in
+  ants-bash-veto.sh) into _common.sh and use it from both.
+  Secret names: .env, .env.* and a .env* glob; not .example, .sample,
+  .template or .dist.
+  Refuse: cat, head, tail, less, more, bat, nl, strings, xxd, base64,
+  sed (not -i), awk, grep and rg reading one. Allow: a redirect into
+  it, grep -q/-c/-l, a grep pattern that is only the text .env, cut -d=
+  -f1 (names only; the refusal suggests it), and source, which prints
+  nothing. git add: run git add --dry-run with the same words after cd
+  and git -C, and refuse if it lists one. git commit: refuse if the
+  staged files (with -a, the changed tracked ones) hold one; a deletion
+  is fine. ants_safe_git first. Keep the # ants-bypass override.
+  Check too: whether the Read and Grep tools need the same guard.
   **Layman:** Stops Claude from accidentally putting your secret keys into git or reading them out.
   Kind: feature.
   Source: claude-code-mods secret-box review, user 2026-12-02.
