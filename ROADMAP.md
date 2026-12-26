@@ -132800,7 +132800,7 @@ protocol.
   Source: split from ANTS-1220, 2026-12-01.
   Lanes: terminalgrid.
 
-- 📋 [ANTS-7873] **Text in a Claude Code reply drawn as a picture can be selected and copied, and its Copy button works, in Ants Terminal.**
+- ✅ [ANTS-7873] **Text in a Claude Code reply drawn as a picture can be selected and copied, and its Copy button works, in Ants Terminal.**
   User report via claude-config, 2026-12-07 about 12:44, Ants Terminal 0.7.116: in a Claude Code tab (the ~/.claude session) the user could neither highlight a resume-prompt code block nor use its "Copy" button, and had to screenshot it. Claude Code draws its replies here as rendered Markdown pictures, so the block is an inline image, not text cells. Ants has no "Copy" string of its own, so the button is part of the picture. To find out: which image protocol and placement Claude Code uses, whether mouse clicks over the image reach the app (mouse reporting), and what Ants' selection copies over image cells. A fix may need Claude Code's side; say so if it does.
   Located 2026-12-07 (locate-defect). Ants has no picture-specific mouse
   code. src/terminalwidget.cpp mousePressEvent: its first branch,
@@ -132825,6 +132825,8 @@ protocol.
   2026-12-26: the user confirms that copying text works in fullscreen
   mode, as they do it daily. The screen they showed had text replies, so a
   drag and the Copy button on a reply drawn as a picture still need one try.
+  2026-12-26: the user confirms that a drag and the Copy button both work
+  on a reply. No Ants change was needed.
   **Layman:** In the terminal you could not copy text from a Claude reply shown as a picture, or press its Copy button.
   Kind: fix.
   Source: claude-config session message 2026-12-07 (user report).
