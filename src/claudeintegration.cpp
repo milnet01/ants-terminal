@@ -2579,7 +2579,7 @@ const QHash<QString, QString> kLeanSummary = {
     {QStringLiteral("changelog_log/dated"), QStringLiteral("release: close under ## <date>, for a project with no versions.")},
     {QStringLiteral("changelog_log/entries"), QStringLiteral("add_batch: entries, each {summary + category|kind} or {id} alone; written in input order.")},
     {QStringLiteral("changelog_log/headline"), QStringLiteral("add_subsection: the dated topic headline.")},
-    {QStringLiteral("changelog_log/max_body_bytes"), QStringLiteral("release: cap on the echoed released_body (default 16384; 0 = no cap).")},
+    {QStringLiteral("changelog_log/max_body_bytes"), QStringLiteral("release: cap on the echoed released_body (default 16384; 0 = no cap). A clamped value comes back as max_body_bytes_effective.")},
     {QStringLiteral("changelog_log/op"), QStringLiteral("Default add. Each op's arguments and refusals: tool_info {name:\"changelog_log\"}.")},
     {QStringLiteral("changelog_log/path"), QStringLiteral("A second, existing changelog (project-relative); omit for the root CHANGELOG.md.")},
     {QStringLiteral("changelog_log/summary"), QStringLiteral("Bold one-line summary; on add_from_roadmap it replaces the cited headline.")},
