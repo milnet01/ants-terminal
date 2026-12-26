@@ -1,9 +1,5 @@
-// Threaded resize synchronous — see spec.md.
-//
-// Static inspection of src/terminalwidget.cpp + src/vtstream.h to pin
-// the BlockingQueuedConnection contract on resize. A silent regression
-// to QueuedConnection would not show up at runtime until under heavy
-// load, by which point the flicker would ship.
+// Source check of startShell and VtStream's slots. See spec.md; the resize
+// itself is tested live in test_threaded_resize_live.cpp.
 
 #include <cstdio>
 #include <regex>
@@ -26,39 +22,7 @@ static int runMain() {
     const std::string widget = ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
     const std::string header = ants_test::slurpFile(SRC_VTSTREAM_HEADER_PATH);
 
-    // (1) Every invokeMethod(..., "resize", ...) on m_vtStream must be
-    //     BlockingQueuedConnection. We match the full call up to the
-    //     ConnectionType argument.
-    std::regex invokeResize(
-        R"(QMetaObject::invokeMethod\s*\(\s*m_vtStream\s*,\s*"resize"\s*,\s*([A-Za-z_:]+))",
-        std::regex::ECMAScript);
-
-    auto it = std::sregex_iterator(widget.begin(), widget.end(), invokeResize);
-    auto end = std::sregex_iterator();
-
-    int invokes = 0;
-    for (; it != end; ++it) {
-        ++invokes;
-        const std::string conn = (*it)[1].str();
-        if (conn != "Qt::BlockingQueuedConnection") {
-            std::fprintf(stderr,
-                         "FAIL: invokeMethod(m_vtStream, \"resize\", ...) "
-                         "uses %s, expected Qt::BlockingQueuedConnection\n",
-                         conn.c_str());
-            ++failures;
-        }
-    }
-    if (invokes == 0) {
-        std::fprintf(stderr,
-                     "FAIL: no invokeMethod(m_vtStream, \"resize\", ...) "
-                     "calls found — has the worker-path resize been removed?\n");
-        ++failures;
-    } else {
-        std::printf("resize invocations found: %d (all BlockingQueuedConnection)\n",
-                    invokes);
-    }
-
-    // (1b) startShell hands the first size over through "start", which must
+    // (1) startShell hands the first size over through "start", which must
     //      block too: the PTY has that size before the first paint.
     const std::string startShell = ants_test::slurpFunctionBody(
         widget, "bool TerminalWidget::startShell(");

@@ -144,7 +144,8 @@ public:
     QRect accessibleRectForOffset(int offset) const;        // widget-relative cell rect; null if none
     int accessibleOffsetAt(const QPoint &widgetPos) const;  // offset under point, or -1 if no cell
 
-    // Force grid size recalculation (call after session restore)
+    // Force grid size recalculation (call after session restore). Returns once
+    // the PTY has the size too.
     void forceRecalcSize();
 
     // ANTS-3456 — resize events this close together apply once, when they
@@ -539,7 +540,9 @@ private:
     // ANTS-7203 — the PTY's size in device pixels as well as cells, so a
     // program can size images to the cells (TIOCGWINSZ ws_xpixel/ws_ypixel).
     QSize ptyPixelsFor(int rows, int cols) const;
-    void resizePty(int rows, int cols);
+    // Runs on the parse worker. `wait`: queued for an ordinary resize, so a busy
+    // worker cannot freeze the window; blocking where the caller needs it done.
+    void resizePty(int rows, int cols, Qt::ConnectionType wait);
     QSize m_ptyPixels;
     // The widget's width and height that hold no cells: padding on both
     // sides, the scroll bar, and the search bar while it shows.
@@ -1305,12 +1308,20 @@ private:
     void paintCellDecorations(QPainter &p, const Cell &c, const QColor &fg,
                               int px_x, int px_y, bool isHoveredUrl) const;
     void drawTextRuns(QPainter &p, int px_y);
+    const QFont &fontFor(bool bold, bool italic) const {
+        if (bold) return italic ? m_fontBoldItalic : m_fontBold;
+        return italic ? m_fontItalic : m_font;
+    }
     void paintBookmarkMarkers(QPainter &p, const PaintFrame &f) const;
     void paintPromptChrome(QPainter &p, const PaintFrame &f) const;
     void paintFoldIndicator(QPainter &p, const PromptRegion &pr,
                             int regionIndex, int py) const;
     void paintInlineImages(QPainter &p, const PaintFrame &f) const;
     void paintCursor(QPainter &p, const PaintFrame &f) const;
+    // The cell under the painted cursor, and that cell's width in pixels: a
+    // double-width character spans two columns.
+    const Cell &cursorCell() const;
+    int cursorWidth() const;
     void paintSuggestionGhost(QPainter &p, const PaintFrame &f) const;
     void paintPreedit(QPainter &p) const;
     void paintNewOutputMarker(QPainter &p, const PaintFrame &f) const;

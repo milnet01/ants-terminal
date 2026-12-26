@@ -76,10 +76,9 @@ void TerminalWidget::resizeEvent(QResizeEvent *event) {
 - **The scroll bar and the scroll-to-bottom button follow every event.**
   They sit at the widget's edge, so a deferred grid must not strand them.
 - **The PTY window size moves with the grid.** It is still set inside
-  `recalcGridSize`, through the blocking call that
-  `tests/features/threaded_resize_synchronous` pins. The grid and the shell
-  never disagree, and the shell gets one size change per drag instead of
-  one per step.
+  `recalcGridSize`, through a call queued to the parse worker
+  (`tests/features/threaded_resize_synchronous`). The shell gets one size
+  change per drag instead of one per step.
 
 While a size is pending, the widget paints the grid at its old size. A wider
 window shows blank space on the right. A narrower one clips the rightmost

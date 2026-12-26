@@ -864,9 +864,8 @@ bool TerminalWidget::startShell(const QString &workDir, const QString &shell) {
     // Remember the forked PID: shellPid() reads -1 once the child is
     // reaped, and releaseTerminalShell still needs it after exit.
     m_lastShellPid = ptyChildPid();
-    // Ensure PTY matches grid; resize is blocking-queued so the
-    // winsize is set before we return and the next paint fires.
-    resizePty(rows, cols);
+    // Waits, so the PTY has its pixel size before the first paint.
+    resizePty(rows, cols, Qt::BlockingQueuedConnection);
     return true;
 }
 
@@ -1619,10 +1618,7 @@ static uint32_t scalarOrReplacement(uint32_t cp) {
 // time, so a single cached layout serves the run in any colour.
 void TerminalWidget::drawTextRuns(QPainter &p, int px_y) {
     for (const auto &run : m_paintRuns) {
-        const QFont *drawFont = &m_font;
-        if (run.bold && run.italic) drawFont = &m_fontBoldItalic;
-        else if (run.bold) drawFont = &m_fontBold;
-        else if (run.italic) drawFont = &m_fontItalic;
+        const QFont &drawFont = fontFor(run.bold, run.italic);
 
         p.setPen(run.fg);
         int px_x = m_padding + run.startCol * m_cellWidth;
@@ -1661,7 +1657,7 @@ void TerminalWidget::drawTextRuns(QPainter &p, int px_y) {
         // and stores. The cache keeps the ANTS-2100 baseline correction, which
         // pins every run to the shared cell baseline.
         const int variant = (run.bold ? 1 : 0) | (run.italic ? 2 : 0);
-        m_shapedRunCache.draw(p, QPointF(px_x, px_y), runText, variant, *drawFont, m_fontAscent);
+        m_shapedRunCache.draw(p, QPointF(px_x, px_y), runText, variant, drawFont, m_fontAscent);
     }
 }
 
@@ -1832,6 +1828,14 @@ void TerminalWidget::paintInlineImages(QPainter &p, const PaintFrame &f) const {
     }
 }
 
+const Cell &TerminalWidget::cursorCell() const {
+    return cellAtGlobal(m_grid->scrollbackSize() + effectiveCursorRow(), effectiveCursorCol());
+}
+
+int TerminalWidget::cursorWidth() const {
+    return cursorCell().isWideChar ? m_cellWidth * 2 : m_cellWidth;
+}
+
 // Cursor — shape-aware (DECSCUSR: block, underline, bar)
 // Steady cursor shapes always show; blinking shapes respect blink timer
 void TerminalWidget::paintCursor(QPainter &p, const PaintFrame &f) const {
@@ -1844,6 +1848,7 @@ void TerminalWidget::paintCursor(QPainter &p, const PaintFrame &f) const {
     // blinkCursor's partial-update rect).
     int cx = m_padding + effectiveCursorCol() * m_cellWidth;
     int cy = gridTop() + effectiveCursorRow() * m_cellHeight;
+    const int cw = cursorWidth();
     CursorShape shape = m_grid->cursorShape();
 
     // Cursor glow effect (subtle radial glow behind cursor in dark themes)
@@ -1853,7 +1858,7 @@ void TerminalWidget::paintCursor(QPainter &p, const PaintFrame &f) const {
         p.setPen(Qt::NoPen);
         p.setBrush(glow);
         p.drawRoundedRect(cx - kCursorGlowPx, cy - kCursorGlowPx,
-                          m_cellWidth + kCursorGlowPx * 2, m_cellHeight + kCursorGlowPx * 2,
+                          cw + kCursorGlowPx * 2, m_cellHeight + kCursorGlowPx * 2,
                           kCursorGlowPx, kCursorGlowPx);
     }
 
@@ -1865,16 +1870,19 @@ void TerminalWidget::paintCursor(QPainter &p, const PaintFrame &f) const {
             break;
         case CursorShape::BlinkUnderline:
         case CursorShape::SteadyUnderline:
-            p.fillRect(cx, cy + m_cellHeight - 2, m_cellWidth, 2, m_cursorColor);
+            p.fillRect(cx, cy + m_cellHeight - 2, cw, 2, m_cursorColor);
             break;
         default: // Block cursor
-            p.fillRect(cx, cy, m_cellWidth, m_cellHeight, m_cursorColor);
+            p.fillRect(cx, cy, cw, m_cellHeight, m_cursorColor);
             {
                 int cursorGL = f.scrollbackSize + effectiveCursorRow();
                 QString cursorText = cellText(cursorGL, effectiveCursorCol());
                 if (!cursorText.isEmpty()) {
+                    const CellAttrs &attrs = cursorCell().attrs;
+                    p.setFont(fontFor(attrs.bold, attrs.italic));
                     p.setPen(m_grid->defaultBg());
                     p.drawText(cx, cy + m_fontAscent, cursorText);
+                    p.setFont(m_font);
                 }
             }
             break;
@@ -1884,7 +1892,7 @@ void TerminalWidget::paintCursor(QPainter &p, const PaintFrame &f) const {
         QPen outlinePen(m_cursorColor, 1.5);
         p.setPen(outlinePen);
         p.setBrush(Qt::NoBrush);
-        p.drawRect(cx, cy, m_cellWidth - 1, m_cellHeight - 1);
+        p.drawRect(cx, cy, cw - 1, m_cellHeight - 1);
     }
 }
 
@@ -2981,7 +2989,7 @@ void TerminalWidget::blinkCursor() {
     // Cover the glow paintCursor draws around the cell, or the halo outside
     // the cell stays on screen through the blink-off phase.
     update(cx - kCursorGlowPx, cy - kCursorGlowPx,
-           m_cellWidth + kCursorGlowPx * 2, m_cellHeight + kCursorGlowPx * 2);
+           cursorWidth() + kCursorGlowPx * 2, m_cellHeight + kCursorGlowPx * 2);
 }
 
 void TerminalWidget::smoothScrollStep() {
@@ -3861,6 +3869,9 @@ void TerminalWidget::scrollToGlobalLine(int line) {
 
 void TerminalWidget::forceRecalcSize() {
     recalcGridSize();
+    // Always waits, even when the grid's size did not change: an earlier
+    // resize may still be queued on the worker, ahead of this call.
+    resizePty(m_grid->rows(), m_grid->cols(), Qt::BlockingQueuedConnection);
 }
 
 QSize TerminalWidget::gridMargins() const {
@@ -3940,7 +3951,7 @@ void TerminalWidget::recalcGridSize() {
         if (m_exporter && cols != m_grid->cols())
             finishExport(false, tr("the terminal was resized"));
         resizeGrid(rows, cols);
-        resizePty(rows, cols);
+        resizePty(rows, cols, Qt::QueuedConnection);
         // Invalidate the frozen-view snapshot: its row/col dimensions
         // no longer match the live grid, and the grid's reflow may
         // have moved content between screen and scrollback in ways the
@@ -3960,7 +3971,7 @@ void TerminalWidget::recalcGridSize() {
         }
         if (m_searchRe) performSearch();  // the matches hold old line numbers
     } else if (ptyPixelsFor(rows, cols) != m_ptyPixels) {
-        resizePty(rows, cols);  // ANTS-7203 — same cells, new font size
+        resizePty(rows, cols, Qt::QueuedConnection);  // ANTS-7203 — same cells, new font size
     }
     positionScrollBar();
     updateScrollBar();
@@ -3973,14 +3984,10 @@ QSize TerminalWidget::ptyPixelsFor(int rows, int cols) const {
     return {px(cols * m_cellWidth * dpr), px(rows * m_cellHeight * dpr)};
 }
 
-void TerminalWidget::resizePty(int rows, int cols) {
+void TerminalWidget::resizePty(int rows, int cols, Qt::ConnectionType wait) {
     if (!m_vtStream) return;
     m_ptyPixels = ptyPixelsFor(rows, cols);
-    // Blocking-queued so the PTY winsize is updated before the next paint.
-    // The worker is typically idle waiting on QSocketNotifier, so the block
-    // is sub-ms; worst case it waits for one batch to finish parsing.
-    // Resize correctness > latency.
-    QMetaObject::invokeMethod(m_vtStream, "resize", Qt::BlockingQueuedConnection,
+    QMetaObject::invokeMethod(m_vtStream, "resize", wait,
                               Q_ARG(int, rows), Q_ARG(int, cols),
                               Q_ARG(int, m_ptyPixels.width()),
                               Q_ARG(int, m_ptyPixels.height()));

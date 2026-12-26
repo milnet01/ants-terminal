@@ -35,9 +35,9 @@
 //   semantics. Exception: bytes written while a paste is still being fed
 //   wait behind it, and are dropped with it if the PTY's write queue
 //   overflows (ANTS-5075).
-// - Resize atomicity: `resize()` is invoked with Qt::BlockingQueuedConnection
-//   so the PTY's winsize is updated before `resizeEvent` returns on the
-//   GUI side. The next paint always sees consistent geometry.
+// - Resize ordering: `resize()` goes through the same event queue, so a write
+//   sent after a resize reaches the PTY after it. The GUI queues an ordinary
+//   resize and waits only in startShell and forceRecalcSize.
 
 #include "vtparser.h"
 #include "inlineimagedecode.h"  // ANTS-1061
@@ -260,8 +260,7 @@ public slots:
     // past that cap it is dropped with a warning (ANTS-5415, ANTS-7256).
     // Invoke via Qt::QueuedConnection.
     void writePaste(const QByteArray &data);
-    // Resize the PTY winsize. Invoke via Qt::BlockingQueuedConnection
-    // from GUI so the next paint reflects new geometry.
+    // Resize the PTY winsize. Invoke through TerminalWidget::resizePty.
     void resize(int rows, int cols, int xpixel, int ypixel);
     // GUI acknowledges it has processed one batch. Decrements in-flight
     // counter and re-enables the read notifier if it was paused.

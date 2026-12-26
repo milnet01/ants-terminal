@@ -2781,6 +2781,10 @@ if(ANTS_TESTS)
                 tests/features/list_row_hover_text/test_list_row_hover_text.cpp
                 # ANTS-3456 — a window drag re-sizes the grid once it settles.
                 tests/features/resize_reflow_coalesced/test_resize_reflow_coalesced.cpp
+                # ANTS-4286 — the cursor on a double-width character.
+                tests/features/cursor_wide_char/test_cursor_wide_char.cpp
+                # ANTS-1781 — a resize while the parse worker is busy.
+                tests/features/threaded_resize_synchronous/test_threaded_resize_live.cpp
                 # ANTS-3464 — output redraws only the rows it changed.
                 tests/features/output_damage_rows/test_output_damage_rows.cpp
                 # The scrolled-up viewport on a real headless widget.
