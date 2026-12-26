@@ -10,6 +10,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -35,14 +36,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
 bool appendToFile(const QString &path, const QByteArray &body) {
     QFile f(path);
@@ -50,12 +44,6 @@ bool appendToFile(const QString &path, const QByteArray &body) {
     const bool ok = (f.write(body) == body.size());
     f.close();
     return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
 }
 
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
@@ -217,7 +205,7 @@ TEST(RoadmapDivergenceGuard, RefusesRatherThanDropping) {
 
     const QString roadmap = root + QStringLiteral("/ROADMAP.md");
     ASSERT_TRUE(appendToFile(roadmap, QByteArray(kHandFiled)));
-    const QByteArray before = readAll(roadmap);
+    const QByteArray before = ants_test::slurpBytes(roadmap);
 
     const QJsonObject resp = runFlip(flipReq(root));
 
@@ -237,7 +225,7 @@ TEST(RoadmapDivergenceGuard, RefusesRatherThanDropping) {
                 error.contains(QStringLiteral("re-imports every item")))
         << error.toStdString();
 
-    EXPECT_EQ(readAll(roadmap), before)
+    EXPECT_EQ(ants_test::slurpBytes(roadmap), before)
         << "the refusal must not have rewritten the file";
     EXPECT_EQ(statusOf(QStringLiteral("DEMO-0007"), projectId),
               QStringLiteral("planned"))
@@ -288,7 +276,7 @@ TEST(RoadmapDivergenceGuard, ConvergedStoreStillPublishes) {
         << resp.value(QStringLiteral("error")).toString().toStdString();
     EXPECT_EQ(statusOf(QStringLiteral("DEMO-0007"), projectId),
               QStringLiteral("shipped"));
-    EXPECT_TRUE(readAll(root + QStringLiteral("/ROADMAP.md"))
+    EXPECT_TRUE(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md"))
                     .contains("\xE2\x9C\x85 [DEMO-0007]"));
 }
 
@@ -303,7 +291,7 @@ TEST(RoadmapDivergenceGuard, CaseVariantIdIsNotADrop) {
     ASSERT_FALSE(root.isEmpty());
 
     const QString roadmap = root + QStringLiteral("/ROADMAP.md");
-    QByteArray edited = readAll(roadmap);
+    QByteArray edited = ants_test::slurpBytes(roadmap);
     ASSERT_TRUE(edited.contains("[DEMO-0003]"));
     edited.replace("[DEMO-0003]", "[demo-0003]");
     ASSERT_TRUE(writeFile(roadmap, edited));
@@ -312,7 +300,7 @@ TEST(RoadmapDivergenceGuard, CaseVariantIdIsNotADrop) {
 
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << resp.value(QStringLiteral("error")).toString().toStdString();
-    EXPECT_TRUE(readAll(roadmap).contains("[DEMO-0003]"));
+    EXPECT_TRUE(ants_test::slurpBytes(roadmap).contains("[DEMO-0003]"));
 }
 
 // ---------------------------------------------------------------- INV-4 -----
@@ -359,7 +347,7 @@ TEST(RoadmapDivergenceGuard, PassHeadingIdsAreOwned) {
         const QString roadmap = root + QStringLiteral("/ROADMAP.md");
         ASSERT_TRUE(appendToFile(roadmap,
             "\n#### Pass 9.9 A hand-added pass\n- **Status**: todo\n"));
-        const QByteArray before = readAll(roadmap);
+        const QByteArray before = ants_test::slurpBytes(roadmap);
         QJsonObject req = flipReq(root);
         req[QStringLiteral("id")] = QStringLiteral("PASS-4-1");
         const QJsonObject resp = runFlip(req);
@@ -368,7 +356,7 @@ TEST(RoadmapDivergenceGuard, PassHeadingIdsAreOwned) {
             << QJsonDocument(resp).toJson().toStdString();
         EXPECT_TRUE(resp.value(QStringLiteral("error")).toString()
                         .contains(QStringLiteral("PASS-9-9")));
-        EXPECT_EQ(readAll(roadmap), before);
+        EXPECT_EQ(ants_test::slurpBytes(roadmap), before);
     }
 
     const auto bullets = RoadmapParse::parseBullets(QStringLiteral(

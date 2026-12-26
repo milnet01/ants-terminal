@@ -74,5 +74,5 @@ env_is ants-terminal "|" "no XDG_RUNTIME_DIR, no shim"
 ANTS_OPENSSL3_DIRS="$tmp/nossl" "$tmp/AppRun" >/dev/null
 env_is ants-terminal "|" "no OpenSSL 3, no shim"
 
-[ "$fail" -eq 0 ] && echo "PASS: appimage AppRun dispatch"
+[ "$fail" -eq 0 ]
 exit "$fail"

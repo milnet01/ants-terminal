@@ -9,6 +9,9 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
+
 namespace {
 
 void writeFile(const QString &path, const QByteArray &bytes) {
@@ -18,26 +21,10 @@ void writeFile(const QString &path, const QByteArray &bytes) {
     f.write(bytes);
 }
 
-QString readSource(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
-
 // Brace-balanced body from the first `{` after the signature.
 QString functionBody(const QString &src, const QString &signature) {
-    const int start = src.indexOf(signature);
-    if (start < 0) return QString();
-    const int braceStart = src.indexOf(QChar('{'), start);
-    if (braceStart < 0) return QString();
-    int depth = 1;
-    int i = braceStart + 1;
-    while (i < src.size() && depth > 0) {
-        if (src.at(i) == QChar('{')) ++depth;
-        else if (src.at(i) == QChar('}')) --depth;
-        ++i;
-    }
-    return src.mid(braceStart, i - braceStart);
+    return QString::fromStdString(
+        ants_test::slurpFunctionBody(src.toStdString(), signature.toStdString()));
 }
 
 }  // namespace
@@ -141,7 +128,7 @@ TEST(ShellHistoryTail, Inv6RepeatRanksByLatestUse) {
 
 // INV-4 — the widget hands the read to a worker.
 TEST(ShellHistoryTail, Inv4WidgetLoadsOnAWorker) {
-    const QString body = functionBody(readSource(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH)),
+    const QString body = functionBody(ants_test::slurpQString(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH)),
                                       QStringLiteral("void TerminalWidget::loadHistory()"));
     ASSERT_FALSE(body.isEmpty()) << "loadHistory not found";
     EXPECT_TRUE(body.contains(QStringLiteral("runOnGlobalPool(")))

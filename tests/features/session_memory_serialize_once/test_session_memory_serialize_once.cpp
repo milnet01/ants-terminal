@@ -12,6 +12,8 @@
 #include <QStringLiteral>
 #include <QTemporaryDir>
 
+#include "../../_support/testfiles.h"
+
 namespace SME = SessionMemoryEngine;
 
 namespace {
@@ -21,12 +23,6 @@ struct Workspace {
     QString root() const { return td.path(); }
     bool valid() const { return td.isValid(); }
 };
-
-QByteArray slurpStore(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
 
 }  // namespace
 
@@ -50,7 +46,7 @@ TEST(SessionMemorySerializeOnce, TotalBytesMatchesDiskAfterSet) {
         ws.root());
     ASSERT_TRUE(r.ok) << "Set failed: " << r.error.toStdString();
 
-    const QByteArray onDisk = slurpStore(r.path);
+    const QByteArray onDisk = ants_test::slurpBytes(r.path);
     ASSERT_FALSE(onDisk.isEmpty()) << "on-disk store empty";
     EXPECT_EQ(r.totalBytes, onDisk.size())
         << "totalBytes (" << r.totalBytes
@@ -79,7 +75,7 @@ TEST(SessionMemorySerializeOnce, TotalBytesMatchesDiskAfterDelete) {
     ASSERT_TRUE(r.ok) << "Delete failed: " << r.error.toStdString();
     ASSERT_TRUE(r.found) << "k1 was seeded and should have been found";
 
-    const QByteArray onDisk = slurpStore(r.path);
+    const QByteArray onDisk = ants_test::slurpBytes(r.path);
     ASSERT_FALSE(onDisk.isEmpty()) << "on-disk store empty post-delete";
     EXPECT_EQ(r.totalBytes, onDisk.size())
         << "totalBytes (" << r.totalBytes
@@ -104,7 +100,7 @@ TEST(SessionMemorySerializeOnce, DeleteAbsentKeyTotalBytesUnchanged) {
     ASSERT_TRUE(r.ok);
     EXPECT_FALSE(r.found) << "never-set key should report found=false";
 
-    const QByteArray onDisk = slurpStore(r.path);
+    const QByteArray onDisk = ants_test::slurpBytes(r.path);
     EXPECT_EQ(r.totalBytes, onDisk.size())
         << "had=false arm must still report totalBytes equal to disk";
 }

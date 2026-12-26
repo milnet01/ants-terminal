@@ -18,6 +18,7 @@
 // old code and prove nothing.
 
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "config.h"
 #include "feedbackfile.h"    // ANTS-4513 INV-12 — the pre-store count
@@ -38,14 +39,7 @@
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
 QByteArray corpusFile() {
     return "<!-- ants-mcp-feedback: 2 -->\n"

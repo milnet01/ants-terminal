@@ -16,6 +16,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QFile>
 #include <QSignalSpy>
@@ -42,9 +43,7 @@ std::string between(const std::string &src, const std::string &begin,
     return src.substr(b, e - b);
 }
 
-bool contains(const std::string &h, const std::string &n) {
-    return h.find(n) != std::string::npos;
-}
+using ants_test::contains;
 
 // A shell-less TerminalWidget fed bytes the way the PTY path feeds them, with
 // spies on the question signals. Ten rows, inside the scan's lookback.

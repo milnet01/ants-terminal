@@ -6,6 +6,7 @@
 #include "falseposledger.h"
 #include "remotecontrol.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <gtest/gtest.h>
 #include <QByteArray>
@@ -21,12 +22,6 @@
 #include <unistd.h>  // ::symlink
 
 namespace {
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
 
 QString ledgerPath(const QTemporaryDir &d) {
     return d.path() + QStringLiteral("/.ants_review_falsepos.jsonl");
@@ -103,7 +98,7 @@ TEST(AuditFalseposLog, EnvelopeAndByteCount) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     RemoteControl rc(nullptr);
     const QString p = ledgerPath(dir);
-    const qint64 before = readAll(p).size();  // 0 (absent)
+    const qint64 before = ants_test::slurpBytes(p).size();  // 0 (absent)
     const QJsonObject env = rc.cmdAuditFalseposLog(baseReq(dir)).object();
     ASSERT_TRUE(env.value("ok").toBool());
     EXPECT_TRUE(env.contains("path"));
@@ -111,7 +106,7 @@ TEST(AuditFalseposLog, EnvelopeAndByteCount) {
     EXPECT_TRUE(env.contains("timestamp"));
     EXPECT_TRUE(env.contains("review_kind"));
     const qint64 appended = env.value("bytes_appended").toInteger();
-    const qint64 after = readAll(p).size();
+    const qint64 after = ants_test::slurpBytes(p).size();
     EXPECT_GT(appended, 0);
     EXPECT_EQ(after - before, appended);
 
@@ -149,13 +144,13 @@ TEST(AuditFalseposLog, AppendIsStrictSuffix) {
 
     ASSERT_TRUE(rc.cmdAuditFalseposLog(baseReq(dir)).object()
                     .value("ok").toBool());
-    const QByteArray afterA = readAll(p);
+    const QByteArray afterA = ants_test::slurpBytes(p);
 
     QJsonObject reqB = baseReq(dir);
     reqB["claim"] = "second finding";
     const QJsonObject envB = rc.cmdAuditFalseposLog(reqB).object();
     ASSERT_TRUE(envB.value("ok").toBool());
-    const QByteArray afterB = readAll(p);
+    const QByteArray afterB = ants_test::slurpBytes(p);
 
     EXPECT_TRUE(afterB.startsWith(afterA)) << "prior bytes must be preserved";
     EXPECT_EQ(afterB.size() - afterA.size(),
@@ -184,7 +179,7 @@ TEST(AuditFalseposLog, SelfHealsTornTail) {
     const auto entries = ants::falsepos::loadEntries(dir.path());
     EXPECT_EQ(entries.size(), 2);
     // The leading \n of the new record terminated the orphan line.
-    const QByteArray on = readAll(p);
+    const QByteArray on = ants_test::slurpBytes(p);
     EXPECT_TRUE(on.contains("\"torn\n") || on.contains("torn\n"))
         << "leading newline must terminate the orphan";
 }
@@ -203,7 +198,7 @@ TEST(AuditFalseposLog, Ants7966NoBlankLinesBetweenRecords) {
     ASSERT_TRUE(rc.cmdAuditFalseposLog(batch).object().value("ok").toBool());
     ASSERT_TRUE(rc.cmdAuditFalseposLog(baseReq(dir)).object().value("ok").toBool());
 
-    const QByteArray on = readAll(ledgerPath(dir));
+    const QByteArray on = ants_test::slurpBytes(ledgerPath(dir));
     EXPECT_FALSE(on.startsWith('\n')) << "blank first line";
     EXPECT_FALSE(on.contains("\n\n")) << "blank line between records";
     EXPECT_EQ(on.count('\n'), 3);
@@ -221,7 +216,7 @@ TEST(AuditFalseposLog, EmbeddedNewlineEscaped) {
 
     // Exactly one JSON line (the record): file is json+"\n", so splitting
     // on '\n' yields one non-empty physical line.
-    const QByteArray on = readAll(ledgerPath(dir));
+    const QByteArray on = ants_test::slurpBytes(ledgerPath(dir));
     int nonEmpty = 0;
     for (const QByteArray &ln : on.split('\n'))
         if (!ln.trimmed().isEmpty()) ++nonEmpty;
@@ -374,7 +369,7 @@ TEST(AuditFalseposLog, NonRegularPathRefused) {
         EXPECT_EQ(rc.cmdAuditFalseposLog(baseReq(dir)).object()
                       .value("code").toString(),
                   "write_failed");
-        EXPECT_EQ(readAll(target), QByteArray("orig"))
+        EXPECT_EQ(ants_test::slurpBytes(target), QByteArray("orig"))
             << "symlink target must not be written through";
     }
 }
@@ -395,7 +390,7 @@ TEST(AuditFalseposLog, Ants7927RemoveAndReplaceTouchOneRecord) {
     { QFile f(ledgerPath(dir)); ASSERT_TRUE(f.open(QIODevice::Append)); f.write("{torn\n"); }
     log("stale claim", "audit");
     log("stale claim", "cold-eyes");
-    const QList<QByteArray> lines = readAll(ledgerPath(dir)).split('\n');
+    const QList<QByteArray> lines = ants_test::slurpBytes(ledgerPath(dir)).split('\n');
 
     const auto call = [&](const char *op, QJsonObject extra) {
         extra["caller_cwd"] = dir.path();
@@ -403,10 +398,10 @@ TEST(AuditFalseposLog, Ants7927RemoveAndReplaceTouchOneRecord) {
         if (!extra.contains("review_kind")) extra["review_kind"] = "audit";
         return rc.cmdAuditFalseposLog(extra).object();
     };
-    const QByteArray before = readAll(ledgerPath(dir));
+    const QByteArray before = ants_test::slurpBytes(ledgerPath(dir));
     const QJsonObject preview = call("remove", {{"claim", "stale claim"}, {"dry_run", true}});
     EXPECT_TRUE(preview.value("ok").toBool()) << preview.value("error").toString().toStdString();
-    EXPECT_EQ(before, readAll(ledgerPath(dir))) << "a dry run writes nothing";
+    EXPECT_EQ(before, ants_test::slurpBytes(ledgerPath(dir))) << "a dry run writes nothing";
 
     const QJsonObject replaced = call("replace", {{"claim", "stale claim"}, {"new_claim", "newer claim"},
                                                   {"rationale", "the guard moved"}, {"timestamp", "2026-01-02"}});
@@ -426,7 +421,7 @@ TEST(AuditFalseposLog, Ants7927RemoveAndReplaceTouchOneRecord) {
     EXPECT_EQ(2, removed.value("records").toInt());
     QList<QByteArray> want = lines;
     want.removeAt(2);
-    EXPECT_EQ(want.join('\n'), readAll(ledgerPath(dir)));
+    EXPECT_EQ(want.join('\n'), ants_test::slurpBytes(ledgerPath(dir)));
 }
 
 // ANTS-7927 — nothing is written on a claim that is not there, one logged
@@ -442,12 +437,12 @@ TEST(AuditFalseposLog, Ants7927RewriteRefusals) {
     EXPECT_EQ("not_found", code("remove", "anything")) << "no ledger";
     EXPECT_FALSE(QFile::exists(ledgerPath(dir)));
     for (int i = 0; i < 2; ++i) ASSERT_TRUE(rc.cmdAuditFalseposLog(baseReq(dir)).object().value("ok").toBool());
-    const QByteArray before = readAll(ledgerPath(dir));
+    const QByteArray before = ants_test::slurpBytes(ledgerPath(dir));
     const QByteArray claim = baseReq(dir).value("claim").toString().toUtf8();
     EXPECT_EQ("record_ambiguous", code("remove", claim.constData()));
     EXPECT_EQ("not_found", code("replace", "no such claim"));
     EXPECT_EQ("bad_args", code("remove", ""));
     EXPECT_EQ("bad_mode", code("purge", claim.constData()));
     EXPECT_EQ("bad_op_combo", code("remove", claim.constData(), "rationale"));
-    EXPECT_EQ(before, readAll(ledgerPath(dir)));
+    EXPECT_EQ(before, ants_test::slurpBytes(ledgerPath(dir)));
 }

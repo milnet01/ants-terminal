@@ -13,15 +13,14 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <string>
 #include <vector>
 
 namespace {
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // Every start offset of `needle` in `hay`, non-overlapping.
 std::vector<size_t> findAll(const std::string &hay, const std::string &needle) {

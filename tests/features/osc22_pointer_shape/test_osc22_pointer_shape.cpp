@@ -5,6 +5,7 @@
 #include "terminalgrid.h"
 #include "vtparser.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <gtest/gtest.h>
 
@@ -25,9 +26,7 @@ struct Harness {
     void osc22(const std::string &spec) { feed("\x1b]22;" + spec + "\x1b\\"); }
 };
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 }  // namespace
 

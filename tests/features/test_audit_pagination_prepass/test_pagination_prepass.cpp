@@ -6,6 +6,7 @@
 
 #include "testauditengine.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QDir>
 #include <QFile>
@@ -21,14 +22,7 @@
 
 namespace {
 
-bool writeFile(const QString &path, const QString &body) {
-    QFileInfo fi(path);
-    QDir().mkpath(fi.absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    QTextStream ts(&f); ts << body;
-    return true;
-}
+using ants_test::writeFile;
 
 // A pytest project: pyproject.toml signal file + 8 test files, each
 // carrying `time.sleep(` so the `sleep_call` pre-pass pattern hits every
@@ -44,9 +38,7 @@ QString scaffoldPytestSuite(const QString &root) {
     return root;
 }
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 }  // namespace
 

@@ -12,6 +12,7 @@
 #include "roadmapmigrateverb.h"
 #include "roadmapstore.h"
 #include "../../_support/roadmapstoreaccess.h"
+#include "../../_support/testfiles.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -253,14 +254,6 @@ namespace {
 // Deliberately a local copy of roadmap_migrate_verb's fixture rather than a
 // shared header: these two suites pin different contracts, and a shared fixture
 // makes a change made for one of them quietly alter the other's subject.
-bool writeFileAt(const QString &path, const QByteArray &bytes) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false;
-    return f.write(bytes) == bytes.size();
-}
-
 QString makeProjectRoot(const QTemporaryDir &dir, const QString &leaf) {
     const QString root = dir.filePath(leaf);
     const QByteArray md =
@@ -274,7 +267,7 @@ QString makeProjectRoot(const QTemporaryDir &dir, const QString &leaf) {
         "  Layman: A thing.\n"
         "  Kind: implement.\n"
         "  Source: test.\n";
-    if (!writeFileAt(root + QStringLiteral("/ROADMAP.md"), md))
+    if (!ants_test::writeFile(root + QStringLiteral("/ROADMAP.md"), md))
         return QString();
     return QFileInfo(root).canonicalFilePath();
 }
@@ -371,7 +364,7 @@ TEST(RoadmapMigrateBackup, Inv8FailedSnapshotRefusesAndMigratesNothing) {
     const QString storePath = dir.filePath(QStringLiteral("store.sqlite"));
 
     const QString blocker = dir.filePath(QStringLiteral("blocker"));
-    ASSERT_TRUE(writeFileAt(blocker, QByteArrayLiteral("not a directory")));
+    ASSERT_TRUE(ants_test::writeFile(blocker, QByteArrayLiteral("not a directory")));
 
     auto req = migrateRequest(root);
     req.backupTo = blocker + QStringLiteral("/nested/pre-migrate.sqlite");
@@ -469,7 +462,7 @@ TEST(RoadmapMigrateBackup, Inv12FailedFolderFallsBackBesideTheStore) {
     ASSERT_TRUE(QDir().mkpath(QFileInfo(storePath).absolutePath()));
     const QString snaps = dir.filePath(QStringLiteral("snaps"));
     ASSERT_TRUE(QDir().mkpath(snaps));
-    ASSERT_TRUE(writeFileAt(snaps + QStringLiteral("/pre-migrate.sqlite"),
+    ASSERT_TRUE(ants_test::writeFile(snaps + QStringLiteral("/pre-migrate.sqlite"),
                             QByteArrayLiteral("not a database")));
 
     auto req = migrateRequest(root);
@@ -496,9 +489,9 @@ TEST(RoadmapMigrateBackup, Inv12BothSnapshotsFailingRefusesTheMigration) {
     ASSERT_FALSE(root.isEmpty());
     const QString storePath = dir.filePath(QStringLiteral("store/store.sqlite"));
     const QString snaps = dir.filePath(QStringLiteral("snaps"));
-    ASSERT_TRUE(writeFileAt(snaps + QStringLiteral("/pre-migrate.sqlite"),
+    ASSERT_TRUE(ants_test::writeFile(snaps + QStringLiteral("/pre-migrate.sqlite"),
                             QByteArrayLiteral("not a database")));
-    ASSERT_TRUE(writeFileAt(besideStore(storePath),
+    ASSERT_TRUE(ants_test::writeFile(besideStore(storePath),
                             QByteArrayLiteral("not a database")));
 
     auto req = migrateRequest(root);

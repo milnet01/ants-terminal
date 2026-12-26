@@ -26,6 +26,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <gtest/gtest.h>
 
@@ -59,18 +60,6 @@ ANTS_TEST_SCOPE();
 namespace {
 
 using SelfUpdate::VerifyError;
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
-
-bool writeAll(const QString &path, const QByteArray &b) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return f.write(b) == b.size();
-}
 
 QString show(const QByteArray &b) {
     return QString::fromUtf8(b.left(200)).replace(QLatin1Char('\n'), QStringLiteral("\\n"));
@@ -150,8 +139,8 @@ KeyPair makeKeyPair(const QString &dir, const QString &tag) {
                        {QStringLiteral("pkey"), QStringLiteral("-in"), k.privPath,
                         QStringLiteral("-pubout"), QStringLiteral("-out"), k.pubPath});
     if (p.exitCode != 0) { k.why = QStringLiteral("openssl pkey -pubout failed: ") + show(p.err); return k; }
-    k.privPem = readAll(k.privPath);
-    k.pubPem = readAll(k.pubPath);
+    k.privPem = ants_test::slurpBytes(k.privPath);
+    k.pubPem = ants_test::slurpBytes(k.pubPath);
     k.ok = !k.privPem.isEmpty() && !k.pubPem.isEmpty();
     if (!k.ok) k.why = QStringLiteral("key files empty");
     return k;
@@ -162,7 +151,7 @@ QByteArray signBytes(const KeyPair &k, const QString &dir, const QByteArray &dat
     const QString in = dir + QStringLiteral("/sign.in");
     const QString out = dir + QStringLiteral("/sign.out");
     QFile::remove(out);
-    writeAll(in, data);
+    ants_test::writeFile(in, data);
     ProcResult r = runProcess(QStringLiteral("openssl"),
                        {QStringLiteral("pkeyutl"), QStringLiteral("-sign"), QStringLiteral("-rawin"),
                         QStringLiteral("-inkey"), k.privPath, QStringLiteral("-in"), in,
@@ -171,7 +160,7 @@ QByteArray signBytes(const KeyPair &k, const QString &dir, const QByteArray &dat
         if (why) *why = QStringLiteral("openssl pkeyutl -sign -rawin failed: ") + show(r.err);
         return {};
     }
-    return readAll(out);
+    return ants_test::slurpBytes(out);
 }
 
 QByteArray manifestJson(const QString &version, const QString &asset, qint64 size,
@@ -318,7 +307,7 @@ bool makeFixture(Fixture &f, std::string *skip) {
     f.dir = f.tmp.path() + QStringLiteral("/app");
     QDir().mkpath(f.dir);
     f.target = f.dir + QStringLiteral("/My Ants.AppImage");
-    writeAll(f.target, f.oldBytes);
+    ants_test::writeFile(f.target, f.oldBytes);
     ::chmod(f.target.toLocal8Bit().constData(), 0700);
     // An old mtime, so "unchanged" cannot be satisfied by a same-second rewrite.
     QFile tf(f.target);
@@ -350,7 +339,7 @@ SelfUpdate::VerifyResult accept(SelfUpdate::Session &s, Fixture &f, const QByteA
 
 void checkMismatchLeavesOriginal(Fixture &f, const char *label, const QByteArray &declared,
                                  const QByteArray &delivered) {
-    const QByteArray before = readAll(f.target);
+    const QByteArray before = ants_test::slurpBytes(f.target);
     const QDateTime mtime = QFileInfo(f.target).lastModified();
     const unsigned mode = modeOf(f.target);
     const QStringList listing = listDir(f.dir);
@@ -371,7 +360,7 @@ void checkMismatchLeavesOriginal(Fixture &f, const char *label, const QByteArray
         expect(!finished, label, QStringLiteral("finish() succeeded on a mismatching download (%1)").arg(label));
         expect(!s.error().isEmpty(), label, QStringLiteral("no error reported for a refused download"));
     }
-    expect(readAll(f.target) == before, label, QStringLiteral("target bytes changed (%1)").arg(label));
+    expect(ants_test::slurpBytes(f.target) == before, label, QStringLiteral("target bytes changed (%1)").arg(label));
     expect(QFileInfo(f.target).lastModified() == mtime, label,
            QStringLiteral("target mtime changed: %1 -> %2").arg(mtime.toString(), QFileInfo(f.target).lastModified().toString()));
     expect(modeOf(f.target) == mode, label,
@@ -511,7 +500,7 @@ TEST(SelfUpdate, SwapInPlace) {
         s.write(f.newBytes.mid(1000));
         expect(s.finish(), "INV-3 finish()", QStringLiteral("failed: %1").arg(s.error()));
     }
-    const QByteArray now = readAll(f.target);
+    const QByteArray now = ants_test::slurpBytes(f.target);
     expect(now == f.newBytes, "INV-3 target holds the new bytes",
            QStringLiteral("expected %1 bytes, got %2 (sha %3)")
                .arg(f.newBytes.size()).arg(now.size()).arg(QString::fromLatin1(sha256Hex(now))));
@@ -549,7 +538,7 @@ TEST(SelfUpdate, Ants6474FailedSyncKeepsTheOriginal) {
     }
     EXPECT_EQ(synced, 1) << "the download is synced once before the swap";
     EXPECT_FALSE(finished);
-    EXPECT_EQ(readAll(f.target), f.oldBytes) << "the program file is unchanged";
+    EXPECT_EQ(ants_test::slurpBytes(f.target), f.oldBytes) << "the program file is unchanged";
     EXPECT_FALSE(QFileInfo::exists(tempPath)) << tempPath.toStdString();
 }
 
@@ -602,10 +591,10 @@ TEST(SelfUpdate, Ants7335SyncOnAWorkerInstalls) {
         std::thread([&] { rc = SelfUpdate::Session::syncFile(fd); err = errno; ::close(fd); }).join();
         EXPECT_TRUE(s.install(rc, err)) << s.error().toStdString();
     }
-    EXPECT_EQ(readAll(f.target), f.newBytes);
+    EXPECT_EQ(ants_test::slurpBytes(f.target), f.newBytes);
     EXPECT_EQ(modeOf(f.target), 0755);
 
-    const QString dlg = QString::fromUtf8(readAll(QString::fromUtf8(SRC_UPDATEDIALOG_CPP_PATH)));
+    const QString dlg = QString::fromUtf8(ants_test::slurpBytes(QString::fromUtf8(SRC_UPDATEDIALOG_CPP_PATH)));
     const qsizetype at = dlg.indexOf(QStringLiteral("void UpdateDialog::fetchAppImage("));
     const qsizetype end = dlg.indexOf(QStringLiteral("\nvoid UpdateDialog::"), at + 1);
     ASSERT_GE(at, 0);
@@ -619,7 +608,7 @@ TEST(SelfUpdate, Ants7335SyncOnAWorkerInstalls) {
 // ANTS-5843 — a refused download address says so; a session that was never
 // started has no error to show.
 TEST(SelfUpdate, Ants5843RefusedUrlHasItsOwnMessage) {
-    const QString dlg = QString::fromUtf8(readAll(QString::fromUtf8(SRC_UPDATEDIALOG_CPP_PATH)));
+    const QString dlg = QString::fromUtf8(ants_test::slurpBytes(QString::fromUtf8(SRC_UPDATEDIALOG_CPP_PATH)));
     const qsizetype at = dlg.indexOf(QStringLiteral("void UpdateDialog::fetchAppImage("));
     ASSERT_GE(at, 0);
     const QString body = dlg.mid(at, dlg.indexOf(QStringLiteral("\nvoid UpdateDialog::"), at + 1) - at);
@@ -658,8 +647,8 @@ TEST(SelfUpdate, InstallKind) {
     QDir().mkpath(ro);
     const QString rwFile = rw + QStringLiteral("/a.AppImage");
     const QString roFile = ro + QStringLiteral("/b.AppImage");
-    writeAll(rwFile, "x");
-    writeAll(roFile, "x");
+    ants_test::writeFile(rwFile, "x");
+    ants_test::writeFile(roFile, "x");
     ModeGuard g{ro};
     ::chmod(ro.toLocal8Bit().constData(), 0555);
 
@@ -712,7 +701,7 @@ TEST(SelfUpdate, HttpsOnly) {
                .arg(policy.toInt()).arg(int(policy.isValid())));
 
     // Source check: the updater's own code names the policy outside comments.
-    const QString src = stripCppComments(QString::fromUtf8(readAll(QString::fromUtf8(SRC_SELFUPDATE_CPP_PATH))));
+    const QString src = stripCppComments(QString::fromUtf8(ants_test::slurpBytes(QString::fromUtf8(SRC_SELFUPDATE_CPP_PATH))));
     expect(!src.isEmpty(), "INV-5 source readable", QString::fromUtf8(SRC_SELFUPDATE_CPP_PATH));
     expect(src.contains(QStringLiteral("NoLessSafeRedirectPolicy")) &&
                src.contains(QStringLiteral("RedirectPolicyAttribute")),
@@ -814,7 +803,7 @@ TEST(SelfUpdate, PipelineSignatureRoundTrip) {
     expect_reset();
     // Arm 2 first: the embedded key is the committed file, and non-empty.
     {
-        const QByteArray committed = readAll(QString::fromUtf8(PUBKEY_PEM_PATH));
+        const QByteArray committed = ants_test::slurpBytes(QString::fromUtf8(PUBKEY_PEM_PATH));
         const QByteArray embedded = SelfUpdate::embeddedPublicKeyPem();
         expect(!committed.isEmpty(), "INV-8 committed key readable", QString::fromUtf8(PUBKEY_PEM_PATH));
         expect(!embedded.isEmpty(), "INV-8 embedded key is non-empty", QStringLiteral("embeddedPublicKeyPem() is empty"));
@@ -838,7 +827,7 @@ TEST(SelfUpdate, PipelineSignatureRoundTrip) {
     const QString version = QStringLiteral("0.8.0");
     const QString image = tmp.path() + QLatin1Char('/') + versionedAsset(version);
     const QByteArray bytes = payload(3, 4096);
-    writeAll(image, bytes);
+    ants_test::writeFile(image, bytes);
 
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.insert(QStringLiteral("ANTS_UPDATE_SIGNING_KEY"), QString::fromUtf8(kp.privPem));
@@ -846,8 +835,8 @@ TEST(SelfUpdate, PipelineSignatureRoundTrip) {
                                {QString::fromUtf8(SIGN_SCRIPT_PATH), image, version, kp.pubPath}, &env);
     expect(run.exitCode == 0, "INV-8 the script exits 0",
            QStringLiteral("exit %1; stderr: %2").arg(run.exitCode).arg(show(run.err)));
-    const QByteArray manifest = readAll(image + QStringLiteral(".manifest"));
-    const QByteArray sig = readAll(image + QStringLiteral(".manifest.sig"));
+    const QByteArray manifest = ants_test::slurpBytes(image + QStringLiteral(".manifest"));
+    const QByteArray sig = ants_test::slurpBytes(image + QStringLiteral(".manifest.sig"));
     expect(!manifest.isEmpty(), "INV-8 .manifest written beside the AppImage", image + QStringLiteral(".manifest"));
     expect(sig.size() == 64, "INV-8 .manifest.sig is the raw 64-byte signature",
            QStringLiteral("got %1 bytes").arg(sig.size()));
@@ -865,9 +854,9 @@ TEST(SelfUpdate, PipelineSignatureRoundTrip) {
     // Without the secret the script refuses, names the variable and writes nothing (§ 2.3).
     const QString image2 = tmp.path() + QStringLiteral("/nosecret/") + versionedAsset(version);
     QDir().mkpath(QFileInfo(image2).absolutePath());
-    writeAll(image2, bytes);
-    writeAll(image2 + QStringLiteral(".manifest"), bytes);
-    writeAll(image2 + QStringLiteral(".manifest.sig"), bytes);
+    ants_test::writeFile(image2, bytes);
+    ants_test::writeFile(image2 + QStringLiteral(".manifest"), bytes);
+    ants_test::writeFile(image2 + QStringLiteral(".manifest.sig"), bytes);
     QProcessEnvironment bare = QProcessEnvironment::systemEnvironment();
     bare.remove(QStringLiteral("ANTS_UPDATE_SIGNING_KEY"));
     const ProcResult refused = runProcess(QStringLiteral("bash"),
@@ -886,9 +875,9 @@ TEST(SelfUpdate, PipelineSignatureRoundTrip) {
     const QString stubDir = tmp.path() + QStringLiteral("/stub");
     QDir().mkpath(QFileInfo(image3).absolutePath());
     QDir().mkpath(stubDir);
-    writeAll(image3, bytes);
+    ants_test::writeFile(image3, bytes);
     const QString stub = stubDir + QStringLiteral("/sha256sum");
-    writeAll(stub, QByteArrayLiteral("#!/bin/sh\nln -s /dev/full \"$2.manifest\"\necho \"0  $2\"\n"));
+    ants_test::writeFile(stub, QByteArrayLiteral("#!/bin/sh\nln -s /dev/full \"$2.manifest\"\necho \"0  $2\"\n"));
     QFile::setPermissions(stub, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     QProcessEnvironment full = env;
     full.insert(QStringLiteral("PATH"), stubDir + QLatin1Char(':') + env.value(QStringLiteral("PATH")));
@@ -905,7 +894,7 @@ TEST(SelfUpdate, PipelineSignatureRoundTrip) {
 
 TEST(SelfUpdate, ReleaseWorkflowSigns) {
     expect_reset();
-    const QString yaml = stripYamlComments(QString::fromUtf8(readAll(QString::fromUtf8(RELEASE_YML_PATH))));
+    const QString yaml = stripYamlComments(QString::fromUtf8(ants_test::slurpBytes(QString::fromUtf8(RELEASE_YML_PATH))));
     ASSERT_FALSE(yaml.isEmpty()) << RELEASE_YML_PATH;
     const QList<Step> steps = splitSteps(yaml);
     const int smoke = stepIndex(steps, QStringLiteral("Smoke-test AppImage"));
@@ -974,7 +963,7 @@ TEST(SelfUpdate, Ants6513SmallDownloadsCapped) {
         EXPECT_TRUE(r.aborted) << "an announced length past the cap was not refused";
     }
     // Both small downloads go through the cap, and say why they stopped.
-    const QString dlg = QString::fromUtf8(readAll(QString::fromUtf8(SRC_UPDATEDIALOG_CPP_PATH)));
+    const QString dlg = QString::fromUtf8(ants_test::slurpBytes(QString::fromUtf8(SRC_UPDATEDIALOG_CPP_PATH)));
     ASSERT_FALSE(dlg.isEmpty()) << SRC_UPDATEDIALOG_CPP_PATH;
     const qsizetype at = dlg.indexOf(QStringLiteral("void UpdateDialog::fetchSmall("));
     const qsizetype end = dlg.indexOf(QStringLiteral("\nvoid UpdateDialog::"), at + 1);

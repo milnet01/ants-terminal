@@ -17,22 +17,6 @@
 
 namespace {
 
-std::string memberBody(const std::string &src, const char *decl) {
-    const size_t sig = src.find(decl);
-    if (sig == std::string::npos) return {};
-    const size_t brace = src.find('{', sig);
-    if (brace == std::string::npos) return {};
-    size_t i = brace + 1;
-    int depth = 1;
-    while (i < src.size() && depth > 0) {
-        if (src[i] == '{') ++depth;
-        else if (src[i] == '}') --depth;
-        ++i;
-    }
-    if (depth != 0) return {};
-    return src.substr(brace + 1, i - brace - 2);
-}
-
 // A fresh Config: `Config()`, `Config{}`, a `Config name;` or `Config name{}`
 // declaration, or `Config` as a template argument (make_unique and friends).
 bool constructsConfig(const std::string &body) {
@@ -64,7 +48,7 @@ TEST(SwitchConfirmConfigReuse, Main) {
     };
 
     for (const Case &c : cases) {
-        const std::string body = ants_test::stripComments(memberBody(src, c.decl));
+        const std::string body = ants_test::stripComments(ants_test::slurpFunctionBody(src, c.decl));
         if (body.empty()) {
             std::fprintf(stderr, "FAIL: precondition: %s body not found\n",
                          c.decl);
@@ -94,7 +78,7 @@ TEST(SwitchConfirmConfigReuse, Main) {
 
     // INV-4 — the helper being routed to is still the caching one.
     const std::string cached =
-        ants_test::stripComments(memberBody(src, "const Config &cachedConfig("));
+        ants_test::stripComments(ants_test::slurpFunctionBody(src, "const Config &cachedConfig("));
     if (cached.empty()) {
         fail("INV-4: cachedConfig() not found in claudestatuswidgets.cpp.");
     } else if (cached.find("lastModified") == std::string::npos ||

@@ -19,6 +19,7 @@
 #include <string>
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #ifndef SRC_TERMINALWIDGET_CPP_PATH
 #error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
@@ -30,9 +31,7 @@
 namespace {
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 std::size_t countOccurrences(const std::string &hay, const std::string &needle) {
     if (needle.empty()) return 0;

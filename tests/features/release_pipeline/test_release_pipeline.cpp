@@ -18,6 +18,7 @@
 #include <cctype>
 #include <string>
 #include <vector>
+#include "../../_support/testfiles.h"
 
 #ifndef SRC_RELEASE_WORKFLOW_PATH
 #error "SRC_RELEASE_WORKFLOW_PATH compile definition required"
@@ -27,10 +28,6 @@
 #endif
 
 namespace {
-
-bool has(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 std::string lower(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(),
@@ -83,15 +80,15 @@ TEST(ReleasePipeline, Inv26SigningJobDownloadsNothing) {
         blocks.back() += line + "\n";
     }
     ASSERT_GE(blocks.size(), 3u) << "INV-26: expected two jobs in release.yml";
-    EXPECT_FALSE(has(blocks.front(), "ANTS_UPDATE_SIGNING_KEY"))
+    EXPECT_FALSE(ants_test::contains(blocks.front(), "ANTS_UPDATE_SIGNING_KEY"))
         << "INV-26: the key is set for every job";
     int holders = 0;
     for (std::size_t i = 1; i < blocks.size(); ++i) {
-        if (!has(blocks[i], "secrets.ANTS_UPDATE_SIGNING_KEY")) continue;
+        if (!ants_test::contains(blocks[i], "secrets.ANTS_UPDATE_SIGNING_KEY")) continue;
         ++holders;
         // "uses: ./" is a local action: its steps are not in this file.
         for (const char *tool : {"linuxdeploy", "curl", "apt-get", "uses: ./"})
-            EXPECT_FALSE(has(blocks[i], tool))
+            EXPECT_FALSE(ants_test::contains(blocks[i], tool))
                 << "INV-26: the job holding the signing key runs " << tool << ":\n"
                 << blocks[i];
     }
@@ -103,7 +100,7 @@ TEST(ReleasePipeline, Inv17WorkflowHasNoRcHandling) {
     const std::string yml = ants_test::slurpFile(SRC_RELEASE_WORKFLOW_PATH);
     ASSERT_FALSE(yml.empty()) << "release.yml not readable";
     for (const char *needle : {"is_rc", "IS_RC", "--prerelease", "update_channel"})
-        EXPECT_FALSE(has(yml, needle))
+        EXPECT_FALSE(ants_test::contains(yml, needle))
             << "INV-17: release.yml still carries RC handling: " << needle;
 }
 
@@ -111,7 +108,7 @@ TEST(ReleasePipeline, Inv17WorkflowHasNoRcHandling) {
 TEST(ReleasePipeline, Inv17WorkflowRefusesNonReleaseTags) {
     const std::string yml = ants_test::slurpFile(SRC_RELEASE_WORKFLOW_PATH);
     ASSERT_FALSE(yml.empty());
-    EXPECT_TRUE(has(yml, "^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
+    EXPECT_TRUE(ants_test::contains(yml, "^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
         << "INV-17: release.yml must anchor the tag check with "
            "^v[0-9]+\\.[0-9]+\\.[0-9]+$";
 }
@@ -120,7 +117,7 @@ TEST(ReleasePipeline, Inv17WorkflowRefusesNonReleaseTags) {
 TEST(ReleasePipeline, Inv17UpdateInformationIsLatest) {
     const std::string yml = ants_test::slurpFile(SRC_RELEASE_WORKFLOW_PATH);
     ASSERT_FALSE(yml.empty());
-    EXPECT_TRUE(has(yml, "gh-releases-zsync|milnet01|ants-terminal|latest|"))
+    EXPECT_TRUE(ants_test::contains(yml, "gh-releases-zsync|milnet01|ants-terminal|latest|"))
         << "INV-17: UPDATE_INFORMATION must contain the literal "
            "gh-releases-zsync|milnet01|ants-terminal|latest|";
 }
@@ -134,10 +131,10 @@ TEST(ReleasePipeline, Inv17ReleaseCreatedWithItsFiles) {
     const auto cmds = commands_starting_with(yml, "gh release create");
     ASSERT_FALSE(cmds.empty()) << "INV-17: release.yml must run gh release create";
     for (const auto &c : cmds)
-        EXPECT_TRUE(has(c, "\"${UPLOADS[@]}\""))
+        EXPECT_TRUE(ants_test::contains(c, "\"${UPLOADS[@]}\""))
             << "INV-17: every gh release create must carry the files in the "
                "same command (\"${UPLOADS[@]}\"); got:\n" << c;
-    EXPECT_TRUE(has(yml, "packaging/release-notes.sh"))
+    EXPECT_TRUE(ants_test::contains(yml, "packaging/release-notes.sh"))
         << "INV-17: release notes must come from packaging/release-notes.sh";
 }
 
@@ -146,16 +143,16 @@ TEST(ReleasePipeline, Inv17ReleaseCreatedWithItsFiles) {
 TEST(ReleasePipeline, Inv17ReleaseScriptShape) {
     const std::string sh = ants_test::slurpFile(RELEASE_SH_PATH);
     ASSERT_FALSE(sh.empty()) << "release.sh not readable";
-    EXPECT_FALSE(has(sh, "gh release create"))
+    EXPECT_FALSE(ants_test::contains(sh, "gh release create"))
         << "INV-17: release.sh must not create the release; release.yml does";
-    EXPECT_FALSE(has(sh, "sed -i"))
+    EXPECT_FALSE(ants_test::contains(sh, "sed -i"))
         << "INV-17: release.sh must not `sed -i`; edits go through a temp "
            "file and an atomic rename";
-    EXPECT_FALSE(has(sh, "--prerelease"))
+    EXPECT_FALSE(ants_test::contains(sh, "--prerelease"))
         << "INV-17: release.sh must not mark anything prerelease";
-    EXPECT_FALSE(has(lower(sh), "wednesday"))
+    EXPECT_FALSE(ants_test::contains(lower(sh), "wednesday"))
         << "INV-17: release.sh must carry no weekday cadence";
-    EXPECT_TRUE(has(sh, "[rehearsal]"))
+    EXPECT_TRUE(ants_test::contains(sh, "[rehearsal]"))
         << "INV-17: without --push the script must rehearse ([rehearsal])";
 }
 
@@ -164,7 +161,7 @@ TEST(ReleasePipeline, Inv17ReleaseScriptShape) {
 TEST(ReleasePipeline, Inv25ReleaseRunsThePackageFlagsLeg) {
     const std::string sh = ants_test::slurpFile(RELEASE_SH_PATH);
     ASSERT_FALSE(sh.empty()) << "release.sh not readable";
-    EXPECT_TRUE(has(sh, "tools/ci-parity.sh --distro"))
+    EXPECT_TRUE(ants_test::contains(sh, "tools/ci-parity.sh --distro"))
         << "INV-25: build_and_test must run ci-parity.sh --distro";
 }
 
@@ -177,8 +174,8 @@ TEST(ReleasePipeline, Inv24ReleaseConfigureSkipsTestsAndPoolsFour) {
     ASSERT_NE(at, std::string::npos) << "INV-24: release.yml has no configure line";
     const auto end = yml.find("\n\n", at);
     const std::string configure = yml.substr(at, end == std::string::npos ? std::string::npos : end - at);
-    EXPECT_TRUE(has(configure, "-DANTS_TESTS=OFF"))
+    EXPECT_TRUE(ants_test::contains(configure, "-DANTS_TESTS=OFF"))
         << "INV-24: the release configure must pass -DANTS_TESTS=OFF; got:\n" << configure;
-    EXPECT_TRUE(has(configure, "-DANTS_COMPILE_POOL=4"))
+    EXPECT_TRUE(ants_test::contains(configure, "-DANTS_COMPILE_POOL=4"))
         << "INV-24: the release configure must pass -DANTS_COMPILE_POOL=4; got:\n" << configure;
 }

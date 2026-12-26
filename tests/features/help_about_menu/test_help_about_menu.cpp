@@ -152,21 +152,8 @@ TEST(HelpAboutMenu, Main) {    auto loadFile = [](const QString &path) -> QStrin
     // body invariants); shared scaffolding is verified via `aboutSrc`.
     auto extractFunctionBody = [](const QString &source,
                                   const QString &signature) -> QString {
-        const int sigIdx = source.indexOf(signature);
-        if (sigIdx < 0) return {};
-        // Walk forward to the opening `{`, then balance braces to the
-        // matching `}`.
-        int braceIdx = source.indexOf(QChar('{'), sigIdx);
-        if (braceIdx < 0) return {};
-        int depth = 1;
-        int i = braceIdx + 1;
-        while (i < source.size() && depth > 0) {
-            const QChar c = source.at(i);
-            if (c == QChar('{')) ++depth;
-            else if (c == QChar('}')) --depth;
-            ++i;
-        }
-        return source.mid(braceIdx, i - braceIdx);
+        return QString::fromStdString(
+            ants_test::slurpFunctionBody(source.toStdString(), signature.toStdString()));
     };
 
     const QString aboutBlock = extractFunctionBody(

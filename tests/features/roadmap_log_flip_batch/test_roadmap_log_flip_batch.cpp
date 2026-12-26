@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QByteArray>
 #include <QDir>
@@ -69,19 +70,7 @@ QByteArray seedGfm() {
         "\n");
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 QString roadmapPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));
@@ -102,9 +91,7 @@ QJsonObject batchReq(const QString &root, const QString &toStatus,
 }
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 }  // namespace
 
@@ -128,7 +115,7 @@ TEST(roadmap_log_flip_batch, Inv1FlipsAllById) {
     EXPECT_EQ(resp.value(QStringLiteral("flipped_count")).toInt(), 3);
     EXPECT_EQ(resp.value(QStringLiteral("skipped_count")).toInt(), 0);
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 [ANTS-0042] **First bullet.**"));
     EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 [ANTS-0043] **Second bullet.**"));
     EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 [ANTS-0044] **Third bullet.**"));
@@ -156,7 +143,7 @@ TEST(roadmap_log_flip_batch, Inv2PerLocatorNotesStayWithTheirBullet) {
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("flipped_count")).toInt(), 3);
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     // Each note must appear AFTER its own bullet's headline and BEFORE
     // the next bullet — i.e. the descending-apply order kept indices
     // valid and no note bled onto the wrong bullet.
@@ -194,7 +181,7 @@ TEST(roadmap_log_flip_batch, Inv3PartialSuccess) {
     ASSERT_EQ(skipped.size(), 1);
     EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("code")).toString(),
               QStringLiteral("bullet_not_found"));
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 [ANTS-0042] **First bullet.**"));
     EXPECT_TRUE(contains(md, "- \xF0\x9F\x93\x8B [ANTS-0043] **Second bullet.**"))
         << "0043 untouched (not in the batch)";
@@ -282,7 +269,7 @@ TEST(roadmap_log_flip_batch, Inv6GfmAnchorInjectionCounterOnce) {
     EXPECT_EQ(resp.value(QStringLiteral("counter")).toInt(), 2)
         << "two injections -> counter advances to 2 (was 0)";
 
-    const QByteArray counter = readFile(
+    const QByteArray counter = ants_test::slurpBytes(
         QDir(tmp.path()).filePath(QStringLiteral(".roadmap-counter")));
     EXPECT_EQ(counter.trimmed(), QByteArray("2"))
         << ".roadmap-counter written exactly once with the final value";
@@ -389,7 +376,7 @@ TEST(roadmap_log_flip_batch, Inv9StatusSynonyms) {
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("skipped_count")).toInt(), 0);
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 [ANTS-0042] **First bullet.**"))
         << "done -> shipped";
     EXPECT_TRUE(contains(md, "- \xF0\x9F\x9A\xA7 [ANTS-0043] **Second bullet.**"))
@@ -428,7 +415,7 @@ TEST(roadmap_log_flip_batch, Inv9CanonicalWordsIgnoreCase) {
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("skipped_count")).toInt(), 0);
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 [ANTS-0042] **First bullet.**"))
         << "Shipped -> shipped";
     EXPECT_TRUE(contains(md, "- \xF0\x9F\x9A\xA7 [ANTS-0043] **Second bullet.**"))
@@ -441,7 +428,7 @@ TEST(roadmap_log_flip_batch, Inv8DryRunWritesNothing) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
-    const QByteArray before = readFile(roadmapPath(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(tmp.path()));
     RemoteControl rc(nullptr);
 
     // flip_batch dry_run — resolves two locators, writes nothing.
@@ -456,7 +443,7 @@ TEST(roadmap_log_flip_batch, Inv8DryRunWritesNothing) {
     EXPECT_EQ(bresp.value(QStringLiteral("would_flip_count")).toInt(), 2);
     EXPECT_FALSE(bresp.contains(QStringLiteral("bytes_written")))
         << "dry_run reports `bytes`, not a real `bytes_written`";
-    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before)
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(tmp.path())), before)
         << "flip_batch dry_run must leave ROADMAP.md byte-identical";
 
     // single flip dry_run.
@@ -471,7 +458,7 @@ TEST(roadmap_log_flip_batch, Inv8DryRunWritesNothing) {
     EXPECT_TRUE(fresp.value(QStringLiteral("dry_run")).toBool());
     EXPECT_EQ(fresp.value(QStringLiteral("to_status")).toString(),
               QString::fromUtf8("\xE2\x9C\x85"));  // ✅
-    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before)
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(tmp.path())), before)
         << "flip dry_run must leave ROADMAP.md byte-identical";
 
     // create_section dry_run — resolves after_section, writes nothing.
@@ -487,7 +474,7 @@ TEST(roadmap_log_flip_batch, Inv8DryRunWritesNothing) {
     EXPECT_TRUE(cresp.value(QStringLiteral("ok")).toBool());
     EXPECT_TRUE(cresp.value(QStringLiteral("dry_run")).toBool());
     EXPECT_FALSE(cresp.value(QStringLiteral("slug")).toString().isEmpty());
-    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before)
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(tmp.path())), before)
         << "create_section dry_run must leave ROADMAP.md byte-identical";
 }
 
@@ -506,7 +493,7 @@ TEST(roadmap_log_flip_batch, Ants7929CallLevelNoteReachesEveryBullet) {
     const QJsonObject resp = rc.cmdRoadmapLogFlipBatchForTest(req).object();
     ASSERT_EQ(resp.value(QStringLiteral("flipped_count")).toInt(), 2);
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     const auto shared = md.find("Shared note.");
     ASSERT_NE(shared, std::string::npos);
     EXPECT_LT(md.find("[ANTS-0042]"), shared);

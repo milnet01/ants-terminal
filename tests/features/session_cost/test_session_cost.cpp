@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include "sessioncostverb.h"
 
@@ -48,11 +49,7 @@ QJsonObject toolResult(const QString &useId, const QJsonValue &content) {
                                     {"content", content}}}}}}};
 }
 
-bool writeFile(const QString &path, const QByteArray &bytes) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
-}
+using ants_test::writeFile;
 
 }  // namespace
 

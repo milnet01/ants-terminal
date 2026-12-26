@@ -5,6 +5,7 @@
 // sandboxed store and calls roadmap_query.
 
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -31,12 +32,7 @@ namespace {
 constexpr int kItems = 60;        // 60 bodies of ~3 KB: far past one 20 KB page
 constexpr int kBodyChars = 3000;  // past the list path's ~2,000-character cut
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return f.write(body) == body.size();
-}
+using ants_test::writeFile;
 
 std::string dump(const QJsonObject &o) {
     return QJsonDocument(o).toJson().toStdString().substr(0, 2000);

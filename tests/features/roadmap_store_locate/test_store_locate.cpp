@@ -8,6 +8,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -33,20 +34,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 // NEVER default-construct RoadmapStore without redirecting XDG_DATA_HOME first:
 // defaultPath() is the developer's real, machine-global store.
@@ -153,7 +141,7 @@ QString roadmapOf(const QString &root) {
 // lines included, leaving the store untouched.
 bool dropFromFile(const QString &root, const QStringList &ids) {
     const QStringList lines =
-        QString::fromUtf8(readAll(roadmapOf(root))).split(QLatin1Char('\n'));
+        QString::fromUtf8(ants_test::slurpBytes(roadmapOf(root))).split(QLatin1Char('\n'));
     QStringList kept;
     bool skipping = false;
     for (const QString &ln : lines) {
@@ -170,7 +158,7 @@ bool dropFromFile(const QString &root, const QStringList &ids) {
     if (!writeFile(roadmapOf(root), kept.join(QLatin1Char('\n')).toUtf8()))
         return false;
     // A layout these line rules no longer match would leave the item in.
-    const QByteArray left = readAll(roadmapOf(root));
+    const QByteArray left = ants_test::slurpBytes(roadmapOf(root));
     for (const QString &id : ids)
         if (left.contains(QByteArray("[") + id.toUtf8() + ']')) return false;
     return true;
@@ -298,7 +286,7 @@ TEST(roadmap_store_locate, fileOnlyRefusesWithCause) {
     qint64 pid = 0;
     const QString root = seed(guard, tmp, true, &pid);
     ASSERT_FALSE(root.isEmpty());
-    QByteArray text = readAll(roadmapOf(root));
+    QByteArray text = ants_test::slurpBytes(roadmapOf(root));
     text += bullet(kPlanned, "DEMO-0099", "Added by hand.");
     ASSERT_TRUE(writeFile(roadmapOf(root), text));
 
@@ -312,7 +300,7 @@ TEST(roadmap_store_locate, fileOnlyRefusesWithCause) {
     EXPECT_TRUE(error.contains(QStringLiteral("not in this project's store")))
         << dump(resp);
     EXPECT_TRUE(error.contains(QStringLiteral("roadmap_migrate"))) << dump(resp);
-    EXPECT_EQ(readAll(roadmapOf(root)), text);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapOf(root)), text);
 }
 
 // INV-3 — an id and a headline naming different items: the id wins.
@@ -383,7 +371,7 @@ TEST(roadmap_store_locate, markdownUnchanged) {
             ASSERT_TRUE(writeFile(path, got)) << path.toStdString();
             continue;
         }
-        const QByteArray want = readAll(path);
+        const QByteArray want = ants_test::slurpBytes(path);
         ASSERT_FALSE(want.isEmpty()) << "missing golden " << path.toStdString();
         EXPECT_EQ(got.toStdString(), want.toStdString()) << c.name;
     }
@@ -421,7 +409,7 @@ TEST(roadmap_store_locate, lineRangeRefusedEverywhere) {
     qint64 pid = 0;
     const QString root = seed(guard, tmp, true, &pid);
     ASSERT_FALSE(root.isEmpty());
-    const QByteArray before = readAll(roadmapOf(root));
+    const QByteArray before = ants_test::slurpBytes(roadmapOf(root));
     const QJsonArray range{1, 400};
     RemoteControl rc(nullptr);
 
@@ -456,5 +444,5 @@ TEST(roadmap_store_locate, lineRangeRefusedEverywhere) {
     EXPECT_EQ(d.value(QStringLiteral("code")).toString(),
               QStringLiteral("missing_field")) << "amend_field: " << dump(d);
 
-    EXPECT_EQ(readAll(roadmapOf(root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapOf(root)), before);
 }

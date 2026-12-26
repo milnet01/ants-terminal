@@ -11,6 +11,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -19,21 +20,12 @@
 #error "ANTS_SOURCE_DIR compile definition required"
 #endif
 
-namespace {
-
-
-bool has(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
-}  // namespace
-
 // INV-1 — error-code doc row.
 TEST(McpTabSpecificContract, Inv1ErrorCodeDocumented) {
     const std::string doc =
         ants_test::slurpFile(std::string(ANTS_SOURCE_DIR) + "/docs/standards/mcp-error-codes.md");
     ASSERT_FALSE(doc.empty()) << "could not read mcp-error-codes.md";
-    EXPECT_TRUE(has(doc, "tab_or_cwd_required"))
+    EXPECT_TRUE(ants_test::contains(doc, "tab_or_cwd_required"))
         << "ANTS-1415 INV-1: tab_or_cwd_required row missing from "
            "mcp-error-codes.md § 3";
 }
@@ -47,11 +39,11 @@ TEST(McpTabSpecificContract, Inv2RefusalBlockPresent) {
     const std::string region = ants_test::slurpFunctionBody(
         cc, "void ClaudeIntegration::mcpToolsCall(");
     ASSERT_FALSE(region.empty()) << "tools/call branch missing";
-    EXPECT_TRUE(has(region, "\"tab_or_cwd_required\""))
+    EXPECT_TRUE(ants_test::contains(region, "\"tab_or_cwd_required\""))
         << "ANTS-1415 INV-2: code literal missing";
-    EXPECT_TRUE(has(region, "contract == CallerCwdContract::TabSpecific"))
+    EXPECT_TRUE(ants_test::contains(region, "contract == CallerCwdContract::TabSpecific"))
         << "ANTS-1415 INV-2: TabSpecific contract guard missing";
-    EXPECT_TRUE(has(region, "callerCwd.isEmpty() && !hasTab"))
+    EXPECT_TRUE(ants_test::contains(region, "callerCwd.isEmpty() && !hasTab"))
         << "ANTS-1415 INV-2: refusal condition (empty cwd && no tab) missing";
 }
 
@@ -82,14 +74,14 @@ TEST(McpTabSpecificContract, Inv4TabRoutingHelperMembership) {
         cc, "tabSpecificAcceptsTabIndex(const QString &toolName)");
     ASSERT_FALSE(body.empty())
         << "ANTS-1415 INV-4: tabSpecificAcceptsTabIndex helper missing";
-    EXPECT_TRUE(has(body, "\"get_text\""))
+    EXPECT_TRUE(ants_test::contains(body, "\"get_text\""))
         << "ANTS-1415 INV-4: get_text must be a tab-routing tool";
-    EXPECT_TRUE(has(body, "\"recent_errors\""))
+    EXPECT_TRUE(ants_test::contains(body, "\"recent_errors\""))
         << "ANTS-1415 INV-4: recent_errors must be a tab-routing tool";
     // The four cwd-only tools must NOT appear in the helper body.
     for (const char *cwdOnly : {"\"get_scrollback\"", "\"get_last_command\"",
                                 "\"get_environment\"", "\"get_cwd\""}) {
-        EXPECT_FALSE(has(body, cwdOnly))
+        EXPECT_FALSE(ants_test::contains(body, cwdOnly))
             << "ANTS-1415 INV-4: cwd-only tool " << cwdOnly
             << " must NOT be treated as tab-routing (a stray tab would "
                "bypass the gate)";
@@ -106,8 +98,8 @@ TEST(McpTabSpecificContract, Inv8DispatchResultRouted) {
         cc, "env[\"code\"] = QStringLiteral(\"tab_or_cwd_required\")", "}\n");
     const std::string refuse = ants_test::regionBetween(
         cc, "const auto refuse = [&](const QJsonObject &env) {", "};");
-    EXPECT_TRUE(has(block, "refuse(env);") &&
-                has(refuse, "dispatchResult = env.value(QStringLiteral(\"code\"))"))
+    EXPECT_TRUE(ants_test::contains(block, "refuse(env);") &&
+                ants_test::contains(refuse, "dispatchResult = env.value(QStringLiteral(\"code\"))"))
         << "ANTS-1415 INV-8: refusal must set dispatchResult so "
            "recordDispatch counts it as failed";
 }
@@ -130,7 +122,7 @@ TEST(McpTabSpecificContract, Inv9SixToolsStillTabSpecific) {
                "callerCwdContractFor";
         const auto eol = body.find('\n', p);
         const std::string line = body.substr(p, eol - p);
-        EXPECT_TRUE(has(line, "C::TabSpecific;"))
+        EXPECT_TRUE(ants_test::contains(line, "C::TabSpecific;"))
             << "ANTS-1415 INV-9: " << tool
             << " must remain TabSpecific (no reclassification)";
     }

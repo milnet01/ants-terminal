@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES required"
@@ -25,9 +26,6 @@
 ANTS_TEST_SCOPE();
 
 namespace {
-bool has(const std::string &h, const std::string &n) {
-    return h.find(n) != std::string::npos;
-}
 size_t count(const std::string &h, const std::string &n) {
     size_t c = 0, p = 0;
     while ((p = h.find(n, p)) != std::string::npos) { ++c; p += n.size(); }
@@ -43,16 +41,16 @@ TEST(TokensSavedByProjectWiring, Inv1And11RecordDispatch) {
     const std::string body =
         ants_test::slurpFunctionBody(cpp, "ClaudeIntegration::recordDispatch");
     expect(!body.empty(), "recordDispatch body located");
-    expect(has(body, "if (succeeded)"),
+    expect(ants_test::contains(body, "if (succeeded)"),
            "INV-1: attribution gated on the success flag");
-    expect(has(body, "canonicalFilePath"),
+    expect(ants_test::contains(body, "canonicalFilePath"),
            "INV-1/11: root derived via QFileInfo::canonicalFilePath");
-    expect(has(body, "baselineFor"), "INV-1: uses baselineFor");
-    expect(has(body, "(argBytes + outBytes)"),
+    expect(ants_test::contains(body, "baselineFor"), "INV-1: uses baselineFor");
+    expect(ants_test::contains(body, "(argBytes + outBytes)"),
            "INV-1: subtracts argBytes + outBytes (matches the engine term)");
-    expect(has(body, "m_sessionSavedBytesByProject[root] +="),
+    expect(ants_test::contains(body, "m_sessionSavedBytesByProject[root] +="),
            "INV-1: accumulates saved bytes per project root");
-    expect(!has(body, "resolveCallerCwdRoot"),
+    expect(!ants_test::contains(body, "resolveCallerCwdRoot"),
            "INV-11: recordDispatch does NOT use resolveCallerCwdRoot (no MainWindow)");
     EXPECT_EQ(0, expect_failures());
 }
@@ -80,23 +78,23 @@ TEST(TokensSavedByProjectWiring, Inv2To11Widget) {
     const std::string body = ants_test::slurpFunctionBody(
         cpp, "ClaudeStatusBarController::refreshTokensSavedChip");
     expect(!body.empty(), "refreshTokensSavedChip body located");
-    expect(has(body, "m_focusedTerminalProvider"),
+    expect(ants_test::contains(body, "m_focusedTerminalProvider"),
            "M2: reaches the focused tab via the provider, not focusedTerminal()");
-    expect(has(body, "canonicalFilePath"), "INV-11: same canonical derivation");
-    expect(has(body, "sessionSavedBytesForProject"),
+    expect(ants_test::contains(body, "canonicalFilePath"), "INV-11: same canonical derivation");
+    expect(ants_test::contains(body, "sessionSavedBytesForProject"),
            "INV-2: face reads the focused-project session getter");
-    expect(has(body, "claudeTokensSavedByProject"),
+    expect(ants_test::contains(body, "claudeTokensSavedByProject"),
            "INV-2/3: reads the per-project persisted store");
-    expect(has(body, "kCharsPerToken"),
+    expect(ants_test::contains(body, "kCharsPerToken"),
            "INV-8: bytes→tokens division by the public symbol on the display path");
-    expect(has(body, "storedLife + sessionTokens"),
+    expect(ants_test::contains(body, "storedLife + sessionTokens"),
            "INV-2/H-1: visibility gates on stored lifetime + session, not session alone");
-    expect(has(body, "this project"),
+    expect(ants_test::contains(body, "this project"),
            "INV-3: the all-time line carries the '(this project' tag");
-    expect(has(body, "All projects"), "INV-3: separate 'All projects' line");
-    expect(has(body, "tokenUsageReport(false).totalSaved"),
+    expect(ants_test::contains(body, "All projects"), "INV-3: separate 'All projects' line");
+    expect(ants_test::contains(body, "tokenUsageReport(false).totalSaved"),
            "INV-4/M-c: 'All projects' reads the GLOBAL getter, not a per-project sum");
-    expect(has(body, "setAccessibleName") && has(body, "setAccessibleDescription"),
+    expect(ants_test::contains(body, "setAccessibleName") && ants_test::contains(body, "setAccessibleDescription"),
            "INV-10: accessible name + description set (a11y names the project scope)");
     EXPECT_EQ(0, expect_failures());
 }
@@ -118,15 +116,15 @@ TEST(TokensSavedByProjectWiring, Inv4And6And7MainWindow) {
     expect(perProjPos != std::string::npos, "INV-6: per-project foldProjectBucket present");
     if (globalPos != std::string::npos && perProjPos != std::string::npos)
         expect(globalPos < perProjPos, "INV-4: global fold runs BEFORE the per-project fold");
-    expect(has(fold, "pruneProjectBuckets"), "INV-6: a single prune pass after the loop");
+    expect(ants_test::contains(fold, "pruneProjectBuckets"), "INV-6: a single prune pass after the loop");
     // ANTS-7410 — the one save is foldDeadPeers', which the fold ends with.
-    expect(count(fold, "m_config.save()") == 0 && has(fold, "foldDeadPeers(dirty);"),
+    expect(count(fold, "m_config.save()") == 0 && ants_test::contains(fold, "foldDeadPeers(dirty);"),
            "INV-6: one config.save(), foldDeadPeers', covers global + per-project");
 
     const std::string tab = ants_test::slurpFunctionBody(
         cpp, "void MainWindow::refreshStatusBarForActiveTab");
     expect(!tab.empty(), "refreshStatusBarForActiveTab body located");
-    expect(has(tab, "refreshTokensSavedChip"),
+    expect(ants_test::contains(tab, "refreshTokensSavedChip"),
            "INV-7: the tab-switch refresh calls refreshTokensSavedChip()");
     EXPECT_EQ(0, expect_failures());
 }

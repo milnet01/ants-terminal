@@ -643,4 +643,4 @@ wait "$second" || rc2=$?
     { fail "INV-22: two starts of one name exited $rc1 and $rc2: $(cat "$prefix/race1" "$prefix/race2")"; }
 
 [ "$failures" -eq 0 ] || { echo "$failures check(s) failed"; exit 1; }
-echo "PASS: $bin installs, names its needs, logs under XDG_STATE_HOME, refuses watch without Konsole, forwards exported variables, lists status cheaply, records and cleans by owner, summarises a finished job, names failed tests, lists one project's jobs, prunes old jobs, keeps an unread log on a reused name, closes only its own job's watch window, refuses to wait on another project's job, takes tail -n"
+exit 0

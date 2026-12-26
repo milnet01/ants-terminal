@@ -7,6 +7,7 @@
 #include "roadmapexport.h"
 #include "roadmapstore.h"
 #include "../../_support/roadmapstoreaccess.h"
+#include "../../_support/testfiles.h"
 
 #include <QBuffer>
 #include <QDir>
@@ -25,11 +26,6 @@
 #endif
 
 namespace {
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
-}
 
 // A committed export holding every record type, including a cross-project
 // link, so a restore that drops any of them changes the re-export.
@@ -63,7 +59,7 @@ QByteArray exportedInOne(RoadmapStore &store) {
 // INV-1 — handled before QApplication, like --export-roadmaps.
 TEST(RoadmapImportCommand, Inv1FlagHandledBeforeQApplication) {
     const QString src = QString::fromUtf8(
-        readAll(QStringLiteral(ANTS_SRC_DIR) + QStringLiteral("/main.cpp")));
+        ants_test::slurpBytes(QStringLiteral(ANTS_SRC_DIR) + QStringLiteral("/main.cpp")));
     const qsizetype flag = src.indexOf(QStringLiteral("\"--import-roadmap\""));
     const qsizetype app  = src.indexOf(QStringLiteral("QApplication app("));
     ASSERT_GE(flag, 0) << "main.cpp never handles --import-roadmap";
@@ -76,7 +72,7 @@ TEST(RoadmapImportCommand, Inv1FlagHandledBeforeQApplication) {
 // (`--remote-text --import-roadmap a b`).
 TEST(RoadmapImportCommand, Ants6620FlagsHonouredOnlyAsFirstArgument) {
     const QString src = QString::fromUtf8(
-        readAll(QStringLiteral(ANTS_SRC_DIR) + QStringLiteral("/main.cpp")));
+        ants_test::slurpBytes(QStringLiteral(ANTS_SRC_DIR) + QStringLiteral("/main.cpp")));
     ASSERT_FALSE(src.isEmpty());
     for (const char *flag : {"--import-roadmap", "--export-roadmaps"}) {
         const QString first =
@@ -114,7 +110,7 @@ TEST(RoadmapImportCommand, Inv2RestoreIsFaithfulAndFindable) {
     ASSERT_TRUE(bySlug.has_value());
     EXPECT_EQ(*byRoot, *bySlug);
 
-    EXPECT_EQ(exportedInOne(store), readAll(goldenAlpha()));
+    EXPECT_EQ(exportedInOne(store), ants_test::slurpBytes(goldenAlpha()));
 }
 
 // INV-3 — the export's project already present, or the root already held by
@@ -138,7 +134,7 @@ TEST(RoadmapImportCommand, Inv3RestoreNeverOverwrites) {
         EXPECT_TRUE(store.open(&err)
                     && RoadmapExport::exportProject(store, QStringLiteral("alpha"), path, &err))
             << err.toStdString();
-        return readAll(path);
+        return ants_test::slurpBytes(path);
     };
     const QByteArray before = exportAlpha(QStringLiteral("before.jsonl"));
     ASSERT_FALSE(before.isEmpty());
@@ -167,7 +163,7 @@ TEST(RoadmapImportCommand, Inv3RestoreNeverOverwrites) {
     }
     const QString renamed = tmp.path() + QStringLiteral("/renamed.jsonl");
     {
-        QByteArray body = readAll(goldenAlpha());
+        QByteArray body = ants_test::slurpBytes(goldenAlpha());
         body.replace("\"name\":\"Alpha\",\"project\":\"alpha\"",
                      "\"name\":\"Delta\",\"project\":\"delta\"");
         QFile f(renamed);
@@ -248,7 +244,7 @@ TEST(RoadmapImportCommand, Inv6HistoryIsSplitByMonthAndRestored) {
     {
         QFile f(single);
         ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-        f.write(readAll(goldenAlpha()) + change);
+        f.write(ants_test::slurpBytes(goldenAlpha()) + change);
     }
 
     QString err, printed;
@@ -266,12 +262,12 @@ TEST(RoadmapImportCommand, Inv6HistoryIsSplitByMonthAndRestored) {
             << err.toStdString();
         EXPECT_EQ(files, (QStringList{july, august, exported}));
     }
-    const QByteArray main = readAll(exported);
+    const QByteArray main = ants_test::slurpBytes(exported);
     EXPECT_FALSE(main.contains("\"t\":\"history\"")) << main.constData();
     EXPECT_TRUE(main.contains("\"history\":[\"2026-07\",\"2026-08\"]")) << main.constData();
     EXPECT_TRUE(main.contains("\"schema\":2")) << main.constData();
-    EXPECT_EQ(readAll(july).count('\n'), 2) << readAll(july).constData();
-    EXPECT_EQ(readAll(august), change);
+    EXPECT_EQ(ants_test::slurpBytes(july).count('\n'), 2) << ants_test::slurpBytes(july).constData();
+    EXPECT_EQ(ants_test::slurpBytes(august), change);
 
     const QString second = tmp.path() + QStringLiteral("/second.sqlite");
     ASSERT_EQ(runImport(second, exported, root, &printed), 0) << printed.toStdString();

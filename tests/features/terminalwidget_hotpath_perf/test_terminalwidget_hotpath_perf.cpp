@@ -7,6 +7,7 @@
 // future edit can't silently reintroduce the redundant work.
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QFile>
 #include <QString>
@@ -18,31 +19,14 @@
 
 namespace {
 
-QString readSource(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
-
 // Brace-balanced body extraction starting at the first `{` after the
 // signature. Mirrors the helper in scrollback_frozen_view.
 QString functionBody(const QString &src, const QString &signature) {
-    const int start = src.indexOf(signature);
-    if (start < 0) return QString();
-    const int braceStart = src.indexOf(QChar('{'), start);
-    if (braceStart < 0) return QString();
-    int depth = 1;
-    int i = braceStart + 1;
-    while (i < src.size() && depth > 0) {
-        const QChar c = src.at(i);
-        if (c == QChar('{')) ++depth;
-        else if (c == QChar('}')) --depth;
-        ++i;
-    }
-    return src.mid(braceStart, i - braceStart);
+    return QString::fromStdString(
+        ants_test::slurpFunctionBody(src.toStdString(), signature.toStdString()));
 }
 
-QString tw() { return readSource(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH)); }
+QString tw() { return ants_test::slurpQString(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH)); }
 
 }  // namespace
 
@@ -63,7 +47,7 @@ TEST(TerminalWidgetHotPathPerf, Inv1HoverUsesSpanCache) {
 // parse moved to shellhistory::parse with ANTS-5685.
 TEST(TerminalWidgetHotPathPerf, Inv2HistoryDedupNotQuadratic) {
     const QString body = functionBody(
-        readSource(QStringLiteral(SRC_SHELLHISTORY_PATH)),
+        ants_test::slurpQString(QStringLiteral(SRC_SHELLHISTORY_PATH)),
         QStringLiteral("QStringList parse(const QByteArray &content)"));
     ASSERT_FALSE(body.isEmpty()) << "shellhistory::parse not found";
     EXPECT_TRUE(body.contains(QStringLiteral("QSet<QString>")))

@@ -7,15 +7,12 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 namespace {
 
 QString source(const char *rel) {
-    const QString path = QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
-        + QStringLiteral("/../../../") + QString::fromUtf8(rel);
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath() + QStringLiteral("/../../../") + QString::fromUtf8(rel));
 }
 
 }  // namespace

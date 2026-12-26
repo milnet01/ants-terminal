@@ -30,6 +30,7 @@
 #include <QElapsedTimer>
 #include <QRegularExpression>
 #include <QScopeGuard>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -50,10 +51,6 @@
 ANTS_TEST_SCOPE();
 
 namespace {
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 // Write `lines` (each gets a trailing \n) to a fresh file; return path.
 QString writeLog(const QTemporaryDir &dir, const QString &name,
@@ -97,11 +94,11 @@ TEST(McpReadLog, WiringContract) {
     const std::string entry = ants_test::regionBetween(
         mwCpp, "registerToolProvider(\"read_log\"", "registerToolProvider(");
 
-    expect(has(rcHdr, "cmdReadLog(const QJsonObject &req)"), "W1 decl",
+    expect(ants_test::contains(rcHdr, "cmdReadLog(const QJsonObject &req)"), "W1 decl",
            "remotecontrol.h missing cmdReadLog declaration");
-    expect(has(handler, "ReadLog::filter("),
+    expect(ants_test::contains(handler, "ReadLog::filter("),
            "W1 impl", "cmdReadLog must call ReadLog::filter");
-    expect(has(handler, "PathValidation::validatePath("),
+    expect(ants_test::contains(handler, "PathValidation::validatePath("),
            "W1 pathvalidation", "cmdReadLog must validate the path arg");
     expect(!schema.empty(), "W1 contract+schema",
            "claudeintegration.cpp missing read_log registration");
@@ -115,13 +112,13 @@ TEST(McpReadLog, WiringContract) {
     };
     for (const char *p : props) {
         char label[64]; std::snprintf(label, sizeof label, "W2 prop %s", p);
-        expect(has(schema, p), label, "read_log schema missing a property");
+        expect(ants_test::contains(schema, p), label, "read_log schema missing a property");
     }
     // ANTS-4524 — `fields=` needs no enrolment now; what read_log is still a
     // member of is the compaction table in mcpprojection.cpp.
     expect(mcp::isDefaultCompactTool(QStringLiteral("read_log")), "W2 compact",
            "mcpprojection.cpp's compaction table must include read_log");
-    expect(has(entry, "&RemoteControl::cmdReadLog"), "W2 dispatch",
+    expect(ants_test::contains(entry, "&RemoteControl::cmdReadLog"), "W2 dispatch",
            "the read_log registration must delegate to cmdReadLog");
     EXPECT_EQ(0, expect_failures());
 }
@@ -490,7 +487,7 @@ TEST(McpReadLog, Inv14ReturnedLinesAreScrubbed) {
 
     // cmdReadLog takes the option from the config key on each call.
     const std::string rcCpp = ants_test::slurpRemoteControl();
-    EXPECT_TRUE(has(rcCpp, "opts.redactSecrets = rcRedactSecrets()"));
+    EXPECT_TRUE(ants_test::contains(rcCpp, "opts.redactSecrets = rcRedactSecrets()"));
 }
 
 // B-INV-11 — only a line LONGER than max_bytes is oversized: one of exactly

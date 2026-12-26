@@ -21,26 +21,6 @@
 #endif
 
 
-// Balanced-brace scanner — see command_mark_gutter/test_command_mark_gutter.cpp
-// for the rationale. std::regex's backtracking executor blows the stack on
-// mainwindow.cpp (~4000+ lines), so we don't use multiline regex to extract
-// function bodies. Linear scan, constant stack.
-static std::string extractBlockAfter(const std::string &src, const std::string &needle) {
-    auto needlePos = src.find(needle);
-    if (needlePos == std::string::npos) return {};
-    auto bracePos = src.find('{', needlePos);
-    if (bracePos == std::string::npos) return {};
-    int depth = 1;
-    size_t i = bracePos + 1;
-    for (; i < src.size() && depth > 0; ++i) {
-        char c = src[i];
-        if (c == '{') ++depth;
-        else if (c == '}') --depth;
-    }
-    if (depth != 0) return {};
-    return src.substr(bracePos, i - bracePos);
-}
-
 TEST(FocusRedirectMenuGuard, Main) {
     const std::string mw = ants_test::stripComments(ants_test::slurpMainWindow());
     int failures = 0;
@@ -52,11 +32,11 @@ TEST(FocusRedirectMenuGuard, Main) {
     // ANTS-7409 — the constructor hands focusChanged to redirectChromeFocus,
     // which asks two dialogfocus.h helpers at queue time and again inside
     // its QTimer::singleShot fire path.
-    const std::string ctor = extractBlockAfter(mw, "MainWindow::MainWindow(bool quakeMode");
+    const std::string ctor = ants_test::slurpFunctionBody(mw, "MainWindow::MainWindow(bool quakeMode");
     if (ctor.find("&QApplication::focusChanged") == std::string::npos ||
         ctor.find("redirectChromeFocus(now)") == std::string::npos)
         fail("the constructor no longer connects focusChanged to redirectChromeFocus");
-    const std::string outerBlock = extractBlockAfter(
+    const std::string outerBlock = ants_test::slurpFunctionBody(
         mw, "void MainWindow::redirectChromeFocus(QWidget *now)");
     if (outerBlock.empty()) {
         fail("mainwindow.cpp missing redirectChromeFocus — the redirect handler "
@@ -72,8 +52,8 @@ TEST(FocusRedirectMenuGuard, Main) {
     const std::string fireTimePart  = outerBlock.substr(singleShotPos);
 
     const std::string hdr = ants_test::slurpFile(DIALOGFOCUS_H);
-    const std::string menuEngaged = extractBlockAfter(hdr, "inline bool menuEngaged()");
-    const std::string dialogWalk = extractBlockAfter(hdr, "inline bool visibleDialogBesides(");
+    const std::string menuEngaged = ants_test::slurpFunctionBody(hdr, "inline bool menuEngaged()");
+    const std::string dialogWalk = ants_test::slurpFunctionBody(hdr, "inline bool visibleDialogBesides(");
 
     // INV-1 + INV-2: menuEngaged() checks the open popup and the QMenu /
     // QMenuBar ancestor under the cursor; the queue-time part calls it.

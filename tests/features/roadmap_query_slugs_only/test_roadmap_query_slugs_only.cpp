@@ -19,14 +19,11 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &bytes) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return f.write(bytes) == bytes.size();
-}
+using ants_test::writeFile;
 
 // Three sections. The third holds only shipped work, so the active filter
 // must drop it — that is INV-3's discriminator.

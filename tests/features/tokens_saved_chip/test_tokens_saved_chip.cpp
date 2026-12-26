@@ -13,6 +13,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "../../_support/testfiles.h"
 
 #ifndef SRC_CLAUDE_INTEGRATION_H_PATH
 #error "SRC_CLAUDE_INTEGRATION_H_PATH required"
@@ -32,9 +33,6 @@
 
 namespace {
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 size_t count(const std::string &hay, const std::string &needle) {
     size_t n = 0, pos = 0;
     while ((pos = hay.find(needle, pos)) != std::string::npos) {
@@ -50,15 +48,15 @@ size_t count(const std::string &hay, const std::string &needle) {
 TEST(TokensSavedChip, SignalsAndSingleEmitHook) {
     const std::string h   = ants_test::slurpFile(SRC_CLAUDE_INTEGRATION_H_PATH);
     const std::string cpp = ants_test::slurpClaudeIntegration();
-    EXPECT_TRUE(has(h, "void tokensSavedUpdated(qint64"))
+    EXPECT_TRUE(ants_test::contains(h, "void tokensSavedUpdated(qint64"))
         << "ClaudeIntegration must declare tokensSavedUpdated(qint64)";
-    EXPECT_TRUE(has(h, "void tokenSessionEnding()"))
+    EXPECT_TRUE(ants_test::contains(h, "void tokenSessionEnding()"))
         << "ClaudeIntegration must declare tokenSessionEnding()";
     // The non-zero (report-valued) emit — distinct from the (0) refresh in
     // endTokenSession — proves the live signal fires from the dispatch hook.
     // ANTS-5104 — totalSaved() is the report's total without building the
     // report on every dispatch (TokenSavingsHelpers.TotalSavedMatchesTheReport).
-    EXPECT_TRUE(has(cpp,
+    EXPECT_TRUE(ants_test::contains(cpp,
         "emit tokensSavedUpdated(m_tokenUsage.totalSaved())"))
         << "recordDispatch must emit the live session total (ANTS-3572 INV-6)";
 }
@@ -74,7 +72,7 @@ TEST(TokensSavedChip, UnifiedResetPathAndFoldWiring) {
     // endTokenSession() — so every reset is fold-preceded (INV-2).
     EXPECT_EQ(count(cpp, "m_tokenUsage.reset()"), 1u)
         << "m_tokenUsage.reset() must appear exactly once (in endTokenSession)";
-    EXPECT_TRUE(has(cpp, "void ClaudeIntegration::endTokenSession()"))
+    EXPECT_TRUE(ants_test::contains(cpp, "void ClaudeIntegration::endTokenSession()"))
         << "endTokenSession() must be defined";
     // emit-before-reset ordering within endTokenSession's body.
     const auto ets = cpp.find("void ClaudeIntegration::endTokenSession()");
@@ -93,22 +91,22 @@ TEST(TokensSavedChip, UnifiedResetPathAndFoldWiring) {
     }
 
     // Both production reset sites delegate to endTokenSession.
-    EXPECT_TRUE(has(h, "resetTokenUsage() { endTokenSession(); }"))
+    EXPECT_TRUE(ants_test::contains(h, "resetTokenUsage() { endTokenSession(); }"))
         << "resetTokenUsage() must delegate to endTokenSession()";
-    EXPECT_TRUE(has(ants_test::stripComments(ants_test::slurpFunctionBody(
+    EXPECT_TRUE(ants_test::contains(ants_test::stripComments(ants_test::slurpFunctionBody(
                         cpp, "QJsonObject ClaudeIntegration::mcpInitialize(")),
                     "endTokenSession();"))
         << "the initialize handler must call endTokenSession()";
 
     // MainWindow owns the fold + connects it (default AutoConnection → Direct;
     // the trailing ')' after the slot means no Qt::QueuedConnection arg).
-    EXPECT_TRUE(has(mw, "void MainWindow::foldTokenSavingsIntoConfig()"))
+    EXPECT_TRUE(ants_test::contains(mw, "void MainWindow::foldTokenSavingsIntoConfig()"))
         << "MainWindow must define foldTokenSavingsIntoConfig()";
-    EXPECT_TRUE(has(mw, "m_claudeIntegration->endTokenSession()"))
+    EXPECT_TRUE(ants_test::contains(mw, "m_claudeIntegration->endTokenSession()"))
         << "closeEvent must call endTokenSession() at quit";
-    EXPECT_TRUE(has(mw, "&ClaudeIntegration::tokenSessionEnding,"))
+    EXPECT_TRUE(ants_test::contains(mw, "&ClaudeIntegration::tokenSessionEnding,"))
         << "MainWindow must connect tokenSessionEnding";
-    EXPECT_TRUE(has(mw, "&MainWindow::foldTokenSavingsIntoConfig)"))
+    EXPECT_TRUE(ants_test::contains(mw, "&MainWindow::foldTokenSavingsIntoConfig)"))
         << "the connect must target the fold slot with no QueuedConnection arg";
 }
 
@@ -116,13 +114,13 @@ TEST(TokensSavedChip, UnifiedResetPathAndFoldWiring) {
 TEST(TokensSavedChip, VisibilityGuardsAndPlacement) {
     const std::string cpp =
         ants_test::slurpClaudeStatusWidgets();
-    EXPECT_TRUE(has(cpp, "claudeTokensSavedChipEnabled()"))
+    EXPECT_TRUE(ants_test::contains(cpp, "claudeTokensSavedChipEnabled()"))
         << "render must gate on the enabled flag (INV-11)";
     // ANTS-3579 — the visibility guard is now per-project stored+session
     // (refreshTokensSavedChip), superseding the old global `sessionSaved <= 0`.
-    EXPECT_TRUE(has(cpp, "storedLife + sessionTokens <= 0"))
+    EXPECT_TRUE(ants_test::contains(cpp, "storedLife + sessionTokens <= 0"))
         << "render must hide when the focused project's stored+session is 0";
-    EXPECT_TRUE(has(cpp, "m_tokensSavedChip->hide()"))
+    EXPECT_TRUE(ants_test::contains(cpp, "m_tokensSavedChip->hide()"))
         << "render must have a hide() path";
     const auto ctx  = cpp.find("addPermanentWidget(m_contextBar)");
     const auto chip = cpp.find("addPermanentWidget(m_tokensSavedChip)");
@@ -135,7 +133,7 @@ TEST(TokensSavedChip, VisibilityGuardsAndPlacement) {
 // TSC-4 (INV-7) — no persistence in the dispatch layer.
 TEST(TokensSavedChip, NoPersistenceInDispatchLayer) {
     const std::string cpp = ants_test::slurpClaudeIntegration();
-    EXPECT_FALSE(has(cpp, "setClaudeTokensSaved"))
+    EXPECT_FALSE(ants_test::contains(cpp, "setClaudeTokensSaved"))
         << "the dispatch layer must not write the aggregate (INV-7)";
 }
 
@@ -143,16 +141,16 @@ TEST(TokensSavedChip, NoPersistenceInDispatchLayer) {
 TEST(TokensSavedChip, VerbFieldsInResponseNotSchema) {
     const std::string rc = ants_test::slurpRemoteControl();
     const std::string ci = ants_test::slurpClaudeIntegration();
-    EXPECT_TRUE(has(rc, "env[\"month_saved\"]"));
-    EXPECT_TRUE(has(rc, "env[\"ytd_saved\"]"));
-    EXPECT_TRUE(has(rc, "env[\"lifetime_saved\"]"));
-    EXPECT_TRUE(has(rc, "env[\"monthly\"]"));
+    EXPECT_TRUE(ants_test::contains(rc, "env[\"month_saved\"]"));
+    EXPECT_TRUE(ants_test::contains(rc, "env[\"ytd_saved\"]"));
+    EXPECT_TRUE(ants_test::contains(rc, "env[\"lifetime_saved\"]"));
+    EXPECT_TRUE(ants_test::contains(rc, "env[\"monthly\"]"));
     // The response field names must NOT appear in the token_usage inputSchema
     // (they are outputs, not call args) — the schema is built in
     // claudeintegration.cpp and never mentions them.
     for (const char *field : {"month_saved", "ytd_saved", "lifetime_saved",
                               "\"monthly\""}) {
-        EXPECT_FALSE(has(ci, field))
+        EXPECT_FALSE(ants_test::contains(ci, field))
             << field << ": aggregate fields must not be declared as input args (INV-10)";
     }
 }
@@ -161,14 +159,14 @@ TEST(TokensSavedChip, VerbFieldsInResponseNotSchema) {
 TEST(TokensSavedChip, MonthKeyFormat) {
     const std::string fold = ants_test::stripComments(ants_test::slurpFunctionBody(
         ants_test::slurpMainWindow(), "void MainWindow::foldTokenSavingsIntoConfig()"));
-    EXPECT_TRUE(has(fold, "const QString month = QDate::currentDate().toString(\"yyyy-MM\")"))
+    EXPECT_TRUE(ants_test::contains(fold, "const QString month = QDate::currentDate().toString(\"yyyy-MM\")"))
         << "the fold must derive the bucket key via toString(\"yyyy-MM\")";
 }
 
 // TSC-7 (INV-12) — the fold never touches failed-byte waste.
 TEST(TokensSavedChip, FoldExcludesFailedBytes) {
     const std::string mw = ants_test::slurpMainWindow();
-    EXPECT_FALSE(has(mw, "totalFailedBytes"))
+    EXPECT_FALSE(ants_test::contains(mw, "totalFailedBytes"))
         << "gross-saved only: the fold must not reference totalFailedBytes";
 }
 
@@ -177,10 +175,10 @@ TEST(TokensSavedChip, SummaryAddsSessionToStored) {
     const std::string summary = ants_test::squashWhitespace(ants_test::stripComments(
         ants_test::slurpFunctionBody(ants_test::slurpMainWindow(),
                                      "TokenSavingsSummary MainWindow::tokenSavingsSummary(")));
-    EXPECT_TRUE(has(summary,
+    EXPECT_TRUE(ants_test::contains(summary,
                     "out.lifetime = m_config.claudeTokensSavedLifetime() + session;"))
         << "summary must add the stored lifetime to the session";
-    EXPECT_TRUE(has(summary, "tokenUsageReport(false).totalSaved"))
+    EXPECT_TRUE(ants_test::contains(summary, "tokenUsageReport(false).totalSaved"))
         << "summary must add the live session total (INV-1 +session term)";
 }
 
@@ -193,9 +191,9 @@ TEST(TokensSavedChip, DispatchNudgeIsCoalesced) {
     const auto end = cpp.find(");", cpp.find('}', at));
     ASSERT_NE(end, std::string::npos);
     const std::string conn = cpp.substr(at, end - at);
-    EXPECT_FALSE(has(conn, "refreshTokensSavedChip()"))
+    EXPECT_FALSE(ants_test::contains(conn, "refreshTokensSavedChip()"))
         << "TSC-9: the nudge must not refresh the chip per MCP call";
-    EXPECT_TRUE(has(conn, "m_tokensSavedRefresh->start()"))
+    EXPECT_TRUE(ants_test::contains(conn, "m_tokensSavedRefresh->start()"))
         << "TSC-9: the nudge starts the coalescing timer";
 }
 
@@ -212,17 +210,17 @@ TEST(TokensSavedChip, PeerSnapshotsReadOnlyWhenStale) {
     ASSERT_NE(stale, std::string::npos)
         << "TSC-10: every refresh lists and parses every peer snapshot";
     EXPECT_LT(stale, read) << "TSC-10: the read is not behind the stale check";
-    EXPECT_TRUE(has(body.substr(stale, read - stale), "hasExpired(kPeerUsageMaxAgeMs)"))
+    EXPECT_TRUE(ants_test::contains(body.substr(stale, read - stale), "hasExpired(kPeerUsageMaxAgeMs)"))
         << "TSC-10: without the watcher the peer totals never move again";
 
     const std::string mw = ants_test::slurpMainWindow();
     const std::string watch = ants_test::regionBetween(
         mw, "connect(&m_peerFoldThrottle, &QTimer::timeout", "});");
-    EXPECT_TRUE(has(watch, "markPeerUsageStale()"))
+    EXPECT_TRUE(ants_test::contains(watch, "markPeerUsageStale()"))
         << "TSC-10: a change in the snapshot directory never reaches the pill";
     const std::string settle = ants_test::regionBetween(
         mw, "void MainWindow::settleClaimedPeers(", "\n}\n");
-    EXPECT_TRUE(has(settle, "markPeerUsageStale()"))
+    EXPECT_TRUE(ants_test::contains(settle, "markPeerUsageStale()"))
         << "TSC-10: the pill keeps counting snapshots a fold released";
 }
 

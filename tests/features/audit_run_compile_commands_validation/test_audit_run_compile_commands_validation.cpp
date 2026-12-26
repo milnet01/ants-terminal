@@ -15,13 +15,12 @@
 
 #include "auditrunner.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 namespace {
 
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // ANTS-2063 — bool return: a void helper's ASSERT_TRUE only aborts the
 // helper, leaving the TEST to run on a fixture that was never written.

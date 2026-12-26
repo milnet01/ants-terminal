@@ -9,6 +9,7 @@
 // stopping the first scan, so no case waits on a clock.
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 
@@ -41,14 +42,7 @@ const QString kPat = QStringLiteral("zebrafoo");  // no k/K/s/S: needle is whole
 
 QString canon(const QString &p) { return QFileInfo(p).canonicalFilePath(); }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
 // Independent of the user's git config: no global/system files, no autocrlf.
 bool git(const QString &dir, const QStringList &args, QByteArray *out = nullptr) {

@@ -10,6 +10,7 @@
 #include <string>
 
 #include <gtest/gtest.h>
+#include "../../_support/testfiles.h"
 
 #ifndef SRC_CI_WORKFLOW_PATH
 #error "SRC_CI_WORKFLOW_PATH compile definition required"
@@ -18,10 +19,6 @@
 ANTS_TEST_SCOPE();
 
 namespace {
-
-bool has(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 // The `build-asan` job's text, from its heading to the next top-level job.
 // Slicing rather than parsing is deliberate (spec.md § What this does NOT
@@ -104,7 +101,7 @@ TEST(CiAsanBudget, Inv1SanitizedCtestIsParallelAndPerTestCapped) {
            "this test count, and the pre-push hook has used -j2 since "
            "ANTS-3761.";
 
-    EXPECT_TRUE(has(line, "--timeout"))
+    EXPECT_TRUE(ants_test::contains(line, "--timeout"))
         << "build-asan's ctest has no per-test cap: " << line
         << "\n  Without it one hung test consumes the whole job budget and the "
            "run reports nothing about which test hung.";
@@ -133,15 +130,15 @@ TEST(CiAsanBudget, Inv6SanitizedSuiteDetectsLeaks) {
     const auto checkLeaksOn = [](const std::string &where,
                                  const std::string &cmd) {
         ASSERT_FALSE(cmd.empty()) << where << ": sanitized ctest not found";
-        EXPECT_TRUE(has(cmd, "detect_leaks=1"))
+        EXPECT_TRUE(ants_test::contains(cmd, "detect_leaks=1"))
             << where << " runs the sanitized suite without leak detection:\n"
             << cmd << "\n  The whole suite passed with detect_leaks=1 on "
                "2026-09-11; with it off, four leaks went unseen for weeks "
                "(ANTS-3847).";
-        EXPECT_FALSE(has(cmd, "detect_leaks=0"))
+        EXPECT_FALSE(ants_test::contains(cmd, "detect_leaks=0"))
             << where << " still turns leak detection off:\n" << cmd;
-        EXPECT_TRUE(has(cmd, "LSAN_OPTIONS") &&
-                    has(cmd, "tests/lsan-suppressions.txt"))
+        EXPECT_TRUE(ants_test::contains(cmd, "LSAN_OPTIONS") &&
+                    ants_test::contains(cmd, "tests/lsan-suppressions.txt"))
             << where << " does not load tests/lsan-suppressions.txt:\n"
             << cmd << "\n  Without it, Qt-internal allocations the file "
                "suppresses fail the run.";
@@ -165,7 +162,7 @@ TEST(CiAsanBudget, Inv2AnOverrunFailsRatherThanCancels) {
         ASSERT_NE(at, std::string::npos) << "build-asan no longer runs: " << cmd;
         const std::size_t bol = job.rfind('\n', at);
         const std::string line = job.substr(bol + 1, at - bol - 1);
-        EXPECT_TRUE(has(line, "timeout "))
+        EXPECT_TRUE(ants_test::contains(line, "timeout "))
             << "`" << cmd << "` is not wrapped in `timeout`, so an overrun is "
                "killed by the job-level timeout-minutes instead. That "
                "concludes `cancelled`, NOT `failure` — which is exactly why "
@@ -187,7 +184,7 @@ TEST(CiAsanBudget, Inv3CcacheIsSavedEvenWhenTheJobDoesNotComplete) {
 
     const std::string block = stepBlockContaining(job, "mode: save");
     ASSERT_FALSE(block.empty()) << "the ccache save is not inside a named step";
-    EXPECT_TRUE(has(block, "if: always()"))
+    EXPECT_TRUE(ants_test::contains(block, "if: always()"))
         << "the ccache save step is not guarded `if: always()`, so it does not "
            "run on the overrun it exists to survive:\n"
         << block;
@@ -231,7 +228,7 @@ TEST(CiAsanBudget, Inv7ReleaseJobOverrunFailsRatherThanCancels) {
         const std::size_t at = job.find(cmd);
         ASSERT_NE(at, std::string::npos) << "build-test no longer runs: " << cmd;
         const std::size_t bol = job.rfind('\n', at);
-        EXPECT_TRUE(has(job.substr(bol + 1, at - bol - 1), "timeout "))
+        EXPECT_TRUE(ants_test::contains(job.substr(bol + 1, at - bol - 1), "timeout "))
             << "build-test's `" << cmd << "` is not wrapped in `timeout`; an overrun "
                "is cancelled by timeout-minutes and does not read as red (ANTS-5188).";
     }
@@ -246,7 +243,7 @@ TEST(CiAsanBudget, Inv8ReleaseCcacheIsSavedEvenWhenTheJobDoesNotComplete) {
     ASSERT_FALSE(block.empty())
         << "build-test has no explicit ccache save step (ci-cache action, mode: save); the implicit "
            "post-step, which is SKIPPED when the job is cancelled (ANTS-5188).";
-    EXPECT_TRUE(has(block, "if: always()")) << block;
+    EXPECT_TRUE(ants_test::contains(block, "if: always()")) << block;
 }
 
 // ANTS-5188 INV-9 — the Release job's step budgets sum below its cap.
@@ -268,7 +265,7 @@ TEST(CiAsanBudget, Ants7296Qt62BuildOverrunFailsRatherThanCancels) {
     const std::size_t at = job.find("cmake --build build-qt62");
     ASSERT_NE(at, std::string::npos) << "qt62-baseline no longer builds build-qt62";
     const std::size_t bol = job.rfind('\n', at);
-    EXPECT_TRUE(has(job.substr(bol + 1, at - bol - 1), "timeout "))
+    EXPECT_TRUE(ants_test::contains(job.substr(bol + 1, at - bol - 1), "timeout "))
         << "qt62-baseline's build is not wrapped in `timeout`; an overrun is "
            "cancelled by timeout-minutes and does not read as red (ANTS-7296).";
     const int cap = jobCapMinutes(job), budget = stepBudgetMinutes(job);
@@ -281,7 +278,7 @@ TEST(CiAsanBudget, Ants7296Qt62BuildOverrunFailsRatherThanCancels) {
 // critical path: multi-threaded, with an analysis cache, guarded, under its cap.
 TEST(CiAsanBudget, Inv10CppcheckRunsInItsOwnGuardedJob) {
     const std::string wf = ants_test::slurpFile(SRC_CI_WORKFLOW_PATH);
-    EXPECT_FALSE(has(jobBlock(wf, "build-test"), "cppcheck --enable"))
+    EXPECT_FALSE(ants_test::contains(jobBlock(wf, "build-test"), "cppcheck --enable"))
         << "cppcheck still runs inside build-test, where its minutes decide "
            "whether the Release job is cancelled (ANTS-5188).";
 
@@ -290,11 +287,11 @@ TEST(CiAsanBudget, Inv10CppcheckRunsInItsOwnGuardedJob) {
     const std::size_t at = job.find("cppcheck --enable");
     ASSERT_NE(at, std::string::npos) << "the cppcheck job does not run cppcheck";
     const std::size_t bol = job.rfind('\n', at);
-    EXPECT_TRUE(has(job.substr(bol + 1, at - bol - 1), "timeout "))
+    EXPECT_TRUE(ants_test::contains(job.substr(bol + 1, at - bol - 1), "timeout "))
         << "the cppcheck invocation is not wrapped in `timeout`";
-    EXPECT_TRUE(has(job, "-j ")) << "cppcheck is not multi-threaded";
-    EXPECT_TRUE(has(job, "--cppcheck-build-dir")) << "cppcheck keeps no analysis cache";
-    EXPECT_TRUE(has(job, "mode: save")) << "the cppcheck cache is never saved";
+    EXPECT_TRUE(ants_test::contains(job, "-j ")) << "cppcheck is not multi-threaded";
+    EXPECT_TRUE(ants_test::contains(job, "--cppcheck-build-dir")) << "cppcheck keeps no analysis cache";
+    EXPECT_TRUE(ants_test::contains(job, "mode: save")) << "the cppcheck cache is never saved";
     const int cap = jobCapMinutes(job), budget = stepBudgetMinutes(job);
     ASSERT_GT(cap, 0) << "the cppcheck job declares no timeout-minutes";
     EXPECT_LT(budget, cap);
@@ -307,11 +304,11 @@ TEST(CiAsanBudget, Inv11SanitizedJobRunsNightlyNotOnPush) {
     const std::string asan = asanJob(wf);
     ASSERT_FALSE(asan.empty()) << "no `build-asan` job in ci.yml";
     const std::string head = asan.substr(0, asan.find("\n    steps:"));
-    EXPECT_TRUE(has(head, "if: github.event_name != 'push'"))
+    EXPECT_TRUE(ants_test::contains(head, "if: github.event_name != 'push'"))
         << "build-asan still runs on every push (ANTS-5343)";
     EXPECT_TRUE(std::regex_search(wf, std::regex(R"(\n  schedule:\n    - cron: ')")))
         << "ci.yml has no nightly schedule, so the sanitizers would never run";
     const std::string release = jobBlock(wf, "build-test");
-    EXPECT_FALSE(has(release.substr(0, release.find("\n    steps:")), "\n    if:"))
+    EXPECT_FALSE(ants_test::contains(release.substr(0, release.find("\n    steps:")), "\n    if:"))
         << "build-test must run on every push";
 }

@@ -8,6 +8,7 @@
 
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "projectsettings.h"
 #include "remotecontrol.h"
@@ -63,15 +64,7 @@ const char *kRoadmap =
     "  Kind: chore.\n"
     "  Source: seed.\n";
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
 QString dump(const QJsonObject &o) {
     return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));

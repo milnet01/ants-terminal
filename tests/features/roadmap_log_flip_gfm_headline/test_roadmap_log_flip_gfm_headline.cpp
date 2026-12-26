@@ -5,6 +5,7 @@
 // bullet_not_found).
 
 #include "../../_support/expect.h"
+#include "../../_support/testfiles.h"
 #include "remotecontrol.h"
 
 #include <gtest/gtest.h>
@@ -39,19 +40,7 @@ QByteArray seedGfm() {
         "\n");
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 QString roadmapPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));
@@ -66,9 +55,7 @@ QJsonObject flipReq(const QString &root, const QString &headline) {
     return o;
 }
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 }  // namespace
 
@@ -90,7 +77,7 @@ TEST(roadmap_log_flip_gfm_headline, Inv1EmDashHeadline) {
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("op")).toString(),
               QStringLiteral("flip"));
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "- [x] **AX11. Audio device hot-swap**"));
 }
 
@@ -109,7 +96,7 @@ TEST(roadmap_log_flip_gfm_headline, Inv2BoldOnlyHeadline) {
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << "bold-only headline should locate the bullet: "
         << QJsonDocument(resp).toJson().toStdString();
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "- [x] **AX12. Bold only no dash**"));
 }
 
@@ -126,7 +113,7 @@ TEST(roadmap_log_flip_gfm_headline, Inv3PlainHeadlineLegacy) {
 
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "- [x] Plain bullet no bold at all."));
 }
 

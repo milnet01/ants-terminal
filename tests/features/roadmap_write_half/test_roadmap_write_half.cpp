@@ -12,6 +12,7 @@
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "mcpprojection.h"
 #include "remotecontrol.h"
@@ -50,20 +51,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL store under XDG_DATA_HOME. Every case redirects XDG_DATA_HOME first, and
@@ -589,7 +577,7 @@ TEST(RoadmapWriteHalf, Ants4628RenderPublishesPastLegacyDebt) {
         seedMigrated(guard, tmp, fixture(/*gateOffenders=*/2), &projectId);
     ASSERT_FALSE(root.isEmpty());
     const QString roadmap = root + QStringLiteral("/ROADMAP.md");
-    const QByteArray before = readAll(roadmap);
+    const QByteArray before = ants_test::slurpBytes(roadmap);
     ASSERT_FALSE(before.isEmpty());
 
     RemoteControl rc(nullptr);
@@ -602,7 +590,7 @@ TEST(RoadmapWriteHalf, Ants4628RenderPublishesPastLegacyDebt) {
         << "op:render must publish past untouched gate debt; code="
         << env.value(QStringLiteral("code")).toString().toStdString();
     EXPECT_FALSE(env.value(QStringLiteral("files_written")).toArray().isEmpty());
-    EXPECT_NE(readAll(roadmap), before);
+    EXPECT_NE(ants_test::slurpBytes(roadmap), before);
 
     // Both offenders are still uncured. The publish did not invent summaries to
     // get past its own gate, which would be the wrong way to make this pass.
@@ -651,7 +639,7 @@ TEST(RoadmapWriteHalf, Inv2RenderIsTheOnlyWriter) {
         EXPECT_TRUE(store->findItem(projectId, newId, &err).has_value())
             << "the item must be in the store, not only in the file";
     }
-    EXPECT_TRUE(readAll(root + QStringLiteral("/ROADMAP.md"))
+    EXPECT_TRUE(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md"))
                     .contains(newId.toUtf8()))
         << "the render must have published the new item";
 }
@@ -902,7 +890,7 @@ TEST(RoadmapWriteHalf, Inv7DryRunCommitsNothing) {
     const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
     ASSERT_FALSE(root.isEmpty());
 
-    const QByteArray before = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QByteArray before = ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md"));
     ASSERT_FALSE(before.isEmpty());
 
     QJsonObject resp;
@@ -936,7 +924,7 @@ TEST(RoadmapWriteHalf, Inv7DryRunCommitsNothing) {
             store->findItem(projectId, QStringLiteral("DEMO-0008"), &err).has_value())
             << "dry_run must commit nothing to the store";
     }
-    EXPECT_EQ(readAll(root + QStringLiteral("/ROADMAP.md")), before)
+    EXPECT_EQ(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")), before)
         << "dry_run must leave ROADMAP.md byte-identical";
 }
 
@@ -1277,7 +1265,7 @@ TEST(RoadmapWriteHalf, Ants4462ReportsDiscardedExternalEdits) {
     // 3. Now the reported defect: edit the file outside the store. The preamble
     //    is ANTS-4465's own case — it is outside every bullet, so no verb can
     //    write it and a hand-edit is the ONLY way to change it.
-    QByteArray hand = readAll(roadmap);
+    QByteArray hand = ants_test::slurpBytes(roadmap);
     ASSERT_FALSE(hand.isEmpty());
     const QByteArray marker = "> **Current version:** 9.9.9 — set by hand.\n";
     const int cut = hand.indexOf('\n');
@@ -1303,7 +1291,7 @@ TEST(RoadmapWriteHalf, Ants4462ReportsDiscardedExternalEdits) {
     // The revert itself is the behaviour being reported, not a second bug: the
     // store is primary and the render publishes it. What the fix adds is that
     // the caller is told.
-    EXPECT_FALSE(readAll(roadmap).contains(marker))
+    EXPECT_FALSE(ants_test::slurpBytes(roadmap).contains(marker))
         << "precondition for the assertions above: the hand-edit really was "
            "discarded, so the report is describing something that happened";
 
@@ -1343,10 +1331,10 @@ TEST(RoadmapWriteHalf, Ants4681StampVouchesOnlyWhileTheStoreIsUnchanged) {
 
     // Hand-edit the file, then re-stamp it as if the render had written it.
     const auto editAndForge = [&](const QByteArray &line) {
-        QByteArray hand = readAll(roadmap);
+        QByteArray hand = ants_test::slurpBytes(roadmap);
         hand.insert(hand.indexOf('\n') + 1, line);
         ASSERT_TRUE(writeFile(roadmap, hand));
-        QJsonObject o = QJsonDocument::fromJson(readAll(stampPath)).object();
+        QJsonObject o = QJsonDocument::fromJson(ants_test::slurpBytes(stampPath)).object();
         const QString sha = QString::fromLatin1(
             QCryptographicHash::hash(hand, QCryptographicHash::Sha256).toHex());
         QJsonObject files = o.value(QStringLiteral("files")).toObject();
@@ -1439,7 +1427,7 @@ TEST(RoadmapWriteHalf, Ants4729RenderOnlyMarkerIsNotADiscard) {
                     .value(QStringLiteral("ok"))
                     .toBool());
 
-    const QByteArray rendered = readAll(roadmap);
+    const QByteArray rendered = ants_test::slurpBytes(roadmap);
     ASSERT_TRUE(rendered.contains("ants-roadmap-format"))
         << "precondition: the render emits the format marker, which is the "
            "line this test strips; without it there is no render-only line "
@@ -1468,7 +1456,7 @@ TEST(RoadmapWriteHalf, Ants4729RenderOnlyMarkerIsNotADiscard) {
         << "precondition: code="
         << env.value(QStringLiteral("code")).toString().toStdString();
 
-    EXPECT_TRUE(readAll(roadmap).contains("ants-roadmap-format"))
+    EXPECT_TRUE(ants_test::slurpBytes(roadmap).contains("ants-roadmap-format"))
         << "precondition for the assertions below: the render really did "
            "re-add the marker, so there WAS a difference to classify";
     EXPECT_FALSE(env.value(QStringLiteral("publish_overwrote_file_text")).toBool())
@@ -1501,7 +1489,7 @@ TEST(RoadmapWriteHalf, Ants4614RenderPublishesWithoutASemanticWrite) {
 
     // Straight after migration the file is still the author's bytes — the
     // migration computed a normalisation and could not land it.
-    const QByteArray before = readAll(roadmap);
+    const QByteArray before = ants_test::slurpBytes(roadmap);
     ASSERT_FALSE(before.isEmpty());
 
     RemoteControl rc(nullptr);
@@ -1524,7 +1512,7 @@ TEST(RoadmapWriteHalf, Ants4614RenderPublishesWithoutASemanticWrite) {
     // The artefact: the file really changed, and it changed into the store's
     // own render. Without this the op could report success having done nothing,
     // which is the state it was filed to end.
-    EXPECT_NE(readAll(roadmap), before)
+    EXPECT_NE(ants_test::slurpBytes(roadmap), before)
         << "ANTS-4614: the normalisation must actually land";
 
     // And no bullet was invented to trigger it. That is the whole point: the
@@ -1557,13 +1545,13 @@ TEST(RoadmapWriteHalf, Ants4614SecondRenderIsQuiet) {
     r[QStringLiteral("op")]         = QStringLiteral("render");
     ASSERT_TRUE(rc.cmdRoadmapLogRenderForTest(r).object()
                     .value(QStringLiteral("ok")).toBool());
-    const QByteArray settled = readAll(roadmap);
+    const QByteArray settled = ants_test::slurpBytes(roadmap);
 
     const QJsonObject again = rc.cmdRoadmapLogRenderForTest(r).object();
     ASSERT_TRUE(again.value(QStringLiteral("ok")).toBool());
     EXPECT_FALSE(again.value(QStringLiteral("publish_overwrote_file_text")).toBool())
         << "ANTS-4614: a render over the store's own output discards nothing";
-    EXPECT_EQ(readAll(roadmap), settled)
+    EXPECT_EQ(ants_test::slurpBytes(roadmap), settled)
         << "ANTS-4614: the render is idempotent";
 }
 
@@ -1578,7 +1566,7 @@ TEST(RoadmapWriteHalf, Ants4614DryRunPreviewsAndWritesNothing) {
     const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
     ASSERT_FALSE(root.isEmpty());
     const QString roadmap = root + QStringLiteral("/ROADMAP.md");
-    const QByteArray before = readAll(roadmap);
+    const QByteArray before = ants_test::slurpBytes(roadmap);
 
     RemoteControl rc(nullptr);
     QJsonObject r;
@@ -1595,7 +1583,7 @@ TEST(RoadmapWriteHalf, Ants4614DryRunPreviewsAndWritesNothing) {
         << "ANTS-4463: no past-tense field on a preview";
     EXPECT_FALSE(env.contains(QStringLiteral("bytes_written")))
         << "ANTS-4463: no bytes were written, so the assertion must be absent";
-    EXPECT_EQ(readAll(roadmap), before)
+    EXPECT_EQ(ants_test::slurpBytes(roadmap), before)
         << "ANTS-4614: a preview must leave the file byte-identical";
 }
 
@@ -1627,7 +1615,7 @@ TEST(RoadmapWriteHalf, Ants4615SplitsRestyledFromLostText) {
         appendReq(root, QStringLiteral("A settling bullet."))).object()
         .value(QStringLiteral("ok")).toBool());
 
-    QByteArray hand = readAll(roadmap);
+    QByteArray hand = ants_test::slurpBytes(roadmap);
     ASSERT_FALSE(hand.isEmpty());
 
     // (a) RESTYLED — the same bullet in an older id dialect. Every word of it
@@ -1698,7 +1686,7 @@ TEST(RoadmapWriteHalf, Ants5327CountsAReflowAsRestyledNotLost) {
         appendReq(root, QStringLiteral("A settling bullet."))).object()
         .value(QStringLiteral("ok")).toBool());
 
-    QByteArray hand = readAll(roadmap);
+    QByteArray hand = ants_test::slurpBytes(roadmap);
     const QByteArray head = "- \xF0\x9F\x93\x8B [DEMO-0008] **A settling bullet.**";
     const int h = hand.indexOf(head);
     ASSERT_GE(h, 0) << "precondition: the canonical bullet was not found";
@@ -1752,7 +1740,7 @@ TEST(RoadmapWriteHalf, Ants5286LineWithoutTextIsNotLostText) {
         appendReq(root, QStringLiteral("A settling bullet."))).object()
         .value(QStringLiteral("ok")).toBool());
 
-    QByteArray hand = readAll(roadmap);
+    QByteArray hand = ants_test::slurpBytes(roadmap);
     const int cut = hand.indexOf('\n');
     ASSERT_GT(cut, 0);
     hand.insert(cut + 1,
@@ -1786,7 +1774,7 @@ TEST(RoadmapWriteHalf, Ants4615CapsTheNamedLostLines) {
         appendReq(root, QStringLiteral("A settling bullet."))).object()
         .value(QStringLiteral("ok")).toBool());
 
-    QByteArray hand = readAll(roadmap);
+    QByteArray hand = ants_test::slurpBytes(roadmap);
     const int cut = hand.indexOf('\n');
     ASSERT_GT(cut, 0);
     QByteArray lost;
@@ -1826,7 +1814,7 @@ TEST(RoadmapWriteHalf, Ants4614RenderRefusesAFileServedProject) {
     EXPECT_EQ(env.value(QStringLiteral("code")).toString(),
               QStringLiteral("project_not_registered"))
         << QJsonDocument(env).toJson().toStdString();
-    EXPECT_EQ(readAll(roadmap), fixture());
+    EXPECT_EQ(ants_test::slurpBytes(roadmap), fixture());
 }
 
 // ANTS-4839 — whose text is it? A project keeping a frozen branch sees a large
@@ -1857,7 +1845,7 @@ TEST(RoadmapWriteHalf, Ants4839LostTextHintNamesTheStoreWithoutClaimingSafety) {
         << "the hint must ride the lost-text arm only";
 
     // Plant a line that exists only in the file, which is what scores as lost.
-    QByteArray hand = readAll(roadmap);
+    QByteArray hand = ants_test::slurpBytes(roadmap);
     ASSERT_FALSE(hand.isEmpty());
     const QByteArray lost =
         "> A hand-written sentence that exists nowhere in the store.\n";
@@ -1923,7 +1911,7 @@ TEST(RoadmapWriteHalf, Ants4695CountsRepunctuationApartFromRestyling) {
         q[QStringLiteral("check_sync")] = true;
         EXPECT_FALSE(rc.cmdRoadmapQuery(q).object().contains(QStringLiteral("drift_repunctuated")));
     }
-QByteArray hand = readAll(roadmap);
+QByteArray hand = ants_test::slurpBytes(roadmap);
     ASSERT_FALSE(hand.isEmpty());
 
     // ANTS-4955 — the render writes the stop back, so the published line ends
@@ -1982,7 +1970,7 @@ TEST(RoadmapWriteHalf, Ants4957RestyleOnlyDriftSaysSo) {
     ASSERT_TRUE(rc.cmdRoadmapLogAppendForTest(
         appendReq(root, QStringLiteral("A settling bullet."))).object()
         .value(QStringLiteral("ok")).toBool());
-    QByteArray hand = readAll(roadmap);
+    QByteArray hand = ants_test::slurpBytes(roadmap);
     const QByteArray canonical = "- \xF0\x9F\x93\x8B [DEMO-0008] **A settling bullet.**";
     ASSERT_TRUE(hand.contains(canonical));
     hand.replace(canonical, "- TODO **DEMO-0008** A settling bullet.");
@@ -2021,7 +2009,7 @@ TEST(RoadmapWriteHalf, Ants4965CountsWhitespaceChangesAsStructure) {
         q[QStringLiteral("check_sync")] = true;
         EXPECT_FALSE(rc.cmdRoadmapQuery(q).object().contains(QStringLiteral("drift_restructured")));
     }
-QByteArray hand = readAll(roadmap);
+QByteArray hand = ants_test::slurpBytes(roadmap);
     const QByteArray rendered = "  **Layman:** A new thing.\n";
     ASSERT_TRUE(hand.contains(rendered)) << "precondition: the Layman line was not found";
     // The same characters, nested one level deeper, as a hand-indented list is.
@@ -2093,7 +2081,7 @@ TEST(RoadmapWriteHalf, Ants4462DryRunUsesTheFutureTense) {
     ASSERT_FALSE(root.isEmpty());
     const QString roadmap = root + QStringLiteral("/ROADMAP.md");
 
-    QByteArray hand = readAll(roadmap);
+    QByteArray hand = ants_test::slurpBytes(roadmap);
     ASSERT_FALSE(hand.isEmpty());
     const int cut = hand.indexOf('\n');
     ASSERT_GT(cut, 0);
@@ -2115,7 +2103,7 @@ TEST(RoadmapWriteHalf, Ants4462DryRunUsesTheFutureTense) {
     EXPECT_FALSE(dry.contains(QStringLiteral("discarded_edit_lines")));
 
     // And a preview writes nothing, so the hand-edit is still there.
-    EXPECT_TRUE(readAll(roadmap).contains("> A line no verb can write."));
+    EXPECT_TRUE(ants_test::slurpBytes(roadmap).contains("> A line no verb can write."));
 }
 
 // ANTS-4984 — the old key named a cause (a hand edit) the check cannot know:
@@ -2131,7 +2119,7 @@ TEST(RoadmapWriteHalf, Ants4984OverwroteFileTextNamesWhatItMeasured) {
     ASSERT_FALSE(root.isEmpty());
     const QString roadmap = root + QStringLiteral("/ROADMAP.md");
 
-    QByteArray hand = readAll(roadmap);
+    QByteArray hand = ants_test::slurpBytes(roadmap);
     const int cut = hand.indexOf('\n');
     ASSERT_GT(cut, 0);
     hand.insert(cut + 1, "> A line no verb can write.\n");
@@ -2300,7 +2288,7 @@ TEST(RoadmapWriteHalf, Ants4947SequentialAnnotatesKeepEveryNote) {
     }
 
     // The whole point: every confirmed note is still in the published file.
-    const QByteArray published = readAll(roadmap);
+    const QByteArray published = ants_test::slurpBytes(roadmap);
     ASSERT_FALSE(published.isEmpty());
     for (const QString &n : notes)
         EXPECT_TRUE(published.contains(n.toUtf8()))
@@ -2351,7 +2339,7 @@ TEST(RoadmapWriteHalf, Ants4947LongMultiParagraphNoteSurvives) {
         }
         // Compare line by line: the render indents a body, so a multi-line
         // note is never one contiguous substring of the file.
-        const QByteArray published = readAll(root + QStringLiteral("/ROADMAP.md"));
+        const QByteArray published = ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md"));
         ASSERT_FALSE(published.isEmpty());
         for (const QString &n : notes)
             for (const QString &line : n.split(QLatin1Char('\n'))) {
@@ -2436,7 +2424,7 @@ TEST(RoadmapWriteHalf, Ants4947InterleavedSessionsKeepEveryNote) {
         << QJsonDocument(r3.value(QStringLiteral("discarded_text")).toArray())
                .toJson(QJsonDocument::Compact).toStdString();
 
-    const QByteArray published = readAll(roadmap);
+    const QByteArray published = ants_test::slurpBytes(roadmap);
     ASSERT_FALSE(published.isEmpty());
     EXPECT_TRUE(published.contains(n1.toUtf8())) << "note 1 lost";
     EXPECT_TRUE(published.contains(n2.toUtf8()))
@@ -2474,7 +2462,7 @@ TEST(RoadmapWriteHalf, Ants4947DiscardedTextIsRecoverable) {
     // restyled — the arm where the file is the only copy.
     const QByteArray marker =
         "> A sentence that exists in no store column and in no other styling.\n";
-    QByteArray hand = readAll(roadmap);
+    QByteArray hand = ants_test::slurpBytes(roadmap);
     ASSERT_FALSE(hand.isEmpty());
     const int cut = hand.indexOf('\n');
     ASSERT_GT(cut, 0);
@@ -2486,7 +2474,7 @@ TEST(RoadmapWriteHalf, Ants4947DiscardedTextIsRecoverable) {
     ASSERT_TRUE(dirty.value(QStringLiteral("ok")).toBool());
     ASSERT_GE(dirty.value(QStringLiteral("discarded_text_lines")).toInt(), 1)
         << "precondition: this case only means anything on the lost-text arm";
-    ASSERT_FALSE(readAll(roadmap).contains(marker))
+    ASSERT_FALSE(ants_test::slurpBytes(roadmap).contains(marker))
         << "precondition: the publish really did overwrite it";
 
     const QJsonArray backups =
@@ -2497,7 +2485,7 @@ TEST(RoadmapWriteHalf, Ants4947DiscardedTextIsRecoverable) {
     const QString kept = backups.at(0).toString();
     EXPECT_TRUE(QFileInfo::exists(kept))
         << "the named backup does not exist: " << kept.toStdString();
-    EXPECT_TRUE(readAll(kept).contains(marker))
+    EXPECT_TRUE(ants_test::slurpBytes(kept).contains(marker))
         << "the backup exists but does not carry the discarded text";
 
     // Outside the project: a sibling file would dirty git status on every
@@ -2682,7 +2670,7 @@ TEST(RoadmapWriteHalf, Ants5087DiscardedBackupsAreBounded) {
 
     const QByteArray marker =
         "> A sentence that exists in no store column and in no other styling.\n";
-    QByteArray hand = readAll(roadmap);
+    QByteArray hand = ants_test::slurpBytes(roadmap);
     ASSERT_FALSE(hand.isEmpty());
     const int cut = hand.indexOf('\n');
     ASSERT_GT(cut, 0);
@@ -3420,7 +3408,7 @@ TEST(RoadmapWriteHalf, Ants5358PerLocatorStatusOnTheFile) {
     }
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+    const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
     EXPECT_TRUE(file.contains(QStringLiteral("✅ [DEMO-0007]"))) << file.toStdString();
     EXPECT_TRUE(file.contains(QStringLiteral("\U0001F6A7 [DEMO-0003]"))) << file.toStdString();
 }
@@ -3469,7 +3457,7 @@ TEST(RoadmapWriteHalf, Ants5344PerBulletSectionOnTheStore) {
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_TRUE(resp.value(QStringLiteral("skipped")).toArray().isEmpty())
         << QJsonDocument(resp).toJson().toStdString();
-    const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+    const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
     const int bundles = file.indexOf(QStringLiteral("## Bundles"));
     const int work    = file.indexOf(QStringLiteral("**Lands in Work.**"));
     const int other   = file.indexOf(QStringLiteral("**Lands in Bundles.**"));
@@ -3546,7 +3534,7 @@ TEST(RoadmapWriteHalf, Ants6274EveryBulletNamesItsSection) {
     ASSERT_FALSE(root.isEmpty());
     QJsonObject resp;
     QJsonObject partial;
-    const QByteArray before = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QByteArray before = ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md"));
     {
         RemoteControl rc(nullptr);
         QJsonObject partialReq = sectionBatchReq(root, QJsonArray{
@@ -3554,7 +3542,7 @@ TEST(RoadmapWriteHalf, Ants6274EveryBulletNamesItsSection) {
             sectionBullet(QStringLiteral("Lands in Bundles."), QStringLiteral("bundles"))});
         partialReq.remove(QStringLiteral("section"));
         partial = rc.cmdRoadmapLogAppendBatchForTest(partialReq).object();
-        EXPECT_EQ(readAll(root + QStringLiteral("/ROADMAP.md")), before);
+        EXPECT_EQ(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")), before);
 
         QJsonObject req = sectionBatchReq(root, QJsonArray{
             sectionBullet(QStringLiteral("Lands in Work."), QStringLiteral("work")),
@@ -3569,7 +3557,7 @@ TEST(RoadmapWriteHalf, Ants6274EveryBulletNamesItsSection) {
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_TRUE(resp.value(QStringLiteral("skipped")).toArray().isEmpty())
         << QJsonDocument(resp).toJson().toStdString();
-    const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+    const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
     const int bundles = file.indexOf(QStringLiteral("## Bundles"));
     const int work    = file.indexOf(QStringLiteral("**Lands in Work.**"));
     const int other   = file.indexOf(QStringLiteral("**Lands in Bundles.**"));
@@ -3588,7 +3576,7 @@ TEST(RoadmapWriteHalf, Ants5344PerBulletSectionOnTheFileRefuses) {
     const QString rawRoot = QDir(tmp.path()).filePath(QStringLiteral("proj"));
     ASSERT_TRUE(writeFile(rawRoot + QStringLiteral("/ROADMAP.md"), fixture()));
     const QString root = QFileInfo(rawRoot).canonicalFilePath();
-    const QByteArray before = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QByteArray before = ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md"));
     QJsonObject resp;
     {
         RemoteControl rc(nullptr);
@@ -3599,7 +3587,7 @@ TEST(RoadmapWriteHalf, Ants5344PerBulletSectionOnTheFileRefuses) {
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("unsupported_format"))
         << QJsonDocument(resp).toJson().toStdString();
-    EXPECT_EQ(readAll(root + QStringLiteral("/ROADMAP.md")), before);
+    EXPECT_EQ(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")), before);
 }
 
 // ------------------------------------------------------------- ANTS-5353 -----
@@ -3759,7 +3747,7 @@ TEST(RoadmapWriteHalf, Ants6640EmptyStoreProjectTakesACreateSection) {
     }
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    EXPECT_TRUE(readAll(root + QStringLiteral("/ROADMAP.md")).contains("## Later"));
+    EXPECT_TRUE(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")).contains("## Later"));
 }
 
 // ------------------------------------------------------------- ANTS-5283 -----
@@ -3855,7 +3843,7 @@ TEST(RoadmapWriteHalf, Ants5399LayoutDriftPointsAtRender) {
         .value(QStringLiteral("ok")).toBool());
     const QByteArray canonical = "- \xF0\x9F\x93\x8B [DEMO-0008] **A settling bullet.**";
     const auto restyle = [&] {
-        QByteArray hand = readAll(roadmap);
+        QByteArray hand = ants_test::slurpBytes(roadmap);
         if (!hand.contains(canonical)) return false;
         hand.replace(canonical, "- TODO **DEMO-0008** A settling bullet.");
         return writeFile(roadmap, hand);
@@ -4162,7 +4150,7 @@ TEST(RoadmapWriteHalf, Ants6916WritePublishesTheValidatedText) {
 
     EXPECT_EQ(dryBuilds, 1);
     EXPECT_EQ(realBuilds, dryBuilds) << "the publish rendered the project again";
-    EXPECT_TRUE(readAll(root + QStringLiteral("/ROADMAP.md")).contains("Published."));
+    EXPECT_TRUE(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")).contains("Published."));
 }
 
 // ANTS-6916 — the other half: another session commits between this write's
@@ -4194,7 +4182,7 @@ TEST(RoadmapWriteHalf, Ants6916ForeignCommitBeforePublishRendersAgain) {
     ASSERT_TRUE(fired) << "the seam never ran";
     ASSERT_TRUE(mine.value(QStringLiteral("ok")).toBool()) << dump(mine);
 
-    const QByteArray text = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QByteArray text = ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md"));
     EXPECT_TRUE(text.contains("This session."));
     EXPECT_TRUE(text.contains("Other session."))
         << "the publish wrote text built before another session's commit";
@@ -4395,7 +4383,7 @@ TEST(RoadmapWriteHalf, Ants6737UnversionedArchiveMigratesAndRenders) {
     const QJsonObject r = rc.cmdRoadmapLog(req).object();
     ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(r).toJson(QJsonDocument::Compact).toStdString();
-    EXPECT_TRUE(readAll(root + QStringLiteral("/docs/roadmap/unversioned.md"))
+    EXPECT_TRUE(ants_test::slurpBytes(root + QStringLiteral("/docs/roadmap/unversioned.md"))
                     .contains("[DEMO-0002]"));
 }
 
@@ -4419,7 +4407,7 @@ TEST(RoadmapWriteHalf, Ants6828AppendFilesBeforeAnItem) {
     }
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+    const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
     const int open    = file.indexOf(QStringLiteral("[DEMO-0007]"));
     const int added   = file.indexOf(QStringLiteral("**Filed in the middle.**"));
     const int shipped = file.indexOf(QStringLiteral("[DEMO-0003]"));
@@ -4447,7 +4435,7 @@ TEST(RoadmapWriteHalf, Ants6828AppendBatchFilesBeforeAnItem) {
     }
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+    const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
     const int first   = file.indexOf(QStringLiteral("**First new.**"));
     const int second  = file.indexOf(QStringLiteral("**Second new.**"));
     const int open    = file.indexOf(QStringLiteral("[DEMO-0007]"));
@@ -4469,7 +4457,7 @@ TEST(RoadmapWriteHalf, Ants6828BadBeforeIdWritesNothing) {
     qint64 projectId = 0;
     const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
     ASSERT_FALSE(root.isEmpty());
-    const QByteArray before = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QByteArray before = ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md"));
     struct Leg { const char *name; const char *beforeId; const char *section; };
     const Leg legs[] = {
         {"unknown item", "DEMO-0999", "work"},
@@ -4491,7 +4479,7 @@ TEST(RoadmapWriteHalf, Ants6828BadBeforeIdWritesNothing) {
             EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"))
                 << QJsonDocument(resp).toJson().toStdString();
         }
-        EXPECT_EQ(readAll(root + QStringLiteral("/ROADMAP.md")), before);
+        EXPECT_EQ(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")), before);
     }
 }
 
@@ -4505,7 +4493,7 @@ TEST(RoadmapWriteHalf, Ants6828BeforeIdOnTheFileRefuses) {
     ASSERT_TRUE(writeFile(rawRoot + QStringLiteral("/ROADMAP.md"), fixture()));
     ASSERT_TRUE(writeFile(rawRoot + QStringLiteral("/.roadmap-counter"), "7\n"));
     const QString root = QFileInfo(rawRoot).canonicalFilePath();
-    const QByteArray before = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QByteArray before = ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md"));
     QJsonObject one = appendReq(root, QStringLiteral("Not filed."));
     one[QStringLiteral("before_id")] = QStringLiteral("DEMO-0003");
     QJsonObject batch = sectionBatchReq(root, QJsonArray{
@@ -4518,7 +4506,7 @@ TEST(RoadmapWriteHalf, Ants6828BeforeIdOnTheFileRefuses) {
                   QStringLiteral("unsupported_format"))
             << QJsonDocument(resp).toJson().toStdString();
     }
-    EXPECT_EQ(readAll(root + QStringLiteral("/ROADMAP.md")), before);
+    EXPECT_EQ(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")), before);
 }
 
 // ANTS-4073 — roadmap-format.md § 3.9's phase archives (`P01.md`,
@@ -4582,9 +4570,9 @@ TEST(RoadmapWriteHalf, Ants4073PhaseArchivesMigrateAndRender) {
     const QJsonObject r = rc.cmdRoadmapLog(req).object();
     ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(r).toJson(QJsonDocument::Compact).toStdString();
-    EXPECT_TRUE(readAll(root + QStringLiteral("/docs/roadmap/P01.md"))
+    EXPECT_TRUE(ants_test::slurpBytes(root + QStringLiteral("/docs/roadmap/P01.md"))
                     .contains("[DEMO-0102]"));
-    EXPECT_TRUE(readAll(root + QStringLiteral("/docs/roadmap/P07.5.md"))
+    EXPECT_TRUE(ants_test::slurpBytes(root + QStringLiteral("/docs/roadmap/P07.5.md"))
                     .contains("[DEMO-0103]"));
 }
 
@@ -4670,7 +4658,7 @@ TEST(RoadmapWriteHalf, Ants5880InProgressIsAStatusWord) {
     ASSERT_TRUE(rc.cmdRoadmapLogAppendForTest(first).object()
         .value(QStringLiteral("ok")).toBool());
 
-    QByteArray hand = readAll(roadmap);
+    QByteArray hand = ants_test::slurpBytes(roadmap);
     ASSERT_TRUE(hand.contains("The state is done for now."));
     hand.replace("The state is done for now.", "The state is in-progress for now.");
     ASSERT_TRUE(writeFile(roadmap, hand));
@@ -4700,7 +4688,7 @@ TEST(RoadmapWriteHalf, Ants5880InProgressAcrossALineBreak) {
     ASSERT_TRUE(rc.cmdRoadmapLogAppendForTest(first).object()
         .value(QStringLiteral("ok")).toBool());
 
-    QByteArray hand = readAll(roadmap);
+    QByteArray hand = ants_test::slurpBytes(roadmap);
     const QByteArray whole = "The grid work is in progress and the parser waits for it.";
     ASSERT_TRUE(hand.contains(whole));
     hand.replace(whole, "The grid work is in\n  progress and the parser waits for it.\n"

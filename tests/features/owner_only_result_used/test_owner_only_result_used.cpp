@@ -14,19 +14,11 @@
 #include <QString>
 #include <QStringList>
 
+#include "../../_support/testfiles.h"
+
 #ifndef ANTS_SOURCE_DIR
 #  error "ANTS_SOURCE_DIR compile definition required"
 #endif
-
-namespace {
-
-QString readText(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
-}
-
-}  // namespace
 
 // INV-1 — no call discards the result.
 TEST(OwnerOnlyResultUsed, Inv1NoBareCall) {
@@ -42,7 +34,7 @@ TEST(OwnerOnlyResultUsed, Inv1NoBareCall) {
         const QString path = it.next();
         ++scanned;
         // Whole text, so a call split across lines is seen too.
-        const QString text = readText(path);
+        const QString text = ants_test::slurpQString(path);
         for (auto m = bare.globalMatch(text); m.hasNext();) {
             const qsizetype at = m.next().capturedStart();
             hits << QStringLiteral("%1:%2")
@@ -60,7 +52,7 @@ TEST(OwnerOnlyResultUsed, Inv1NoBareCall) {
 // INV-2 — the policy lives in secureio.h.
 TEST(OwnerOnlyResultUsed, Inv2PolicyInSecureio) {
     const QString h =
-        readText(QString::fromUtf8(ANTS_SOURCE_DIR "/src/secureio.h"));
+        ants_test::slurpQString(QString::fromUtf8(ANTS_SOURCE_DIR "/src/secureio.h"));
     ASSERT_FALSE(h.isEmpty());
     EXPECT_TRUE(h.contains(QStringLiteral(
         "[[nodiscard]] inline bool setOwnerOnlyPerms(QFileDevice &f)")));

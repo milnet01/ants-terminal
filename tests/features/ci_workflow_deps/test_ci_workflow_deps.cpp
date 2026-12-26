@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#include "../../_support/testfiles.h"
 
 #ifndef SRC_CI_WORKFLOW_PATH
 #error "SRC_CI_WORKFLOW_PATH compile definition required"
@@ -35,10 +36,6 @@
 ANTS_TEST_SCOPE();
 
 namespace {
-
-bool has(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 // A declaration, not a mention. All four carriers comment with `#`, and the
 // RPM spec discusses ripgrep at length in prose — so a substring match over
@@ -100,7 +97,7 @@ TEST(CiWorkflowDeps, RequiredToolsAreDeclared) {
         const std::string code = codeLines(body);
 
         for (const auto &row : required) {
-            EXPECT_TRUE(has(code, row[0]))
+            EXPECT_TRUE(ants_test::contains(code, row[0]))
                 << env[0] << " does not declare `" << row[0] << "` (provides `"
                 << row[1] << "`). " << row[2]
                 << ". This omission held main red on 2026-08-14 (ANTS-4391) "
@@ -117,8 +114,8 @@ TEST(CiWorkflowDeps, RecipesDeclareGtestGitAndSqliteDriver) {
     const std::string deb = codeLines(ants_test::slurpFile(SRC_DEBIAN_CONTROL_PATH));
     const std::string build = debianField(deb, "Build-Depends");
     for (const char *dep : {" libgtest-dev (>= 1.13),", " git,", " libqt6sql6-sqlite"})
-        EXPECT_TRUE(has(build, dep)) << "debian Build-Depends lacks" << dep;
-    EXPECT_TRUE(has(debianField(deb, "Depends"), " libqt6sql6-sqlite"))
+        EXPECT_TRUE(ants_test::contains(build, dep)) << "debian Build-Depends lacks" << dep;
+    EXPECT_TRUE(ants_test::contains(debianField(deb, "Depends"), " libqt6sql6-sqlite"))
         << "debian Depends lacks libqt6sql6-sqlite; a no-recommends install has "
            "no SQLite driver";
 
@@ -127,7 +124,7 @@ TEST(CiWorkflowDeps, RecipesDeclareGtestGitAndSqliteDriver) {
     ASSERT_NE(open, std::string::npos);
     const std::string make = arch.substr(open, arch.find("\n)", open) - open);
     for (const char *dep : {"'gtest>=1.13'", "'git'"})
-        EXPECT_TRUE(has(make, dep)) << "PKGBUILD makedepends lacks " << dep;
+        EXPECT_TRUE(ants_test::contains(make, dep)) << "PKGBUILD makedepends lacks " << dep;
 }
 
 // INV-3 — every Qt component the top-level find_package requires is a
@@ -149,7 +146,7 @@ TEST(CiWorkflowDeps, RequiredQtComponentsAreBuildRequired) {
     int seen = 0;
     while (components >> name) {
         ++seen;
-        EXPECT_TRUE(has(spec, "cmake(Qt6" + name + ")"))
+        EXPECT_TRUE(ants_test::contains(spec, "cmake(Qt6" + name + ")"))
             << "the RPM spec has no BuildRequires: cmake(Qt6" << name << "), which "
                "CMakeLists.txt requires; openSUSE, Fedora and Mageia split Qt, "
                "so their configure fails";
@@ -164,7 +161,7 @@ TEST(CiWorkflowDeps, RequiredQtComponentsAreBuildRequired) {
 TEST(CiWorkflowDeps, RipgrepIsStillInvokedByTheSource) {
     const std::string rc = ants_test::slurpRemoteControl();
     ASSERT_FALSE(rc.empty());
-    EXPECT_TRUE(has(rc, "QStringLiteral(\"rg\")"))
+    EXPECT_TRUE(ants_test::contains(rc, "QStringLiteral(\"rg\")"))
         << "no RemoteControl TU starts `rg` any more — if that is deliberate, "
            "drop ripgrep from this test's REQUIRED set as well, rather than "
            "leaving every packaging carrier installing a package nothing needs";

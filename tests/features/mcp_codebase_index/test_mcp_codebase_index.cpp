@@ -22,6 +22,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_SOURCE_DIR
 #error "ANTS_SOURCE_DIR compile definition required"
@@ -33,9 +34,6 @@ namespace {
 
 using namespace CodebaseIndex;
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 std::string srcPath(const char *rel) {
     return std::string(ANTS_SOURCE_DIR) + "/" + rel;
 }
@@ -690,29 +688,29 @@ TEST(CodebaseIndex, WiringRegistered) {
     // caller_cwd Required (INV-8): in the registration and in the table.
     const std::string reg = ants_test::regionBetween(
         mw, "registerToolProvider(\"codebase_index\"", "registerToolProvider(");
-    EXPECT_TRUE(has(reg, "CallerCwdContract::Required"));
-    EXPECT_TRUE(has(reg, "&RemoteControl::cmdCodebaseIndex"));
+    EXPECT_TRUE(ants_test::contains(reg, "CallerCwdContract::Required"));
+    EXPECT_TRUE(ants_test::contains(reg, "&RemoteControl::cmdCodebaseIndex"));
     EXPECT_EQ(ClaudeIntegration::callerCwdContractFor(verb),
               ClaudeIntegration::CallerCwdContract::Required);
     // ETag-304 (INV-9); the handler emits no etag itself (the dispatcher
     // injects it).
     EXPECT_TRUE(ClaudeIntegration::isEtagSupportedTool(verb));
-    EXPECT_FALSE(has(ants_test::slurpFile(srcPath("src/codebaseindex.cpp")), "\"etag\""));
+    EXPECT_FALSE(ants_test::contains(ants_test::slurpFile(srcPath("src/codebaseindex.cpp")), "\"etag\""));
     // Compaction table (INV-10). `fields=` needs no enrolment since
     // ANTS-4524 — every verb honours it; this row is the compaction answer.
     EXPECT_TRUE(mcp::isDefaultCompactTool(verb));
     // handler routes file_path through PathValidation (INV-7).
     const std::string handler = ants_test::slurpFunctionBody(
         rc, "QJsonDocument RemoteControl::cmdCodebaseIndex(");
-    EXPECT_TRUE(has(handler, "PathValidation::validatePath("));
+    EXPECT_TRUE(ants_test::contains(handler, "PathValidation::validatePath("));
     // INV-18 (ANTS-2149) — each of the two verbs accepts the other's key.
-    EXPECT_TRUE(has(handler, "req.value(QStringLiteral(\"path\"))"));
+    EXPECT_TRUE(ants_test::contains(handler, "req.value(QStringLiteral(\"path\"))"));
     const std::string outline = ants_test::slurpFunctionBody(
         rc, "QJsonDocument RemoteControl::cmdFileOutline(");
-    EXPECT_TRUE(has(outline, "req.value(QStringLiteral(\"file_path\"))"));
+    EXPECT_TRUE(ants_test::contains(outline, "req.value(QStringLiteral(\"file_path\"))"));
     // atomic cache write (INV-12), through the cache both indexes share.
-    EXPECT_TRUE(has(ants_test::slurpFile(srcPath("src/codebaseindex.cpp")), "IndexCache::loadRefreshWrite("));
-    EXPECT_TRUE(has(ants_test::slurpFile(srcPath("src/indexcache.h")), "QSaveFile"));
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpFile(srcPath("src/codebaseindex.cpp")), "IndexCache::loadRefreshWrite("));
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpFile(srcPath("src/indexcache.h")), "QSaveFile"));
 }
 
 // ANTS-4425 — the same drift ANTS-4096 fixed for shaders, one verb later.
@@ -744,7 +742,7 @@ TEST(CodebaseIndex, Ants4425CssIsNotIndexableWhileItHasNoOutlineMode) {
 // ANTS-4096's precedent: a second list is the defect with an extra step.
 TEST(CodebaseIndex, Ants4425IndexGateDelegatesToFileOutline) {
     const std::string ci = ants_test::slurpFile(srcPath("src/codebaseindex.cpp"));
-    EXPECT_TRUE(has(ci, "FileOutline::isHtmlExt"))
+    EXPECT_TRUE(ants_test::contains(ci, "FileOutline::isHtmlExt"))
         << "the html gate must delegate to FileOutline, the way the GLSL line "
            "above it already does";
 }

@@ -29,6 +29,7 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 #include "../../_support/srcregex.h"
+#include "../../_support/testfiles.h"
 
 #if !defined(DOCS_STANDARDS_SPECS_MD_PATH) || !defined(DOCS_SPECS_DIR_PATH)
 #error "spec_lint test needs DOCS_STANDARDS_SPECS_MD_PATH and DOCS_SPECS_DIR_PATH"
@@ -44,12 +45,6 @@ int countKind(const SpecLint::Result &r, const char *kind) {
     for (const auto &f : r.findings)
         if (f.kind == QString::fromUtf8(kind)) ++n;
     return n;
-}
-
-QString slurp(const char *path) {
-    QFile f(QString::fromUtf8(path));
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
 }
 
 // ANTS-4127 — a one-invariant spec, so a fixture differs from its sibling only
@@ -156,7 +151,7 @@ TEST(SpecLint, Inv1SectionListIsReadNotAssumed) {
     //     (2026-10-16) added `## Reload`. They are UNNUMBERED on purpose: this standard does not fix section
     //     numbers, and an exact-match list built from § 7's skeleton was
     //     measured firing on 188 of 243 specs, almost none of it real.
-    const QString real = slurp(DOCS_STANDARDS_SPECS_MD_PATH);
+    const QString real = ants_test::slurpQString(DOCS_STANDARDS_SPECS_MD_PATH);
     ASSERT_FALSE(real.isEmpty()) << "docs/standards/specs.md must be readable";
     const QStringList realReq = SpecLint::parseRequiredSections(real);
     EXPECT_EQ(realReq, (QStringList{QStringLiteral("## Problem"),
@@ -1040,7 +1035,7 @@ TEST(SpecLint, Ants4127Inv8EngineTouchesNoFilesystem) {
     };
     const QByteArray before = digest();
     ASSERT_FALSE(before.isEmpty());
-    const QString real = slurp(DOCS_SPECS_DIR_PATH "/ANTS-4127-test-surface-resolution.md");
+    const QString real = ants_test::slurpQString(DOCS_SPECS_DIR_PATH "/ANTS-4127-test-surface-resolution.md");
     ASSERT_FALSE(real.isEmpty()) << "the owning spec must be readable";
     SpecLint::check(real, QStringLiteral("docs/specs/ANTS-4127.md"),
                     withDirs({QStringLiteral("spec_lint")},

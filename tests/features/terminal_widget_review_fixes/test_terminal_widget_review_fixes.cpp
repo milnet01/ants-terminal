@@ -48,6 +48,7 @@
 #include "themes.h"
 #include "vtparser.h"
 #include "vtstream.h"
+#include "../../_support/testfiles.h"
 
 #ifndef SRC_TERMINALWIDGET_CPP_PATH
 #define SRC_TERMINALWIDGET_CPP_PATH ""
@@ -145,10 +146,6 @@ private:
     int m_what;
     rlimit m_old{};
 };
-
-bool has(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 }  // namespace
 
@@ -299,17 +296,17 @@ TEST(TerminalWidgetReviewFixes, DoubleClickSelectsWideWord) {
 TEST(TerminalWidgetReviewFixes, SendPreviewWrapsLongLines) {
     const std::string b = body(tw(), "void TerminalWidget::showSendConfirmation(");
     ASSERT_FALSE(b.empty()) << "showSendConfirmation not found";
-    EXPECT_FALSE(has(b, "ln.left(117)")) << "the preview still cuts long lines";
-    EXPECT_TRUE(has(b, "new QPlainTextEdit("));
-    EXPECT_TRUE(has(b, "setReadOnly(true)"));
-    EXPECT_TRUE(has(b, "QPlainTextEdit::WidgetWidth"));
+    EXPECT_FALSE(ants_test::contains(b, "ln.left(117)")) << "the preview still cuts long lines";
+    EXPECT_TRUE(ants_test::contains(b, "new QPlainTextEdit("));
+    EXPECT_TRUE(ants_test::contains(b, "setReadOnly(true)"));
+    EXPECT_TRUE(ants_test::contains(b, "QPlainTextEdit::WidgetWidth"));
 }
 
 // INV-5
 TEST(TerminalWidgetReviewFixes, EditorLaunchSuitsXdgOpenAndReportsFailure) {
     const std::string b = body(tw(), "void TerminalWidget::openFileAtPath(");
     ASSERT_FALSE(b.empty()) << "openFileAtPath not found";
-    EXPECT_TRUE(has(b, "editorBase == \"xdg-open\""))
+    EXPECT_TRUE(ants_test::contains(b, "editorBase == \"xdg-open\""))
         << "xdg-open gets the `--` older xdg-utils reject";
     const std::size_t launch = b.find("if (!QProcess::startDetached(editor, args))");
     ASSERT_NE(launch, std::string::npos) << "a failed editor launch is silent";
@@ -348,9 +345,9 @@ TEST(TerminalWidgetReviewFixes, RecordingThatCannotOpenSaysSo) {
 TEST(TerminalWidgetReviewFixes, ClickToMoveCountsCharacters) {
     const std::string b = body(tw(), "void TerminalWidget::clickToMoveCursor(");
     ASSERT_FALSE(b.empty()) << "clickToMoveCursor not found";
-    EXPECT_TRUE(has(b, ".isWideCont")) << "wide-character halves are counted as characters";
-    EXPECT_FALSE(has(b, "int delta = col - cursorCol;"));
-    EXPECT_TRUE(has(b, "for (int i = 0; i < std::abs(delta); ++i)"))
+    EXPECT_TRUE(ants_test::contains(b, ".isWideCont")) << "wide-character halves are counted as characters";
+    EXPECT_FALSE(ants_test::contains(b, "int delta = col - cursorCol;"));
+    EXPECT_TRUE(ants_test::contains(b, "for (int i = 0; i < std::abs(delta); ++i)"))
         << "ANTS-7087: a click far along a wide pane stops short of the character";
 }
 
@@ -370,8 +367,8 @@ TEST(TerminalWidgetReviewFixes, ReloadKeepsPerStyleFonts) {
     const std::string b = body(ants_test::stripComments(ants_test::slurpMainWindow()),
                                "void MainWindow::reapplyConfig(");
     ASSERT_FALSE(b.empty()) << "reapplyConfig not found";
-    ASSERT_TRUE(has(b, "applyConfigToTerminal("));
-    EXPECT_FALSE(has(b, "setFontFamily("))
+    ASSERT_TRUE(ants_test::contains(b, "applyConfigToTerminal("));
+    EXPECT_FALSE(ants_test::contains(b, "setFontFamily("))
         << "a setFontFamily after applyConfigToTerminal resets the bold and italic families";
 }
 

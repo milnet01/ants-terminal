@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <string>
 #include <gtest/gtest.h>
+#include "../../_support/testfiles.h"
 
 #ifndef SRC_TERMINALWIDGET_CPP_PATH
 #  error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
@@ -31,10 +32,6 @@ using ants_test::countOccurrences;
 using ants_test::slurpFile;
 using ants_test::slurpFunctionBody;
 using ants_test::squashWhitespace;
-
-bool has(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 // One chip's construction block: from `<member> = new QPushButton` up to the
 // next `= new QPushButton` in the file (or EOF). Sound, not always tight —
@@ -82,9 +79,9 @@ TEST(PromptJumpChip, Main) {
            "INV-6/next-constructed-once");
 
     // INV-1a — objectNames set (anchors for the ID-scoped stylesheet).
-    expect(has(src, "setObjectName(\"promptPrevBtn\")"),
+    expect(ants_test::contains(src, "setObjectName(\"promptPrevBtn\")"),
            "INV-1/prev-objectName");
-    expect(has(src, "setObjectName(\"promptNextBtn\")"),
+    expect(ants_test::contains(src, "setObjectName(\"promptNextBtn\")"),
            "INV-1/next-objectName");
 
     // INV-1b — each chip's ID-scoped selector block carries the structural
@@ -97,8 +94,8 @@ TEST(PromptJumpChip, Main) {
     for (const char *id : {"promptPrevBtn", "promptNextBtn"}) {
         const std::string blk = squashWhitespace(selectorBlock(styler, id));
         const std::string tag = std::string("INV-1/reset-in-") + id;
-        expect(has(blk, "padding: 0;") && has(blk, "min-width: 32px;") &&
-                   has(blk, "max-width: 32px;"),
+        expect(ants_test::contains(blk, "padding: 0;") && ants_test::contains(blk, "min-width: 32px;") &&
+                   ants_test::contains(blk, "max-width: 32px;"),
                tag.c_str(),
                std::string("selector block for #") + id +
                    " must carry the padding/min/max reset (ANTS-1326)");
@@ -106,35 +103,35 @@ TEST(PromptJumpChip, Main) {
 
     // INV-2 — click reuses navigatePrompt; block-scoped so it isn't the
     // keyboard handler's identical literal at :1875/:1879.
-    expect(has(prevBlk, "navigatePrompt(-1)"), "INV-2/prev-navigates-back");
-    expect(has(nextBlk, "navigatePrompt(1)"), "INV-2/next-navigates-forward");
+    expect(ants_test::contains(prevBlk, "navigatePrompt(-1)"), "INV-2/prev-navigates-back");
+    expect(ants_test::contains(nextBlk, "navigatePrompt(1)"), "INV-2/next-navigates-forward");
 
     // INV-3 — visibility gated on prompts existing; both chips hidden in the
     // not-shown path.
     const std::string updater =
         slurpFunctionBody(src, "TerminalWidget::updateScrollToBottomButton");
     expect(!updater.empty(), "INV-3/updater-body-located");
-    expect(has(updater, "promptRegions().empty()"), "INV-3/prompt-gate");
-    expect(has(updater, "m_promptPrevBtn->hide()") &&
-               has(updater, "m_promptNextBtn->hide()"),
+    expect(ants_test::contains(updater, "promptRegions().empty()"), "INV-3/prompt-gate");
+    expect(ants_test::contains(updater, "m_promptPrevBtn->hide()") &&
+               ants_test::contains(updater, "m_promptNextBtn->hide()"),
            "INV-3/both-hide-in-updater");
 
     // INV-4 — reuse-based positioning relative to the shared local x/y.
     // Whitespace-normalised so a reformat of the move() call can't false-fail.
     const std::string sqUpdater = squashWhitespace(updater);
-    expect(has(sqUpdater, "move(x, y - 40)"), "INV-4/next-stride");
-    expect(has(sqUpdater, "move(x, y - 80)"), "INV-4/prev-stride");
+    expect(ants_test::contains(sqUpdater, "move(x, y - 40)"), "INV-4/next-stride");
+    expect(ants_test::contains(sqUpdater, "move(x, y - 80)"), "INV-4/prev-stride");
 
     // INV-5 — hidden at construction.
-    expect(has(prevBlk, "->hide()"), "INV-5/prev-hidden-at-construction");
-    expect(has(nextBlk, "->hide()"), "INV-5/next-hidden-at-construction");
+    expect(ants_test::contains(prevBlk, "->hide()"), "INV-5/prev-hidden-at-construction");
+    expect(ants_test::contains(nextBlk, "->hide()"), "INV-5/next-hidden-at-construction");
 
     // INV-7 — glyph (literal UTF-8, see spec.md) + tooltip text.
-    expect(has(prevBlk, "↑") && has(prevBlk, "setToolTip(") &&
-               has(prevBlk, "previous prompt"),
+    expect(ants_test::contains(prevBlk, "↑") && ants_test::contains(prevBlk, "setToolTip(") &&
+               ants_test::contains(prevBlk, "previous prompt"),
            "INV-7/prev-glyph-and-tooltip");
-    expect(has(nextBlk, "↓") && has(nextBlk, "setToolTip(") &&
-               has(nextBlk, "next prompt"),
+    expect(ants_test::contains(nextBlk, "↓") && ants_test::contains(nextBlk, "setToolTip(") &&
+               ants_test::contains(nextBlk, "next prompt"),
            "INV-7/next-glyph-and-tooltip");
 
     ASSERT_EQ(0, expect_finish());

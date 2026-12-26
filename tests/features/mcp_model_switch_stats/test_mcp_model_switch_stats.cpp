@@ -17,6 +17,7 @@
 #include <string>
 
 #include "modelswitchledger.h"
+#include "../../_support/testfiles.h"
 
 namespace L = ModelSwitchLedger;
 
@@ -42,10 +43,6 @@ L::Record rec(const QString &from, const QString &to, bool pending, int turns,
     r.outcome.overrideUndidDowngrade = override_;  // ANTS-1957: regret reads this
     r.outcome.underRouteSignalWithin5 = underRoute;
     return r;
-}
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
 }
 
 }  // namespace
@@ -218,37 +215,37 @@ TEST(McpModelSwitchStats, WiringContract) {
     const std::string mwCpp = ants_test::slurpMainWindow();
     const std::string ciCpp = ants_test::slurpClaudeIntegration();
 
-    EXPECT_TRUE(has(rcHdr, "cmdModelSwitchStats(const QJsonObject"))
+    EXPECT_TRUE(ants_test::contains(rcHdr, "cmdModelSwitchStats(const QJsonObject"))
         << "decl missing from remotecontrol.h";
-    EXPECT_TRUE(has(rcCpp, "RemoteControl::cmdModelSwitchStats("))
+    EXPECT_TRUE(ants_test::contains(rcCpp, "RemoteControl::cmdModelSwitchStats("))
         << "definition missing from remotecontrol.cpp";
-    EXPECT_TRUE(has(rcCpp, "ANTS-1735")) << "remotecontrol.cpp must anchor ANTS-1735";
-    EXPECT_TRUE(has(rcCpp, "statsForScope"))
+    EXPECT_TRUE(ants_test::contains(rcCpp, "ANTS-1735")) << "remotecontrol.cpp must anchor ANTS-1735";
+    EXPECT_TRUE(ants_test::contains(rcCpp, "statsForScope"))
         << "cmdModelSwitchStats must delegate to ModelSwitchLedger::statsForScope (ANTS-1889)";
-    EXPECT_TRUE(has(mwCpp, "registerToolProvider(\"model_switch_stats\""))
+    EXPECT_TRUE(ants_test::contains(mwCpp, "registerToolProvider(\"model_switch_stats\""))
         << "mainwindow.cpp must register model_switch_stats";
-    EXPECT_TRUE(has(mwCpp, "cmdModelSwitchStats"))
+    EXPECT_TRUE(ants_test::contains(mwCpp, "cmdModelSwitchStats"))
         << "mainwindow registration must delegate to cmdModelSwitchStats";
-    EXPECT_TRUE(has(ciCpp, "t[\"name\"] = \"model_switch_stats\""))
+    EXPECT_TRUE(ants_test::contains(ciCpp, "t[\"name\"] = \"model_switch_stats\""))
         << "tools/list must carry a model_switch_stats descriptor";
-    EXPECT_TRUE(has(ants_test::slurpFunctionBody(
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpFunctionBody(
                         ciCpp, "ClaudeIntegration::callerCwdContractFor(const QString"),
                     "if (toolName == QStringLiteral(\"model_switch_stats\"))  return C::Required;"))
         << "callerCwdContractFor must classify model_switch_stats";
-    EXPECT_TRUE(has(ants_test::slurpFunctionBody(
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpFunctionBody(
                         ciCpp, "bool ClaudeIntegration::isEtagSupportedTool("),
                     "toolName == QStringLiteral(\"model_switch_stats\")"))
         << "model_switch_stats must opt in to ETags";
 
     // ANTS-1889 — the verb must read the live switcher config and surface
     // it in the envelope; the tool descriptor must document the `scope` arg.
-    EXPECT_TRUE(has(rcCpp, "claudeAutoModel"))
+    EXPECT_TRUE(ants_test::contains(rcCpp, "claudeAutoModel"))
         << "cmdModelSwitchStats must read Config::claudeAutoModel for INV-13";
-    EXPECT_TRUE(has(rcCpp, "ANTS-1889"))
+    EXPECT_TRUE(ants_test::contains(rcCpp, "ANTS-1889"))
         << "cmdModelSwitchStats must anchor ANTS-1889";
-    EXPECT_TRUE(has(ciCpp, "auto_model_switch_enabled"))
+    EXPECT_TRUE(ants_test::contains(ciCpp, "auto_model_switch_enabled"))
         << "tool descriptor must mention the new envelope field";
-    EXPECT_TRUE(has(ants_test::regionBetween(
+    EXPECT_TRUE(ants_test::contains(ants_test::regionBetween(
                         ciCpp, "t[\"name\"] = \"model_switch_stats\";", "tools.append(t);"),
                     "props[\"scope\"] = scopeProp;"))
         << "tool descriptor must declare a scope property";

@@ -11,6 +11,7 @@
 #include <string>
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #ifndef SRC_TERMINALWIDGET_CPP_PATH
 #  error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
@@ -23,9 +24,7 @@ namespace {
 
 
 
-bool contains(const std::string &h, const std::string &n) {
-    return h.find(n) != std::string::npos;
-}
+using ants_test::contains;
 
 }  // namespace
 

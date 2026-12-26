@@ -6,6 +6,7 @@
 // store case migrates its fixture into it before the verb runs.
 
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "rootprovider.h"
@@ -98,12 +99,7 @@ const char *kPass =
     "#### Pass 1.5 Third pass\n"
     "- **Status**: todo\n";
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return f.write(body) == body.size();
-}
+using ants_test::writeFile;
 
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL store unless XDG_DATA_HOME was redirected first, as every case does.

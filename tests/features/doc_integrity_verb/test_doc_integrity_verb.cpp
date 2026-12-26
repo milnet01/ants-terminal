@@ -18,6 +18,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"  // ANTS-3833 — slurpRemoteControl
+#include "../../_support/testfiles.h"
 
 #if !defined(ANTS_SOURCE_DIR) || !defined(ANTS_MAINWINDOW_SOURCES) || \
     !defined(ANTS_RC_SOURCES) || !defined(ANTS_CLAUDEINTEGRATION_SOURCES)
@@ -26,13 +27,7 @@
 
 namespace {
 
-bool writeFile(const QString &path, const QString &content) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    f.write(content.toUtf8());
-    return true;
-}
+using ants_test::writeFile;
 
 }  // namespace
 

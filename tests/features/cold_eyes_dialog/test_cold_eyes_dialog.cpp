@@ -32,6 +32,8 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 // ANTS-5624 — a brief is built on a worker, so a round's jobs start once the
@@ -74,20 +76,7 @@ public:
     }
 };
 
-bool writeFile(const QString &path, const QString &body) {
-    QFileInfo fi(path);
-    QDir().mkpath(fi.absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    f.write(body.toUtf8());
-    return true;
-}
-
-QString readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
+using ants_test::writeFile;
 
 // A doc tree that yields at least a "contracts" lane and a "standards"
 // lane from ColdEyesEngine::derivePartition. `src/foo.cpp` + `src/bar.cpp`
@@ -320,14 +309,14 @@ TEST(ColdEyesDialog, INV7_FoldInIdAllocation) {
     dlg.setFoldInMode(ColdEyesDialog::FoldInMode::Narrative);
     dlg.setNarrativeText(QStringLiteral("## Closed inline\n- fixed during review\n"));
     foldInAndWait(dlg);
-    EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
+    EXPECT_EQ(ants_test::slurpQString(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("100"))
         << "narrative fold-in must not allocate IDs";
 
     // Per-finding mode → counter advances by N (2).
     dlg.setFoldInMode(ColdEyesDialog::FoldInMode::PerFinding);
     foldInAndWait(dlg);
-    EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
+    EXPECT_EQ(ants_test::slurpQString(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("102"))
         << "per-finding fold-in allocates one ID per finding";
 }

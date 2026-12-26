@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 #include <QString>
+#include "../../_support/testfiles.h"
 
 #ifdef ANTS_LUA_PLUGINS
 #include "luaengine.h"
@@ -34,9 +35,6 @@
 ANTS_TEST_SCOPE();
 
 namespace {
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 std::string srcPath(const char *rel) {
     return std::string(ANTS_SOURCE_DIR) + "/" + rel;
 }
@@ -52,7 +50,7 @@ TEST(ProjectQuery, RegistrationWiring) {
     const std::string cf = ants_test::slurpFile(srcPath("src/config.cpp"));
 
     // Provider registered (Required) in mainwindow, under the Lua guard.
-    EXPECT_TRUE(has(mw, "registerToolProvider(\"project_query\""));
+    EXPECT_TRUE(ants_test::contains(mw, "registerToolProvider(\"project_query\""));
     // Required caller_cwd contract in claudeintegration.
     EXPECT_EQ(ClaudeIntegration::callerCwdContractFor(QStringLiteral("project_query")),
               ClaudeIntegration::CallerCwdContract::Required);
@@ -66,9 +64,9 @@ TEST(ProjectQuery, RegistrationWiring) {
     EXPECT_EQ(ci.compare(guard, lua.size(), lua), 0)
         << ci.substr(guard, 40);
     // INV-9 — added to the offload-eligible set.
-    EXPECT_TRUE(has(mp, "QStringLiteral(\"project_query\")"));
+    EXPECT_TRUE(ants_test::contains(mp, "QStringLiteral(\"project_query\")"));
     // Config gate, default true.
-    EXPECT_TRUE(has(cf, "claude.mcp_project_query_enabled"));
+    EXPECT_TRUE(ants_test::contains(cf, "claude.mcp_project_query_enabled"));
 }
 
 #ifdef ANTS_LUA_PLUGINS

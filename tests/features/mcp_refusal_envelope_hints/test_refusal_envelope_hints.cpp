@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QJsonObject>
 #include <QString>
@@ -20,9 +21,7 @@ ANTS_TEST_SCOPE();
 namespace {
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // The dispatcher's refusal block, comments stripped: from the empty-arguments
 // check to the reply.

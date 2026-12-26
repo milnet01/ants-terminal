@@ -59,4 +59,4 @@ out=$(HOME="$tmp/home" XDG_DATA_HOME='' store)
 check "INV-5 unset, it is under HOME" "$([[ $out == "$tmp/home/.local/share/ants-terminal/roadmap.sqlite" ]]; echo $?)"
 
 [[ $failures == 0 ]] || { echo "FAILED: $failures assertion(s)"; exit 1; }
-echo PASS
+exit 0

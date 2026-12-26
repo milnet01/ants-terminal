@@ -40,14 +40,23 @@ QByteArray ba(std::initializer_list<unsigned char> bytes) {
 
 // ---- Engine tests --------------------------------------------------
 
-void testEngine() {
+// ---- Wiring tests (source-grep) -----------------------------------
+
+}  // namespace
+
+TEST(RcC1ByteFilter, PV1EmptyInput) {
+    expect_reset();
     // PV-1 empty input
     {
         int n = 0;
         QByteArray out = RemoteControl::filterControlChars(QByteArray(), &n);
         expect(out.isEmpty() && n == 0, "PV-1 empty input");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV2PureASCII) {
+    expect_reset();
     // PV-2 pure ASCII
     {
         int n = 0;
@@ -55,7 +64,11 @@ void testEngine() {
             QByteArray("hello world\n"), &n);
         expect(out == "hello world\n" && n == 0, "PV-2 pure ASCII");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV3C0StripAloneRegression752) {
+    expect_reset();
     // PV-3 C0 strip alone (regression for ANTS-0.7.52 baseline)
     {
         int n = 0;
@@ -63,7 +76,11 @@ void testEngine() {
         QByteArray out = RemoteControl::filterControlChars(in, &n);
         expect(out == "abc" && n == 2, "PV-3 C0 strip alone");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV4CSI8BitStripHeadlineVector) {
+    expect_reset();
     // PV-4 CSI 8-bit strip (the headline vector)
     {
         int n = 0;
@@ -71,7 +88,11 @@ void testEngine() {
         QByteArray out = RemoteControl::filterControlChars(in, &n);
         expect(out == "ab" && n == 2, "PV-4 CSI 8-bit strip");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV5OSC8BitStrip) {
+    expect_reset();
     // PV-5 OSC 8-bit strip — the introducer goes; the printable
     // payload survives. BEL (0x07) is also stripped (it's C0, not in
     // the HT/LF/CR allow-list) so the expected n counts both: 2 for
@@ -85,7 +106,11 @@ void testEngine() {
         expect(out == "52;c;ZGF0YQ==" && n == 3,
                "PV-5 OSC 8-bit strip");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV6APC8BitStrip) {
+    expect_reset();
     // PV-6 APC 8-bit strip — both introducer and ST terminator
     {
         int n = 0;
@@ -96,7 +121,11 @@ void testEngine() {
         QByteArray out = RemoteControl::filterControlChars(in, &n);
         expect(out == "x!_payload" && n == 4, "PV-6 APC 8-bit strip");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV70xC3Stripped) {
+    expect_reset();
     // PV-7 0xC3 NOT stripped — U+00C0..U+00FF passes through
     {
         int n = 0;
@@ -104,7 +133,11 @@ void testEngine() {
         QByteArray out = RemoteControl::filterControlChars(in, &n);
         expect(out == in && n == 0, "PV-7 0xC3 not stripped");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV83ByteUTF8Untouched) {
+    expect_reset();
     // PV-8 3-byte UTF-8 untouched — Japanese 日本語
     {
         int n = 0;
@@ -114,7 +147,11 @@ void testEngine() {
         QByteArray out = RemoteControl::filterControlChars(in, &n);
         expect(out == in && n == 0, "PV-8 3-byte UTF-8 untouched");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV94ByteUTF8Untouched) {
+    expect_reset();
     // PV-9 4-byte UTF-8 untouched — crab emoji 🦀
     {
         int n = 0;
@@ -122,7 +159,11 @@ void testEngine() {
         QByteArray out = RemoteControl::filterControlChars(in, &n);
         expect(out == in && n == 0, "PV-9 4-byte UTF-8 untouched");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV10Bare0xC2EOIPreserved) {
+    expect_reset();
     // PV-10 bare 0xC2 at EOI is preserved
     {
         int n = 0;
@@ -130,7 +171,11 @@ void testEngine() {
         QByteArray out = RemoteControl::filterControlChars(in, &n);
         expect(out == in && n == 0, "PV-10 bare 0xC2 at EOI preserved");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV11Bare0xC2FollowedASCIIPreserved) {
+    expect_reset();
     // PV-11 bare 0xC2 followed by ASCII is preserved
     {
         int n = 0;
@@ -138,7 +183,11 @@ void testEngine() {
         QByteArray out = RemoteControl::filterControlChars(in, &n);
         expect(out == in && n == 0, "PV-11 bare 0xC2 + ASCII preserved");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV12MultipleC1Row) {
+    expect_reset();
     // PV-12 multiple C1 in a row
     {
         int n = 0;
@@ -146,7 +195,11 @@ void testEngine() {
         QByteArray out = RemoteControl::filterControlChars(in, &n);
         expect(out.isEmpty() && n == 6, "PV-12 multiple C1 in a row");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV13MixedC0C1UTF8) {
+    expect_reset();
     // PV-13 mixed C0 + C1 + UTF-8
     {
         int n = 0;
@@ -160,7 +213,11 @@ void testEngine() {
         expected.append('a').append(ba({0xE6, 0x97, 0xA5}));
         expect(out == expected && n == 5, "PV-13 mixed C0 + C1 + UTF-8");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV14PV14HTLFCRPreserved) {
+    expect_reset();
     // PV-14 HT / LF / CR preserved (ANTS-0.7.52 baseline)
     {
         int n = 0;
@@ -168,7 +225,11 @@ void testEngine() {
         QByteArray out = RemoteControl::filterControlChars(in, &n);
         expect(out == in && n == 0, "PV-14 HT/LF/CR preserved");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV15DELStripped) {
+    expect_reset();
     // PV-15 DEL stripped (ANTS-0.7.52 baseline)
     {
         int n = 0;
@@ -176,7 +237,11 @@ void testEngine() {
         QByteArray out = RemoteControl::filterControlChars(in, &n);
         expect(out == "ab" && n == 1, "PV-15 DEL stripped");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, PV16ReserveBound) {
+    expect_reset();
     // PV-16 reserve bound — 1 MiB random ASCII produces ≤ 1 MiB out
     {
         constexpr int kSize = 1 * 1024 * 1024;
@@ -186,14 +251,12 @@ void testEngine() {
         expect(out.size() == kSize && out.capacity() < 2 * kSize && n == 0,
                "PV-16 reserve bound (1 MiB)");
     }
+    EXPECT_EQ(0, expect_finish());
 }
 
-// ---- Wiring tests (source-grep) -----------------------------------
-
-void testWiring() {
+TEST(RcC1ByteFilter, WI1New0xC2GuardedBlockPresentExactly) {
+    expect_reset();
     const std::string hdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
-    const std::string cpp = ants_test::slurpRemoteControl();
-
     // WI-1 — the new 0xC2-guarded block is present exactly once.
     // We match the literal token sequence the patch introduces:
     // `b == 0xC2 &&` (with surrounding whitespace tolerated by the
@@ -210,7 +273,12 @@ void testWiring() {
                (std::string("WI-1 expected 1 0xC2-guard block, found ")
                 + std::to_string(count)).c_str());
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, WI2ObsoleteAIDialogCommentRemoved) {
+    expect_reset();
+    const std::string hdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
     // WI-2 — the obsolete AI-dialog comment is removed.
     {
         const bool stale = hdr.find(
@@ -218,7 +286,12 @@ void testWiring() {
         expect(!stale,
                "WI-2 stale 'AI-dialog layer's job' comment must be removed");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcC1ByteFilter, WI3EachRcVerbStillCallsFilterControlChars) {
+    expect_reset();
+    const std::string cpp = ants_test::slurpRemoteControl();
     // WI-3 — each rc verb still calls filterControlChars (regression
     // against accidental removal). Three call-sites in the .cpp body:
     // cmdSendText (1), cmdLaunch (1), cmdNewTab (1) = 3 invocations.
@@ -234,15 +307,5 @@ void testWiring() {
                             "in remotecontrol.cpp, found ")
                 + std::to_string(count)).c_str());
     }
+    EXPECT_EQ(0, expect_finish());
 }
-
-int runMain() {
-    expect_reset();
-    testEngine();
-    testWiring();
-    return expect_finish();
-}
-
-}  // namespace
-
-TEST(RcC1ByteFilter, Main) { ASSERT_EQ(0, runMain()); }

@@ -18,24 +18,6 @@
 #error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
 #endif
 
-// Balanced-brace extractor — same shape as paste_dialog_custom's.
-static std::string extractBlockAfter(const std::string &src,
-                                     const std::string &needle) {
-    auto needlePos = src.find(needle);
-    if (needlePos == std::string::npos) return {};
-    auto bracePos = src.find('{', needlePos);
-    if (bracePos == std::string::npos) return {};
-    int depth = 1;
-    size_t i = bracePos + 1;
-    for (; i < src.size() && depth > 0; ++i) {
-        char c = src[i];
-        if (c == '{') ++depth;
-        else if (c == '}') --depth;
-    }
-    if (depth != 0) return {};
-    return src.substr(bracePos, i - bracePos);
-}
-
 TEST(ScratchpadSubmitOrdering, Main) {
     const std::string src = ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
     int failures = 0;
@@ -45,7 +27,7 @@ TEST(ScratchpadSubmitOrdering, Main) {
     };
 
     const std::string send =
-        extractBlockAfter(src, "void TerminalWidget::sendScratchpad()");
+        ants_test::slurpFunctionBody(src, "void TerminalWidget::sendScratchpad()");
     if (send.empty()) {
         fail("sendScratchpad() body not found — signature changed?");
         FAIL();
@@ -70,7 +52,7 @@ TEST(ScratchpadSubmitOrdering, Main) {
              "be submitted");
     }
 
-    const std::string paste = extractBlockAfter(
+    const std::string paste = ants_test::slurpFunctionBody(
         src, "TerminalWidget::pasteToTerminal(const QByteArray");
     if (paste.empty()) {
         fail("pasteToTerminal() body not found — signature changed?");

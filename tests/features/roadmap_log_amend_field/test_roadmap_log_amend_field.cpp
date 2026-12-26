@@ -13,6 +13,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -40,24 +41,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::writeFile;
 
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL machine-global store under XDG_DATA_HOME.
@@ -210,7 +194,7 @@ TEST(RoadmapLogAmendField, Inv1SetsColumnAndRenders) {
     ASSERT_TRUE(item.has_value());
     // ANTS-4955 — the column holds the value without its closing stop.
     EXPECT_EQ(item->layman, QStringLiteral("A corrected sentence for the card face"));
-    EXPECT_TRUE(has(readAll(roadmapPath(fx.root)).toStdString(),
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(),
                     "A corrected sentence for the card face."))
         << "and the render published it";
 }
@@ -229,7 +213,7 @@ TEST(RoadmapLogAmendField, Inv2ShadowedByBodyRefuses) {
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("field_shadowed_by_body"))
         << QJsonDocument(resp).toJson().toStdString();
-    EXPECT_TRUE(has(resp.value(QStringLiteral("error")).toString().toStdString(),
+    EXPECT_TRUE(ants_test::contains(resp.value(QStringLiteral("error")).toString().toStdString(),
                     "amend_body"))
         << "the refusal names the route that works";
 
@@ -249,7 +233,7 @@ TEST(RoadmapLogAmendField, Inv3UnknownFieldRefused) {
                  QStringLiteral("nope"))).object();
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
-    EXPECT_TRUE(has(resp.value(QStringLiteral("error")).toString().toStdString(),
+    EXPECT_TRUE(ants_test::contains(resp.value(QStringLiteral("error")).toString().toStdString(),
                     "amend_headline"))
         << "headline has its own op and the refusal says so";
 }
@@ -297,7 +281,7 @@ TEST(RoadmapLogAmendField, Inv5DryRunWritesNothing) {
     ASSERT_TRUE(item.has_value());
     EXPECT_EQ(item->layman, QStringLiteral("A column-only thing"))
         << "a preview must not write the column";
-    EXPECT_FALSE(has(readAll(roadmapPath(fx.root)).toStdString(), "Previewed only."));
+    EXPECT_FALSE(ants_test::contains(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "Previewed only."));
 }
 
 // ---------------------------------------------------------------- INV-6 -----
@@ -339,7 +323,7 @@ TEST(RoadmapLogAmendField, Inv7AmendBodyRedirectsToAmendField) {
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("body_match_not_found"));
-    EXPECT_TRUE(has(resp.value(QStringLiteral("hint")).toString().toStdString(),
+    EXPECT_TRUE(ants_test::contains(resp.value(QStringLiteral("hint")).toString().toStdString(),
                     "amend_field"))
         << "a composed trailer line is not in the body; the hint must say where "
            "it is: " << QJsonDocument(resp).toJson().toStdString();
@@ -373,12 +357,12 @@ TEST(RoadmapLogAmendField, Ants4807NotFoundShowsWhatItMatchedAgainst) {
               QStringLiteral("body_match_not_found"));
 
     const QString tail = resp.value(QStringLiteral("body_tail")).toString();
-    EXPECT_TRUE(has(tail.toStdString(), "Some prose about it."))
+    EXPECT_TRUE(ants_test::contains(tail.toStdString(), "Some prose about it."))
         << "body_tail must be the stored body: "
         << QJsonDocument(resp).toJson().toStdString();
     // The assertion that carries the point: what the caller READ is not what
     // was searched, and the echo is what makes that visible in one call.
-    EXPECT_FALSE(has(tail.toStdString(), "Layman:"))
+    EXPECT_FALSE(ants_test::contains(tail.toStdString(), "Layman:"))
         << "body_tail must be the STORED body, not the rendered one";
     EXPECT_GT(resp.value(QStringLiteral("body_chars")).toInt(), 0);
 }
@@ -490,7 +474,7 @@ TEST(RoadmapLogSetBody, Ants4808OldTextIsRefusedNotIgnored) {
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_op_combo"));
-    EXPECT_TRUE(has(resp.value(QStringLiteral("error")).toString().toStdString(),
+    EXPECT_TRUE(ants_test::contains(resp.value(QStringLiteral("error")).toString().toStdString(),
                     "amend_body"))
         << "the refusal must name the op that DOES take old_text";
 }
@@ -516,7 +500,7 @@ TEST(RoadmapLogSetBody, Ants4808StrippingAnOpenItemsLaymanIsRefused) {
               QStringLiteral("render_gate_unmet"));
     // The refusal names the remedy and says it can ride along in the same
     // call, which is what keeps the op usable in the case it exists for.
-    EXPECT_TRUE(has(resp.value(QStringLiteral("error")).toString().toStdString(),
+    EXPECT_TRUE(ants_test::contains(resp.value(QStringLiteral("error")).toString().toStdString(),
                     "Layman"));
 }
 
@@ -687,7 +671,7 @@ TEST(RoadmapLogAmendField, Ants5094ValuesSanitisedLikeAppend) {
     ASSERT_TRUE(item.has_value());
     EXPECT_FALSE(item->layman.contains(QChar('\n')))
         << "a newline in layman reaches the column and the published file";
-    EXPECT_FALSE(has(readAll(roadmapPath(fx.root)).toStdString(), "\nSecond half"))
+    EXPECT_FALSE(ants_test::contains(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "\nSecond half"))
         << "the render published the layman's second line on a line of its own";
 
     resp = rc.cmdRoadmapLogAmendFieldForTest(
@@ -785,7 +769,7 @@ TEST(RoadmapLogAmendField, Ants4948MovesOneItemAndRenders) {
     const auto item = itemOf(QStringLiteral("DEMO-0007"), fx.projectId);
     ASSERT_TRUE(item.has_value());
     EXPECT_EQ(item->sectionId, later);
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     const auto heading = md.find("## Later");
     const auto bullet = md.find("[DEMO-0007]");
     ASSERT_NE(heading, std::string::npos);
@@ -809,7 +793,7 @@ TEST(RoadmapLogAmendField, Ants4948MovesSeveralInOneCall) {
         EXPECT_EQ(item->sectionId, later) << id;
     }
     // Order within the destination follows the locators.
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_LT(md.find("[DEMO-0007]"), md.find("[DEMO-0003]"));
 }
 
@@ -844,7 +828,7 @@ TEST(RoadmapLogAmendField, Ants4948UnknownSectionOffersCandidates) {
 
 TEST(RoadmapLogAmendField, Ants4948AlreadyThereWritesNothing) {
     Fx fx; ASSERT_TRUE(fx.ok());
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     RemoteControl rc(nullptr);
     const QJsonObject resp = rc.cmdRoadmapLogAmendFieldForTest(
         fieldReq(fx.root, QStringLiteral("DEMO-0003"), QStringLiteral("section"),
@@ -856,7 +840,7 @@ TEST(RoadmapLogAmendField, Ants4948AlreadyThereWritesNothing) {
     EXPECT_TRUE(resp.value(QStringLiteral("already_there")).toArray()
                     .contains(QStringLiteral("DEMO-0003")))
         << QJsonDocument(resp).toJson().toStdString();
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
 }
 
 // ---------------------------------------------------------- ANTS-5380 -----
@@ -879,7 +863,7 @@ TEST(RoadmapLogAmendField, Ants5380ReordersWithinItsOwnSection) {
     const auto item = itemOf(QStringLiteral("DEMO-0003"), fx.projectId);
     ASSERT_TRUE(item.has_value());
     EXPECT_EQ(item->sectionId, work);
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_LT(md.find("[DEMO-0003]"), md.find("[DEMO-0007]"))
         << "the reorder was not published";
 }
@@ -895,7 +879,7 @@ TEST(RoadmapLogAmendField, Ants5380FilesBeforeAnItemInAnotherSection) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("moved_count")).toInt(), 2);
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     const auto heading = md.find("## Backlog");
     const auto a = md.find("[DEMO-0007]");
     const auto b = md.find("[DEMO-0003]");
@@ -908,7 +892,7 @@ TEST(RoadmapLogAmendField, Ants5380FilesBeforeAnItemInAnotherSection) {
 
 TEST(RoadmapLogAmendField, Ants5380BeforeIdNotInDestinationMovesNothing) {
     Fx fx; ASSERT_TRUE(fx.ok());
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     RemoteControl rc(nullptr);
     QJsonObject req = fieldReq(fx.root, QStringLiteral("DEMO-0007"),
                                QStringLiteral("section"), QStringLiteral("later"));
@@ -917,7 +901,7 @@ TEST(RoadmapLogAmendField, Ants5380BeforeIdNotInDestinationMovesNothing) {
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"))
         << QJsonDocument(resp).toJson().toStdString();
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
     const auto item = itemOf(QStringLiteral("DEMO-0007"), fx.projectId);
     ASSERT_TRUE(item.has_value());
     EXPECT_EQ(item->sectionId, sectionIdOf(QStringLiteral("work"), fx.projectId));
@@ -925,7 +909,7 @@ TEST(RoadmapLogAmendField, Ants5380BeforeIdNotInDestinationMovesNothing) {
 
 TEST(RoadmapLogAmendField, Ants5380BeforeIdAmongMovedRefuses) {
     Fx fx; ASSERT_TRUE(fx.ok());
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     RemoteControl rc(nullptr);
     QJsonObject req = fieldReq(fx.root, QStringLiteral("DEMO-0007"),
                                QStringLiteral("section"), QStringLiteral("work"));
@@ -934,7 +918,7 @@ TEST(RoadmapLogAmendField, Ants5380BeforeIdAmongMovedRefuses) {
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"))
         << QJsonDocument(resp).toJson().toStdString();
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
 }
 
 // ANTS-7272 — a refused move echoes `before_id` with control characters
@@ -1075,7 +1059,7 @@ TEST(RoadmapLogAmendFieldBatch, SetsSeveralColumnsInOneCall) {
     const auto b = itemOf(QStringLiteral("DEMO-0009"), fx.projectId);
     ASSERT_TRUE(b.has_value());
     EXPECT_EQ(b->layman, QStringLiteral("A plain sentence for the card"));
-    EXPECT_TRUE(has(readAll(roadmapPath(fx.root)).toStdString(),
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(),
                     "A plain sentence for the card."))
         << "and the render published it";
 }
@@ -1143,7 +1127,7 @@ TEST(RoadmapLogAmendFieldBatch, RefusedEntriesAreSkippedOthersApply) {
 // ANTS-5385d — every entry refused: the call refuses and writes nothing.
 TEST(RoadmapLogAmendFieldBatch, AllRefusedWritesNothing) {
     Fx fx; ASSERT_TRUE(fx.ok(batchFixture()));
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     RemoteControl rc(nullptr);
     const QJsonObject resp = rc.cmdRoadmapLogAmendFieldForTest(batchReq(fx.root, {
         amendment(QStringLiteral("DEMO-9998"), QStringLiteral("source"),
@@ -1158,7 +1142,7 @@ TEST(RoadmapLogAmendFieldBatch, AllRefusedWritesNothing) {
     EXPECT_EQ(resp.value(QStringLiteral("skipped")).toArray().size(), 2)
         << "ANTS-5566: errors that differ by id keep every row";
     EXPECT_FALSE(resp.contains(QStringLiteral("skipped_uniform")));
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
 
     const QJsonObject empty = rc.cmdRoadmapLogAmendFieldForTest(
         batchReq(fx.root, QJsonArray{})).object();
@@ -1239,13 +1223,13 @@ TEST(RoadmapLogAmendBatch, EditsSeveralBodiesInOneCall) {
     ASSERT_TRUE(b.has_value());
     EXPECT_TRUE(b->body.contains(QStringLiteral("Other prose, second pass, about it.")))
         << b->body.toStdString();
-    EXPECT_TRUE(has(readAll(roadmapPath(fx.root)).toStdString(), "Closing line, reworded."))
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "Closing line, reworded."))
         << "and the render published it";
 }
 
 TEST(RoadmapLogAmendBatch, AllRefusedWritesNothing) {
     Fx fx; ASSERT_TRUE(fx.ok(batchFixture()));
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     RemoteControl rc(nullptr);
     const QJsonObject resp = rc.cmdRoadmapLog(amendBatchReq(fx.root, {
         edit(QStringLiteral("DEMO-0404"), QStringLiteral("a"), QStringLiteral("b")),
@@ -1253,7 +1237,7 @@ TEST(RoadmapLogAmendBatch, AllRefusedWritesNothing) {
         .object();
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool(true));
     EXPECT_EQ(resp.value(QStringLiteral("skipped")).toArray().size(), 2);
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
 }
 
 // ---------------------------------------------------------------------------
@@ -1296,7 +1280,7 @@ TEST(RoadmapLogReplaceText, Ants7939ItemLocatorRefused) {
     Fx fx; ASSERT_TRUE(fx.ok(batchFixture()));
     RemoteControl rc(nullptr);
     ASSERT_TRUE(giveLayman(rc, fx.root));
-    const QString before = readAll(roadmapPath(fx.root));
+    const QString before = ants_test::slurpBytes(roadmapPath(fx.root));
     for (const char *key : {"id", "anchor", "headline", "locators"}) {
         QJsonObject req = replaceReq(fx.root, QStringLiteral("prose"),
                                      QStringLiteral("text"));
@@ -1305,7 +1289,7 @@ TEST(RoadmapLogReplaceText, Ants7939ItemLocatorRefused) {
         EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
                   QStringLiteral("bad_op_combo")) << key;
     }
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
 }
 
 TEST(RoadmapLogReplaceText, ReplacesInEveryMatchingBody) {
@@ -1324,8 +1308,8 @@ TEST(RoadmapLogReplaceText, ReplacesInEveryMatchingBody) {
     ASSERT_TRUE(a.has_value());
     EXPECT_TRUE(a->body.contains(QStringLiteral("Closing text line.")))
         << a->body.toStdString();
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
-    EXPECT_FALSE(has(md, "prose")) << "and the render published every edit";
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
+    EXPECT_FALSE(ants_test::contains(md, "prose")) << "and the render published every edit";
 }
 
 TEST(RoadmapLogReplaceText, SectionAndStatusNarrowTheScope) {
@@ -1355,7 +1339,7 @@ TEST(RoadmapLogReplaceText, DryRunListsMatchesAndWritesNothing) {
     Fx fx; ASSERT_TRUE(fx.ok(batchFixture()));
     RemoteControl rc(nullptr);
     ASSERT_TRUE(giveLayman(rc, fx.root));
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     QJsonObject req = replaceReq(fx.root, QStringLiteral("prose"), QStringLiteral("text"));
     req[QStringLiteral("dry_run")] = true;
     const QJsonObject resp = rc.cmdRoadmapLog(req).object();
@@ -1363,7 +1347,7 @@ TEST(RoadmapLogReplaceText, DryRunListsMatchesAndWritesNothing) {
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("amended_count")).toInt(), 3);
     EXPECT_TRUE(resp.value(QStringLiteral("dry_run")).toBool());
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
     const auto a = itemOf(QStringLiteral("DEMO-0007"), fx.projectId);
     ASSERT_TRUE(a.has_value());
     EXPECT_TRUE(a->body.contains(QStringLiteral("Closing prose line.")));
@@ -1371,7 +1355,7 @@ TEST(RoadmapLogReplaceText, DryRunListsMatchesAndWritesNothing) {
 
 TEST(RoadmapLogReplaceText, RefusesNoMatchAndUnknownSection) {
     Fx fx; ASSERT_TRUE(fx.ok(batchFixture()));
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     RemoteControl rc(nullptr);
     QJsonObject resp = rc.cmdRoadmapLog(
         replaceReq(fx.root, QStringLiteral("absent text"), QStringLiteral("x"))).object();
@@ -1392,7 +1376,7 @@ TEST(RoadmapLogReplaceText, RefusesNoMatchAndUnknownSection) {
     req[QStringLiteral("status")] = QStringLiteral("open");
     resp = rc.cmdRoadmapLog(req).object();
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
 }
 
 // ANTS-6734 (L09-03) — the reported hits match what replace() did: "xx" in
@@ -1445,7 +1429,7 @@ TEST(RoadmapLogAmendField, Ants7167MarkdownProjectRefusesNotRegistered) {
     const QString rawRoot = QDir(tmp.path()).filePath(QStringLiteral("proj"));
     ASSERT_TRUE(writeFile(rawRoot + QStringLiteral("/ROADMAP.md"), fixture()));
     const QString root = QFileInfo(rawRoot).canonicalFilePath();
-    const QByteArray before = readAll(roadmapPath(root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(root));
 
     const QJsonObject requests[] = {
         fieldReq(root, QStringLiteral("DEMO-0007"), QStringLiteral("layman"),
@@ -1469,7 +1453,7 @@ TEST(RoadmapLogAmendField, Ants7167MarkdownProjectRefusesNotRegistered) {
         EXPECT_TRUE(error.contains(QStringLiteral("amend_body"))
                     || error.contains(QStringLiteral("ROADMAP.md itself"))) << dump;
     }
-    EXPECT_EQ(readAll(roadmapPath(root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(root)), before);
 }
 
 // INV-12 — an alias or another case of a Kind is stored as the canonical

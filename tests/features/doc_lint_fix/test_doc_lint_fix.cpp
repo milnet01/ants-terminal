@@ -32,17 +32,13 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/testfiles.h"
+
 #if !defined(ANTS_RC_SOURCES)
 #error "doc_lint_fix test needs the test_claude source-path compile defs"
 #endif
 
 namespace {
-
-QString slurp(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
-}
 
 // A throwaway project root. Canonical for the reason doc_citations' shared
 // fixture states: /tmp is a symlink on some distributions, and an
@@ -61,7 +57,7 @@ struct Tree {
         if (f.open(QIODevice::WriteOnly)) { f.write(body.toUtf8()); f.close(); }
     }
 
-    QString read(const QString &rel) const { return slurp(abs(rel)); }
+    QString read(const QString &rel) const { return ants_test::slurpQString(abs(rel)); }
 };
 
 DocLint::Options optsFor(const Tree &t, bool fix = false, bool dryRun = false) {
@@ -275,7 +271,7 @@ TEST(DocLintFix, Inv5OnlyAutoFixableAndTheTwoCounts) {
 // the two are behaviourally identical, so no fixture can separate them — this
 // is the arm that can.
 TEST(DocLintFix, Inv5GateIsTheFlagNotTheKind) {
-    const QString src = slurp(QStringLiteral(ANTS_DOCLINT_CPP_PATH));
+    const QString src = ants_test::slurpQString(QStringLiteral(ANTS_DOCLINT_CPP_PATH));
     ASSERT_FALSE(src.isEmpty()) << "could not read the engine source";
     EXPECT_TRUE(src.contains(QStringLiteral("if (!f.autoFixable) continue;")))
         << "the fix path no longer gates on the autoFixable FLAG; a gate on "
@@ -704,7 +700,7 @@ TEST(DocLintFix, Ants6542DuplicateSharingALineIsRefused) {
 TEST(DocLintFix, Inv16DryRunRequiresFix) {
     QString src;
     for (const QString &p : QString::fromUtf8(ANTS_RC_SOURCES).split(QLatin1Char(';'))) {
-        const QString body = slurp(p);
+        const QString body = ants_test::slurpQString(p);
         if (body.contains(QStringLiteral("RemoteControl::cmdDocLint"))) { src = body; break; }
     }
     ASSERT_FALSE(src.isEmpty()) << "could not find the translation unit holding cmdDocLint";

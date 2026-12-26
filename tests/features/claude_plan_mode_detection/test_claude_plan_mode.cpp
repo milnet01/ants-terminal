@@ -153,11 +153,12 @@ int runScenarios() {
         const bool signalOk = (gotSignal == s.expectSignal) && signalArgOk;
         const bool ok = planOk && signalOk;
 
-        std::fprintf(stderr,
-                     "[%-38s] plan=%d (want %d) sig=%d (want %d) argOk=%d  %s\n",
-                     s.label, gotPlan, s.expectPlan,
-                     gotSignal, s.expectSignal, signalArgOk,
-                     ok ? "PASS" : "FAIL");
+        if (!ok) {
+            std::fprintf(stderr,
+                         "[%-38s] plan=%d (want %d) sig=%d (want %d) argOk=%d  FAIL\n",
+                         s.label, gotPlan, s.expectPlan,
+                         gotSignal, s.expectSignal, signalArgOk);
+        }
 
         if (!ok) ++failures;
     }
@@ -224,10 +225,12 @@ static int runToggleFreeTailPreservesState() {
     QCoreApplication::processEvents();
 
     const bool preserved = ci.planMode();
-    std::fprintf(stderr,
-        "[invariant4-preserve-toggle-free]  after toggle-free parse: "
-        "planMode=%d (want 1)  %s\n",
-        preserved, preserved ? "PASS" : "FAIL");
+    if (!preserved) {
+        std::fprintf(stderr,
+            "[invariant4-preserve-toggle-free]  after toggle-free parse: "
+            "planMode=%d (want 1)  FAIL\n",
+            preserved);
+    }
 
     // Phase 1 flipped NotSet → plan = one emission. Phase 2 observed
     // no permission-mode events, so planMode() stays true without
@@ -235,10 +238,12 @@ static int runToggleFreeTailPreservesState() {
     // same state every parse.
     const long long emissions = static_cast<long long>(spy.count());
     const bool emissionsOk = (emissions == 1);
-    std::fprintf(stderr,
-        "[invariant4-preserve-toggle-free]  emission count: "
-        "planModeChanged fired %lld times (want 1)  %s\n",
-        emissions, emissionsOk ? "PASS" : "FAIL");
+    if (!emissionsOk) {
+        std::fprintf(stderr,
+            "[invariant4-preserve-toggle-free]  emission count: "
+            "planModeChanged fired %lld times (want 1)  FAIL\n",
+            emissions);
+    }
 
     return (preserved && emissionsOk) ? 0 : 1;
 }

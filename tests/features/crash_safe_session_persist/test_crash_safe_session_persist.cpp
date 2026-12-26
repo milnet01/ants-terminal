@@ -5,6 +5,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <fstream>
 #include <sstream>
@@ -27,17 +28,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-std::string readFile(const char *path) {
-    std::ifstream f(path);
-    if (!f) return {};
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
-}
-
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // ANTS-1468 — delegate to the shared string/comment-aware extractor;
 // prepend the signature so the returned span matches the original
@@ -51,7 +42,7 @@ std::string extractBody(const std::string &source, const std::string &sig) {
 
 TEST(CrashSafeSessionPersist, Inv1_timerMemberDeclaredAndInitialised) {
     expect_reset();
-    const std::string h  = readFile(SRC_MAINWINDOW_H_PATH);
+    const std::string h  = ants_test::slurpFile(SRC_MAINWINDOW_H_PATH);
     const std::string cp = ants_test::slurpMainWindow();
     ASSERT_FALSE(h.empty())  << "ANTS-1159-INV-1: read mainwindow.h ("  << SRC_MAINWINDOW_H_PATH  << ")";
     ASSERT_FALSE(cp.empty()) << "ANTS-1159-INV-1: read mainwindow.cpp (" << "the MainWindow sources" << ")";
@@ -100,7 +91,7 @@ TEST(CrashSafeSessionPersist, Inv2_timerConnectedToSaveAllSessions) {
 
 TEST(CrashSafeSessionPersist, Inv3_saveTabOrderOnlyDeclaredAndDefined) {
     expect_reset();
-    const std::string h  = readFile(SRC_MAINWINDOW_H_PATH);
+    const std::string h  = ants_test::slurpFile(SRC_MAINWINDOW_H_PATH);
     const std::string cp = ants_test::slurpMainWindow();
     ASSERT_FALSE(h.empty())  << "ANTS-1159-INV-3: read mainwindow.h";
     ASSERT_FALSE(cp.empty()) << "ANTS-1159-INV-3: read mainwindow.cpp";
@@ -268,13 +259,13 @@ TEST(CrashSafeSessionPersist, Inv12_closingATabRemovesItsFile) {
 // (ANTS-5655).
 TEST(CrashSafeSessionPersist, Inv13_sigtermSavesEveryWindow) {
     expect_reset();
-    const std::string main = readFile(SRC_MAIN_CPP_PATH);
+    const std::string main = ants_test::slurpFile(SRC_MAIN_CPP_PATH);
     ASSERT_FALSE(main.empty()) << "ANTS-1159-INV-13: read src/main.cpp";
     expect(contains(main, "ants::onQuitSignal(&app,"),
            "ANTS-1159-INV-13: main installs the quit-signal handler");
     std::string helper = SRC_MAIN_CPP_PATH;
     helper.replace(helper.rfind("main.cpp"), std::string::npos, "quitsignals.h");
-    helper = readFile(helper.c_str());
+    helper = ants_test::slurpFile(helper.c_str());
     expect(contains(helper, "sigaction(SIGTERM"),
            "ANTS-1159-INV-13: the handler covers SIGTERM");
     // ANTS-7308 — Ctrl+C in the launching terminal saves too, as in ants-mcpd.

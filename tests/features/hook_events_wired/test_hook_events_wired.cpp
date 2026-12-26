@@ -21,26 +21,10 @@
 
 namespace {
 
-std::string bodyAfter(const std::string &src, const char *marker) {
-    const size_t sig = src.find(marker);
-    if (sig == std::string::npos) return {};
-    const size_t brace = src.find('{', sig);
-    if (brace == std::string::npos) return {};
-    size_t i = brace + 1;
-    int depth = 1;
-    while (i < src.size() && depth > 0) {
-        if (src[i] == '{') ++depth;
-        else if (src[i] == '}') --depth;
-        ++i;
-    }
-    if (depth != 0) return {};
-    return src.substr(brace + 1, i - brace - 2);
-}
-
 // Event names the installer writes: the QStringLiteral entries inside
 // claudeHookEvents().
 std::set<std::string> installedEvents(const std::string &settingsSrc) {
-    const std::string body = bodyAfter(settingsSrc, "claudeHookEvents()");
+    const std::string body = ants_test::slurpFunctionBody(settingsSrc, "claudeHookEvents()");
     std::set<std::string> out;
     const std::regex lit(R"RX(QStringLiteral\s*\(\s*"([A-Za-z]+)"\s*\))RX");
     for (auto it = std::sregex_iterator(body.begin(), body.end(), lit);
@@ -52,7 +36,7 @@ std::set<std::string> installedEvents(const std::string &settingsSrc) {
 
 std::string handlerBody(const std::string &ciSrc) {
     return ants_test::stripComments(
-        bodyAfter(ciSrc, "void ClaudeIntegration::processHookEvent("));
+        ants_test::slurpFunctionBody(ciSrc, "void ClaudeIntegration::processHookEvent("));
 }
 
 // Event names the handler compares against: `hookName == "X"`, u"X", and the

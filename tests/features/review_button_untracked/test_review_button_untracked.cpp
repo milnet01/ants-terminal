@@ -11,6 +11,7 @@
 #include <string>
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_MAINWINDOW_SOURCES
 #  error "ANTS_MAINWINDOW_SOURCES compile definition required"
@@ -21,9 +22,7 @@ ANTS_TEST_SCOPE();
 namespace {
 
 
-bool contains(const std::string &h, const std::string &n) {
-    return h.find(n) != std::string::npos;
-}
+using ants_test::contains;
 
 }  // namespace
 

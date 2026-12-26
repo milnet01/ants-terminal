@@ -24,6 +24,7 @@
 #include "roadmapmigrateload.h"
 #include "roadmapstore.h"
 #include "../../_support/roadmapstoreaccess.h"
+#include "../../_support/testfiles.h"
 
 #include <gtest/gtest.h>
 
@@ -49,14 +50,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL store. Safe here only because XdgGuard has redirected XDG_DATA_HOME.

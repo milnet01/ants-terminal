@@ -23,6 +23,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -41,10 +42,6 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 // Slice cmdTaskPriors's body so logic-marker assertions don't match
 // stray text elsewhere in the file.
@@ -71,47 +68,47 @@ TEST(McpTaskPriors, WiringAndLogicContract) {
         fnBody(rcCpp, "QJsonDocument RemoteControl::cmdTaskPriors(");
 
     // INV-1 — declaration + definition + anchor.
-    expect(has(rcHdr, "cmdTaskPriors(const QJsonObject &req)"),
+    expect(ants_test::contains(rcHdr, "cmdTaskPriors(const QJsonObject &req)"),
            "INV-1", "cmdTaskPriors decl missing from remotecontrol.h");
     expect(!body.empty(),
            "INV-1", "cmdTaskPriors definition missing from remotecontrol.cpp");
-    expect(has(rcCpp, "ANTS-1306"),
+    expect(ants_test::contains(rcCpp, "ANTS-1306"),
            "INV-1", "ANTS-1306 anchor comment missing");
 
     // INV-2 — the three extraction regexes + a stopword set.
     // ANTS-7275 — the prefix comes from idPrefixPattern, as kIdPrefixShape's.
-    expect(has(rcCpp, "-[0-9]{3,}\\\\b"),
+    expect(ants_test::contains(rcCpp, "-[0-9]{3,}\\\\b"),
            "INV-2", "prefix-agnostic id regex missing (ANTS-6256)");
-    expect(has(rcCpp, "cpp|cc|cxx|c|h|hpp|hh|hxx|py|lua|sh|md|json|cmake|txt"),
+    expect(ants_test::contains(rcCpp, "cpp|cc|cxx|c|h|hpp|hh|hxx|py|lua|sh|md|json|cmake|txt"),
            "INV-2", "path-extension regex set missing");
-    expect(has(rcCpp, "[A-Za-z_][A-Za-z0-9_]{3,}"),
+    expect(ants_test::contains(rcCpp, "[A-Za-z_][A-Za-z0-9_]{3,}"),
            "INV-2", "term regex missing");
-    expect(has(rcCpp, "taskPriorStopwords"),
+    expect(ants_test::contains(rcCpp, "taskPriorStopwords"),
            "INV-2", "stopword set helper missing");
 
     // INV-3 — refusal codes.
-    expect(has(body, "bad_args"),
+    expect(ants_test::contains(body, "bad_args"),
            "INV-3", "bad_args refusal missing");
-    expect(has(body, "no_project"),
+    expect(ants_test::contains(body, "no_project"),
            "INV-3", "no_project refusal missing");
 
     // INV-4 — composes over cmdRoadmapQuery + cmdGitState.
-    expect(has(body, "cmdRoadmapQuery"),
+    expect(ants_test::contains(body, "cmdRoadmapQuery"),
            "INV-4", "does not compose over cmdRoadmapQuery");
-    expect(has(body, "include_body"),
+    expect(ants_test::contains(body, "include_body"),
            "INV-4", "roadmap query does not request include_body");
-    expect(has(ants_test::squashWhitespace(body), "rq[\"limit\"] = 500;"),
+    expect(ants_test::contains(ants_test::squashWhitespace(body), "rq[\"limit\"] = 500;"),
            "INV-4", "roadmap query limit:500 missing");
-    expect(has(body, "cmdGitState"),
+    expect(ants_test::contains(body, "cmdGitState"),
            "INV-4", "does not compose over cmdGitState");
 
     // INV-5 — id boost + descending score sort.
-    expect(has(body, "score += 5"),
+    expect(ants_test::contains(body, "score += 5"),
            "INV-5", "+5 id-in-filename boost missing");
     // ANTS-6131 — the buckets rank through tpEmitRanked.
     const std::string ranker =
         fnBody(rcCpp, "void tpEmitRanked(");
-    expect(has(body, "tpEmitRanked(") && has(ranker, "a.score > b.score"),
+    expect(ants_test::contains(body, "tpEmitRanked(") && ants_test::contains(ranker, "a.score > b.score"),
            "INV-5", "descending score sort comparator missing");
 
     // INV-6 — caps with defaults + clamp. CapsDefaultAndClamp drives the
@@ -120,7 +117,7 @@ TEST(McpTaskPriors, WiringAndLogicContract) {
                             "clampCap(\"max_cards\", 5)",
                             "clampCap(\"max_commits\", 5)",
                             "clampCap(\"max_adrs\", 3)"}) {
-        expect(has(body, row), "INV-6: cap default", row);
+        expect(ants_test::contains(body, row), "INV-6: cap default", row);
     }
 
     // INV-7 — envelope keys.
@@ -130,11 +127,11 @@ TEST(McpTaskPriors, WiringAndLogicContract) {
                           "\"commits\"", "\"commits_count\"",
                           "\"adrs\"", "\"adrs_count\""}) {
         std::string msg = std::string("INV-7 envelope key ") + k;
-        expect(has(body, k), "INV-7", msg.c_str());
+        expect(ants_test::contains(body, k), "INV-7", msg.c_str());
     }
 
     // INV-8 — MainWindow registration, Required contract.
-    expect(has(mwCpp, "registerToolProvider(\"task_priors\""),
+    expect(ants_test::contains(mwCpp, "registerToolProvider(\"task_priors\""),
            "INV-8", "task_priors not registered in mainwindow.cpp");
     {
         // ANTS-3681 — this one registration entry, up to the next
@@ -143,7 +140,7 @@ TEST(McpTaskPriors, WiringAndLogicContract) {
         const std::string window = ants_test::regionBetween(
             mwCpp, "registerToolProvider(\"task_priors\"",
             "registerToolProvider(");
-        expect(has(window, "CallerCwdContract::Required"),
+        expect(ants_test::contains(window, "CallerCwdContract::Required"),
                "INV-8", "task_priors registration not Required");
     }
 
@@ -155,17 +152,17 @@ TEST(McpTaskPriors, WiringAndLogicContract) {
     // INV-10 — kindForName "context" bucket: task_priors' own branch.
     const std::string kinds = ants_test::slurpFunctionBody(
         ants_test::stripComments(ciCpp), "QString kindForName(");
-    expect(has(ants_test::regionBetween(kinds, "\"task_priors\"", "if (name"),
+    expect(ants_test::contains(ants_test::regionBetween(kinds, "\"task_priors\"", "if (name"),
                "\"context\""),
            "INV-10", "kindForName missing task_priors -> context");
 
     // INV-11 — token-cost ledger: the row itself.
-    expect(has(ants_test::squashWhitespace(ciCpp),
+    expect(ants_test::contains(ants_test::squashWhitespace(ciCpp),
                "{QStringLiteral(\"task_priors\"), {1200, 6000}}"),
            "INV-11", "token-cost {1200,6000} for task_priors missing");
 
     // INV-12 — tools/list schema.
-    expect(has(ciCpp, "t[\"name\"] = \"task_priors\""),
+    expect(ants_test::contains(ciCpp, "t[\"name\"] = \"task_priors\""),
            "INV-12", "tools/list schema entry for task_priors missing");
     {
         const auto pos = ciCpp.find("t[\"name\"] = \"task_priors\"");
@@ -174,9 +171,9 @@ TEST(McpTaskPriors, WiringAndLogicContract) {
             (pos == std::string::npos || endp == std::string::npos)
                 ? std::string()
                 : ciCpp.substr(pos, endp - pos);
-        expect(has(block, "selection_hint"),
+        expect(ants_test::contains(block, "selection_hint"),
                "INV-12", "task_priors schema missing selection_hint");
-        expect(has(block, "\"description\""),
+        expect(ants_test::contains(block, "\"description\""),
                "INV-12", "task_priors schema missing description prop");
         expect(ants_test::mcpRequiresArg(block, "description") &&
                ants_test::mcpRequiresArg(block, "caller_cwd"),

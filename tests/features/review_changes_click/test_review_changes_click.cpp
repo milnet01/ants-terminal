@@ -233,20 +233,12 @@ TEST(ReviewChangesClick, ShowDiffViewerCallsRaiseAndActivate) {
                       << " — function renamed or extraction reverted?";
         return;
     }
-    int braceStart = src.indexOf(QChar('{'), start);
-    if (braceStart < 0) {
-        ADD_FAILURE() << "diffviewer::show: no opening brace after signature";
+    const QString body = QString::fromStdString(
+        ants_test::slurpFunctionBody(src.toStdString(), "QDialog *show("));
+    if (body.isEmpty()) {
+        ADD_FAILURE() << "diffviewer::show: no body after the signature";
         return;
     }
-    int depth = 1;
-    int i = braceStart + 1;
-    while (i < src.size() && depth > 0) {
-        QChar c = src.at(i);
-        if (c == QChar('{')) ++depth;
-        else if (c == QChar('}')) --depth;
-        ++i;
-    }
-    const QString body = src.mid(braceStart, i - braceStart);
 
     // Invariant A production binding: showDiffViewer MUST call raise()
     // and activateWindow() on its dialog after show(). The user-

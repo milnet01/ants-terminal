@@ -24,6 +24,7 @@
 #include "roadmapsource.h"
 #include "roadmapstore.h"
 #include "../../_support/roadmapstoreaccess.h"
+#include "../../_support/testfiles.h"
 
 #include <gtest/gtest.h>
 
@@ -63,20 +64,7 @@ const char *kSeed =
     "- **Status**: in-progress\n"
     "  Blocked on the 43.5 follow-up.\n";
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QString readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
+using ants_test::writeFile;
 
 std::unique_ptr<RoadmapStore> openStore(const QString &path) {
     // Never a default-constructed RoadmapStore: that resolves defaultPath()
@@ -144,7 +132,7 @@ QString migrateThenRender(QTemporaryDir &dir, const QString &leaf,
                       << outcome->gateFailures.join(QStringLiteral(", ")).toStdString();
         return QString();
     }
-    return readAll(root + QStringLiteral("/ROADMAP.md"));
+    return ants_test::slurpQString(root + QStringLiteral("/ROADMAP.md"));
 }
 
 }  // namespace
@@ -251,7 +239,7 @@ TEST(RoadmapRenderPassHeadings, Inv4AntsV1StillRendersAsBullets) {
         RoadmapRender::render(*store, loaded.projectId, root, ropts, &err);
     ASSERT_TRUE(outcome.has_value()) << err.toStdString();
 
-    const QString rendered = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QString rendered = ants_test::slurpQString(root + QStringLiteral("/ROADMAP.md"));
     EXPECT_TRUE(rendered.contains(QStringLiteral("[DEMO-0001]")))
         << "an ants-v1 project must still render as bullets:\n"
         << rendered.toStdString();
@@ -301,7 +289,7 @@ TEST(RoadmapRenderPassHeadings, Ants5087StoreRecordsMatchTheRenderedFile) {
         RoadmapRender::render(*store, loaded.projectId, root, ropts, &err);
     ASSERT_TRUE(outcome) << err.toStdString();
 
-    QString published = readAll(root + QStringLiteral("/ROADMAP.md"));
+    QString published = ants_test::slurpQString(root + QStringLiteral("/ROADMAP.md"));
     ASSERT_FALSE(published.isEmpty());
 
     // ANTS-5230 — the render stamps `ants-roadmap-format: 1` on this file even

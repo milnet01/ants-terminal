@@ -7,13 +7,12 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 QString source(const char *rel) {
-    QFile f(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
-            + QStringLiteral("/../../../src/") + QString::fromUtf8(rel));
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath() + QStringLiteral("/../../../src/") + QString::fromUtf8(rel));
 }
 
 // Both roadmap_log translation units, concatenated.

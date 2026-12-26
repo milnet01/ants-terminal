@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QByteArray>
 #include <QFileInfo>
@@ -88,19 +89,7 @@ QByteArray seedV1MultiPara() {
     return b;
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 QString roadmapPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));
@@ -114,9 +103,7 @@ QJsonObject req(const QString &root, const QString &op) {
 }
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 int countOccurrences(const std::string &hay, const std::string &needle) {
     int n = 0;
@@ -154,7 +141,7 @@ TEST(roadmap_log_annotate, Inv2Inv7AnnotateAppendsAtBodyEnd) {
         << "annotate must not change status";
     EXPECT_TRUE(resp.value(QStringLiteral("note_appended")).toBool());
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md,
         "Progress 2026-05-25: did the bounded slice."))
         << "note text must be written into the file";
@@ -195,7 +182,7 @@ TEST(roadmap_log_annotate, Inv3NoteScrubbedToEmptyRefuses) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
-    const QByteArray before = readFile(roadmapPath(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(tmp.path()));
 
     RemoteControl rc(nullptr);
     QJsonObject r = req(tmp.path(), QStringLiteral("annotate"));
@@ -206,7 +193,7 @@ TEST(roadmap_log_annotate, Inv3NoteScrubbedToEmptyRefuses) {
 
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("missing_field"));
-    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(tmp.path())), before);
 }
 
 // INV-8 — a bullet inside a fenced code block refuses.
@@ -215,7 +202,7 @@ TEST(roadmap_log_annotate, Inv8FencedBulletRefused) {
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(roadmapPath(tmp.path()),
         seedV1() + "```\n- \xF0\x9F\x93\x8B [ANTS-0050] **Fenced bullet.**\n```\n"));
-    const QByteArray before = readFile(roadmapPath(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(tmp.path()));
 
     RemoteControl rc(nullptr);
     QJsonObject r = req(tmp.path(), QStringLiteral("annotate"));
@@ -226,7 +213,7 @@ TEST(roadmap_log_annotate, Inv8FencedBulletRefused) {
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("anchor_unsafe_context"))
         << resp.value(QStringLiteral("error")).toString().toStdString();
-    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(tmp.path())), before);
 }
 
 // INV-10 — flip_batch retried with the same note does not append it twice.
@@ -249,7 +236,7 @@ TEST(roadmap_log_annotate, Inv10FlipBatchRetryDedupesNote) {
     ASSERT_TRUE(second.value(QStringLiteral("ok")).toBool());
     EXPECT_TRUE(second.value(QStringLiteral("flipped")).toArray().at(0).toObject()
                     .value(QStringLiteral("note_already_present")).toBool());
-    EXPECT_EQ(1, countOccurrences(readFile(roadmapPath(tmp.path())).toStdString(),
+    EXPECT_EQ(1, countOccurrences(ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString(),
                                   "Resolved by the batch."));
 }
 
@@ -356,7 +343,7 @@ TEST(roadmap_log_annotate, Inv5FlipWithNote) {
               QStringLiteral("✅"));
     EXPECT_TRUE(resp.value(QStringLiteral("note_appended")).toBool());
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md,
         "- \xE2\x9C\x85 [ANTS-0042] **Seed bullet headline.**"))
         << "status must flip to shipped (✅)";
@@ -379,7 +366,7 @@ TEST(roadmap_log_annotate, Inv6FlipWithoutNoteBackCompat) {
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_FALSE(resp.contains(QStringLiteral("note_appended")))
         << "no note ⇒ no note_appended field (back-compat shape)";
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md,
         "- \xE2\x9C\x85 [ANTS-0042] **Seed bullet headline.**"));
 }
@@ -420,7 +407,7 @@ TEST(roadmap_log_annotate, Inv10RetryDedupesIdenticalNote) {
     EXPECT_FALSE(second.value(QStringLiteral("note_appended")).toBool())
         << "retry must not claim a fresh append";
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_EQ(1, countOccurrences(md,
         "Resolved 2026-07-09: fixed the flaky transport."))
         << "the resolution note must appear exactly once after a retry";
@@ -444,7 +431,7 @@ TEST(roadmap_log_annotate, Inv8NoteScrubsLeakedXml) {
     const QJsonObject resp = rc.cmdRoadmapLogFlipForTest(r).object();
 
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool());
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "Clean prose."));
     EXPECT_FALSE(contains(md, "<parameter"))
         << "leaked <parameter> wrapper must be scrubbed from the note";
@@ -471,7 +458,7 @@ TEST(roadmap_log_annotate, GfmAnnotateByHeadline) {
               QStringLiteral("annotate"));
     EXPECT_FALSE(resp.value(QStringLiteral("anchor_injected")).toBool())
         << "annotate must not inject an anchor";
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "Progress note on a GFM bullet."));
     // Checkbox unchanged.
     EXPECT_TRUE(contains(md, "- [ ] Some GFM headline."));
@@ -521,7 +508,7 @@ TEST(roadmap_log_annotate, Inv7NoteLandsAfterMultiParagraphBody) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << "annotate on the multi-paragraph bullet should succeed";
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     const auto note   = md.find("Resolved 2026-07-28: landed at the end.");
     const auto second = md.find("Second paragraph of the body.");
     const auto source = md.find("Source: multi.");
@@ -550,7 +537,7 @@ TEST(roadmap_log_annotate, Inv8EdgeTagStrippedFromNote) {
     const QJsonObject resp = rc.cmdRoadmapLogFlipForTest(r).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "Resolved 2026-07-28: shipped it."))
         << "the prose itself must survive the scrub";
     EXPECT_FALSE(contains(md, "</note>"))
@@ -572,7 +559,7 @@ TEST(roadmap_log_annotate, Inv8MidSentenceMarkupSurvives) {
     const QJsonObject resp = rc.cmdRoadmapLogFlipForTest(r).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "the <div> wrapper is the culprit"))
         << "INV-8: mid-sentence markup must survive the edge strip";
 }
@@ -598,7 +585,7 @@ TEST(roadmap_log_annotate, Inv8OpeningTagWithScalarStripped) {
     const QJsonObject resp = rc.cmdRoadmapLogFlipForTest(r).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "Resolved 2026-08-21: shipped it."))
         << "the prose itself must survive the scrub";
     EXPECT_FALSE(contains(md, "<compact>"))
@@ -624,7 +611,7 @@ TEST(roadmap_log_annotate, Inv8OpeningTagFollowedByProseSurvives) {
     const QJsonObject resp = rc.cmdRoadmapLogFlipForTest(r).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "wrapper is the culprit here"))
         << "INV-8: a tag followed by prose is prose and must survive";
 }
@@ -647,7 +634,7 @@ TEST(roadmap_log_annotate, Inv11BytesWrittenIsDeltaNotFileSize) {
 
     const qint64 written = resp.value(QStringLiteral("bytes_written")).toInteger();
     const qint64 fileBytes = resp.value(QStringLiteral("file_bytes")).toInteger();
-    const qint64 onDisk = readFile(roadmapPath(tmp.path())).size();
+    const qint64 onDisk = ants_test::slurpBytes(roadmapPath(tmp.path())).size();
 
     EXPECT_GT(written, 0) << "a note append adds bytes";
     EXPECT_LT(written, 200)
@@ -727,7 +714,7 @@ TEST(roadmap_log_annotate, Ants5393AnnotateRefusesArgumentClosingTag) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
-    const QByteArray before = readFile(roadmapPath(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(tmp.path()));
 
     RemoteControl rc(nullptr);
     QJsonObject r = req(tmp.path(), QStringLiteral("annotate"));
@@ -740,7 +727,7 @@ TEST(roadmap_log_annotate, Ants5393AnnotateRefusesArgumentClosingTag) {
     EXPECT_TRUE(resp.value(QStringLiteral("error")).toString().contains(
         QStringLiteral("</layman>")))
         << "the refusal names the tag it found";
-    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before)
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(tmp.path())), before)
         << "a refused write leaves the roadmap unchanged";
 
     // Quoted as code, the same tag is prose about the tag.

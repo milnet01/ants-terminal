@@ -10,6 +10,7 @@
 #include "vtparser.h"
 
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <QCheckBox>
 #include <QCoreApplication>
@@ -43,11 +44,7 @@ bool pumpUntil(Pred pred, int budgetMs) {
     return pred();
 }
 
-bool writeFile(const QString &path, const QByteArray &data) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly) && f.write(data) == data.size();
-}
+using ants_test::writeFile;
 
 // Runs git in `dir`; its output, or nothing when it failed.
 std::optional<QString> git(const QString &dir, const QStringList &args) {

@@ -11,6 +11,7 @@
 // See tests/features/roadmap_query_mode_hint/spec.md.
 
 #include "../../_support/expect.h"
+#include "../../_support/testfiles.h"
 #include "remotecontrol.h"
 
 #include <gtest/gtest.h>
@@ -29,13 +30,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
 // Minimal ants-v1 roadmap. The mode check refuses before any bullet is
 // needed, but seeding one keeps the refusal the only reason to fail.

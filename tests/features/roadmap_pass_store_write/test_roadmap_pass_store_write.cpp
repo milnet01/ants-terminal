@@ -7,6 +7,7 @@
 // entry point, and re-opens the store to assert what landed.
 
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapclock.h"
@@ -101,20 +102,7 @@ const char *kRetro =
     "\n"
     "---\n";
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL store under XDG_DATA_HOME, which every case redirects first.
@@ -200,7 +188,7 @@ TEST(RoadmapPassStoreWrite, Inv1FlipWritesThroughTheStore) {
     ASSERT_TRUE(item.has_value());
     EXPECT_EQ(item->status, QStringLiteral("shipped"))
         << "the flip did not reach the store";
-    const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+    const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
     EXPECT_TRUE(file.contains(QStringLiteral(
         "#### Pass 43.5.B Follow-up: the same check on the reply path.\n- **Status**: done")))
         << file.toStdString();
@@ -214,7 +202,7 @@ TEST(RoadmapPassStoreWrite, Inv2DryRunPreviewsWithoutWriting) {
     qint64 projectId = 0;
     const QString root = seed(guard, tmp, true, &projectId);
     ASSERT_FALSE(root.isEmpty());
-    const QByteArray before = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QByteArray before = ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md"));
 
     QJsonObject r = req(root, QStringLiteral("flip"));
     r[QStringLiteral("id")]        = QStringLiteral("PASS-43-5-B");
@@ -231,7 +219,7 @@ TEST(RoadmapPassStoreWrite, Inv2DryRunPreviewsWithoutWriting) {
         << "a store-path preview names the file it would write";
     EXPECT_EQ(itemOf(QStringLiteral("PASS-43-5-B"), projectId).value().status,
               QStringLiteral("planned"));
-    EXPECT_EQ(readAll(root + QStringLiteral("/ROADMAP.md")), before);
+    EXPECT_EQ(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")), before);
 }
 
 // INV-3
@@ -268,7 +256,7 @@ TEST(RoadmapPassStoreWrite, Inv4OpsWithNoStoreRouteRefuse) {
     qint64 projectId = 0;
     const QString root = seed(guard, tmp, true, &projectId);
     ASSERT_FALSE(root.isEmpty());
-    const QByteArray before = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QByteArray before = ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md"));
     const QString bodyBefore = itemOf(QStringLiteral("PASS-44-1"), projectId).value().body;
 
     QJsonObject loc;
@@ -300,7 +288,7 @@ TEST(RoadmapPassStoreWrite, Inv4OpsWithNoStoreRouteRefuse) {
             << c.op << " refused without naming roadmap_migrate: "
             << QJsonDocument(c.resp).toJson().toStdString();
     }
-    EXPECT_EQ(readAll(root + QStringLiteral("/ROADMAP.md")), before)
+    EXPECT_EQ(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")), before)
         << "a refused op wrote the file behind the store";
     EXPECT_EQ(itemOf(QStringLiteral("PASS-43-5-B"), projectId).value().status,
               QStringLiteral("planned"));
@@ -386,7 +374,7 @@ TEST(RoadmapPassStoreWrite, Inv5UnmigratedPassProjectStillWritesTheFile) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("format")).toString(), QStringLiteral("pass-headings"));
-    const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+    const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
     EXPECT_TRUE(file.contains(QStringLiteral(
         "#### Pass 43.5.B Follow-up: the same check on the reply path.\n- **Status**: done")))
         << file.toStdString();
@@ -452,7 +440,7 @@ TEST(RoadmapPassStoreWrite, Ants5395FileAnnotateKeepsTheNoteInside) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
 
-    const QByteArray file = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QByteArray file = ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md"));
     const qsizetype noteAt = file.indexOf("A note for the first pass.");
     const qsizetype ruleAt = file.indexOf("---");
     ASSERT_GE(noteAt, 0) << file.toStdString();
@@ -499,7 +487,7 @@ TEST(RoadmapPassStoreWrite, Ants5404ShippingNoteIsAResolutionAboveStatus) {
         << "the Progress bullet after the Status line moved:\n"
         << item->body.toStdString();
 
-    const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+    const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
     EXPECT_TRUE(file.contains(want)) << file.toStdString();
     EXPECT_FALSE(file.contains(QStringLiteral("**Status**: done")))
         << "the render wrote the canonical keyword over the project's own:\n"
@@ -551,7 +539,7 @@ TEST(RoadmapPassStoreWrite, Ants5404FileAnnotateNoteIsABullet) {
         << QJsonDocument(resp).toJson().toStdString();
 
     const QString today = QDate::currentDate().toString(Qt::ISODate);
-    const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+    const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
     EXPECT_TRUE(file.contains(QStringLiteral(
         "- **Source**: in-session 2026-09-02.\n"
         "- **Progress** (%1): Checked on a second library.\n").arg(today)))
@@ -584,7 +572,7 @@ TEST(RoadmapPassStoreWrite, Ants5407StatusLineLanesReachTheStore) {
     RemoteControl rc(nullptr);
     ASSERT_TRUE(rc.cmdRoadmapLogFlipForTest(ann).object()
                     .value(QStringLiteral("ok")).toBool());
-    const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+    const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
     EXPECT_EQ(file.count(QStringLiteral("Lanes: launch, docs")), 1) << file.toStdString();
 }
 
@@ -658,7 +646,7 @@ TEST(RoadmapPassStoreWrite, Ants5641AppendWritesThroughTheStore) {
     qint64 projectId = 0;
     const QString root = seed(guard, tmp, true, &projectId);
     ASSERT_FALSE(root.isEmpty());
-    const QByteArray before = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QByteArray before = ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md"));
 
     QJsonObject r = passAppend(root, QStringLiteral("phase-5"), QStringLiteral("44.2"),
                                QStringLiteral("A new pass."));
@@ -671,7 +659,7 @@ TEST(RoadmapPassStoreWrite, Ants5641AppendWritesThroughTheStore) {
     EXPECT_EQ(preview.value(QStringLiteral("would_be_id")).toString(),
               QStringLiteral("PASS-44-2"));
     EXPECT_FALSE(itemOf(QStringLiteral("PASS-44-2"), projectId).has_value());
-    EXPECT_EQ(readAll(root + QStringLiteral("/ROADMAP.md")), before);
+    EXPECT_EQ(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")), before);
 
     const QJsonObject resp = rc.cmdRoadmapLogAppendForTest(r).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
@@ -681,7 +669,7 @@ TEST(RoadmapPassStoreWrite, Ants5641AppendWritesThroughTheStore) {
     const auto item = itemOf(QStringLiteral("PASS-44-2"), projectId);
     ASSERT_TRUE(item.has_value()) << "the append did not reach the store";
     EXPECT_EQ(item->status, QStringLiteral("planned"));
-    const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+    const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
     EXPECT_TRUE(file.contains(QStringLiteral(
         "#### Pass 44.2 A new pass.\n- **Status**: todo\n- **Target**: `a.py`.")))
         << file.toStdString();
@@ -710,7 +698,7 @@ TEST(RoadmapPassStoreWrite, Ants5641AppendMovesTheSeparatorOntoThePreviousPass) 
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("separator_added_to")).toString(),
               QStringLiteral("PASS-59-42"));
-    const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+    const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
     EXPECT_TRUE(file.contains(QStringLiteral(
         "Lanes: logging.\n\n---\n\n#### Pass 59.43 Test the close.")))
         << file.toStdString();
@@ -827,7 +815,7 @@ TEST(RoadmapPassStoreWrite, Ants5641BodyAndHeadlineEditsWriteThroughTheStore) {
     ASSERT_TRUE(s.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(s).toJson().toStdString();
 
-    const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+    const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
     EXPECT_TRUE(file.contains(QStringLiteral(
         "#### Pass 44.1 Retire the old transport.\n- **Status**: in-progress\n"
         "  Was blocked on the 43.5 follow-up.")))
@@ -845,7 +833,7 @@ TEST(RoadmapPassStoreWrite, Ants5641BodyEditCannotMoveTheStatus) {
     qint64 projectId = 0;
     const QString root = seed(guard, tmp, true, &projectId);
     ASSERT_FALSE(root.isEmpty());
-    const QByteArray before = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QByteArray before = ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md"));
 
     QJsonObject amend = req(root, QStringLiteral("amend_body"));
     amend[QStringLiteral("id")]       = QStringLiteral("PASS-44-1");
@@ -859,7 +847,7 @@ TEST(RoadmapPassStoreWrite, Ants5641BodyEditCannotMoveTheStatus) {
                     .contains(QStringLiteral("op:\"flip\"")));
     EXPECT_EQ(itemOf(QStringLiteral("PASS-44-1"), projectId).value().status,
               QStringLiteral("in-progress"));
-    EXPECT_EQ(readAll(root + QStringLiteral("/ROADMAP.md")), before);
+    EXPECT_EQ(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")), before);
 }
 
 // INV-13 — the boundary: a pass project the store does not serve keeps the
@@ -1083,7 +1071,7 @@ TEST(RoadmapPassStoreWrite, Ants6734FileAppendPutsTheRuleBetweenBlocks) {
                    QStringLiteral("Test the close."))).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+    const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
     EXPECT_TRUE(file.contains(QStringLiteral(
         "Lanes: logging.\n\n---\n\n#### Pass 59.43 Test the close.")))
         << file.toStdString();
@@ -1145,7 +1133,7 @@ TEST(RoadmapPassStoreWrite, Ants7273LongRuleClosesTheSectionOnBothRoutes) {
                        QStringLiteral("Test the close."))).object();
         if (!resp.value(QStringLiteral("ok")).toBool())
             return QString::fromUtf8(QJsonDocument(resp).toJson());
-        const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+        const QString file = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")));
         const auto from = file.indexOf(QStringLiteral("#### Pass 59.42"));
         const auto to   = file.indexOf(QStringLiteral("## Phase 60"));
         return from < 0 || to < from ? file : file.mid(from, to - from);

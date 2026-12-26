@@ -8,6 +8,7 @@
 #include "roadmapmigrateload.h"
 #include "roadmapstore.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <QDir>
 #include <QFile>
@@ -27,12 +28,6 @@ bool writeText(const QString &path, const QString &text) {
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) return false;
     return f.write(text.toUtf8()) >= 0;
 }
-QString readText(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
-}
-
 // An unmigrated project: roadmap_log's markdown path.
 bool markdownProject(const QString &dir) {
     return writeText(dir + QStringLiteral("/ROADMAP.md"), QString::fromUtf8(
@@ -62,7 +57,7 @@ TEST(RoadmapItemRemoval, appendRefusesExactDuplicate) {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
     ASSERT_TRUE(markdownProject(dir.path()));
-    const QString before = readText(dir.filePath(QStringLiteral("ROADMAP.md")));
+    const QString before = ants_test::slurpQString(dir.filePath(QStringLiteral("ROADMAP.md")));
     RemoteControl rc(nullptr);
 
     QJsonObject req = appendReq(dir.path(), QStringLiteral("performance"),
@@ -79,16 +74,16 @@ TEST(RoadmapItemRemoval, appendRefusesExactDuplicate) {
               std::string("duplicate_item"));
     EXPECT_EQ(refused.value(QStringLiteral("duplicate_of")).toString().toStdString(),
               std::string("ANTS-9001"));
-    EXPECT_EQ(readText(dir.filePath(QStringLiteral("ROADMAP.md"))), before)
+    EXPECT_EQ(ants_test::slurpQString(dir.filePath(QStringLiteral("ROADMAP.md"))), before)
         << "a refused append wrote the file";
-    EXPECT_EQ(readText(dir.filePath(QStringLiteral(".roadmap-counter"))).trimmed(),
+    EXPECT_EQ(ants_test::slurpQString(dir.filePath(QStringLiteral(".roadmap-counter"))).trimmed(),
               QStringLiteral("9100")) << "a refused append advanced the counter";
 
     req["force"] = true;
     const QJsonObject forced = rc.cmdRoadmapLogAppendForTest(req).object();
     ASSERT_TRUE(forced.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(forced).toJson().toStdString();
-    EXPECT_TRUE(readText(dir.filePath(QStringLiteral("ROADMAP.md")))
+    EXPECT_TRUE(ants_test::slurpQString(dir.filePath(QStringLiteral("ROADMAP.md")))
                     .contains(forced.value(QStringLiteral("id")).toString()));
 }
 
@@ -159,7 +154,7 @@ TEST(RoadmapItemRemoval, appendRefusesExactDuplicateOnTheStorePath) {
 
     // Reword the file's copy, so only the store can name DEMO-0001.
     const QString roadmap = root + QStringLiteral("/ROADMAP.md");
-    QString reworded = readText(roadmap);
+    QString reworded = ants_test::slurpQString(roadmap);
     reworded.replace(QString::fromUtf8(kDupHeadline), QStringLiteral("Something else."));
     ASSERT_TRUE(writeText(roadmap, reworded));
     const auto itemCount = [&projectId] {
@@ -200,5 +195,5 @@ TEST(RoadmapItemRemoval, appendRefusesExactDuplicateOnTheStorePath) {
               std::string("DEMO-0001"));
 
     EXPECT_EQ(itemCount(), 1) << "a refused append added an item";
-    EXPECT_EQ(readText(roadmap), reworded) << "a refused append wrote the file";
+    EXPECT_EQ(ants_test::slurpQString(roadmap), reworded) << "a refused append wrote the file";
 }

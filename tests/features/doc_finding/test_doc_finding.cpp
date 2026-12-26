@@ -15,6 +15,8 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/testfiles.h"
+
 #if !defined(SRC_DOCFINDING_H_PATH)
 #error "doc_finding test needs the test_core SRC_DOCFINDING_H_PATH compile def"
 #endif
@@ -24,12 +26,6 @@ using DocFinding::countsByVerbAndKind;
 using DocFinding::toJson;
 
 namespace {
-
-QString slurp(const char *path) {
-    QFile f(QString::fromUtf8(path));
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
-}
 
 Finding make(const QString &verb, const QString &kind, const QString &file,
              int line, const QString &message, bool autoFixable = false) {
@@ -172,7 +168,7 @@ TEST(DocFinding, Inv3WireNamesAreSnakeCase) {
 // links Qt6::Core alone, so a GUI include fails the BUILD. This scrape exists
 // because a build failure names the wrong culprit — it points at the test.
 TEST(DocFinding, Inv4CoreOnlyHeader) {
-    const QString src = slurp(SRC_DOCFINDING_H_PATH);
+    const QString src = ants_test::slurpQString(SRC_DOCFINDING_H_PATH);
     ASSERT_FALSE(src.isEmpty()) << "cannot read " << SRC_DOCFINDING_H_PATH;
 
     QSet<QString> found;

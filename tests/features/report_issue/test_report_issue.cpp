@@ -3,6 +3,7 @@
 #include "reportissue.h"
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QApplication>
 #include <QDesktopServices>
@@ -39,9 +40,7 @@ struct UrlCatcher : QTextBrowser {
 };
 
 QString readTemplate(const char *name) {
-    QFile f(QStringLiteral(ANTS_ISSUE_TEMPLATE_DIR "/") + QLatin1String(name));
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(QStringLiteral(ANTS_ISSUE_TEMPLATE_DIR "/") + QLatin1String(name));
 }
 
 }  // namespace

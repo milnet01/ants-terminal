@@ -13,6 +13,7 @@
 
 #include "../../_support/roadmap_migrated_store.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
 #include "roadmapmigrateload.h"
@@ -31,13 +32,7 @@
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &text) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false;
-    return f.write(text) == text.size();
-}
+using ants_test::writeFile;
 
 // Every open item carries a Layman line: the render's own gate refuses a write
 // that touches an open item without one, so a fixture missing it fails for a

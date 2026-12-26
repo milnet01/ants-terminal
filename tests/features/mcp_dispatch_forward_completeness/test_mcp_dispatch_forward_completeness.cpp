@@ -11,6 +11,7 @@
 // ANTS-1586 (`include_body`).
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #include "mcptoolregistry.h"
 
 #include <gtest/gtest.h>
@@ -25,9 +26,7 @@
 
 namespace {
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 bool isIdentChar(char c) {
     return std::isalnum(static_cast<unsigned char>(c)) || c == '_';

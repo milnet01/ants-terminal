@@ -48,7 +48,12 @@ QString fixture(int lines, int chars_per_line) {
 
 // ---- Engine tests --------------------------------------------------
 
-void testEngine() {
+// ---- Wiring tests (source-grep) -----------------------------------
+
+}  // namespace
+
+TEST(RcGetTextByteCap, GT1HappyPath) {
+    expect_reset();
     // GT-1 happy path — small scrollback, no truncation.
     {
         const QString raw = fixture(32, 80);
@@ -58,7 +63,11 @@ void testEngine() {
                "GT-1 happy path — no truncation flags");
         expect(r.text == raw, "GT-1 happy path — text unchanged");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcGetTextByteCap, GT2TripCapDefault1MiBConstruct) {
+    expect_reset();
     // GT-2 trip cap at default 1 MiB.
     // Construct a scrollback large enough to exceed 1 MiB: 14000 lines
     // of 80 chars = ~1.14 MiB.
@@ -75,7 +84,11 @@ void testEngine() {
         expect(r.text.startsWith("<truncated "),
                "GT-2 sentinel prefix present");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcGetTextByteCap, GT3CustomMaxBytesBelowDefault) {
+    expect_reset();
     // GT-3 custom max_bytes below default.
     {
         const QString raw = fixture(20, 80);  // ~1.6 KiB
@@ -86,7 +99,11 @@ void testEngine() {
         expect(r.text.startsWith("<truncated "),
                "GT-3 sentinel prefix");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcGetTextByteCap, GT4TrimSnapsNBoundary) {
+    expect_reset();
     // GT-4 trim snaps to \n boundary.
     // Three short lines, cap that lands mid-line-1; expect line-1
     // dropped entirely, kept output starts at line-2 boundary.
@@ -106,7 +123,11 @@ void testEngine() {
         expect(!kept.contains('a'), "GT-4 oldest line dropped");
         expect(kept.contains('c'), "GT-4 newest line preserved");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcGetTextByteCap, GT5SingleLongLineNewlineHardCut) {
+    expect_reset();
     // GT-5 single long line, no newline → hard cut + sentinel.
     {
         QString raw;
@@ -121,7 +142,11 @@ void testEngine() {
         expect(r.bytesDropped >= 1 * 1024 * 1024 - 64,
                "GT-5 bytesDropped reflects head-cut");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcGetTextByteCap, GT6CeilingClamp) {
+    expect_reset();
     // GT-6 ceiling clamp — over-ceiling silently clamped, flagged.
     // Helper returns the clamp flag in the bytesDropped/linesDropped
     // pair indirectly: we test via the boolean `capClamped` field.
@@ -133,7 +158,11 @@ void testEngine() {
         expect(r.capClamped, "GT-6 cap-clamped flag set");
         expect(!r.truncated, "GT-6 small fixture still fits — no truncation");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcGetTextByteCap, GT6bClamp16MiB) {
+    expect_reset();
     // GT-6b the clamp is to 16 MiB: 17 MiB of 1 KiB lines loses the first
     // 1025 lines, and the sentinel says so.
     {
@@ -145,7 +174,11 @@ void testEngine() {
         expect(r.text.startsWith("<truncated 1049600 bytes / 1025 lines>\n"),
                "GT-6b sentinel names what a 16 MiB cap drops");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcGetTextByteCap, GT7TruncatedFalseHappyPathAlwaysPresent) {
+    expect_reset();
     // GT-7 truncated == false on happy path (always present).
     {
         const QString raw = fixture(10, 40);
@@ -154,7 +187,11 @@ void testEngine() {
         expect(!r.truncated,
                "GT-7 happy-path truncated flag is false (still present)");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcGetTextByteCap, GT8LinesDroppedCountsCorrectly) {
+    expect_reset();
     // GT-8 linesDropped counts correctly.
     // 100 lines of 100 chars (~10 KiB total). Cap at 5 KiB → drop
     // approximately the first 50 lines.
@@ -166,7 +203,11 @@ void testEngine() {
                (std::string("GT-8 linesDropped in expected range, got ")
                 + std::to_string(r.linesDropped)).c_str());
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcGetTextByteCap, GT9ByteAccounting) {
+    expect_reset();
     // GT-9 byte accounting: bytesDropped + kept_payload_bytes +
     // sentinel_bytes == original_utf8_bytes (within ±1 for the
     // newline-snap rounding).
@@ -193,7 +234,11 @@ void testEngine() {
                 + std::to_string(origBytes) + ")").c_str());
         (void)acctTotal;
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcGetTextByteCap, GT10MultiByteUTF8CutSafety) {
+    expect_reset();
     // GT-10 multi-byte UTF-8 cut safety. Scrollback contains CJK +
     // emoji; the \n snap means we never split a multi-byte sequence,
     // so the result must round-trip through QString::toUtf8 without
@@ -217,14 +262,11 @@ void testEngine() {
         expect(kept.contains(QStringLiteral("日本語")),
                "GT-10 CJK round-trip preserved");
     }
+    EXPECT_EQ(0, expect_finish());
 }
 
-// ---- Wiring tests (source-grep) -----------------------------------
-
-void testWiring() {
+void verifyWI1CmdGetTextBodyReferencesMaxBytesExactly() {
     const std::string rc = ants_test::slurpRemoteControl();
-    const std::string hdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
-
     // Anchor on the cmdGetText body in remotecontrol.cpp.
     const size_t gtPos = rc.find("RemoteControl::cmdGetText");
     expect(gtPos != std::string::npos,
@@ -233,7 +275,6 @@ void testWiring() {
     // ANTS-1474 — brace-balanced body, not a fixed 3 KiB window.
     const std::string body =
         ants_test::slurpFunctionBody(rc, "RemoteControl::cmdGetText");
-
     // WI-1 — cmdGetText body references "max_bytes" exactly once
     // (the optional new request field).
     {
@@ -248,7 +289,22 @@ void testWiring() {
                             "cmdGetText body, found ")
                 + std::to_string(count)).c_str());
     }
+}
 
+TEST(RcGetTextByteCap, WI1CmdGetTextBodyReferencesMaxBytesExactly) {
+    expect_reset();
+    verifyWI1CmdGetTextBodyReferencesMaxBytesExactly();
+    EXPECT_EQ(0, expect_finish());
+}
+
+void verifyWI2DefaultCeilingConstantsPresentRemotecontrolH() {
+    const std::string rc = ants_test::slurpRemoteControl();
+    const std::string hdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
+    // Anchor on the cmdGetText body in remotecontrol.cpp.
+    const size_t gtPos = rc.find("RemoteControl::cmdGetText");
+    expect(gtPos != std::string::npos,
+           "wiring anchor: cmdGetText definition present");
+    if (gtPos == std::string::npos) return;
     // WI-2 — default + ceiling constants present in remotecontrol.h
     // (the helper lives in the header inline alongside
     // filterControlChars).
@@ -260,14 +316,46 @@ void testWiring() {
                || hdr.find("16777216") != std::string::npos,
                "WI-2b 16 MiB ceiling constant present in header");
     }
+}
 
+TEST(RcGetTextByteCap, WI2DefaultCeilingConstantsPresentRemotecontrolH) {
+    expect_reset();
+    verifyWI2DefaultCeilingConstantsPresentRemotecontrolH();
+    EXPECT_EQ(0, expect_finish());
+}
+
+void verifyWI3CmdGetTextBodySetsOutTruncatedSo() {
+    const std::string rc = ants_test::slurpRemoteControl();
+    // Anchor on the cmdGetText body in remotecontrol.cpp.
+    const size_t gtPos = rc.find("RemoteControl::cmdGetText");
+    expect(gtPos != std::string::npos,
+           "wiring anchor: cmdGetText definition present");
+    if (gtPos == std::string::npos) return;
+    // ANTS-1474 — brace-balanced body, not a fixed 3 KiB window.
+    const std::string body =
+        ants_test::slurpFunctionBody(rc, "RemoteControl::cmdGetText");
     // WI-3 — cmdGetText body sets out["truncated"] so the field is
     // always emitted.
     {
         expect(body.find("\"truncated\"") != std::string::npos,
                "WI-3 cmdGetText sets out[\"truncated\"]");
     }
+}
 
+TEST(RcGetTextByteCap, WI3CmdGetTextBodySetsOutTruncatedSo) {
+    expect_reset();
+    verifyWI3CmdGetTextBodySetsOutTruncatedSo();
+    EXPECT_EQ(0, expect_finish());
+}
+
+void verifyWI4TrimCountsDroppedLinesWithoutCopying() {
+    const std::string rc = ants_test::slurpRemoteControl();
+    const std::string hdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
+    // Anchor on the cmdGetText body in remotecontrol.cpp.
+    const size_t gtPos = rc.find("RemoteControl::cmdGetText");
+    expect(gtPos != std::string::npos,
+           "wiring anchor: cmdGetText definition present");
+    if (gtPos == std::string::npos) return;
     // WI-4 (ANTS-5093) — the trim counts dropped lines without copying the
     // dropped prefix. GT-1..GT-10 keep the counts themselves pinned.
     {
@@ -284,13 +372,8 @@ void testWiring() {
     }
 }
 
-int runMain() {
+TEST(RcGetTextByteCap, WI4TrimCountsDroppedLinesWithoutCopying) {
     expect_reset();
-    testEngine();
-    testWiring();
-    return expect_finish();
+    verifyWI4TrimCountsDroppedLinesWithoutCopying();
+    EXPECT_EQ(0, expect_finish());
 }
-
-}  // namespace
-
-TEST(RcGetTextByteCap, Main) { ASSERT_EQ(0, runMain()); }

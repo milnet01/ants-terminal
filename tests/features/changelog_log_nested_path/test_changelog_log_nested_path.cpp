@@ -13,6 +13,7 @@
 // Mirrors the changelog_log_normalize harness.
 
 #include "../../_support/expect.h"
+#include "../../_support/testfiles.h"
 #include "remotecontrol.h"
 
 #include <gtest/gtest.h>
@@ -41,23 +42,9 @@ const char *kSeed =
     "## [0.1.0] - 2026-01-01\n\n"
     "- old.\n";
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
-std::string readFileStd(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll().toStdString();
-}
-
-bool contains(const std::string &h, const std::string &n) {
-    return h.find(n) != std::string::npos;
-}
+using ants_test::contains;
 
 QString rootCl(const QString &root) {
     return QDir(root).filePath(QStringLiteral("CHANGELOG.md"));
@@ -102,9 +89,9 @@ TEST(changelog_log_nested_path, Inv1PathWritesNestedNotRoot) {
         << "changelog_log with an explicit path should write: "
         << resp.value(QStringLiteral("error")).toString().toStdString();
 
-    EXPECT_TRUE(contains(readFileStd(nestedCl(tmp.path())), "Nested only."))
+    EXPECT_TRUE(contains(ants_test::slurpFile(nestedCl(tmp.path())), "Nested only."))
         << "the entry must land in the nested changelog named by `path`";
-    EXPECT_FALSE(contains(readFileStd(rootCl(tmp.path())), "Nested only."))
+    EXPECT_FALSE(contains(ants_test::slurpFile(rootCl(tmp.path())), "Nested only."))
         << "the root changelog must be untouched — writing there is the bug "
            "this argument exists to fix";
 }
@@ -155,7 +142,7 @@ TEST(changelog_log_nested_path, Inv3RootEscapingPathRefuses) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(seedProject(tmp.path()));
-    const std::string before = readFileStd(rootCl(tmp.path()));
+    const std::string before = ants_test::slurpFile(rootCl(tmp.path()));
 
     QJsonObject req = addReq(tmp.path(), QStringLiteral("Escapee."));
     req[QStringLiteral("path")] = QStringLiteral("../outside/CHANGELOG.md");
@@ -165,7 +152,7 @@ TEST(changelog_log_nested_path, Inv3RootEscapingPathRefuses) {
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_path"))
         << "a path leaving the project root must refuse bad_path";
-    EXPECT_EQ(readFileStd(rootCl(tmp.path())), before)
+    EXPECT_EQ(ants_test::slurpFile(rootCl(tmp.path())), before)
         << "a refused write must leave the root changelog byte-identical";
 }
 
@@ -200,9 +187,9 @@ TEST(changelog_log_nested_path, Inv5AbsentPathStillWritesRoot) {
 
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << resp.value(QStringLiteral("error")).toString().toStdString();
-    EXPECT_TRUE(contains(readFileStd(rootCl(tmp.path())), "Root default."))
+    EXPECT_TRUE(contains(ants_test::slurpFile(rootCl(tmp.path())), "Root default."))
         << "with no path, discovery must still resolve the root changelog";
-    EXPECT_FALSE(contains(readFileStd(nestedCl(tmp.path())), "Root default."))
+    EXPECT_FALSE(contains(ants_test::slurpFile(nestedCl(tmp.path())), "Root default."))
         << "the nested changelog must not absorb a default-routed write";
 }
 
@@ -223,7 +210,7 @@ TEST(changelog_log_nested_path, Inv6DiscoveryRefusesASymlinkOutOfTheRoot) {
         RemoteControl(nullptr).cmdChangelogLog(addReq(tmp.path(), QStringLiteral("Hijack."))).object();
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("no_changelog"));
-    EXPECT_EQ(readFileStd(victim), std::string(kSeed)) << "the outside file must be untouched";
+    EXPECT_EQ(ants_test::slurpFile(victim), std::string(kSeed)) << "the outside file must be untouched";
     // The read side refuses the same symlink.
     QJsonObject through;
     through[QStringLiteral("caller_cwd")] = tmp.path();
@@ -240,7 +227,7 @@ TEST(changelog_log_nested_path, Inv6DiscoveryRefusesASymlinkOutOfTheRoot) {
     const QJsonObject over =
         RemoteControl(nullptr).cmdChangelogLog(addReq(tmp.path(), QStringLiteral("Hijack."))).object();
     EXPECT_FALSE(over.value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(readFileStd(victim), std::string(kSeed));
+    EXPECT_EQ(ants_test::slurpFile(victim), std::string(kSeed));
 
     QJsonObject qreq;
     qreq[QStringLiteral("caller_cwd")] = tmp.path();

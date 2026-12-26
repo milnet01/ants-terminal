@@ -14,6 +14,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #include "remotecontrol.h"
 #include "roadmapparse.h"
 
@@ -74,21 +75,13 @@ QByteArray seed() {
     return b;
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
 QString roadmapPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));
 }
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 }  // namespace
 

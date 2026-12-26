@@ -472,21 +472,52 @@ void checkShellExitEndsTheTab(const QByteArray &background) {
     expect(saidIt, label.c_str(), "the shell's last output was lost");
 }
 
-int runMain() {
-    expect_reset();
-    checkReapGivesUpAfterItsWindow();
-    checkPauseHonouredAtOnce();
-    checkNoDoubleFinishedAfterEof();
-    checkNoZombieStealAfterEof();
-    checkExitCodeKeptWhenReapLags();
-    checkWakeYieldsAfterBudget();
-    checkShellExitEndsTheTab("sleep 8");
-    checkShellExitEndsTheTab("yes");
-    return expect_finish();
-}
-
 }  // namespace
 
-TEST(PtyReadBackpressure, Main) {
-    ASSERT_EQ(0, runMain());
+TEST(PtyReadBackpressure, ReapGivesUpAfterWindow) {
+    expect_reset();
+    checkReapGivesUpAfterItsWindow();
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(PtyReadBackpressure, PauseHonouredOnce) {
+    expect_reset();
+    checkPauseHonouredAtOnce();
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(PtyReadBackpressure, DoubleFinishedAfterEof) {
+    expect_reset();
+    checkNoDoubleFinishedAfterEof();
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(PtyReadBackpressure, ZombieStealAfterEof) {
+    expect_reset();
+    checkNoZombieStealAfterEof();
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(PtyReadBackpressure, ExitCodeKeptWhenReapLags) {
+    expect_reset();
+    checkExitCodeKeptWhenReapLags();
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(PtyReadBackpressure, WakeYieldsAfterBudget) {
+    expect_reset();
+    checkWakeYieldsAfterBudget();
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(PtyReadBackpressure, ShellExitEndsTab) {
+    expect_reset();
+    checkShellExitEndsTheTab("sleep 8");
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(PtyReadBackpressure, ShellExitEndsTab2) {
+    expect_reset();
+    checkShellExitEndsTheTab("yes");
+    EXPECT_EQ(0, expect_finish());
 }

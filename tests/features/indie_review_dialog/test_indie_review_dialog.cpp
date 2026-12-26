@@ -29,6 +29,8 @@
 
 #include <functional>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 // ANTS-5624 — a brief is built on a worker, so a round's jobs start once the
@@ -76,20 +78,7 @@ public:
     }
 };
 
-bool writeFile(const QString &path, const QString &body) {
-    QFileInfo fi(path);
-    QDir().mkpath(fi.absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    f.write(body.toUtf8());
-    return true;
-}
-
-QString readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
+using ants_test::writeFile;
 
 // A src tree whose CLAUDE.md module map yields a "foo" and a "bar" lane.
 // foo.cpp / bar.cpp exist so report citations resolve
@@ -344,14 +333,14 @@ TEST(IndieReviewDialog, INV7_FoldInIdAllocation) {
     dlg.setFoldInMode(IndieReviewDialog::FoldInMode::Narrative);
     dlg.setNarrativeText(QStringLiteral("## Closed inline\n- fixed in review\n"));
     foldInAndWait(dlg);
-    EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
+    EXPECT_EQ(ants_test::slurpQString(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("100"))
         << "narrative fold-in must not allocate IDs";
 
     // Per-finding mode → counter advances by N (2).
     dlg.setFoldInMode(IndieReviewDialog::FoldInMode::PerFinding);
     foldInAndWait(dlg);
-    EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
+    EXPECT_EQ(ants_test::slurpQString(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("102"))
         << "per-finding fold-in allocates one ID per finding";
 }
@@ -385,7 +374,7 @@ TEST(IndieReviewDialog, Ants6823BothModesShareTheEngineHeading) {
     const QString date = QDate::currentDate().toString(Qt::ISODate);
     const QString heading = IndieReviewEngine::foldInHeading(date);
     ASSERT_TRUE(heading.startsWith(QStringLiteral("### 🔍 Indie-review fold-in (")));
-    const QString roadmap = readFile(tmp.path() + "/ROADMAP.md");
+    const QString roadmap = ants_test::slurpQString(tmp.path() + "/ROADMAP.md");
     qsizetype headings = roadmap.count(heading);
     if (before != date)
         headings += roadmap.count(IndieReviewEngine::foldInHeading(before));

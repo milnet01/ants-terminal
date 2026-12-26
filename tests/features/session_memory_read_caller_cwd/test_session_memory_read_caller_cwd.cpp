@@ -11,6 +11,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QFile>
 #include <QJsonObject>
@@ -22,9 +23,7 @@ ANTS_TEST_SCOPE();
 namespace {
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // Slice between two function signatures to confine the search to
 // the verb's body. Mirrors the boundedBetween pattern used by the

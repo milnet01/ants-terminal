@@ -35,4 +35,4 @@ for f in errors.md python.md languages/README.md; do
 done
 
 [[ $failures == 0 ]] || { echo "$out"; exit 1; }
-echo PASS
+exit 0

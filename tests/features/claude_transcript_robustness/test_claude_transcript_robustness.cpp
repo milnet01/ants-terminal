@@ -79,11 +79,12 @@ int inv1TailGrowsPastLargeEvent() {
 
     const ClaudeState state = ci.currentState();
     const bool ok = (state == ClaudeState::Thinking) && stateSpy.count() >= 1;
-    std::fprintf(stderr,
-                 "[inv1 tail-grows-past-large-event] state=%d signals=%lld  %s\n",
-                 static_cast<int>(state),
-                 static_cast<long long>(stateSpy.count()),
-                 ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+                     "[inv1 tail-grows-past-large-event] state=%d signals=%lld  FAIL\n",
+                     static_cast<int>(state),
+                     static_cast<long long>(stateSpy.count()));
+    }
     return ok ? 0 : 1;
 }
 
@@ -105,8 +106,10 @@ int inv2TailGrowthBounded() {
     const ClaudeTranscriptSnapshot snap =
         ClaudeIntegration::parseTranscriptTail(path, false);
     const bool ok = !snap.stateDetermined;
-    std::fprintf(stderr, "[inv2 tail-growth-bounded] determined=%d (want 0)  %s\n",
-                 snap.stateDetermined ? 1 : 0, ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr, "[inv2 tail-growth-bounded] determined=%d (want 0)  FAIL\n",
+                     snap.stateDetermined ? 1 : 0);
+    }
     return ok ? 0 : 1;
 }
 
@@ -130,10 +133,12 @@ int inv3LeafHyphenPreserved() {
 
     const QString decoded = ClaudeIntegration::decodeProjectPath(encoded);
     const bool ok = (decoded == realPath);
-    std::fprintf(stderr,
-                 "[inv3 leaf-hyphen-preserved] encoded=%s decoded=%s want=%s  %s\n",
-                 qUtf8Printable(encoded), qUtf8Printable(decoded),
-                 qUtf8Printable(realPath), ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+                     "[inv3 leaf-hyphen-preserved] encoded=%s decoded=%s want=%s  FAIL\n",
+                     qUtf8Printable(encoded), qUtf8Printable(decoded),
+                     qUtf8Printable(realPath));
+    }
     return ok ? 0 : 1;
 }
 
@@ -149,10 +154,11 @@ int inv4IntermediateHyphenPreserved() {
 
     const QString decoded = ClaudeIntegration::decodeProjectPath(encoded);
     const bool ok = (decoded == realPath);
-    std::fprintf(stderr,
-                 "[inv4 intermediate-hyphen-preserved] decoded=%s want=%s  %s\n",
-                 qUtf8Printable(decoded), qUtf8Printable(realPath),
-                 ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+                     "[inv4 intermediate-hyphen-preserved] decoded=%s want=%s  FAIL\n",
+                     qUtf8Printable(decoded), qUtf8Printable(realPath));
+    }
     return ok ? 0 : 1;
 }
 
@@ -164,9 +170,11 @@ int inv5MissingPathFallsBackToSeparator() {
     const QString decoded = ClaudeIntegration::decodeProjectPath(encoded);
     const QString want = "/nonexistent/top/level/missing/path/segment";
     const bool ok = (decoded == want);
-    std::fprintf(stderr,
-                 "[inv5 missing-path-falls-back-to-separator] decoded=%s  %s\n",
-                 qUtf8Printable(decoded), ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+                     "[inv5 missing-path-falls-back-to-separator] decoded=%s  FAIL\n",
+                     qUtf8Printable(decoded));
+    }
     return ok ? 0 : 1;
 }
 
@@ -183,9 +191,11 @@ int inv6LegacyCaseStillWorks() {
     }
     const QString decoded = ClaudeIntegration::decodeProjectPath(encoded);
     const bool ok = (decoded == want);
-    std::fprintf(stderr,
-                 "[inv6 legacy-case-still-works] decoded=%s  %s\n",
-                 qUtf8Printable(decoded), ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+                     "[inv6 legacy-case-still-works] decoded=%s  FAIL\n",
+                     qUtf8Printable(decoded));
+    }
     return ok ? 0 : 1;
 }
 
@@ -307,10 +317,11 @@ int inv7FindClaudeChildPidDetectsChild() {
     proc.kill();
     proc.waitForFinished(3000);
 
-    std::fprintf(stderr,
-                 "[inv7 findclaudechildpid-detects-child] child=%d found=%d  %s\n",
-                 static_cast<int>(child), static_cast<int>(found),
-                 ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+                     "[inv7 findclaudechildpid-detects-child] child=%d found=%d  FAIL\n",
+                     static_cast<int>(child), static_cast<int>(found));
+    }
     return ok ? 0 : 1;
 }
 
@@ -383,10 +394,11 @@ int inv8FindClaudeChildFromWorkerThread() {
     launcher.wait(5000);
 
     const bool ok = (child > 0 && found == child && foundFastOnly == child);
-    std::fprintf(stderr,
-                 "[inv8 findclaudechildpid-worker-thread-fork] child=%d found=%d  %s\n",
-                 static_cast<int>(child), static_cast<int>(found),
-                 ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+                     "[inv8 findclaudechildpid-worker-thread-fork] child=%d found=%d  FAIL\n",
+                     static_cast<int>(child), static_cast<int>(found));
+    }
     return ok ? 0 : 1;
 }
 
@@ -457,12 +469,13 @@ int inv9FindClaudeChildAfterForkingThreadExits() {
     }
 
     const bool ok = (c > 0 && found == c && mapped && scanned == c && unscanned == 0);
-    std::fprintf(stderr,
-                 "[inv9 findclaudechildpid-orphaned-after-thread-exit] "
-                 "child=%d found=%d mapped=%d scanned=%d unscanned=%d  %s\n",
-                 static_cast<int>(c), static_cast<int>(found), mapped,
-                 static_cast<int>(scanned), static_cast<int>(unscanned),
-                 ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+                     "[inv9 findclaudechildpid-orphaned-after-thread-exit] "
+                     "child=%d found=%d mapped=%d scanned=%d unscanned=%d  FAIL\n",
+                     static_cast<int>(c), static_cast<int>(found), mapped,
+                     static_cast<int>(scanned), static_cast<int>(unscanned));
+    }
     return ok ? 0 : 1;
 }
 
@@ -496,11 +509,12 @@ int inv10SidechainEndTurnDoesNotIdle() {
 
     const ClaudeState state = ci.currentState();
     const bool ok = (state == ClaudeState::ToolUse);
-    std::fprintf(stderr,
-                 "[inv10 sidechain-end_turn-does-not-idle] state=%d (want %d=ToolUse)  %s\n",
-                 static_cast<int>(state),
-                 static_cast<int>(ClaudeState::ToolUse),
-                 ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+                     "[inv10 sidechain-end_turn-does-not-idle] state=%d (want %d=ToolUse)  FAIL\n",
+                     static_cast<int>(state),
+                     static_cast<int>(ClaudeState::ToolUse));
+    }
     return ok ? 0 : 1;
 }
 
@@ -525,8 +539,10 @@ int inv11LongRecordsAreReadWhole() {
     ClaudeIntegration ci;
     const int entries = ci.loadTranscript(transcript).size();
     if (entries != 3) ok = false;
-    std::fprintf(stderr, "[inv11 long-record loadTranscript] entries=%d (want 3)  %s\n",
-                 entries, entries == 3 ? "PASS" : "FAIL");
+    if (!(entries == 3)) {
+        std::fprintf(stderr, "[inv11 long-record loadTranscript] entries=%d (want 3)  FAIL\n",
+                     entries);
+    }
 
     const QString summaryPath = tmp.path() + "/summary.jsonl";
     {
@@ -538,8 +554,9 @@ int inv11LongRecordsAreReadWhole() {
     const QString summary = ci.sessionSummary(summaryPath);
     const bool summaryOk = summary.startsWith(QStringLiteral("hello"));
     if (!summaryOk) ok = false;
-    std::fprintf(stderr, "[inv11 long-record sessionSummary] summary starts \"hello\": %s\n",
-                 summaryOk ? "PASS" : "FAIL");
+    if (!summaryOk) {
+        std::fprintf(stderr, "[inv11 long-record sessionSummary] summary starts \"hello\": FAIL\n");
+    }
     return ok ? 0 : 1;
 }
 
@@ -566,12 +583,13 @@ int inv13TailLoaderReturnsLastEntriesAndTotal() {
     int totalAll = -1;
     const QJsonArray all = ci.loadTranscriptTail(path, 50, kNoByteCap, &totalAll);
     const bool uncapped = all.size() == 10 && totalAll == 10;
-    std::fprintf(stderr,
-                 "[inv13 transcript-tail-loader] capped size=%d total=%d, "
-                 "uncapped size=%d total=%d  %s\n",
-                 static_cast<int>(tail.size()), total,
-                 static_cast<int>(all.size()), totalAll,
-                 (capped && uncapped) ? "PASS" : "FAIL");
+    if (!(capped && uncapped)) {
+        std::fprintf(stderr,
+                     "[inv13 transcript-tail-loader] capped size=%d total=%d, "
+                     "uncapped size=%d total=%d  FAIL\n",
+                     static_cast<int>(tail.size()), total,
+                     static_cast<int>(all.size()), totalAll);
+    }
     return (capped && uncapped) ? 0 : 1;
 }
 
@@ -603,12 +621,13 @@ int inv15TailLoaderHonoursByteCap() {
     const QJsonArray tiny = ci.loadTranscriptTail(path, 50, 1, &totalTiny);
     const bool newestKept = tiny.size() == 1 && totalTiny == 9 &&
         tiny.first().toObject().value("n").toInt() == 9;
-    std::fprintf(stderr,
-                 "[inv15 transcript-tail-byte-cap] capped size=%d total=%d, "
-                 "tiny size=%d  %s\n",
-                 static_cast<int>(tail.size()), total,
-                 static_cast<int>(tiny.size()),
-                 (capped && newestKept) ? "PASS" : "FAIL");
+    if (!(capped && newestKept)) {
+        std::fprintf(stderr,
+                     "[inv15 transcript-tail-byte-cap] capped size=%d total=%d, "
+                     "tiny size=%d  FAIL\n",
+                     static_cast<int>(tail.size()), total,
+                     static_cast<int>(tiny.size()));
+    }
     return (capped && newestKept) ? 0 : 1;
 }
 
@@ -633,10 +652,12 @@ int inv14TailFindsRecordLargerThanOldWindow() {
     const bool ok = snap.stateDetermined &&
                     snap.state == ClaudeState::ToolUse &&
                     snap.tool == QLatin1String("Write");
-    std::fprintf(stderr,
-                 "[inv14 tail-finds-5MiB-record] determined=%d state=%d tool=%s  %s\n",
-                 snap.stateDetermined ? 1 : 0, static_cast<int>(snap.state),
-                 qPrintable(snap.tool), ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+                     "[inv14 tail-finds-5MiB-record] determined=%d state=%d tool=%s  FAIL\n",
+                     snap.stateDetermined ? 1 : 0, static_cast<int>(snap.state),
+                     qPrintable(snap.tool));
+    }
     return ok ? 0 : 1;
 }
 
@@ -667,10 +688,12 @@ int inv16StateSurvivesUnknownTrailingRecords() {
     const bool ok = snap.stateDetermined &&
                     snap.state == ClaudeState::ToolUse &&
                     snap.tool == QLatin1String("AskUserQuestion");
-    std::fprintf(stderr,
-                 "[inv16 state-survives-unknown-trailers] determined=%d state=%d tool=%s  %s\n",
-                 snap.stateDetermined ? 1 : 0, static_cast<int>(snap.state),
-                 qPrintable(snap.tool), ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+                     "[inv16 state-survives-unknown-trailers] determined=%d state=%d tool=%s  FAIL\n",
+                     snap.stateDetermined ? 1 : 0, static_cast<int>(snap.state),
+                     qPrintable(snap.tool));
+    }
     return ok ? 0 : 1;
 }
 
@@ -714,11 +737,12 @@ int inv18CompactDoesNotDecideState() {
                     && bulky.stateDetermined && bulky.state == ClaudeState::Idle
                     && busy.stateDetermined && busy.state == ClaudeState::ToolUse
                     && next.stateDetermined && next.state == ClaudeState::Thinking;
-    std::fprintf(stderr,
-                 "[inv18 compact-does-not-decide-state] idle=%d bulky=%d busy=%d next=%d  %s\n",
-                 static_cast<int>(idle.state), static_cast<int>(bulky.state),
-                 static_cast<int>(busy.state), static_cast<int>(next.state),
-                 ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+                     "[inv18 compact-does-not-decide-state] idle=%d bulky=%d busy=%d next=%d  FAIL\n",
+                     static_cast<int>(idle.state), static_cast<int>(bulky.state),
+                     static_cast<int>(busy.state), static_cast<int>(next.state));
+    }
     return ok ? 0 : 1;
 }
 
@@ -797,18 +821,19 @@ int inv17LocalCommandDoesNotDecideState() {
                     idle2.stateDetermined && idle2.state == ClaudeState::Idle &&
                     busy2.stateDetermined && busy2.state == ClaudeState::ToolUse &&
                     cleared.stateDetermined && cleared.state == ClaudeState::Idle;
-    std::fprintf(stderr,
-                 "[inv17 local-command-does-not-decide-state] idle=%d (want %d) "
-                 "busy=%d (want %d) skill=%d (want %d) idle2=%d busy2=%d "
-                 "cleared=%d determined=%d (want %d, %d, %d, 1)  %s\n",
-                 static_cast<int>(idle.state), static_cast<int>(ClaudeState::Idle),
-                 static_cast<int>(busy.state), static_cast<int>(ClaudeState::ToolUse),
-                 static_cast<int>(skill.state), static_cast<int>(ClaudeState::Thinking),
-                 static_cast<int>(idle2.state), static_cast<int>(busy2.state),
-                 static_cast<int>(cleared.state), cleared.stateDetermined ? 1 : 0,
-                 static_cast<int>(ClaudeState::Idle), static_cast<int>(ClaudeState::ToolUse),
-                 static_cast<int>(ClaudeState::Idle),
-                 ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+                     "[inv17 local-command-does-not-decide-state] idle=%d (want %d) "
+                     "busy=%d (want %d) skill=%d (want %d) idle2=%d busy2=%d "
+                     "cleared=%d determined=%d (want %d, %d, %d, 1)  FAIL\n",
+                     static_cast<int>(idle.state), static_cast<int>(ClaudeState::Idle),
+                     static_cast<int>(busy.state), static_cast<int>(ClaudeState::ToolUse),
+                     static_cast<int>(skill.state), static_cast<int>(ClaudeState::Thinking),
+                     static_cast<int>(idle2.state), static_cast<int>(busy2.state),
+                     static_cast<int>(cleared.state), cleared.stateDetermined ? 1 : 0,
+                     static_cast<int>(ClaudeState::Idle), static_cast<int>(ClaudeState::ToolUse),
+                     static_cast<int>(ClaudeState::Idle));
+    }
     return ok ? 0 : 1;
 }
 
@@ -833,11 +858,12 @@ int inv19OverCapRecordIsSkippedWhole() {
     const QJsonArray tail = ci.loadTranscriptTail(path, 50, kNoByteCap, &total);
     const bool ok = all.size() == 3 && all.at(2).toObject().value("n").toInt() == 3 &&
                     tail.size() == 3 && total == 3;
-    std::fprintf(stderr,
-                 "[inv19 over-cap-record-skipped-whole] loadTranscript=%d tail=%d "
-                 "total=%d (want 3, 3, 3)  %s\n",
-                 static_cast<int>(all.size()), static_cast<int>(tail.size()), total,
-                 ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+                     "[inv19 over-cap-record-skipped-whole] loadTranscript=%d tail=%d "
+                     "total=%d (want 3, 3, 3)  FAIL\n",
+                     static_cast<int>(all.size()), static_cast<int>(tail.size()), total);
+    }
     return ok ? 0 : 1;
 }
 

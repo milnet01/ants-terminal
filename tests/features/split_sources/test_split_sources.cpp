@@ -26,6 +26,8 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 struct SplitClass {
@@ -70,17 +72,11 @@ QMap<QString, QString> compiledLists() {
     return m;
 }
 
-QByteArray readBytes(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
-
 // CMakeLists.txt with every `#` comment removed, so a `)` inside a comment
 // cannot end a block early.
 QString cmakeWithoutComments(const QString &root) {
     QStringList out;
-    const QString text = QString::fromUtf8(readBytes(root + QStringLiteral("/CMakeLists.txt")));
+    const QString text = QString::fromUtf8(ants_test::slurpBytes(root + QStringLiteral("/CMakeLists.txt")));
     for (const QString &line : text.split(QLatin1Char('\n'))) {
         const qsizetype hash = line.indexOf(QLatin1Char('#'));
         out << (hash < 0 ? line : line.left(hash));
@@ -209,7 +205,7 @@ Violations checkTree(const QString &root, const QMap<QString, QString> &compiled
         if (capped.contains(stem)) {
             const QStringList files = hasList ? listed : globbed;
             for (const QString &p : files) {
-                const qsizetype lines = lineCount(readBytes(root + QLatin1Char('/') + p));
+                const qsizetype lines = lineCount(ants_test::slurpBytes(root + QLatin1Char('/') + p));
                 if (lines > kLineCap)
                     v.inv9 << QStringLiteral("%1 is %2 lines, over the %3 cap")
                                   .arg(p).arg(lines).arg(kLineCap);
@@ -226,7 +222,7 @@ Violations checkTree(const QString &root, const QMap<QString, QString> &compiled
         for (const QString &dir : {root + QStringLiteral("/src"), root + QStringLiteral("/tests")}) {
             if (!QFileInfo::exists(dir)) continue;
             for (const QString &path : filesUnder(root, dir)) {
-                if (!readBytes(path).contains(include)) continue;
+                if (!ants_test::slurpBytes(path).contains(include)) continue;
                 if (permitted.contains(QFileInfo(path).canonicalFilePath())) continue;
                 v.inv11 << QStringLiteral("%1 includes %2_internal.h but is not in its class's list")
                                .arg(QDir(root).relativeFilePath(path), stem);
@@ -238,12 +234,7 @@ Violations checkTree(const QString &root, const QMap<QString, QString> &compiled
 
 const QString kRoot = QStringLiteral(ANTS_SPLIT_SOURCES_ROOT_DIR);
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return f.write(body) == body.size();
-}
+using ants_test::writeFile;
 
 }  // namespace
 

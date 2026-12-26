@@ -38,6 +38,7 @@
 #include <QString>
 #include <QStringList>
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <QTemporaryDir>
 
@@ -100,20 +101,7 @@ QRegularExpression callShape(const QString &qualifiedName) {
 
 // ---------------------------------------------------------------- fixtures --
 
-bool writeFile(const QString &path, const QByteArray &text) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false;
-    return f.write(text) == text.size();
-}
-
-QString readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly))
-        return QString();
-    return QString::fromUtf8(f.readAll());
-}
+using ants_test::writeFile;
 
 // § 2.3's precondition: run() takes an ALREADY-canonical root, because that is
 // the form registerProject() stores and readProjectByRoot() looks up by. A
@@ -798,7 +786,7 @@ TEST(RoadmapMigrateVerb, Inv8ResolvesThroughTheConsumerDispatch) {
     const QString root = makeProjectRoot(dir, QStringLiteral("proj"), demoRoadmap());
     ASSERT_FALSE(root.isEmpty());
     const QString storePath = dir.filePath(QStringLiteral("store.sqlite"));
-    const QString markdown = readAll(root + QStringLiteral("/ROADMAP.md"));
+    const QString markdown = ants_test::slurpQString(root + QStringLiteral("/ROADMAP.md"));
     ASSERT_FALSE(markdown.isEmpty());
 
     {
@@ -1226,9 +1214,9 @@ TEST(RoadmapMigrateVerb, Inv12StoreBackedAgreesWithTheConsumerDispatch) {
         auto store = openStore(storePath, RoadmapStore::Access::Interactive);
         ASSERT_TRUE(store);
         auto antsText = RoadmapSource::RoadmapText::fromMemory(
-            readAll(antsRoot + QStringLiteral("/ROADMAP.md")));
+            ants_test::slurpQString(antsRoot + QStringLiteral("/ROADMAP.md")));
         auto gfmText = RoadmapSource::RoadmapText::fromMemory(
-            readAll(gfmRoot + QStringLiteral("/ROADMAP.md")));
+            ants_test::slurpQString(gfmRoot + QStringLiteral("/ROADMAP.md")));
         EXPECT_TRUE(RoadmapSource::migratedProject(*store, antsRoot, antsText)
                         .has_value())
             << "an ants-v1 project did not resolve through the consumer dispatch";
@@ -1346,7 +1334,7 @@ TEST(RoadmapMigrateVerb, Ants5335PassHeadingsIsStoreBacked) {
     auto store = openStore(storePath, RoadmapStore::Access::Interactive);
     ASSERT_TRUE(store);
     auto text = RoadmapSource::RoadmapText::fromMemory(
-        readAll(root + QStringLiteral("/ROADMAP.md")));
+        ants_test::slurpQString(root + QStringLiteral("/ROADMAP.md")));
     EXPECT_TRUE(RoadmapSource::migratedProject(*store, root, text).has_value())
         << "the envelope and the consumer dispatch disagree";
 }
@@ -2499,8 +2487,7 @@ TEST(RoadmapMigrateVerb, Ants4740InitSkeletonIsParseableAndEmpty) {
 
 namespace {
 QString srcText(const char *name) {
-    QFile f(QStringLiteral(ANTS_SRC_DIR "/") + QLatin1String(name));
-    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+    return ants_test::slurpQString(QStringLiteral(ANTS_SRC_DIR "/") + QLatin1String(name));
 }
 }  // namespace
 

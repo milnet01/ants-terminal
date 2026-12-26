@@ -21,6 +21,7 @@
 #include <string>
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #ifndef SRC_PTYHANDLER_CPP_PATH
 #  error "SRC_PTYHANDLER_CPP_PATH compile definition required"
@@ -33,35 +34,12 @@ namespace {
 
 
 
-bool contains(const std::string &h, const std::string &n) {
-    return h.find(n) != std::string::npos;
-}
+using ants_test::contains;
 
 // Slice from "Pty::~Pty()" up to the first top-level closing
 // brace that ends the destructor.
 std::string extractDtor(const std::string &src) {
-    const size_t dtorAt = src.find("Pty::~Pty()");
-    if (dtorAt == std::string::npos) return {};
-    const size_t openBrace = src.find('{', dtorAt);
-    if (openBrace == std::string::npos) return {};
-    int depth = 1;
-    size_t i = openBrace + 1;
-    while (i < src.size() && depth > 0) {
-        char c = src[i];
-        if (c == '"') {
-            ++i;
-            while (i < src.size() && src[i] != '"') {
-                if (src[i] == '\\') ++i;
-                if (i < src.size()) ++i;
-            }
-            if (i < src.size()) ++i;
-            continue;
-        }
-        if (c == '{') ++depth;
-        else if (c == '}') --depth;
-        ++i;
-    }
-    return src.substr(openBrace, i - openBrace);
+    return ants_test::slurpFunctionBody(src, "Pty::~Pty()");
 }
 
 }  // namespace

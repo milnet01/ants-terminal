@@ -20,6 +20,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_SOURCE_DIR
 #error "ANTS_SOURCE_DIR compile definition required"
@@ -28,9 +29,6 @@
 ANTS_TEST_SCOPE();
 
 namespace {
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 QStringList callees(const QJsonObject &env) {
     QStringList out;
     for (const auto &v : env.value(QStringLiteral("call_sequence")).toArray())
@@ -163,7 +161,7 @@ TEST(ReadRegionCallSequence, CommentAndTypeCtorSuppressed) {
 TEST(ReadRegionCallSequence, Wiring) {
     const std::string rc = ants_test::slurpRemoteControl();
     const std::string ci = ants_test::slurpClaudeIntegration();
-    EXPECT_TRUE(has(rc, "call_sequence"));
-    EXPECT_TRUE(has(rc, "opts.callSequence"));
-    EXPECT_TRUE(has(ci, "call_sequence"));
+    EXPECT_TRUE(ants_test::contains(rc, "call_sequence"));
+    EXPECT_TRUE(ants_test::contains(rc, "opts.callSequence"));
+    EXPECT_TRUE(ants_test::contains(ci, "call_sequence"));
 }

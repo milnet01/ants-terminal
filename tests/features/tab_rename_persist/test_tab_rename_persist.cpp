@@ -23,6 +23,7 @@
 #include <regex>
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 ANTS_TEST_SCOPE();
 
@@ -30,18 +31,9 @@ namespace {
 
 
 
-QString slurp(const QString &path) {
-    QFile f(path);
-    // ANTS-2060 — return empty (not std::exit, which would abort the whole
-    // shared gtest bundle); a missing source then fails just this test.
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-    return QString::fromUtf8(f.readAll());
-}
-
 // I1: VERSION constant bumped.
 void checkI1() {
-    const QString hdr = slurp(QStringLiteral(SRC_SESSIONMANAGER_H_PATH));
+    const QString hdr = ants_test::slurpQString(QStringLiteral(SRC_SESSIONMANAGER_H_PATH));
     expect(hdr.contains(QStringLiteral(" VERSION = 4")),
            "I1/schema-version-4",
            QStringLiteral("sessionmanager.h no longer declares "

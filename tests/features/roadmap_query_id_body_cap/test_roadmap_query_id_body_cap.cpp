@@ -7,6 +7,7 @@
 // default, making the raised cap inert. This test locks the behaviour.
 
 #include "../../_support/expect.h"
+#include "../../_support/testfiles.h"
 #include "mcpspill.h"
 #include "remotecontrol.h"
 
@@ -82,13 +83,7 @@ QByteArray roadmapWithNLongBullets(int n, int lines = 60) {
     return md;
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
 QString rmPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));

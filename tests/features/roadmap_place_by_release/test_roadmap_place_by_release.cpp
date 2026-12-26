@@ -41,6 +41,7 @@
 #include "roadmapmigrateload.h"
 #include "roadmapstore.h"
 #include "../../_support/roadmapstoreaccess.h"
+#include "../../_support/testfiles.h"
 
 #include <gtest/gtest.h>
 
@@ -68,19 +69,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readFile(const QString &path) {
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
-}
+using ants_test::writeFile;
 
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL store. Safe here only because XdgGuard has redirected XDG_DATA_HOME.
@@ -385,7 +374,7 @@ TEST(RoadmapPlaceByRelease, Inv1ADirectCallRefusesAndWritesNothing) {
     const Fixture fx = seed(guard, tmp);
     ASSERT_FALSE(fx.root.isEmpty());
 
-    const QByteArray before = readFile(fx.root + QStringLiteral("/ROADMAP.md"));
+    const QByteArray before = ants_test::slurpBytes(fx.root + QStringLiteral("/ROADMAP.md"));
     const int historyBefore = historyCount(fx.projectId);
 
     QJsonObject req;
@@ -403,7 +392,7 @@ TEST(RoadmapPlaceByRelease, Inv1ADirectCallRefusesAndWritesNothing) {
               QStringLiteral("bad_args"));
 
     EXPECT_EQ(historyCount(fx.projectId), historyBefore);
-    EXPECT_EQ(readFile(fx.root + QStringLiteral("/ROADMAP.md")), before);
+    EXPECT_EQ(ants_test::slurpBytes(fx.root + QStringLiteral("/ROADMAP.md")), before);
 }
 
 // ------------------------------------------------------------------ INV-2 ---
@@ -414,14 +403,14 @@ TEST(RoadmapPlaceByRelease, Inv2TheApplyWritesWhatTheDryRunReported) {
     const Fixture fx = seed(guard, tmp);
     ASSERT_FALSE(fx.root.isEmpty());
 
-    const QByteArray before = readFile(fx.root + QStringLiteral("/ROADMAP.md"));
+    const QByteArray before = ants_test::slurpBytes(fx.root + QStringLiteral("/ROADMAP.md"));
     const int historyBefore = historyCount(fx.projectId);
     const QJsonObject dry = dryRun(fx);
     ASSERT_VERB_OK(dry);
     EXPECT_TRUE(dry.value(QStringLiteral("dry_run")).toBool());
     EXPECT_GT(dry.value(QStringLiteral("moved_count")).toInt(), 0) << dump(dry);
     EXPECT_EQ(historyCount(fx.projectId), historyBefore);
-    EXPECT_EQ(readFile(fx.root + QStringLiteral("/ROADMAP.md")), before);
+    EXPECT_EQ(ants_test::slurpBytes(fx.root + QStringLiteral("/ROADMAP.md")), before);
 
     const QJsonObject applied = apply(fx, dry.value(QStringLiteral("plan_id")).toString());
     ASSERT_VERB_OK(applied);
@@ -431,7 +420,7 @@ TEST(RoadmapPlaceByRelease, Inv2TheApplyWritesWhatTheDryRunReported) {
         EXPECT_EQ(applied.value(QLatin1String(key)).toArray(),
                   dry.value(QLatin1String(key)).toArray());
     }
-    EXPECT_NE(readFile(fx.root + QStringLiteral("/ROADMAP.md")), before);
+    EXPECT_NE(ants_test::slurpBytes(fx.root + QStringLiteral("/ROADMAP.md")), before);
 }
 
 // ANTS-7350 — sample_limit caps the sections_* arrays too, and a cut one
@@ -693,7 +682,7 @@ TEST(RoadmapPlaceByRelease, Inv10NewSectionsStandInSemVerOrder) {
     ASSERT_FALSE(fx.root.isEmpty());
 
     ASSERT_VERB_OK(dryRunThenApply(fx));
-    const QString md = QString::fromUtf8(readFile(fx.root + QStringLiteral("/ROADMAP.md")));
+    const QString md = QString::fromUtf8(ants_test::slurpBytes(fx.root + QStringLiteral("/ROADMAP.md")));
     QStringList order;
     static const QRegularExpression h2(QStringLiteral("^## (.*)$"),
                                        QRegularExpression::MultilineOption);

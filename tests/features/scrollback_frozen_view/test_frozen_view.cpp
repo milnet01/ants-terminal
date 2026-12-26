@@ -18,6 +18,7 @@
 // ScrollbackFrozenView.
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QFile>
 #include <QRegularExpression>
@@ -26,12 +27,6 @@
 #include <gtest/gtest.h>
 
 namespace {
-
-QString readSource(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
 
 // ANTS-1468 — delegate to the shared string/comment-aware extractor.
 QString extractFunctionBody(const QString &src, const QString &signature) {
@@ -45,7 +40,7 @@ QString extractFunctionBody(const QString &src, const QString &signature) {
 // captureScreenSnapshot on the 0 → >0 transition and
 // clearScreenSnapshot on the >0 → 0 transition.
 TEST(ScrollbackFrozenView, UpdateScrollBarTransitionsSnapshot) {
-    const QString src = readSource(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
+    const QString src = ants_test::slurpQString(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
     ASSERT_FALSE(src.isEmpty()) << "could not read terminalwidget.cpp";
 
     const QString body = extractFunctionBody(
@@ -62,7 +57,7 @@ TEST(ScrollbackFrozenView, UpdateScrollBarTransitionsSnapshot) {
 
 // Resize must clear the snapshot — dimensions no longer match the grid.
 TEST(ScrollbackFrozenView, ResizeClearsSnapshot) {
-    const QString src = readSource(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
+    const QString src = ants_test::slurpQString(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
     ASSERT_FALSE(src.isEmpty());
 
     const QString body = extractFunctionBody(
@@ -77,7 +72,7 @@ TEST(ScrollbackFrozenView, ResizeClearsSnapshot) {
 // Screen-row reads must come from the snapshot when it is populated.
 // globalRow resolves every line for cellAtGlobal, combiningAt and the paint.
 TEST(ScrollbackFrozenView, CellAtGlobalHonorsSnapshot) {
-    const QString src = readSource(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
+    const QString src = ants_test::slurpQString(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
     ASSERT_FALSE(src.isEmpty());
 
     const QString body = extractFunctionBody(

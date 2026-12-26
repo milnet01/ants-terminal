@@ -19,13 +19,12 @@
 #include <sys/stat.h>
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 namespace {
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // ANTS-1589 — report failures at the CALL site, not this helper's line.
 // `failAt` takes file/line params; the `fail(...)` macro below injects the

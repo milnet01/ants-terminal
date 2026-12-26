@@ -13,14 +13,7 @@
 #include "../../_support/srcgrep.h"
 
 #include <string>
-
-namespace {
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
-}  // namespace
+#include "../../_support/testfiles.h"
 
 // The chip's QPushButton member lives on the controller; the refresh
 // method is declared public so the status-timer slot can find it.
@@ -28,11 +21,11 @@ TEST(ModelStateChip, ControllerDeclaresWidgetAndRefresh) {
     const std::string h   = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_H_PATH);
     const std::string cpp = ants_test::slurpClaudeStatusWidgets();
 
-    EXPECT_TRUE(has(h, "m_modelStateBtn"))
+    EXPECT_TRUE(ants_test::contains(h, "m_modelStateBtn"))
         << "claudestatuswidgets.h must declare m_modelStateBtn (ANTS-1888)";
-    EXPECT_TRUE(has(h, "refreshModelStateChip"))
+    EXPECT_TRUE(ants_test::contains(h, "refreshModelStateChip"))
         << "claudestatuswidgets.h must declare refreshModelStateChip() (ANTS-1888)";
-    EXPECT_TRUE(has(cpp, "void ClaudeStatusBarController::refreshModelStateChip"))
+    EXPECT_TRUE(ants_test::contains(cpp, "void ClaudeStatusBarController::refreshModelStateChip"))
         << "claudestatuswidgets.cpp must define refreshModelStateChip (ANTS-1888)";
     // The chip must be wired to addPermanentWidget AFTER m_modelBtn so it
     // occupies the recommender's slot when INV-14 hides it.
@@ -51,7 +44,7 @@ TEST(ModelStateChip, ControllerDeclaresWidgetAndRefresh) {
 TEST(ModelStateChip, StatusTimerConnectsToRefresh) {
     const std::string mw = ants_test::squashWhitespace(
         ants_test::stripComments(ants_test::slurpMainWindow()));
-    EXPECT_TRUE(has(mw, "connect(m_statusTimer, &QTimer::timeout, "
+    EXPECT_TRUE(ants_test::contains(mw, "connect(m_statusTimer, &QTimer::timeout, "
                         "m_claudeStatusBarController, "
                         "&ClaudeStatusBarController::refreshModelStateChip)"))
         << "the status timer's timeout must drive the chip (ANTS-1888)";
@@ -65,11 +58,11 @@ TEST(ModelStateChip, ResetForTabSwitchHidesChipAndClearsMtime) {
         ants_test::stripComments(ants_test::slurpClaudeStatusWidgets()),
         "void ClaudeStatusBarController::resetForTabSwitch()");
     ASSERT_FALSE(cpp.empty());
-    EXPECT_TRUE(has(cpp, "m_modelStateBtn->hide()"))
+    EXPECT_TRUE(ants_test::contains(cpp, "m_modelStateBtn->hide()"))
         << "resetForTabSwitch must hide m_modelStateBtn (ANTS-1888)";
-    EXPECT_TRUE(has(cpp, "m_modelStatePath.clear()"))
+    EXPECT_TRUE(ants_test::contains(cpp, "m_modelStatePath.clear()"))
         << "resetForTabSwitch must clear m_modelStatePath (ANTS-1888)";
-    EXPECT_TRUE(has(cpp, "m_modelStateMtimeMs = -1"))
+    EXPECT_TRUE(ants_test::contains(cpp, "m_modelStateMtimeMs = -1"))
         << "resetForTabSwitch must reset m_modelStateMtimeMs (ANTS-1888)";
 }
 
@@ -81,7 +74,7 @@ TEST(ModelStateChip, ChipNamesTheModelFromItsId) {
         ants_test::stripComments(ants_test::slurpClaudeStatusWidgets()),
         "void ClaudeStatusBarController::refreshModelStateChip()");
     ASSERT_FALSE(cpp.empty());
-    EXPECT_TRUE(has(cpp, "ModelRecommender::modelDisplayName(rec.currentModel)"))
+    EXPECT_TRUE(ants_test::contains(cpp, "ModelRecommender::modelDisplayName(rec.currentModel)"))
         << "refreshModelStateChip must name the model with modelDisplayName";
 }
 
@@ -93,10 +86,10 @@ TEST(ModelStateChip, RefreshResolvesTheFocusedTranscriptAndHidesWithoutOne) {
             ants_test::stripComments(ants_test::slurpClaudeStatusWidgets()),
             "void ClaudeStatusBarController::refreshModelStateChip()"));
     ASSERT_FALSE(body.empty());
-    EXPECT_TRUE(has(body, "transcriptPath = focusedSessionPath("));
+    EXPECT_TRUE(ants_test::contains(body, "transcriptPath = focusedSessionPath("));
     for (const char *gate : {"if (transcriptPath.isEmpty()) {",
                              "if (currentTitle.isEmpty()) {"}) {
-        EXPECT_TRUE(has(body, (std::string(gate) +
+        EXPECT_TRUE(ants_test::contains(body, (std::string(gate) +
             " m_modelStateBtn->hide(); m_thinkingBtn->hide();").c_str()))
             << gate;
     }
@@ -108,16 +101,16 @@ TEST(ModelStateChip, RefreshResolvesTheFocusedTranscriptAndHidesWithoutOne) {
 TEST(ModelStateChip, ThinkingLevelHasItsOwnPill) {
     const std::string h   = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_H_PATH);
     const std::string cpp = ants_test::slurpClaudeStatusWidgets();
-    EXPECT_TRUE(has(h, "m_thinkingBtn"));
-    EXPECT_TRUE(has(cpp, "ModelRecommender::effortFromLatestAssistantTurn(transcriptPath)"))
+    EXPECT_TRUE(ants_test::contains(h, "m_thinkingBtn"));
+    EXPECT_TRUE(ants_test::contains(cpp, "ModelRecommender::effortFromLatestAssistantTurn(transcriptPath)"))
         << "the pill must show the level the transcript records";
-    EXPECT_TRUE(has(cpp, "m_thinkingBtn->setVisible(!effort.isEmpty())"))
+    EXPECT_TRUE(ants_test::contains(cpp, "m_thinkingBtn->setVisible(!effort.isEmpty())"))
         << "no recorded level, no pill: it must never show an empty value";
-    EXPECT_TRUE(has(ants_test::slurpFunctionBody(cpp,
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpFunctionBody(cpp,
                         "void ClaudeStatusBarController::resetForTabSwitch()"),
                     "m_thinkingBtn->hide();"))
         << "resetForTabSwitch must hide the pill with the model pill";
-    EXPECT_FALSE(has(cpp, "thinkingLevelFromLatestUserTurn"))
+    EXPECT_FALSE(ants_test::contains(cpp, "thinkingLevelFromLatestUserTurn"))
         << "the model pill must not append a level guessed from the prompt";
     const auto modelPos = cpp.find("addPermanentWidget(m_modelStateBtn)");
     const auto thinkPos = cpp.find("addPermanentWidget(m_thinkingBtn)");

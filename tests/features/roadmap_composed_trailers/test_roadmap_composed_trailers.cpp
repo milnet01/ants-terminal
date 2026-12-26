@@ -14,6 +14,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -39,20 +40,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL machine-global store under XDG_DATA_HOME.
@@ -230,7 +218,7 @@ TEST(RoadmapComposedTrailers, Ants5087ComposedFieldMatchesTheRender) {
     Fx fx; ASSERT_TRUE(fx.ok());
     RemoteControl rc(nullptr);
     publish(rc, fx.root);
-    const QByteArray published = readAll(fx.roadmap());
+    const QByteArray published = ants_test::slurpBytes(fx.roadmap());
 
     // A `source` the import supplied is not written back into the file (ANTS-4065
     // § 2.4), so it was never composed — and the read seam said it was.

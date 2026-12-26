@@ -8,18 +8,13 @@
 #include <QStringList>
 
 #include <gtest/gtest.h>
+#include "../../_support/testfiles.h"
 
 #if !defined(ANTS_SOURCE_DIR)
 #error "build_target_for test needs ANTS_SOURCE_DIR for the live CMake rows"
 #endif
 
 namespace {
-
-QString slurp(const QString &abs) {
-    QFile f(abs);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
-    return QString::fromUtf8(f.readAll());
-}
 
 const BuildTargets::Target *byName(const QList<BuildTargets::Target> &ts,
                                    const char *name) {
@@ -154,7 +149,7 @@ TEST(BuildTargetFor, GtestSuitesAreDeduplicatedInOrder) {
 // names as proof that recall does not substitute for a lookup.
 TEST(BuildTargetFor, LiveCmakeMapsTheTwoNonObviousBundles) {
     const QString cm =
-        slurp(QStringLiteral(ANTS_SOURCE_DIR) + QStringLiteral("/CMakeLists.txt"));
+        ants_test::slurpQString(QStringLiteral(ANTS_SOURCE_DIR) + QStringLiteral("/CMakeLists.txt"));
     ASSERT_FALSE(cm.isEmpty()) << "the project's own CMakeLists.txt must read";
     const auto ts = BuildTargets::parse(cm);
     EXPECT_GE(ts.size(), 10) << "the real file declares many targets";
@@ -172,7 +167,7 @@ TEST(BuildTargetFor, LiveCmakeMapsTheTwoNonObviousBundles) {
 
 TEST(BuildTargetFor, LiveCmakeOwnsALibrarySource) {
     const QString cm =
-        slurp(QStringLiteral(ANTS_SOURCE_DIR) + QStringLiteral("/CMakeLists.txt"));
+        ants_test::slurpQString(QStringLiteral(ANTS_SOURCE_DIR) + QStringLiteral("/CMakeLists.txt"));
     ASSERT_FALSE(cm.isEmpty());
     const auto ts = BuildTargets::parse(cm);
     // A library source, so the answer is not test-only. This is the lookup
@@ -254,8 +249,8 @@ TEST(BuildTargetFor, CandidatesBreakATieBySourcesThenOrder) {
 // could not resolve RemoteControl's externals, measured on ANTS-4500.
 TEST(BuildTargetFor, LiveCmakeSendsARemoteControlTestToTestClaude) {
     const QString rootDir = QStringLiteral(ANTS_SOURCE_DIR);
-    const auto ts = BuildTargets::parse(slurp(rootDir + "/CMakeLists.txt"));
-    const auto read = [&](const QString &p) { return slurp(rootDir + "/" + p); };
+    const auto ts = BuildTargets::parse(ants_test::slurpQString(rootDir + "/CMakeLists.txt"));
+    const auto read = [&](const QString &p) { return ants_test::slurpQString(rootDir + "/" + p); };
     const auto got =
         BuildTargets::candidateBundles(ts, {"remotecontrol.h"}, read);
     ASSERT_FALSE(got.isEmpty());

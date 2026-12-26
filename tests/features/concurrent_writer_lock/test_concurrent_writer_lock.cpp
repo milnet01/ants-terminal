@@ -64,7 +64,10 @@ int childTryLock(const QString &path) {
     return WEXITSTATUS(status);
 }
 
-void runtimeTests() {
+}  // namespace
+
+TEST(ConcurrentWriterLock, LockExcludesSiblingAndIsReusableAfterRelease) {
+    expect_reset();
     // Private 0700 dir with a random name, auto-removed at scope exit —
     // no predictable path in world-writable /tmp, so no symlink-attack
     // window on the lock file (ANTS-1380). Parallel ctest runs each get
@@ -73,7 +76,6 @@ void runtimeTests() {
     expect(tmp.isValid(), "I-A/tempdir-created",
            tmp.errorString().toStdString());
     const QString path = tmp.path() + QStringLiteral("/ants-cwl.dat");
-
     {
         ConfigWriteLock A(path);
         expect(A.acquired(), "I-A/first-lock-acquires",
@@ -86,14 +88,12 @@ void runtimeTests() {
                "expected child to fail to acquire (rc=1); got rc=" +
                    std::to_string(childRc));
     }
-
     // I2: after A destructs, a fresh sibling acquire must succeed.
     int childRc = childTryLock(path);
     expect(childRc == 0,
            "I2/sibling-acquires-after-release",
            "expected child to succeed (rc=0); got rc=" +
                std::to_string(childRc));
-
     // I2 (also): consecutive in-process locks both acquire.
     {
         ConfigWriteLock B(path);
@@ -103,12 +103,13 @@ void runtimeTests() {
         ConfigWriteLock C(path);
         expect(C.acquired(), "I2/in-process-third-lock-acquires");
     }
-
     // Cleanup.
     ::unlink((path + QStringLiteral(".lock")).toLocal8Bit().constData());
+    EXPECT_EQ(0, expect_finish());
 }
 
-void sourceGrepTests() {
+TEST(ConcurrentWriterLock, I3ConfigSaveHoldsLockAroundWrite) {
+    expect_reset();
     {
         const std::string src = ants_test::slurpFile(SRC_CONFIG_CPP_PATH);
         // save() passes a timeout after `path` (ANTS-5106), so match the
@@ -127,7 +128,11 @@ void sourceGrepTests() {
         expect(src.find("writeLock.acquired()") != std::string::npos,
                "I3/config-checks-acquired");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(ConcurrentWriterLock, I4I7AllowlistHoldsLockFromRead) {
+    expect_reset();
     {
         const std::string src = ants_test::slurpFile(SRC_CLAUDEALLOWLIST_CPP_PATH);
         expect(src.find("ConfigWriteLock writeLock(m_settingsPath)") !=
@@ -143,7 +148,11 @@ void sourceGrepTests() {
                    lockIdx < readIdx,
                "I7/allowlist-lock-before-read");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(ConcurrentWriterLock, ClaudeSetupWritersTakeOneLock) {
+    expect_reset();
     {
         // ANTS-5558 — the hook installers live in ants::claude_setup and
         // write settings.json through one writer. ANTS-6296 — they take the
@@ -207,18 +216,5 @@ void sourceGrepTests() {
                            .find("ConfigWriteLock") == std::string::npos,
                "I6/claudesetup-writer-takes-no-lock");
     }
-}
-
-}  // namespace
-
-static int runMain() {
-    expect_reset();
-    runtimeTests();
-    sourceGrepTests();
-
-    return expect_finish();
-}
-
-TEST(ConcurrentWriterLock, Main) {
-    ASSERT_EQ(0, runMain());
+    EXPECT_EQ(0, expect_finish());
 }

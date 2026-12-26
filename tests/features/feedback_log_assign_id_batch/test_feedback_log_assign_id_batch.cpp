@@ -8,6 +8,7 @@
 
 #include "remotecontrol.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <gtest/gtest.h>
 
@@ -43,21 +44,6 @@ const QString kH1 = QString::fromUtf8("### Issue #1 \xE2\x80\x94 first");
 const QString kH2 = QString::fromUtf8("### Issue #2 \xE2\x80\x94 second");
 const QString kH3 = QString::fromUtf8("### Issue #3 \xE2\x80\x94 third");
 
-bool writeStr(const QString &path, const QString &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const QByteArray u = body.toUtf8();
-    const bool ok = (f.write(u) == u.size());
-    f.close();
-    return ok;
-}
-
-QString readStr(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
-}
-
 QJsonObject one(const QString &heading, const QString &id) {
     QJsonObject a;
     a[QStringLiteral("heading")] = heading;
@@ -71,7 +57,7 @@ struct Fx {
     bool ok() {
         if (!dir.isValid()) return false;
         path = dir.path() + QStringLiteral("/TEST_Ants_MCP_Feedback.md");
-        return writeStr(path, QString::fromUtf8(kV2));
+        return ants_test::writeFile(path, QString::fromUtf8(kV2));
     }
     QJsonObject req(const QJsonArray &assignments) const {
         QJsonObject r;
@@ -101,7 +87,7 @@ TEST(FeedbackAssignIdBatch, Inv1AppliesAll) {
     EXPECT_EQ(env.value(QStringLiteral("applied_count")).toInt(), 3);
     EXPECT_EQ(env.value(QStringLiteral("skipped_count")).toInt(), 0);
 
-    const QString out = readStr(fx.path);
+    const QString out = ants_test::slurpQString(fx.path);
     EXPECT_TRUE(out.contains(QStringLiteral("- **Proposed ID:** ANTS-1001")));
     EXPECT_TRUE(out.contains(QStringLiteral("- **Proposed ID:** ANTS-1002")));
     EXPECT_TRUE(out.contains(QStringLiteral("- **Proposed ID:** ANTS-1003")));
@@ -132,7 +118,7 @@ TEST(FeedbackAssignIdBatch, Inv2OneBadHeadingDoesNotCostTheRest) {
     EXPECT_EQ(bad.value(QStringLiteral("code")).toString(),
               QStringLiteral("target_not_found"));
 
-    const QString out = readStr(fx.path);
+    const QString out = ants_test::slurpQString(fx.path);
     EXPECT_TRUE(out.contains(QStringLiteral("- **Proposed ID:** ANTS-1001")));
     EXPECT_TRUE(out.contains(QStringLiteral("- **Proposed ID:** ANTS-1003")));
     EXPECT_FALSE(out.contains(QStringLiteral("ANTS-1002")));
@@ -165,7 +151,7 @@ TEST(FeedbackAssignIdBatch, Inv2NotFoundNamesTheClosestHeadings) {
               QStringLiteral("target_not_found"));
     EXPECT_EQ(refused.value(QStringLiteral("candidates")).toArray().at(0).toString(), kH2)
         << QJsonDocument(refused).toJson().toStdString();
-    EXPECT_FALSE(readStr(fx.path).contains(QStringLiteral("ANTS-1002")));
+    EXPECT_FALSE(ants_test::slurpQString(fx.path).contains(QStringLiteral("ANTS-1002")));
 }
 
 // ---------------------------------------------------------------- INV-3 -----
@@ -182,14 +168,14 @@ TEST(FeedbackAssignIdBatch, Inv3AllFailedRefuses) {
         << "an all-failed batch must not read as a completed triage: "
         << QJsonDocument(env).toJson().toStdString();
     EXPECT_EQ(env.value(QStringLiteral("skipped_count")).toInt(), 2);
-    EXPECT_TRUE(readStr(fx.path).contains(QStringLiteral("_(maintainer to assign)_")));
+    EXPECT_TRUE(ants_test::slurpQString(fx.path).contains(QStringLiteral("_(maintainer to assign)_")));
 }
 
 // ---------------------------------------------------------------- INV-4 -----
 
 TEST(FeedbackAssignIdBatch, Inv4DryRunWritesNothing) {
     Fx fx; ASSERT_TRUE(fx.ok());
-    const QString before = readStr(fx.path);
+    const QString before = ants_test::slurpQString(fx.path);
     RemoteControl rc(nullptr);
     QJsonObject req = fx.req({one(kH1, QStringLiteral("ANTS-1001"))});
     req[QStringLiteral("dry_run")] = true;
@@ -200,7 +186,7 @@ TEST(FeedbackAssignIdBatch, Inv4DryRunWritesNothing) {
     EXPECT_TRUE(env.value(QStringLiteral("dry_run")).toBool());
     EXPECT_EQ(env.value(QStringLiteral("applied_count")).toInt(), 1)
         << "a preview still reports what it would do";
-    EXPECT_EQ(readStr(fx.path), before) << "and writes none of it";
+    EXPECT_EQ(ants_test::slurpQString(fx.path), before) << "and writes none of it";
 }
 
 // ---------------------------------------------------------------- INV-5 -----
@@ -217,7 +203,7 @@ TEST(FeedbackAssignIdBatch, Inv5AssignmentsAreThreaded) {
         << QJsonDocument(env).toJson().toStdString();
     EXPECT_EQ(env.value(QStringLiteral("applied_count")).toInt(), 2);
 
-    const QString out = readStr(fx.path);
+    const QString out = ants_test::slurpQString(fx.path);
     EXPECT_TRUE(out.contains(QStringLiteral("- **Proposed ID:** ANTS-2002")))
         << "the second assignment wins, as two sequential calls would";
     EXPECT_FALSE(out.contains(QStringLiteral("ANTS-1001")));
@@ -285,7 +271,7 @@ TEST(FeedbackAssignIdBatch, Inv7BatchArraysAreCapped) {
     const QJsonObject atCap = rc.cmdFeedbackLog(appendReq(200)).object();
     EXPECT_TRUE(atCap.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(atCap).toJson().toStdString();
-    EXPECT_EQ(readStr(fx.path), QString::fromUtf8(kV2)) << "dry_run wrote the file";
+    EXPECT_EQ(ants_test::slurpQString(fx.path), QString::fromUtf8(kV2)) << "dry_run wrote the file";
 }
 
 // ANTS-7435 (F357) — the control-character fold is one helper; the three

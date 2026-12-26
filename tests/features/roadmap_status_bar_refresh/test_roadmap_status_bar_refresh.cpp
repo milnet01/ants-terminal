@@ -14,6 +14,7 @@
 #include <string>
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
@@ -25,9 +26,7 @@
 namespace {
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // Non-fatal: every invariant reports, and an exit would take the rest of the
 // bundle with it.
@@ -121,7 +120,5 @@ TEST(RoadmapStatusBarRefresh, Main) {
          "INV-5b: status-bar.md mentions m_statusTimer");
     must(contains(sb, "singleShot(0)"),
          "INV-5c: status-bar.md mentions singleShot(0)");
-
-    if (!HasFailure()) std::cout << "PASS\n";
 }
 

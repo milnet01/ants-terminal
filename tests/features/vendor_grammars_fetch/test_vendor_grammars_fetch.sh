@@ -175,5 +175,4 @@ if [[ $failures -gt 0 ]]; then
     echo "$out"
     exit 1
 fi
-echo "PASS"
 exit 0

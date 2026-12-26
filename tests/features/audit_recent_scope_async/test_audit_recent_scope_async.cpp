@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QDir>
 #include <QFile>
@@ -38,10 +39,7 @@ bool runGit(const QString &dir, const QStringList &args) {
         && p.exitCode() == 0;
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly) && f.write(body) == body.size();
-}
+using ants_test::writeFile;
 
 bool commitAll(const QString &dir, const char *message) {
     return runGit(dir, {QStringLiteral("add"), QStringLiteral("-A")})
@@ -61,22 +59,8 @@ bool makeTwoCommitRepo(const QString &dir) {
 }
 
 QString functionBody(const QString &src, const QString &signature) {
-    const int start = src.indexOf(signature);
-    if (start < 0) return QString();
-    const int brace = src.indexOf(QChar('{'), start);
-    if (brace < 0) return QString();
-    int depth = 1;
-    int i = brace + 1;
-    while (i < src.size() && depth > 0) {
-        if (src.at(i) == QChar('\'') && i + 2 < src.size() && src.at(i + 2) == QChar('\'')) {
-            i += 3;
-            continue;
-        }
-        if (src.at(i) == QChar('{')) ++depth;
-        else if (src.at(i) == QChar('}')) --depth;
-        ++i;
-    }
-    return src.mid(brace, i - brace);
+    return QString::fromStdString(
+        ants_test::slurpFunctionBody(src.toStdString(), signature.toStdString()));
 }
 
 }  // namespace

@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -63,9 +64,7 @@ void writeRoadmap(const QString &dir, const QString &content) {
 }
 
 QString readRoadmap(const QString &dir) {
-    QFile f(dir + QStringLiteral("/ROADMAP.md"));
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(dir + QStringLiteral("/ROADMAP.md"));
 }
 
 QJsonArray arr(const QStringList &items) {

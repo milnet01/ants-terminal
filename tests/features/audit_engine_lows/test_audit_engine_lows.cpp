@@ -13,14 +13,12 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 QString source(const char *rel) {
-    const QString path = QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
-        + QStringLiteral("/../../../") + QString::fromUtf8(rel);
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath() + QStringLiteral("/../../../") + QString::fromUtf8(rel));
 }
 
 QString functionBody(const QString &src, const QString &signature) {
@@ -89,20 +87,12 @@ TEST(AuditEngineLows, TestDirPenaltyNeedsNoLeadingSlash) {
     }
 }
 
-namespace {
-bool writeText(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    return f.write(body) == body.size();
-}
-}  // namespace
-
 // INV-4 (ANTS-6622) — a clang-tidy finding in a path with a space is kept.
 TEST(AuditEngineLows, ClangTidyKeepsSpacedPath) {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
     const QString txt = dir.filePath(QStringLiteral("tidy.txt"));
-    ASSERT_TRUE(writeText(txt,
+    ASSERT_TRUE(ants_test::writeFile(txt,
         "/p/My Project/a.cpp:3:5: warning: bad thing [check-x]\n"
         "2 warnings generated.\n"));
     const auto s = AuditEngine::summariseClangTidyText(txt, 10, QStringLiteral("note"));
@@ -116,9 +106,9 @@ TEST(AuditEngineLows, HtmlSiblingNeedsSarifSuffix) {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
     const QString sarif = dir.filePath(QStringLiteral("r.json"));
-    ASSERT_TRUE(writeText(sarif, R"({"version":"2.1.0","runs":[{"results":[]}]})"));
+    ASSERT_TRUE(ants_test::writeFile(sarif, R"({"version":"2.1.0","runs":[{"results":[]}]})"));
     // chop(6) on "<dir>/r.json" left "<dir>/", so ".html" was taken as its page.
-    ASSERT_TRUE(writeText(dir.filePath(QStringLiteral(".html")), "<html/>"));
+    ASSERT_TRUE(ants_test::writeFile(dir.filePath(QStringLiteral(".html")), "<html/>"));
     const auto s = AuditEngine::summariseSarif(sarif, 10, QStringLiteral("note"));
     ASSERT_TRUE(s.has_value());
     EXPECT_TRUE(s->htmlPath.isEmpty()) << s->htmlPath.toStdString();
@@ -133,9 +123,9 @@ TEST(AuditEngineLows, Ants7382ReportsOverTheCapAreRefused) {
     const QByteArray pad(int(AuditCache::kMaxReportBytes), ' ');
     const QByteArray sarifBody = R"({"version":"2.1.0","runs":[{"results":[{"ruleId":"r","level":"warning","message":{"text":"m"}}]}]})";
     const QString sarif = dir.filePath(QStringLiteral("audit-x.sarif"));
-    ASSERT_TRUE(writeText(sarif, sarifBody));
+    ASSERT_TRUE(ants_test::writeFile(sarif, sarifBody));
     ASSERT_TRUE(AuditEngine::summariseSarif(sarif, 10, QStringLiteral("note")).has_value());
-    ASSERT_TRUE(writeText(sarif, sarifBody + pad));
+    ASSERT_TRUE(ants_test::writeFile(sarif, sarifBody + pad));
     EXPECT_FALSE(AuditEngine::summariseSarif(sarif, 10, QStringLiteral("note")).has_value())
         << "a SARIF report over the cap was read and summarised";
 
@@ -143,9 +133,9 @@ TEST(AuditEngineLows, Ants7382ReportsOverTheCapAreRefused) {
     const QString canon = QFileInfo(dir.path()).canonicalFilePath();
     const QString side = canon + QStringLiteral("/.audit_cache/findings-x.json");
     const QByteArray sideBody = R"({"version":1,"findings":[{"id":"a"}]})";
-    ASSERT_TRUE(writeText(side, sideBody));
+    ASSERT_TRUE(ants_test::writeFile(side, sideBody));
     ASSERT_TRUE(AuditCache::readFindingsSidecar(canon, QStringLiteral("findings-x.json")).valid);
-    ASSERT_TRUE(writeText(side, sideBody + pad));
+    ASSERT_TRUE(ants_test::writeFile(side, sideBody + pad));
     const AuditCache::SidecarLoad big =
         AuditCache::readFindingsSidecar(canon, QStringLiteral("findings-x.json"));
     EXPECT_TRUE(big.present);
@@ -154,9 +144,9 @@ TEST(AuditEngineLows, Ants7382ReportsOverTheCapAreRefused) {
     // ANTS-7958 — a Semgrep JSON report gets the same cap.
     const QString sem = dir.filePath(QStringLiteral("semgrep-x.json"));
     const QByteArray semBody = R"({"results":[{"check_id":"r","path":"a.cpp","start":{"line":1},"extra":{"severity":"WARNING","message":"m"}}],"errors":[]})";
-    ASSERT_TRUE(writeText(sem, semBody));
+    ASSERT_TRUE(ants_test::writeFile(sem, semBody));
     ASSERT_TRUE(AuditEngine::summariseSemgrepJson(sem, 10, QStringLiteral("note")).has_value());
-    ASSERT_TRUE(writeText(sem, semBody + pad));
+    ASSERT_TRUE(ants_test::writeFile(sem, semBody + pad));
     EXPECT_FALSE(AuditEngine::summariseSemgrepJson(sem, 10, QStringLiteral("note")).has_value())
         << "a Semgrep report over the cap was read and summarised";
 }

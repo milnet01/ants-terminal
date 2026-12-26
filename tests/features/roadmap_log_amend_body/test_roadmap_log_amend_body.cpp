@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QByteArray>
 #include <QDir>
@@ -89,19 +90,7 @@ QByteArray seedV1Nested() {
     return b;
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 QString roadmapPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));
@@ -114,9 +103,7 @@ QJsonObject req(const QString &root) {
     return o;
 }
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 }  // namespace
 
@@ -144,7 +131,7 @@ TEST(roadmap_log_amend_body, Inv1AntsV1UniqueReplace) {
               QStringLiteral("ANTS-0042"));
     EXPECT_GT(resp.value(QStringLiteral("body_line")).toInt(), 0);
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md,
         "Layman: the value is pinned in security-model.md INV-2 here."));
     EXPECT_FALSE(contains(md, "pinned in the spec"))
@@ -206,7 +193,7 @@ TEST(roadmap_log_amend_body, EmptyNewTextDeletesPhrase) {
     const QJsonObject resp = rc.cmdRoadmapLogAmendBodyForTest(r).object();
 
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool());
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "pinned in the spec."));
     EXPECT_FALSE(contains(md, "the spec here."));
 }
@@ -247,7 +234,7 @@ TEST(roadmap_log_amend_body, Inv4AmbiguousLeavesFileUntouched) {
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("body_match_ambiguous"));
-    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before)
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(tmp.path())), before)
         << "an ambiguous match must not modify the file";
 }
 
@@ -297,7 +284,7 @@ TEST(roadmap_log_amend_body, Inv6NewTextScrubbed) {
     const QJsonObject resp = rc.cmdRoadmapLogAmendBodyForTest(r).object();
 
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool());
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "clean text"));
     EXPECT_FALSE(contains(md, "<parameter"))
         << "leaked <parameter> wrapper must be scrubbed from new_text";
@@ -325,7 +312,7 @@ TEST(roadmap_log_amend_body, Inv7DryRun) {
     EXPECT_TRUE(resp.value(QStringLiteral("dry_run")).toBool());
     EXPECT_GT(resp.value(QStringLiteral("bytes")).toInt(), 0);
     EXPECT_FALSE(resp.contains(QStringLiteral("bytes_written")));
-    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before)
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(tmp.path())), before)
         << "dry_run must not modify the file";
 }
 
@@ -346,7 +333,7 @@ TEST(roadmap_log_amend_body, Inv8GfmByHeadline) {
         << "GFM amend by headline should succeed";
     EXPECT_EQ(resp.value(QStringLiteral("format")).toString(),
               QStringLiteral("gfm"));
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "Body says bar needs fixing."));
     EXPECT_TRUE(contains(md, "- [ ] Some GFM headline."))
         << "checkbox status untouched";
@@ -388,7 +375,7 @@ TEST(roadmap_log_amend_body, Ants3467NestedSubBulletAcrossBlankLine) {
 
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << "amend on a blank-line-separated nested sub-bullet must succeed";
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "(e.g. 1/5/10/15/30 min)"));
     EXPECT_FALSE(contains(md, "1/5/10/30 min"));
 }
@@ -415,7 +402,7 @@ TEST(roadmap_log_amend_body, Ants3467WrapSpanNowAmends) {
         << "ANTS-4550: a wrap-spanning old_text now amends";
     EXPECT_TRUE(resp.value(QStringLiteral("wrapped_match")).toBool())
         << "the envelope must say the match spanned a line break";
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "expose it in Settings"));
     EXPECT_FALSE(contains(md, "make it"))
         << "no half of the wrapped phrase may survive";
@@ -556,7 +543,7 @@ TEST(roadmap_log_amend_body, Ants4372AmendHeadline) {
     EXPECT_EQ(out.value(QStringLiteral("op")).toString(),
               QStringLiteral("amend_headline"))
         << "the envelope must echo the op the CALLER used";
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "**Renamed bullet headline.**"));
     EXPECT_FALSE(contains(md, "**Seed bullet headline.**"));
     // The structure around it is untouched — id, emoji, bold delimiters.
@@ -587,7 +574,7 @@ TEST(roadmap_log_amend_body, Ants4372AmendHeadlineKeepsIdAndBold) {
         << "removing the id + bold prefix must be refused";
     EXPECT_EQ(badOut.value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_args"));
-    EXPECT_TRUE(contains(readFile(roadmapPath(tmp.path())).toStdString(),
+    EXPECT_TRUE(contains(ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString(),
                          "[ANTS-0042] **Seed bullet headline.**"))
         << "a refusal must not have written anything";
 }

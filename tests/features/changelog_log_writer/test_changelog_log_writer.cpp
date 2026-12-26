@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <QByteArray>
 #include <QDir>
@@ -122,19 +123,7 @@ QByteArray roadmapBody() {
         "  Source: test.\n");
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-std::string readFileStd(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll().toStdString();
-}
+using ants_test::writeFile;
 
 QString clPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("CHANGELOG.md"));
@@ -143,9 +132,7 @@ QString rmPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));
 }
 
-bool contains(const std::string &h, const std::string &n) {
-    return h.find(n) != std::string::npos;
-}
+using ants_test::contains;
 
 }  // namespace
 
@@ -303,7 +290,7 @@ TEST(changelog_log_writer, Inv6AddEndToEnd) {
         << resp.value(QStringLiteral("error")).toString().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("category")).toString(),
               QStringLiteral("Added"));
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     EXPECT_TRUE(contains(md, "- **Brand new feature.** (ANTS-1234)"));
     // Under Added, above the existing Added entry.
     EXPECT_LT(md.find("Brand new feature."),
@@ -344,7 +331,7 @@ TEST(changelog_log_writer, Ants4629RefusesAPreRenderedSummary) {
         EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
         EXPECT_EQ(r.value(QStringLiteral("code")).toString(),
                   QStringLiteral("bad_summary"));
-        EXPECT_FALSE(contains(readFileStd(clPath(tmp.path())), "Already bold."))
+        EXPECT_FALSE(contains(ants_test::slurpFile(clPath(tmp.path())), "Already bold."))
             << "a refused add must write nothing";
     }
 
@@ -404,7 +391,7 @@ TEST(changelog_log_writer, Ants4629BatchSkipsOnlyTheBadEntry) {
     EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_summary"));
 
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     EXPECT_TRUE(contains(md, "Good entry."));
     EXPECT_FALSE(contains(md, "Bad entry."));
 }
@@ -428,7 +415,7 @@ TEST(changelog_log_writer, Inv7AddFromRoadmap) {
     EXPECT_EQ(resp.value(QStringLiteral("category")).toString(),
               QStringLiteral("Added"))  // kind: feature
         << "category derived from the bullet's Kind:";
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     EXPECT_TRUE(contains(md, "- **Did the thing.** (ANTS-0042)"))
         << "headline reused as the summary";
     EXPECT_TRUE(contains(md, "It now does the thing for you."))
@@ -567,7 +554,7 @@ TEST(changelog_log_writer, Inv7AddFromRoadmapCollapsesMultiLineHeadline) {
 
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << resp.value(QStringLiteral("error")).toString().toStdString();
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     // The bold summary is one continuous line; the wrap+indent has
     // been folded to a single space.
     EXPECT_TRUE(contains(md,
@@ -866,7 +853,7 @@ TEST(changelog_log_writer, Ants4563AddRoutesAMixedSectionToTheTop) {
         << "a routed write must SAY it changed shape, or the caller cannot "
            "tell it from a flat insert";
 
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     const size_t entry  = md.find("Routed entry.");
     const size_t dated  = md.find("### 2026-09-01 Fixed");
     const size_t flatly = md.find("### Added");
@@ -928,7 +915,7 @@ TEST(changelog_log_writer, Ants5098AddBatchRoutesAMixedSectionToTheTop) {
         EXPECT_TRUE(routed.toBool()) << env;
     }
 
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     const size_t first  = md.find("First routed. (ANTS-9001)");
     const size_t second = md.find("Second routed.");
     const size_t dated  = md.find("### 2026-09-01 Fixed");
@@ -966,7 +953,7 @@ TEST(changelog_log_writer, Ants3416FeatureGroupedRefusalHandler) {
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("feature_grouped_section"));
-    EXPECT_EQ(readFileStd(clPath(tmp.path())),
+    EXPECT_EQ(ants_test::slurpFile(clPath(tmp.path())),
               std::string(kFeatureGroupedChangelog))
         << "a refused write must not touch the file";
 }
@@ -1000,7 +987,7 @@ TEST(changelog_log_writer, Ants2127LongHeadlineNotTruncated) {
 
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << resp.value(QStringLiteral("error")).toString().toStdString();
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     // The full sentence (its tail) survives; no ellipsis leaked.
     EXPECT_TRUE(contains(md, "would compound it.** (ANTS-0150)"))
         << "untruncated headline must render in full; got:\n" << md;
@@ -1088,7 +1075,7 @@ TEST(changelog_log_writer, Ants4360SummaryOverridesTheRoadmapHeadline) {
 
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << resp.value(QStringLiteral("error")).toString().toStdString();
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     EXPECT_TRUE(contains(md, "- **The thing is done now.** (ANTS-0042)"))
         << "the caller's summary must win — otherwise every Fixed entry needs "
            "a hand-edit immediately after the write";
@@ -1112,7 +1099,7 @@ TEST(changelog_log_writer, Ants5098SummaryOverrideRefusesAPreRenderedSummary) {
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(clPath(tmp.path()), QByteArray(kChangelog)));
     ASSERT_TRUE(writeFile(rmPath(tmp.path()), roadmapBody()));
-    const std::string before = readFileStd(clPath(tmp.path()));
+    const std::string before = ants_test::slurpFile(clPath(tmp.path()));
 
     const auto fromRoadmap = [&](const QString &summary) {
         RemoteControl rc(nullptr);
@@ -1132,7 +1119,7 @@ TEST(changelog_log_writer, Ants5098SummaryOverrideRefusesAPreRenderedSummary) {
         EXPECT_EQ(r.value(QStringLiteral("code")).toString(),
                   QStringLiteral("bad_summary"))
             << bad.toStdString();
-        EXPECT_EQ(readFileStd(clPath(tmp.path())), before)
+        EXPECT_EQ(ants_test::slurpFile(clPath(tmp.path())), before)
             << "a refused override must write nothing: " << bad.toStdString();
     }
 }
@@ -1334,7 +1321,7 @@ TEST(changelog_log_writer, Ants5484DatedReleaseThroughTheVerb) {
               QStringLiteral("## 2026-09-27"));
     EXPECT_FALSE(resp.value(QStringLiteral("merged")).toBool(true));
     EXPECT_FALSE(resp.contains(QStringLiteral("version")));
-    EXPECT_TRUE(contains(readFileStd(clPath(tmp.path())), "\n## 2026-09-27\n"));
+    EXPECT_TRUE(contains(ants_test::slurpFile(clPath(tmp.path())), "\n## 2026-09-27\n"));
 }
 
 
@@ -1441,7 +1428,7 @@ TEST(changelog_log_writer, Ants4475OpAliasAcceptsTheSiblingSpelling) {
     EXPECT_EQ(resp.value(QStringLiteral("category")).toString(),
               QStringLiteral("Added"));
 
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     EXPECT_TRUE(contains(md, "- **Filed under append.** (ANTS-4475)"))
         << "the alias must reach the same writer, not merely pass validation";
 
@@ -1690,7 +1677,7 @@ TEST(changelog_log_writer, Ants5673FixedEntryDropsTheDefectLayman) {
             QStringLiteral("The picker now says when a choice is not valid.");
         if (!body.isEmpty()) req[QStringLiteral("body")] = body;
         const QJsonObject resp = rc.cmdChangelogLog(req).object();
-        *md = readFileStd(clPath(tmp.path()));
+        *md = ants_test::slurpFile(clPath(tmp.path()));
         return resp;
     };
 
@@ -1746,7 +1733,7 @@ TEST(changelog_log_writer, Ants5522ReleaseWritesTheTheme) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << resp.value(QStringLiteral("error")).toString().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("theme")).toString(), QStringLiteral("Faster search"));
-    EXPECT_TRUE(contains(readFileStd(clPath(themed.path())),
+    EXPECT_TRUE(contains(ants_test::slurpFile(clPath(themed.path())),
                          "## [0.2.0] - 2026-08-14\n\n**Theme:** Faster search\n\n### Added\n"));
     EXPECT_TRUE(resp.value(QStringLiteral("released_body")).toString()
                     .startsWith(QStringLiteral("**Theme:** Faster search\n\n### Added")));
@@ -1756,7 +1743,7 @@ TEST(changelog_log_writer, Ants5522ReleaseWritesTheTheme) {
     ASSERT_TRUE(fresh(plain, before));
     ASSERT_TRUE(release(plain.path(), QJsonValue::Undefined, false)
                     .value(QStringLiteral("ok")).toBool());
-    EXPECT_FALSE(contains(readFileStd(clPath(plain.path())), "**Theme:**"));
+    EXPECT_FALSE(contains(ants_test::slurpFile(clPath(plain.path())), "**Theme:**"));
 
     // Refusals, each writing nothing: two lines, a non-string, a section that
     // already carries a Theme line, and the dated form, which has no heading
@@ -1774,7 +1761,7 @@ TEST(changelog_log_writer, Ants5522ReleaseWritesTheTheme) {
         ASSERT_TRUE(fresh(tmp, c.content));
         EXPECT_EQ(release(tmp.path(), c.theme, c.dated).value(QStringLiteral("code")).toString(),
                   QStringLiteral("bad_args"));
-        EXPECT_EQ(readFileStd(clPath(tmp.path())), c.content.toStdString());
+        EXPECT_EQ(ants_test::slurpFile(clPath(tmp.path())), c.content.toStdString());
     }
 }
 
@@ -1837,13 +1824,6 @@ TEST(changelog_log_writer, Ants6269CappedBodyKeepsWholeCharacters) {
     }
 }
 
-namespace {
-QByteArray readWholeFile(const QString &path) {
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
-}
-}  // namespace
-
 // ANTS-6468 — changelog_log takes turns on a changelog file. While another
 // holder has the file's turn lock, add and add_batch refuse file_busy and
 // leave the file as it was; once it is released, add writes.
@@ -1879,7 +1859,7 @@ TEST(changelog_log_writer, Ants6468WritersTakeTurns) {
             << QJsonDocument(r).toJson().toStdString();
         EXPECT_EQ(r.value(QStringLiteral("code")).toString().toStdString(),
                   "file_busy");
-        EXPECT_EQ(readWholeFile(clPath(tmp.path())), QByteArray(kChangelog));
+        EXPECT_EQ(ants_test::slurpBytes(clPath(tmp.path())), QByteArray(kChangelog));
     }
 
     ::close(fd);   // releases the turn

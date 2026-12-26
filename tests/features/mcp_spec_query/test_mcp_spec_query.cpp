@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 // ANTS-4468 — this file is otherwise a source-scrape suite, but the bundle
 // (test_claude) links RemoteControl, so the mode contract is tested by CALLING
@@ -45,9 +46,7 @@ ANTS_TEST_SCOPE();
 namespace {
 
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 std::string extractFunctionBody(const std::string &src,
                                 const std::string &declarationStart) {

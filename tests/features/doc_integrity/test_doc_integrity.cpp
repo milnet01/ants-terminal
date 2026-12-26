@@ -16,18 +16,14 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/testfiles.h"
+
 using DocIntegrity::Finding;
 using DocIntegrity::Kind;
 
 namespace {
 
-bool writeFile(const QString &path, const QString &content) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    f.write(content.toUtf8());
-    return true;
-}
+using ants_test::writeFile;
 
 int countKind(const QList<Finding> &fs, Kind k) {
     int n = 0;

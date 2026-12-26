@@ -13,6 +13,7 @@
 #include <string>
 #include "modelrecommender.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #ifndef SRC_MODELRECOMMENDER_CPP_PATH
 #error "SRC_MODELRECOMMENDER_CPP_PATH compile definition required"
@@ -22,16 +23,6 @@
 #endif
 
 namespace {
-std::string slurpFile(const char *path) {
-    std::ifstream f(path);
-    // ANTS-2060 — return empty (not std::exit, which would abort the whole
-    // shared gtest bundle); a missing source then fails just this test.
-    if (!f) return {};
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
-}
-
 // Slice the body of a brace-balanced function definition starting at the
 // marker through to its matching closing brace at column 1.
 // ANTS-1468 — delegate to the shared string/comment-aware extractor.
@@ -697,7 +688,7 @@ TEST(ModelRecommenderRecency, PlanKeywordUnweighted) {
 // call the shared transcript tail-read exactly once (ANTS-6142) and open
 // no file of its own — no thinkingLevel-style second tail-read.
 TEST(ModelRecommenderSourceGrep, Inv5SingleFileOpenInScoreBody) {
-    const std::string src = slurpFile(SRC_MODELRECOMMENDER_CPP_PATH);
+    const std::string src = ants_test::slurpFile(SRC_MODELRECOMMENDER_CPP_PATH);
     const std::string body = functionBody(src, "Result score(const QString");
     ASSERT_FALSE(body.empty()) << "could not slice score() body";
     size_t count = 0;
@@ -716,7 +707,7 @@ TEST(ModelRecommenderSourceGrep, Inv5SingleFileOpenInScoreBody) {
 // INV-9 — purity signatures. Helpers take const QString & / primitives,
 // return primitives, no Q_OBJECT / no slot machinery.
 TEST(ModelRecommenderSourceGrep, Inv9PureHelperSignatures) {
-    const std::string hdr = slurpFile(SRC_MODELRECOMMENDER_H_PATH);
+    const std::string hdr = ants_test::slurpFile(SRC_MODELRECOMMENDER_H_PATH);
     EXPECT_NE(hdr.find("bool hasCommitIntent(const QString &"), std::string::npos)
         << "hasCommitIntent must take const QString &";
     EXPECT_NE(hdr.find("double weightForTurnIndex(int idx, int total)"),
@@ -727,7 +718,7 @@ TEST(ModelRecommenderSourceGrep, Inv9PureHelperSignatures) {
 // INV-9 — neither helper performs I/O. Source-grep the implementations
 // for any QFile / QIODevice access between their opener and closer.
 TEST(ModelRecommenderSourceGrep, Inv9HelpersDoNoIO) {
-    const std::string src = slurpFile(SRC_MODELRECOMMENDER_CPP_PATH);
+    const std::string src = ants_test::slurpFile(SRC_MODELRECOMMENDER_CPP_PATH);
     const std::string commitBody = functionBody(
         src, "bool hasCommitIntent(const QString &latestUserText)");
     const std::string weightBody = functionBody(

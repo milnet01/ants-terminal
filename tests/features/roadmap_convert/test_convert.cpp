@@ -16,6 +16,7 @@
 #include "roadmapparse.h"
 #include "roadmapstore.h"
 #include "../../_support/roadmapstoreaccess.h"
+#include "../../_support/testfiles.h"
 #include "roadmapwrite.h"
 
 #include <gtest/gtest.h>
@@ -104,27 +105,10 @@ QByteArray passHeadingsRoadmap() {
 }
 
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly))
-        return QByteArray();
-    const QByteArray b = f.readAll();
-    f.close();
-    return b;
-}
+using ants_test::writeFile;
 
 QByteArray hashOf(const QString &path) {
-    return QCryptographicHash::hash(readFile(path), QCryptographicHash::Sha256);
+    return QCryptographicHash::hash(ants_test::slurpBytes(path), QCryptographicHash::Sha256);
 }
 
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
@@ -243,7 +227,7 @@ QString seedPassProject(ants_test::XdgGuard &guard, const QTemporaryDir &tmp) {
 }
 
 QString detectedFormatOf(const QString &roadmapPath) {
-    const QString text = QString::fromUtf8(readFile(roadmapPath));
+    const QString text = QString::fromUtf8(ants_test::slurpBytes(roadmapPath));
     return RoadmapParse::detectRoadmapFormat(text.split(QLatin1Char('\n')));
 }
 
@@ -328,7 +312,7 @@ TEST(RoadmapConvert, failedConvertIsInert) {
     // Added AFTER the migration, so the convert has to insert it.
     ASSERT_TRUE(writeFile(roadmap, gfmRoadmapPlusUnlaymanned()));
 
-    const QByteArray before       = readFile(roadmap);
+    const QByteArray before       = ants_test::slurpBytes(roadmap);
     const QString    formatBefore = storedFormatOf(root);
     ASSERT_FALSE(before.isEmpty());
 
@@ -351,7 +335,7 @@ TEST(RoadmapConvert, failedConvertIsInert) {
               std::string("store_failed"))
         << QJsonDocument(resp).toJson().toStdString();
 
-    EXPECT_EQ(readFile(roadmap), before) << "a refused convert rewrote the file";
+    EXPECT_EQ(ants_test::slurpBytes(roadmap), before) << "a refused convert rewrote the file";
     EXPECT_EQ(storedFormatOf(root), formatBefore)
         << "a refused convert left the store's dialect changed";
 }
@@ -488,7 +472,7 @@ TEST(RoadmapConvert, existingIdsPreserved) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
 
-    EXPECT_TRUE(readFile(roadmap).contains("[PROJ-0042]"))
+    EXPECT_TRUE(ants_test::slurpBytes(roadmap).contains("[PROJ-0042]"))
         << "the convert did not preserve a bullet's existing bracket id";
 }
 
@@ -508,7 +492,7 @@ TEST(RoadmapConvert, staleMirrorDoesNotDuplicate) {
     // The author files an id by hand for a bullet the store knows only by its
     // synthesised one. That id is live in the file and absent from the store —
     // the stale-mirror case ANTS-4500 § 4.5's re-match fallback covers.
-    QByteArray withId = readFile(roadmap);
+    QByteArray withId = ants_test::slurpBytes(roadmap);
     withId.replace("- [ ] The first checklist bullet.",
                    "- \xF0\x9F\x93\x8B [PROJ-0900] **The first checklist bullet.**");
     ASSERT_TRUE(writeFile(roadmap, withId));
@@ -520,7 +504,7 @@ TEST(RoadmapConvert, staleMirrorDoesNotDuplicate) {
     EXPECT_EQ(itemCountOf(root), countBefore)
         << "an id live in the file and absent from the store produced a second "
            "item instead of matching the one it names";
-    EXPECT_TRUE(readFile(roadmap).contains("[PROJ-0900]"))
+    EXPECT_TRUE(ants_test::slurpBytes(roadmap).contains("[PROJ-0900]"))
         << "the author's hand-written id did not survive the republish";
 }
 
@@ -537,7 +521,7 @@ TEST(RoadmapConvert, orphansRefuseInsteadOfResurrecting) {
 
     // The author deletes a bullet the store already holds. The store keeps the
     // row — an orphan — which is Vestige's stale-snapshot case in miniature.
-    QByteArray fewer = readFile(roadmap);
+    QByteArray fewer = ants_test::slurpBytes(roadmap);
     const QByteArray gone = "- [ ] The second checklist bullet.\n"
                             "  Layman: A plain-language line.\n"
                             "  Kind: chore.\n"
@@ -635,8 +619,8 @@ TEST(RoadmapConvert, passIdsKept) {
         << "a pass-headings convert allocated ids it should have kept";
     EXPECT_EQ(itemRowsOf(root), before)
         << "an id, status, headline or body changed across the convert";
-    EXPECT_TRUE(readFile(root + QStringLiteral("/ROADMAP.md")).contains("[PASS-2-1-A]"))
-        << readFile(root + QStringLiteral("/ROADMAP.md")).toStdString();
+    EXPECT_TRUE(ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")).contains("[PASS-2-1-A]"))
+        << ants_test::slurpBytes(root + QStringLiteral("/ROADMAP.md")).toStdString();
 }
 
 // ANTS-6724 INV-3
@@ -769,7 +753,7 @@ TEST(RoadmapConvert, convertSnapshotsFirst) {
         ASSERT_FALSE(root.isEmpty());
         ASSERT_TRUE(migrate(root));
         const QString roadmap = root + QStringLiteral("/ROADMAP.md");
-        QByteArray fewer = readFile(roadmap);
+        QByteArray fewer = ants_test::slurpBytes(roadmap);
         const QByteArray gone = "- [ ] The second checklist bullet.\n"
                                 "  Layman: A plain-language line.\n"
                                 "  Kind: chore.\n"
@@ -816,7 +800,7 @@ TEST(RoadmapConvert, convertIsReversible) {
     const QString root = seedPassProject(guard, tmp);
     ASSERT_FALSE(root.isEmpty());
     const QString roadmap = root + QStringLiteral("/ROADMAP.md");
-    const QByteArray original = readFile(roadmap);
+    const QByteArray original = ants_test::slurpBytes(roadmap);
     const QMap<QString, QString> before = itemRowsOf(root);
     ASSERT_EQ(before.size(), 3);
 
@@ -934,14 +918,14 @@ TEST(RoadmapConvert, dryRunReportsIdOriginPerBullet) {
     ASSERT_FALSE(root.isEmpty());
     const QString roadmap = root + QStringLiteral("/ROADMAP.md");
     ASSERT_TRUE(migrate(root));
-    const QByteArray before = readFile(roadmap);
+    const QByteArray before = ants_test::slurpBytes(roadmap);
 
     const QJsonObject resp = convert(root, /*dryRun=*/true);
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
     // A preview writes nothing — the whole value of the report is that it is
     // readable BEFORE the rewrite.
-    EXPECT_EQ(readFile(roadmap), before) << "a dry run rewrote the file";
+    EXPECT_EQ(ants_test::slurpBytes(roadmap), before) << "a dry run rewrote the file";
 
     const QJsonObject ids = resp.value(QStringLiteral("ids")).toObject();
     const QJsonArray planned = ids.value(QStringLiteral("planned")).toArray();
@@ -1164,7 +1148,7 @@ TEST(RoadmapConvert, convertPreservesNarration) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
 
-    const QByteArray after = readFile(roadmap);
+    const QByteArray after = ants_test::slurpBytes(roadmap);
     ASSERT_FALSE(after.isEmpty());
     // Each named separately: "some prose survived" is the assertion that would
     // pass while the file's filing instructions were dropped.
@@ -1237,7 +1221,7 @@ TEST(RoadmapConvert, midSectionProseKeepsItsPosition) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
 
-    const QString after = QString::fromUtf8(readFile(roadmap));
+    const QString after = QString::fromUtf8(ants_test::slurpBytes(roadmap));
     ASSERT_FALSE(after.isEmpty());
 
     const int above  = after.indexOf(QStringLiteral("ABOVE the pseudo-heading"));

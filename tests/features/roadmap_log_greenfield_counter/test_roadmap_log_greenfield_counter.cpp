@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -52,13 +53,7 @@ const char *kSubsectionedRoadmap =
     "\n"
     "- \xF0\x9F\x93\x8B **Set up the build.**\n";
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
 QString roadmapPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));

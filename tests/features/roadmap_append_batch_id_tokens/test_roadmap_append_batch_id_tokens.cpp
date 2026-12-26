@@ -6,6 +6,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -33,24 +34,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::writeFile;
 
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL machine-global store under XDG_DATA_HOME.
@@ -203,17 +187,17 @@ TEST(RoadmapAppendBatchIdTokens, SiblingsCiteEachOther) {
     ASSERT_EQ(ids.size(), 2);
     const std::string id0 = ids.at(0).toString().toStdString();
     const std::string id1 = ids.at(1).toString().toStdString();
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
-    EXPECT_TRUE(has(md, ("Pairs with " + id1 + ".").c_str())) << md;
-    EXPECT_TRUE(has(md, ("The other half of " + id0 + ".").c_str())) << md;
-    EXPECT_TRUE(has(md, ("before " + id1 + ".").c_str())) << md;   // headline
-    EXPECT_TRUE(has(md, ("Follows " + id0 + ".").c_str())) << md;  // layman
-    EXPECT_FALSE(has(md, "{{id:")) << "a token reached the published file";
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
+    EXPECT_TRUE(ants_test::contains(md, ("Pairs with " + id1 + ".").c_str())) << md;
+    EXPECT_TRUE(ants_test::contains(md, ("The other half of " + id0 + ".").c_str())) << md;
+    EXPECT_TRUE(ants_test::contains(md, ("before " + id1 + ".").c_str())) << md;   // headline
+    EXPECT_TRUE(ants_test::contains(md, ("Follows " + id0 + ".").c_str())) << md;  // layman
+    EXPECT_FALSE(ants_test::contains(md, "{{id:")) << "a token reached the published file";
 }
 
 TEST(RoadmapAppendBatchIdTokens, TokenToASkippedBulletRefusesTheCall) {
     Fx fx; ASSERT_TRUE(fx.ok());
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     RemoteControl rc(nullptr);
     QJsonObject broken = bullet(QStringLiteral("Skipped item."), QString());
     broken[QStringLiteral("kind")] = QStringLiteral("not-a-kind");
@@ -225,22 +209,22 @@ TEST(RoadmapAppendBatchIdTokens, TokenToASkippedBulletRefusesTheCall) {
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
     const std::string error =
         resp.value(QStringLiteral("error")).toString().toStdString();
-    EXPECT_TRUE(has(error, "bullet 0 cites {{id:1}}")) << error;
-    EXPECT_TRUE(has(error, "was skipped")) << error;
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before) << "a partial batch was written";
+    EXPECT_TRUE(ants_test::contains(error, "bullet 0 cites {{id:1}}")) << error;
+    EXPECT_TRUE(ants_test::contains(error, "was skipped")) << error;
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before) << "a partial batch was written";
 }
 
 TEST(RoadmapAppendBatchIdTokens, TokenPastTheBatchRefuses) {
     Fx fx; ASSERT_TRUE(fx.ok());
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     RemoteControl rc(nullptr);
     const QJsonObject resp = rc.cmdRoadmapLogAppendBatchForTest(batchReq(fx.root, {
         bullet(QStringLiteral("Cites nothing real."), QStringLiteral("See {{id:7}}.")),
     })).object();
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
-    EXPECT_TRUE(has(resp.value(QStringLiteral("error")).toString().toStdString(),
+    EXPECT_TRUE(ants_test::contains(resp.value(QStringLiteral("error")).toString().toStdString(),
                     "does not exist"));
-    EXPECT_TRUE(has(resp.value(QStringLiteral("error")).toString().toStdString(),
+    EXPECT_TRUE(ants_test::contains(resp.value(QStringLiteral("error")).toString().toStdString(),
                     "bullet 0 cites {{id:7}}"));
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
 }

@@ -7,6 +7,7 @@
 #include "vtparser.h"
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <gtest/gtest.h>
 
@@ -25,12 +26,6 @@ using Step = ScrollbackExporter::Step;
 void feed(TerminalGrid &grid, const QByteArray &bytes) {
     VtParser parser([&grid](const VtAction &act) { grid.processAction(act); });
     parser.feed(bytes.constData(), bytes.size());
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
 }
 
 // Runs step(1) until the export leaves More.
@@ -68,7 +63,7 @@ TEST(ScrollbackExportStreaming, Inv1TextMatchesExportAsText) {
     Exporter ex(grid, textRequest(path));
     ASSERT_TRUE(ex.open()) << ex.error().toStdString();
     ASSERT_EQ(drain(ex), Step::Done) << ex.error().toStdString();
-    EXPECT_EQ(readAll(path), kTextExpected)
+    EXPECT_EQ(ants_test::slurpBytes(path), kTextExpected)
         << "INV-1: text export differs from exportAsText";
 }
 
@@ -82,7 +77,7 @@ TEST(ScrollbackExportStreaming, Ants8067WideTextHasNoAddedSpaces) {
     Exporter ex(grid, textRequest(path));
     ASSERT_TRUE(ex.open()) << ex.error().toStdString();
     ASSERT_EQ(drain(ex), Step::Done) << ex.error().toStdString();
-    EXPECT_EQ(readAll(path), QByteArray("漢字 a"));
+    EXPECT_EQ(ants_test::slurpBytes(path), QByteArray("漢字 a"));
 }
 
 // INV-2
@@ -119,7 +114,7 @@ TEST(ScrollbackExportStreaming, Inv2HtmlMatchesExportAsHtml) {
         "<span style='color:#cdd6f4;'>ok&lt;&amp;&gt; </span>\n"
         "<span style='color:#cdd6f4;'>z     </span>\n"
         "</body></html>\n";
-    EXPECT_EQ(readAll(path), expected)
+    EXPECT_EQ(ants_test::slurpBytes(path), expected)
         << "INV-2: HTML export differs from exportAsHtml";
 }
 
@@ -139,7 +134,7 @@ TEST(ScrollbackExportStreaming, Inv2HtmlKeepsAttributeChangesAndMarks) {
     Exporter ex(grid, r);
     ASSERT_TRUE(ex.open()) << ex.error().toStdString();
     ASSERT_EQ(drain(ex), Step::Done) << ex.error().toStdString();
-    const QByteArray html = readAll(path);
+    const QByteArray html = ants_test::slurpBytes(path);
     EXPECT_TRUE(html.contains(">a</span><span class='bold' style=")) << html.toStdString();
     EXPECT_TRUE(html.contains(">b</span><span style=")) << html.toStdString();
     EXPECT_TRUE(html.contains("e\xcc\x81")) << html.toStdString();
@@ -173,7 +168,7 @@ TEST(ScrollbackExportStreaming, Inv3CastMatchesExportBlockAsCast) {
         "{\"version\": 2, \"width\": 12, \"height\": 3, \"timestamp\": 1700000000, \"env\": {\"TERM\": \"xterm-256color\"}}\n"
         "[0.0, \"o\", \"echo \\\"q\\\"\\r\\n\"]\n"
         "[1.234, \"o\", \"o\\\"1\\no\\\\2\\no3\xc3\xa9\\no4\\n\"]\n";
-    EXPECT_EQ(readAll(path), expected)
+    EXPECT_EQ(ants_test::slurpBytes(path), expected)
         << "INV-3: cast export differs from exportBlockAsCast";
 }
 
@@ -230,7 +225,7 @@ TEST(ScrollbackExportStreaming, Inv6OutputWithoutEvictionChangesNothing) {
     ASSERT_EQ(ex.step(1), Step::More) << "setup: the export did not start";
     feed(grid, QByteArray("more\r\n").repeated(20));
     ASSERT_EQ(drain(ex), Step::Done) << ex.error().toStdString();
-    EXPECT_EQ(readAll(path), kTextExpected)
+    EXPECT_EQ(ants_test::slurpBytes(path), kTextExpected)
         << "INV-6: output arriving mid-export changed the result";
 }
 

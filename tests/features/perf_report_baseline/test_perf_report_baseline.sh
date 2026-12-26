@@ -6,7 +6,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 fails=0
-check() { if [[ "$2" == 0 ]]; then echo "PASS  $1"; else echo "FAIL  $1"; fails=$((fails + 1)); fi; }
+check() { if [[ "$2" != 0 ]]; then echo "FAIL  $1"; fails=$((fails + 1)); fi; }
 
 # perf-report finds benchmarks by source name and runs the built binary.
 printf '#!/bin/sh\nprintf "ANTSPERF\\tfake.ms\\t2\\tms\\tlower_is_better\\n"\n' > "$tmp/bench_startup"

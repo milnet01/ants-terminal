@@ -18,6 +18,8 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 int countSubstr(const QString &hay, const QString &needle) {
@@ -27,12 +29,7 @@ int countSubstr(const QString &hay, const QString &needle) {
     return n;
 }
 
-bool writeFile(const QString &path, const QString &content) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    f.write(content.toUtf8());
-    return true;
-}
+using ants_test::writeFile;
 
 const QString k4 = QStringLiteral("````");        // 4-backtick run
 const QString k3q = QStringLiteral("'```'");      // hardened replacement

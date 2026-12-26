@@ -17,6 +17,8 @@
 #include <QStringLiteral>
 #include <QTemporaryDir>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 // A pass-headings roadmap: ≥2 `#### Pass` headings + ≥2 `- **Status**:`
@@ -59,22 +61,10 @@ const char *kV1Roadmap =
     "\n"
     "- \xF0\x9F\x93\x8B [ANTS-0099] **Seed bullet.** Kind: chore.\n";
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
 QString roadmapPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));
-}
-
-QByteArray readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
 }
 
 bool seed(const QString &root, const char *body) {
@@ -144,7 +134,7 @@ TEST(McpRoadmapLogPassFormatMismatch, Inv6StrayCheckboxStillPassHeadings) {
         << "ANTS-2048: a stray `- [ ]` must not flip the sniffer to gfm";
     EXPECT_EQ(out.value(QStringLiteral("flipped_count")).toInt(), 1)
         << "PASS-41-5 located + flipped via the pass-headings writer";
-    EXPECT_TRUE(readFile(roadmapPath(tmp.path()))
+    EXPECT_TRUE(ants_test::slurpBytes(roadmapPath(tmp.path()))
                     .contains("- **Status**: done"))
         << "Pass 41.5's Status line rewritten in place";
 }

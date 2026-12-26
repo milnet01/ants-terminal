@@ -22,6 +22,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_MAINWINDOW_SOURCES
 #  error "ANTS_MAINWINDOW_SOURCES compile definition required"
@@ -45,10 +46,6 @@ std::string between(const std::string &s, const std::string &from,
     const std::size_t b = s.find(to, a + from.size());
     if (b == std::string::npos) return {};
     return s.substr(a, b - a);
-}
-
-bool has(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
 }
 
 // True when `first` occurs in `s` and before any `second`.
@@ -92,7 +89,7 @@ TEST(McpSecretRedaction, Inv1RedactsWhenEnabled) {
 // INV-2
 TEST(McpSecretRedaction, Inv2SwitchDefaultsOn) {
     const std::string cfg = ants_test::slurpFile(ANTS_SOURCE_DIR "/src/config.cpp");
-    EXPECT_TRUE(has(cfg, "value(\"claude.mcp_redact_secrets\").toBool(true)"));
+    EXPECT_TRUE(ants_test::contains(cfg, "value(\"claude.mcp_redact_secrets\").toBool(true)"));
 }
 
 // ANTS-7355 — the verbs' switch is parsed once per config.json version: an
@@ -120,17 +117,17 @@ TEST(McpSecretRedaction, Ants7355SwitchFollowsConfigEdits) {
 TEST(McpSecretRedaction, Inv3EveryVerbRedacts) {
     const std::string getText = verbBody("cmdGetText");
     ASSERT_FALSE(getText.empty());
-    EXPECT_TRUE(has(getText, kSwitch));
+    EXPECT_TRUE(ants_test::contains(getText, kSwitch));
     EXPECT_TRUE(before(getText, "redactForClaude(", "trimScrollbackForGetText("));
-    EXPECT_TRUE(has(getText, "out[\"redacted\"]"));
+    EXPECT_TRUE(ants_test::contains(getText, "out[\"redacted\"]"));
 
     for (const char *verb : {"cmdRecentErrors", "cmdLastSelection"}) {
         const std::string body = verbBody(verb);
         EXPECT_FALSE(body.empty()) << verb;
         if (body.empty()) continue;
-        EXPECT_TRUE(has(body, kSwitch)) << verb;
-        EXPECT_TRUE(has(body, "redactForClaude(")) << verb;
-        EXPECT_TRUE(has(body, "\"redacted\"")) << verb;
+        EXPECT_TRUE(ants_test::contains(body, kSwitch)) << verb;
+        EXPECT_TRUE(ants_test::contains(body, "redactForClaude(")) << verb;
+        EXPECT_TRUE(ants_test::contains(body, "\"redacted\"")) << verb;
     }
 
     // ANTS-7332 — get_scrollback reads the switch from the window's config,
@@ -138,7 +135,7 @@ TEST(McpSecretRedaction, Inv3EveryVerbRedacts) {
     // redacts; mcp_get_scrollback_cap INV-3 holds the order against the trim.
     const std::string sb = ants_test::scrollbackProviderBody();
     ASSERT_FALSE(sb.empty());
-    EXPECT_TRUE(has(sb, "read.redact = " + std::string(kWindowSwitch)));
+    EXPECT_TRUE(ants_test::contains(sb, "read.redact = " + std::string(kWindowSwitch)));
     const QString raw = QStringLiteral("export GH=") + token() + QStringLiteral("\n");
     scrollbackreply::Read r;
     r.text = raw;
@@ -157,11 +154,11 @@ TEST(McpSecretRedaction, Inv3EveryVerbRedacts) {
     const std::string lc =
         ants_test::providerMethodBody("get_last_command", "mcpGetLastCommand");
     ASSERT_FALSE(lc.empty());
-    EXPECT_TRUE(has(lc, kWindowSwitch));
+    EXPECT_TRUE(ants_test::contains(lc, kWindowSwitch));
     EXPECT_TRUE(before(lc, "redactForClaude(", "output.split("));
     EXPECT_TRUE(before(lc, "redactForClaude(", "info[\"output\"]"));
-    EXPECT_TRUE(has(lc, "info[\"redacted\"]"));
-    EXPECT_TRUE(has(lc, "addInjectionWarning(info"));
+    EXPECT_TRUE(ants_test::contains(lc, "info[\"redacted\"]"));
+    EXPECT_TRUE(ants_test::contains(lc, "addInjectionWarning(info"));
 }
 
 // ANTS-7246 — a D with no exit code leaves the grid's code at 0 and marks it
@@ -170,8 +167,8 @@ TEST(McpSecretRedaction, Ants7246UnknownExitCodeIsNull) {
     const std::string lc =
         ants_test::providerMethodBody("get_last_command", "mcpGetLastCommand");
     ASSERT_FALSE(lc.empty());
-    EXPECT_TRUE(has(lc, "lastExitCodeKnown()"));
-    EXPECT_TRUE(has(lc, "QJsonValue::Null"));
+    EXPECT_TRUE(ants_test::contains(lc, "lastExitCodeKnown()"));
+    EXPECT_TRUE(ants_test::contains(lc, "QJsonValue::Null"));
 }
 
 // ANTS-5098 — last_selection had no size cap. It now goes through get_text's
@@ -181,8 +178,8 @@ TEST(McpSecretRedaction, Ants5098LastSelectionTrimsAfterRedacting) {
     const std::string body = verbBody("cmdLastSelection");
     ASSERT_FALSE(body.empty());
     EXPECT_TRUE(before(body, "redactForClaude(", "trimScrollbackForGetText("));
-    EXPECT_TRUE(has(body, "\"max_bytes\""));
-    EXPECT_TRUE(has(body, "\"truncated\""));
+    EXPECT_TRUE(ants_test::contains(body, "\"max_bytes\""));
+    EXPECT_TRUE(ants_test::contains(body, "\"truncated\""));
 }
 
 // ANTS-5623 — the cap now applies where the selection is BUILT, on the GUI
@@ -211,11 +208,11 @@ TEST(McpSecretRedaction, Ants5623SelectionBuildStopsAtCap) {
     // The widget builds through it, and last_selection passes its cap.
     const std::string tw = ants_test::stripComments(
         ants_test::slurpFile(ANTS_SOURCE_DIR "/src/terminalwidget.cpp"));
-    EXPECT_TRUE(has(between(tw, "QString TerminalWidget::selectedText(qsizetype",
+    EXPECT_TRUE(ants_test::contains(between(tw, "QString TerminalWidget::selectedText(qsizetype",
                             "\n}\n"),
                     "assembleSelectionTail("));
     const std::string body = verbBody("cmdLastSelection");
-    EXPECT_TRUE(has(body, "->selectedText(cap, &selLinesSkipped,"));
+    EXPECT_TRUE(ants_test::contains(body, "->selectedText(cap, &selLinesSkipped,"));
 }
 
 // ANTS-5623 — a cap that cuts a private key between its BEGIN and END lines
@@ -296,7 +293,7 @@ TEST(McpSecretRedaction, Inv6ReadOfSecretFileWarns) {
     EXPECT_EQ(spy.count(), 2) << "a transcript re-parse warned about a read already reported";
 
     const std::string sw = ants_test::slurpClaudeStatusWidgets();
-    EXPECT_TRUE(has(sw, "&ClaudeIntegration::sensitiveFileRead"));
+    EXPECT_TRUE(ants_test::contains(sw, "&ClaudeIntegration::sensitiveFileRead"));
 }
 
 // INV-3a (ANTS-8051) — a token that wraps onto the next row reaches the
@@ -337,8 +334,8 @@ TEST(McpSecretRedaction, Ants8051WrappedSecretIsReadWhole) {
     EXPECT_FALSE(tail.contains(token.right(6))) << tail.toStdString();
     EXPECT_TRUE(tail.contains(QStringLiteral("end"))) << tail.toStdString();
 
-    EXPECT_TRUE(has(verbBody("cmdGetText"), "recentLogicalOutput("));
+    EXPECT_TRUE(ants_test::contains(verbBody("cmdGetText"), "recentLogicalOutput("));
     // verbBody() turns the argument's name comment into a space.
-    EXPECT_TRUE(has(verbBody("cmdLastSelection"),
+    EXPECT_TRUE(ants_test::contains(verbBody("cmdLastSelection"),
                     "selectedText(cap, &selLinesSkipped,  true)"));
 }

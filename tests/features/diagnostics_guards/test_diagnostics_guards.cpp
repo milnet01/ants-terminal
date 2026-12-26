@@ -2,6 +2,7 @@
 // see spec.md. ANTS-5110.
 
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 #include "auditcache.h"
 #include "auditcachedir.h"
 #include "buildcache.h"
@@ -114,8 +115,7 @@ struct ScratchLog {
         DebugLog::clear();
     }
     static QByteArray read(const QString &path) {
-        QFile f(path);
-        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        return ants_test::slurpBytes(path);
     }
 };
 

@@ -9,6 +9,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -37,20 +38,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QString readText(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
+using ants_test::writeFile;
 
 RoadmapStore::ItemWrite itemWith(const QString &layman) {
     RoadmapStore::ItemWrite it;
@@ -154,7 +142,7 @@ struct StoreFx {
         return true;
     }
 
-    QString roadmap() const { return readText(root + QStringLiteral("/ROADMAP.md")); }
+    QString roadmap() const { return ants_test::slurpQString(root + QStringLiteral("/ROADMAP.md")); }
 
     std::optional<RoadmapStore::ItemWrite> item(const QString &id) const {
         auto store = openStore(RoadmapStore::Access::Interactive);
@@ -277,7 +265,7 @@ TEST(RoadmapLaymanStop, Inv5MarkdownAppendEmitsRenderedLine) {
     append(QStringLiteral("Without the stop."), QStringLiteral("Quicker start"));
     append(QStringLiteral("With a bang."), QStringLiteral("Fastest start!"));
 
-    const QString md = readText(tmp.path() + QStringLiteral("/ROADMAP.md"));
+    const QString md = ants_test::slurpQString(tmp.path() + QStringLiteral("/ROADMAP.md"));
     EXPECT_TRUE(md.contains(QStringLiteral("  **Layman:** Faster start.\n"))) << md.toStdString();
     EXPECT_FALSE(md.contains(QStringLiteral("Faster start.."))) << md.toStdString();
     EXPECT_TRUE(md.contains(QStringLiteral("  **Layman:** Quicker start.\n"))) << md.toStdString();

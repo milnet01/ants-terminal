@@ -21,6 +21,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #if !defined(ANTS_SOURCE_DIR) || !defined(ANTS_MAINWINDOW_SOURCES)
 #error "doc_symbols test needs the test_claude source-path compile defs"
@@ -28,13 +29,7 @@
 
 namespace {
 
-bool writeFile(const QString &path, const QString &content) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    f.write(content.toUtf8());
-    return true;
-}
+using ants_test::writeFile;
 
 // A tree where `bar`, `parseSpecBody` and `render_frame` resolve and nothing
 // else does. SymbolQuery's C++ ladder wants a return-type-led form with a

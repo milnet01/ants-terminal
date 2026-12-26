@@ -19,6 +19,8 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 QByteArray seededRoadmap() {
@@ -33,13 +35,7 @@ QByteArray seededRoadmap() {
         "  Source: test.\n");
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
 QJsonObject queryWith(const QString &root, const QJsonObject &extra) {
     RemoteControl rc(nullptr);

@@ -19,12 +19,9 @@
 #include <QDir>
 #include <QList>
 #include <string>
+#include "../../_support/testfiles.h"
 
 namespace {
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 size_t countOf(const std::string &hay, const std::string &needle) {
     size_t n = 0, pos = 0;
@@ -104,20 +101,20 @@ TEST(McpDryRunParity, HandlerGatesWired) {
     // apply_edits — reads dry_run and has a would-write branch before QSaveFile.
     const std::string apply = ants_test::stripComments(ants_test::slurpFunctionBody(
         rc, "QJsonDocument RemoteControl::cmdApplyEdits("));
-    EXPECT_TRUE(has(apply, "const QJsonValue dryArg = req.value(QStringLiteral(\"dry_run\"));"));
-    EXPECT_TRUE(has(apply, "const bool dryRun = dryArg.toBool(false);"));
-    EXPECT_TRUE(has(apply, "if (!dryRun && !concurrent) {"))
+    EXPECT_TRUE(ants_test::contains(apply, "const QJsonValue dryArg = req.value(QStringLiteral(\"dry_run\"));"));
+    EXPECT_TRUE(ants_test::contains(apply, "const bool dryRun = dryArg.toBool(false);"));
+    EXPECT_TRUE(ants_test::contains(apply, "if (!dryRun && !concurrent) {"))
         << "apply_edits must skip its write on a dry run";
-    EXPECT_TRUE(has(apply, "env[\"dry_run\"] = true;"))
+    EXPECT_TRUE(ants_test::contains(apply, "env[\"dry_run\"] = true;"))
         << "apply_edits envelope must carry dry_run:true";
     // project_settings — writeOut dry_run early-return.
-    EXPECT_TRUE(has(rc, "o[QStringLiteral(\"would_write\")] = true;"))
+    EXPECT_TRUE(ants_test::contains(rc, "o[QStringLiteral(\"would_write\")] = true;"))
         << "project_settings writeOut must preview would_write";
     // feedback_log — ANTS-4513: the flag rides into the store's write, which
     // rolls back before the first UPDATE on a dry run.
-    EXPECT_TRUE(has(rc, "*store, resolved, skeleton, dryRun,"));
+    EXPECT_TRUE(ants_test::contains(rc, "*store, resolved, skeleton, dryRun,"));
     // audit_falsepos_log — passes the flag to appendEntry.
-    EXPECT_TRUE(has(rc, "ants::falsepos::appendEntry(root, e, dryRun)"))
+    EXPECT_TRUE(ants_test::contains(rc, "ants::falsepos::appendEntry(root, e, dryRun)"))
         << "audit_falsepos_log must thread dry_run into appendEntry";
     // ANTS-5485 — the Part 2 and Part 3 verbs were removed with their
     // handlers; their engine primitives are scraped below.
@@ -133,20 +130,20 @@ TEST(McpDryRunParity, EngineAndLambdaGatesWired) {
     const std::string code = ants_test::squashWhitespace(ants_test::stripComments(te));
     const std::string foldIn = ants_test::slurpFunctionBody(
         code, "FoldInResult foldIn(const FoldInRequest");
-    EXPECT_TRUE(has(foldIn, "req.dryRun ? RoadmapFoldIn::peekIds(canon, n)"))
+    EXPECT_TRUE(ants_test::contains(foldIn, "req.dryRun ? RoadmapFoldIn::peekIds(canon, n)"))
         << "test_audit foldIn must peek IDs under req.dryRun";
     const size_t inserts = countOf(foldIn, "insertFoldInBlock(");
     EXPECT_GE(inserts, 2u);
     EXPECT_EQ(countOf(foldIn, ", req.dryRun, lockWait)"), inserts)
         << "every insert in foldIn must be handed req.dryRun";
-    EXPECT_TRUE(has(code, "dryRun ? true : RoadmapFoldIn::insertBlock("))
+    EXPECT_TRUE(ants_test::contains(code, "dryRun ? true : RoadmapFoldIn::insertBlock("))
         << "the insert helper must not write on a dry run";
     EXPECT_EQ(countOf(code, "RoadmapFoldIn::insertBlock("), 1u);
 
     const std::string ds = ants_test::slurpFile(SRC_DEBTSWEEPENGINE_CPP_PATH);
     ASSERT_FALSE(ds.empty());
     // applyMechanicalFix skips the QSaveFile write under dryRun.
-    EXPECT_TRUE(has(ds, "v.wouldApply = true;"))
+    EXPECT_TRUE(ants_test::contains(ds, "v.wouldApply = true;"))
         << "applyMechanicalFix must set wouldApply under dryRun";
 }
 
@@ -189,7 +186,7 @@ TEST(McpDryRunParity, ApplyMechanicalFixDryRunNoWriteThenRealMutates) {
 TEST(McpDryRunParity, SchemaPropWired) {
     const std::string ci = ants_test::slurpClaudeIntegration();
     ASSERT_FALSE(ci.empty());
-    EXPECT_TRUE(has(ci, "QJsonObject makeDryRunProp()"))
+    EXPECT_TRUE(ants_test::contains(ci, "QJsonObject makeDryRunProp()"))
         << "makeDryRunProp factory missing";
     // 4 part-1 (apply_edits/project_settings/feedback_log/audit_falsepos_log).
     // ANTS-5485 removed the part-2 and part-3 verbs.

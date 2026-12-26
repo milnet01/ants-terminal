@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QDir>
 #include <QFile>
@@ -27,9 +28,7 @@ void touch(const QString &dir, const QString &relPath,
 }
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 TestAuditEngine::PartitionResult partitionAt(const QString &root) {
     TestAuditEngine::PartitionRequest req;

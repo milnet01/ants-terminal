@@ -21,6 +21,7 @@
 #include <QJsonObject>
 #include "../../_support/roadmapstoreaccess.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <QDir>
 #include <QFile>
@@ -641,11 +642,7 @@ TEST(SessionMessage, Ants5741BroadcastValidatesSessionBeforeAnyWrite) {
 namespace {
 
 static QString readSrc(const char *name) {
-    QFile f(QStringLiteral(ANTS_SRC_DIR) + QLatin1Char('/')
-            + QString::fromLatin1(name));
-    if (!f.open(QIODevice::ReadOnly))
-        return QString();
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(QStringLiteral(ANTS_SRC_DIR) + QLatin1Char('/') + QString::fromLatin1(name));
 }
 
 // Code lines only. Both region guards below assert the ABSENCE of a token, and

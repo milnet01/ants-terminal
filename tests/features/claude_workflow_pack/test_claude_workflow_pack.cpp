@@ -24,6 +24,7 @@
 #include <utility>
 
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 #include "config.h"
 #include "workflowpack.h"
 
@@ -35,13 +36,7 @@ namespace {
 
 const QString kPlugin = QStringLiteral("ants-workflow@ants-workflow");
 
-bool writeFile(const QString &path, const QByteArray &text) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    f.write(text);
-    return true;
-}
+using ants_test::writeFile;
 
 // Throwaway HOME and XDG folders, a fake pack, and a fake claude.
 class Box {

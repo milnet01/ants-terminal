@@ -10,6 +10,7 @@
 // anchor_unsafe_context and the tail of the roadmap was unwritable.
 
 #include "../../_support/expect.h"
+#include "../../_support/testfiles.h"
 #include "remotecontrol.h"
 
 #include <gtest/gtest.h>
@@ -32,11 +33,7 @@ QString roadmapPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));
 }
 
-bool writeFile(const QString &path, const QByteArray &bytes) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return f.write(bytes) == bytes.size();
-}
+using ants_test::writeFile;
 
 QJsonObject req(const QString &root) {
     QJsonObject r;

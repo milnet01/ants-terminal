@@ -30,14 +30,23 @@ namespace {
 
 // ---- Engine tests --------------------------------------------------
 
-void testEngine() {
+// ---- Wiring tests (source-grep) -----------------------------------
+
+}  // namespace
+
+TEST(RcLaunchCwdAnchor, CB1EmptyInputFalseCallerTreatsAbsence) {
+    expect_reset();
     // CB-1 empty input → false (caller treats absence of cwd as
     // "inherit focused cwd" — no rejection needed here).
     {
         expect(!RemoteControl::cwdHasBadByte(QString()),
                "CB-1 empty input → false");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcLaunchCwdAnchor, CB2PureASCIIProjectRelativePathFalse) {
+    expect_reset();
     // CB-2 pure ASCII project-relative path → false.
     {
         expect(!RemoteControl::cwdHasBadByte(
@@ -47,7 +56,11 @@ void testEngine() {
                    QStringLiteral("/home/user/project")),
                "CB-2 absolute ASCII → false");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcLaunchCwdAnchor, CB3C0Reject) {
+    expect_reset();
     // CB-3 C0 reject — any byte in U+0000..U+001F (including HT/LF/CR;
     // unlike filterControlChars which allowlists those, paths reject
     // them all because a newline-in-path is never legitimate).
@@ -65,13 +78,21 @@ void testEngine() {
         expect(RemoteControl::cwdHasBadByte(s4),
                "CB-3d LF (U+000A) rejected even in path");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcLaunchCwdAnchor, CB4BackslashRejectWindowsPathConfusionVector) {
+    expect_reset();
     // CB-4 backslash reject (Windows-path-confusion vector).
     {
         expect(RemoteControl::cwdHasBadByte(QStringLiteral("foo\\bar")),
                "CB-4 backslash rejected");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcLaunchCwdAnchor, CB5C1RejectU0080U009F) {
+    expect_reset();
     // CB-5 C1 reject (U+0080..U+009F) — path-side counterpart to
     // ANTS-1335's byte-strip on text payloads.
     {
@@ -85,7 +106,11 @@ void testEngine() {
         expect(RemoteControl::cwdHasBadByte(s3),
                "CB-5c C1 high (U+009F) rejected");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcLaunchCwdAnchor, CB6LegitimateNonASCIIPreserved) {
+    expect_reset();
     // CB-6 legitimate non-ASCII preserved — é (U+00E9), CJK, emoji.
     {
         expect(!RemoteControl::cwdHasBadByte(
@@ -98,7 +123,11 @@ void testEngine() {
                    QStringLiteral("🦀/crustaceans")),
                "CB-6c emoji preserved");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcLaunchCwdAnchor, CB7ComposedDecomposedFormsBothPass) {
+    expect_reset();
     // CB-7 — composed and decomposed forms of é both pass: a combining
     // mark is not a rejected character.
     {
@@ -111,14 +140,12 @@ void testEngine() {
         expect(!RemoteControl::cwdHasBadByte(decomposed),
                "CB-7b decomposed form passes");
     }
+    EXPECT_EQ(0, expect_finish());
 }
 
-// ---- Wiring tests (source-grep) -----------------------------------
-
-void testWiring() {
+TEST(RcLaunchCwdAnchor, WI1CwdHasBadByteDefinedExactlyOnceRemotecontrolH) {
+    expect_reset();
     const std::string hdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
-    const std::string rc  = ants_test::slurpRemoteControl();
-
     // WI-1 — cwdHasBadByte defined exactly once in remotecontrol.h.
     {
         const std::size_t count = ants_test::countOccurrences(
@@ -128,7 +155,12 @@ void testWiring() {
                             "in remotecontrol.h, found ")
                 + std::to_string(count)).c_str());
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcLaunchCwdAnchor, WI2OldPerVerbCwdHasControlLambdasRemoved) {
+    expect_reset();
+    const std::string rc  = ants_test::slurpRemoteControl();
     // WI-2 — old per-verb cwdHasControl lambdas removed.
     {
         const std::size_t count =
@@ -138,7 +170,12 @@ void testWiring() {
                             "in remotecontrol.cpp, found ")
                 + std::to_string(count)).c_str());
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcLaunchCwdAnchor, WI3PathValidationValidatePathCallSiteCountRises) {
+    expect_reset();
+    const std::string rc  = ants_test::slurpRemoteControl();
     // WI-3 — PathValidation::validatePath call-site count rises from
     // ANTS-1295's 8 to 10 (cmdLaunch + cmdNewTab add one each), then
     // to 11 with ANTS-1352's cmdIndieReviewDispatch, then to 13 with
@@ -169,7 +206,12 @@ void testWiring() {
                             "(a guard may have been dropped), found ")
                 + std::to_string(count)).c_str());
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcLaunchCwdAnchor, WI4WI5BothVerbsCheckCwdThroughOne) {
+    expect_reset();
+    const std::string rc  = ants_test::slurpRemoteControl();
     // WI-4 / WI-5 — both verbs check `cwd` through the one shared helper,
     // and that helper honours allow_outside_root and calls
     // PathValidation::validatePath. The brace-matched slurp keeps this
@@ -202,15 +244,5 @@ void testWiring() {
                "WI-7 (INV-6) byte rejects are bad_cwd; anchor rejects pass "
                "validatePath's error through");
     }
+    EXPECT_EQ(0, expect_finish());
 }
-
-int runMain() {
-    expect_reset();
-    testEngine();
-    testWiring();
-    return expect_finish();
-}
-
-}  // namespace
-
-TEST(RcLaunchCwdAnchor, Main) { ASSERT_EQ(0, runMain()); }

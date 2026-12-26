@@ -18,6 +18,8 @@
 
 #include "remotecontrol.h"
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 // Padded past kRoadmapMinParseableSize (1024 B) so the flip path's ants-v1
@@ -54,13 +56,7 @@ QString freshRoadmap() {
                "\n");
 }
 
-bool writeFile(const QString &path, const QString &content) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) return false;
-    f.write(content.toUtf8());
-    f.close();
-    return true;
-}
+using ants_test::writeFile;
 
 QString readRoadmap(const QString &dir) {
     QFile f(dir + QStringLiteral("/ROADMAP.md"));

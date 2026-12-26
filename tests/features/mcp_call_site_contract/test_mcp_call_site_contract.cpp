@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <cstdio>
 #include <regex>
@@ -17,9 +18,7 @@ ANTS_TEST_SCOPE();
 namespace {
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // Pull every registered tool name + the literal text between the
 // name-string and the handler argument. The handler is either an

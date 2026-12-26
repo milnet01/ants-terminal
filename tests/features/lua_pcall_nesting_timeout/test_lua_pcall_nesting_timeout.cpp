@@ -312,25 +312,69 @@ void runA5(const QString &dir) {
     engine.shutdown();
 }
 
-void runRuntimeChecks() {
+// Source checks operate on the post-fix source. Pre-fix code lacks
+// every grep target below; each check fails individually with a clear
+// label so a regression points at the missing piece.
+
+}  // namespace
+
+TEST(LuaPcallNestingTimeout, A1CatchInsideLoopStillTimesOut) {
+    expect_reset();
     const QString dir =
         QStandardPaths::writableLocation(QStandardPaths::TempLocation)
         + QStringLiteral("/ants-lua-pcall-")
         + QUuid::createUuid().toString(QUuid::Id128);
     QDir().mkpath(dir);
     runA1(dir);
-    runA2(dir);
-    runA3(dir);
-    runA4(dir);
-    runA5(dir);
-    QDir().rmdir(dir);
+    EXPECT_EQ(0, expect_finish());
 }
 
-// Source checks operate on the post-fix source. Pre-fix code lacks
-// every grep target below; each check fails individually with a clear
-// label so a regression points at the missing piece.
+TEST(LuaPcallNestingTimeout, A2DeeplyNestedCatchStillTimesOut) {
+    expect_reset();
+    const QString dir =
+        QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+        + QStringLiteral("/ants-lua-pcall-")
+        + QUuid::createUuid().toString(QUuid::Id128);
+    QDir().mkpath(dir);
+    runA2(dir);
+    EXPECT_EQ(0, expect_finish());
+}
 
-void runSourceChecks() {
+TEST(LuaPcallNestingTimeout, A3NextHandlerRunsAfterTimeout) {
+    expect_reset();
+    const QString dir =
+        QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+        + QStringLiteral("/ants-lua-pcall-")
+        + QUuid::createUuid().toString(QUuid::Id128);
+    QDir().mkpath(dir);
+    runA3(dir);
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(LuaPcallNestingTimeout, A4BenignPluginRunsFast) {
+    expect_reset();
+    const QString dir =
+        QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+        + QStringLiteral("/ants-lua-pcall-")
+        + QUuid::createUuid().toString(QUuid::Id128);
+    QDir().mkpath(dir);
+    runA4(dir);
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(LuaPcallNestingTimeout, A5HandlersRunAfterSelfCaughtKill) {
+    expect_reset();
+    const QString dir =
+        QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+        + QStringLiteral("/ants-lua-pcall-")
+        + QUuid::createUuid().toString(QUuid::Id128);
+    QDir().mkpath(dir);
+    runA5(dir);
+    QDir().rmdir(dir);
+    EXPECT_EQ(0, expect_finish());
+}
+
+void verifyS1MKilledDeclaredLuaEngine() {
     const QString hPath = QStringLiteral(SRC_LUAENGINE_H_PATH);
     QFile hFile(hPath);
     if (!hFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -340,7 +384,6 @@ void runSourceChecks() {
     }
     const QString hSrc = QString::fromUtf8(hFile.readAll());
     hFile.close();
-
     const QString cppPath = QStringLiteral(SRC_LUAENGINE_CPP_PATH);
     QFile cppFile(cppPath);
     if (!cppFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -350,43 +393,75 @@ void runSourceChecks() {
     }
     const QString cppSrc = QString::fromUtf8(cppFile.readAll());
     cppFile.close();
-
     // S1 — m_killed declared on LuaEngine.
     expect(hSrc.contains(QStringLiteral("bool m_killed")),
            "S1/m_killed-declared",
            QStringLiteral("luaengine.h must declare `bool m_killed`"));
-
-    // Locate startPcallBudget body. The function starts at
-    // `void LuaEngine::startPcallBudget() {` and ends at the matching
-    // closing brace.
-    const int budgetStart = cppSrc.indexOf(
-        QStringLiteral("void LuaEngine::startPcallBudget()"));
-    int budgetEnd = budgetStart;
-    if (budgetStart > 0) {
-        // Walk to the closing brace at column 0 — the function's `}`.
-        int braceDepth = 0;
-        bool entered = false;
-        for (int i = budgetStart; i < cppSrc.size(); ++i) {
-            const QChar c = cppSrc.at(i);
-            if (c == QChar('{')) { ++braceDepth; entered = true; }
-            else if (c == QChar('}')) {
-                --braceDepth;
-                if (entered && braceDepth == 0) { budgetEnd = i; break; }
-            }
-        }
-    }
-    const QString budgetBody = (budgetStart > 0 && budgetEnd > budgetStart)
-        ? cppSrc.mid(budgetStart, budgetEnd - budgetStart + 1)
-        : QString();
+    const QString budgetBody = QString::fromStdString(ants_test::slurpFunctionBody(
+        cppSrc.toStdString(), "void LuaEngine::startPcallBudget()"));
     expect(!budgetBody.isEmpty(),
            "source/startPcallBudget-body-found",
            QStringLiteral("could not locate startPcallBudget body in cpp"));
+}
 
+TEST(LuaPcallNestingTimeout, S1MKilledDeclaredLuaEngine) {
+    expect_reset();
+    verifyS1MKilledDeclaredLuaEngine();
+    EXPECT_EQ(0, expect_finish());
+}
+
+void verifyS2MKilledFalseInsideStartPcallBudget() {
+    const QString hPath = QStringLiteral(SRC_LUAENGINE_H_PATH);
+    QFile hFile(hPath);
+    if (!hFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        expect(false, "source-open-h",
+               QStringLiteral("cannot read %1").arg(hPath));
+        return;
+    }
+    hFile.close();
+    const QString cppPath = QStringLiteral(SRC_LUAENGINE_CPP_PATH);
+    QFile cppFile(cppPath);
+    if (!cppFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        expect(false, "source-open-cpp",
+               QStringLiteral("cannot read %1").arg(cppPath));
+        return;
+    }
+    const QString cppSrc = QString::fromUtf8(cppFile.readAll());
+    cppFile.close();
+    const QString budgetBody = QString::fromStdString(ants_test::slurpFunctionBody(
+        cppSrc.toStdString(), "void LuaEngine::startPcallBudget()"));
     // S2 — m_killed = false inside startPcallBudget.
     expect(budgetBody.contains(QStringLiteral("m_killed = false")),
            "S2/m_killed-reset-in-startPcallBudget",
            QStringLiteral("startPcallBudget must reset m_killed = false"));
+}
 
+TEST(LuaPcallNestingTimeout, S2MKilledFalseInsideStartPcallBudget) {
+    expect_reset();
+    verifyS2MKilledFalseInsideStartPcallBudget();
+    EXPECT_EQ(0, expect_finish());
+}
+
+void verifyS5StartPcallBudgetRestoresHookCount100000Mask() {
+    const QString hPath = QStringLiteral(SRC_LUAENGINE_H_PATH);
+    QFile hFile(hPath);
+    if (!hFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        expect(false, "source-open-h",
+               QStringLiteral("cannot read %1").arg(hPath));
+        return;
+    }
+    hFile.close();
+    const QString cppPath = QStringLiteral(SRC_LUAENGINE_CPP_PATH);
+    QFile cppFile(cppPath);
+    if (!cppFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        expect(false, "source-open-cpp",
+               QStringLiteral("cannot read %1").arg(cppPath));
+        return;
+    }
+    const QString cppSrc = QString::fromUtf8(cppFile.readAll());
+    cppFile.close();
+    const QString budgetBody = QString::fromStdString(ants_test::slurpFunctionBody(
+        cppSrc.toStdString(), "void LuaEngine::startPcallBudget()"));
     // S5 — startPcallBudget restores hook count to 100000.
     //   The mask anchor (LUA_MASKLINE) distinguishes this re-arm from
     //   the `lua_sethook(m_state, nullptr, 0, 0)` in shutdown.
@@ -394,7 +469,6 @@ void runSourceChecks() {
            "S5/startPcallBudget-restores-count",
            QStringLiteral("startPcallBudget must re-arm hook with "
                           "LUA_MASKLINE | ..., 100000"));
-
     // Locate the named static instructionHook DEFINITION (not just any
     // mention — the first mention is the &LuaEngine::instructionHook
     // function-pointer use inside initialize(), which would brace-walk
@@ -407,31 +481,72 @@ void runSourceChecks() {
            QStringLiteral("expected `void LuaEngine::instructionHook(` "
                           "definition; the lambda must be lifted to a "
                           "named static (Invariant 5)"));
-
     // Body of instructionHook.
-    int hookEnd = hookDeclLine;
-    if (hookDeclLine > 0) {
-        int braceDepth = 0;
-        bool entered = false;
-        for (int i = hookDeclLine; i < cppSrc.size(); ++i) {
-            const QChar c = cppSrc.at(i);
-            if (c == QChar('{')) { ++braceDepth; entered = true; }
-            else if (c == QChar('}')) {
-                --braceDepth;
-                if (entered && braceDepth == 0) { hookEnd = i; break; }
-            }
-        }
-    }
-    const QString hookBody = (hookDeclLine > 0 && hookEnd > hookDeclLine)
-        ? cppSrc.mid(hookDeclLine, hookEnd - hookDeclLine + 1)
-        : QString();
+    const QString hookBody = QString::fromStdString(ants_test::slurpFunctionBody(
+        cppSrc.toStdString(), "void LuaEngine::instructionHook("));
+}
 
+TEST(LuaPcallNestingTimeout, S5StartPcallBudgetRestoresHookCount100000Mask) {
+    expect_reset();
+    verifyS5StartPcallBudgetRestoresHookCount100000Mask();
+    EXPECT_EQ(0, expect_finish());
+}
+
+void verifyS3MKilledTrueInsideInstructionHook() {
+    const QString hPath = QStringLiteral(SRC_LUAENGINE_H_PATH);
+    QFile hFile(hPath);
+    if (!hFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        expect(false, "source-open-h",
+               QStringLiteral("cannot read %1").arg(hPath));
+        return;
+    }
+    hFile.close();
+    const QString cppPath = QStringLiteral(SRC_LUAENGINE_CPP_PATH);
+    QFile cppFile(cppPath);
+    if (!cppFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        expect(false, "source-open-cpp",
+               QStringLiteral("cannot read %1").arg(cppPath));
+        return;
+    }
+    const QString cppSrc = QString::fromUtf8(cppFile.readAll());
+    cppFile.close();
+    // Body of instructionHook.
+    const QString hookBody = QString::fromStdString(ants_test::slurpFunctionBody(
+        cppSrc.toStdString(), "void LuaEngine::instructionHook("));
     // S3 — m_killed = true inside instructionHook.
     expect(hookBody.contains(QStringLiteral("m_killed = true")),
            "S3/m_killed-set-in-instructionHook",
            QStringLiteral("instructionHook must latch m_killed = true "
                           "on first wall-clock expiry"));
+}
 
+TEST(LuaPcallNestingTimeout, S3MKilledTrueInsideInstructionHook) {
+    expect_reset();
+    verifyS3MKilledTrueInsideInstructionHook();
+    EXPECT_EQ(0, expect_finish());
+}
+
+void verifyS4LatchedReArm() {
+    const QString hPath = QStringLiteral(SRC_LUAENGINE_H_PATH);
+    QFile hFile(hPath);
+    if (!hFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        expect(false, "source-open-h",
+               QStringLiteral("cannot read %1").arg(hPath));
+        return;
+    }
+    hFile.close();
+    const QString cppPath = QStringLiteral(SRC_LUAENGINE_CPP_PATH);
+    QFile cppFile(cppPath);
+    if (!cppFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        expect(false, "source-open-cpp",
+               QStringLiteral("cannot read %1").arg(cppPath));
+        return;
+    }
+    const QString cppSrc = QString::fromUtf8(cppFile.readAll());
+    cppFile.close();
+    // Body of instructionHook.
+    const QString hookBody = QString::fromStdString(ants_test::slurpFunctionBody(
+        cppSrc.toStdString(), "void LuaEngine::instructionHook("));
     // S4 — Latched re-arm: lua_sethook(L, instructionHook, ...|LUA_MASKLINE, 1).
     //   Anchored to mask|, 1) so we don't false-match against the
     //   shutdown's mask=0 sethook.
@@ -440,7 +555,6 @@ void runSourceChecks() {
            "S4/instructionHook-re-arms-count-1",
            QStringLiteral("instructionHook must re-arm via "
                           "lua_sethook(..., LUA_MASKLINE, 1) once latched"));
-
     // Sanity: instructionHook actually called by initialize() too.
     const QString buildVm = QString::fromStdString(ants_test::slurpFunctionBody(
         cppSrc.toStdString(), "bool LuaEngine::buildVm("));
@@ -452,15 +566,8 @@ void runSourceChecks() {
                           "same symbol)"));
 }
 
-int runMain() {
+TEST(LuaPcallNestingTimeout, S4LatchedReArm) {
     expect_reset();
-    runRuntimeChecks();
-    runSourceChecks();
-    return expect_finish();
-}
-
-}  // namespace
-
-TEST(LuaPcallNestingTimeout, Main) {
-    ASSERT_EQ(0, runMain());
+    verifyS4LatchedReArm();
+    EXPECT_EQ(0, expect_finish());
 }

@@ -25,6 +25,8 @@
 
 #include <memory>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 // Two ants-v1 sources, each with content ABOVE its first heading: the format
@@ -75,13 +77,6 @@ bool writeFile(const QString &path, const char *text) {
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return false;
     return f.write(QByteArray(text)) > 0;
-}
-
-QString readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly))
-        return QString();
-    return QString::fromUtf8(f.readAll());
 }
 
 }  // namespace
@@ -162,8 +157,8 @@ TEST(RoadmapMigrateArchiveRoot, ArchivePreambleSurvivesMigrationAndRender) {
         << rendered->gateFailures.join(QStringLiteral(", ")).toStdString();
     ASSERT_TRUE(rendered->committed);
 
-    const QString live = readAll(root + QStringLiteral("/ROADMAP.md"));
-    const QString archive = readAll(root + QStringLiteral("/docs/roadmap/0.7.md"));
+    const QString live = ants_test::slurpQString(root + QStringLiteral("/ROADMAP.md"));
+    const QString archive = ants_test::slurpQString(root + QStringLiteral("/docs/roadmap/0.7.md"));
     EXPECT_TRUE(live.contains(QStringLiteral("Live preamble prose")));
     EXPECT_TRUE(live.contains(QStringLiteral("# Demo — Roadmap")));
     EXPECT_TRUE(archive.contains(QStringLiteral("Archive preamble prose")))
@@ -211,7 +206,7 @@ TEST(RoadmapMigrateArchiveRoot, ArchiveWithNoPreambleStillGetsTheFormatMarker) {
     ASSERT_TRUE(rendered) << err.toStdString();
     ASSERT_TRUE(rendered->committed);
 
-    const QString archive = readAll(root + QStringLiteral("/docs/roadmap/0.6.md"));
+    const QString archive = ants_test::slurpQString(root + QStringLiteral("/docs/roadmap/0.6.md"));
     // Exactly once: supplied, not duplicated.
     EXPECT_EQ(archive.count(QStringLiteral("ants-roadmap-format")), 1)
         << archive.toStdString();

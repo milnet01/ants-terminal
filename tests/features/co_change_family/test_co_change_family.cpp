@@ -35,6 +35,7 @@
 #include <string>
 
 #include <gtest/gtest.h>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_SOURCE_DIR
 #error "ANTS_SOURCE_DIR compile definition required"
@@ -54,10 +55,6 @@ ANTS_TEST_SCOPE();
 using namespace CoChangeFamily;
 
 namespace {
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 QStringList words(const char *s) { return splitWords(QString::fromLatin1(s)); }
 
@@ -372,8 +369,8 @@ TEST(CoChangeFamily, RefusalCodes) {
     const std::string body =
         ants_test::slurpFunctionBody(rc, "RemoteControl::cmdCoChangeFamily");
     ASSERT_FALSE(body.empty()) << "cmdCoChangeFamily not found in any RC TU";
-    EXPECT_TRUE(has(body, "bad_args"));
-    EXPECT_TRUE(has(body, "rg_failed"));
+    EXPECT_TRUE(ants_test::contains(body, "bad_args"));
+    EXPECT_TRUE(ants_test::contains(body, "rg_failed"));
 
     // Both gates through the handler: the all-stopword one and the charset one.
     QTemporaryDir tmp;
@@ -394,46 +391,46 @@ TEST(CoChangeFamily, SeamTuHasNoChromeSymbols) {
         ants_test::slurpFile(ANTS_SOURCE_DIR "/src/cochangefamily.cpp"));
     ASSERT_FALSE(seam.empty());
 
-    EXPECT_FALSE(has(seam, "RemoteControl"));
-    EXPECT_FALSE(has(seam, "MainWindow"));
-    EXPECT_FALSE(has(seam, "ClaudeIntegration"));
-    EXPECT_FALSE(has(seam, "QProcess"));
-    EXPECT_FALSE(has(seam, "QWidget"));
+    EXPECT_FALSE(ants_test::contains(seam, "RemoteControl"));
+    EXPECT_FALSE(ants_test::contains(seam, "MainWindow"));
+    EXPECT_FALSE(ants_test::contains(seam, "ClaudeIntegration"));
+    EXPECT_FALSE(ants_test::contains(seam, "QProcess"));
+    EXPECT_FALSE(ants_test::contains(seam, "QWidget"));
 }
 
 // INV-11 — registration, contract table and schema opt-ins.
 TEST(CoChangeFamily, RegistrationAndSchema) {
     const std::string mw = ants_test::slurpMainWindow();
     ASSERT_FALSE(mw.empty());
-    EXPECT_TRUE(has(mw, "registerToolProvider(\"co_change_family\""));
+    EXPECT_TRUE(ants_test::contains(mw, "registerToolProvider(\"co_change_family\""));
 
     const std::string ci = ants_test::slurpClaudeIntegration();
     ASSERT_FALSE(ci.empty());
-    EXPECT_TRUE(has(ci, "\"co_change_family\""));
+    EXPECT_TRUE(ants_test::contains(ci, "\"co_change_family\""));
 
     const std::string desc =
         ants_test::mcpToolDescriptor(ci, "co_change_family");
     ASSERT_FALSE(desc.empty()) << "no tools/list descriptor";
     const std::string flat = ants_test::squashWhitespace(desc);
-    EXPECT_TRUE(has(flat, "\"object\""));
-    EXPECT_TRUE(has(flat, "makeEtagMatchProp()"));
-    EXPECT_TRUE(has(flat, "makeFieldsProp()"));
-    EXPECT_TRUE(has(flat, "\"stem\""));
-    EXPECT_TRUE(has(flat, "\"stems\""));
-    EXPECT_TRUE(has(flat, "\"min_run\""));
-    EXPECT_TRUE(has(flat, "\"max_sites\""));
+    EXPECT_TRUE(ants_test::contains(flat, "\"object\""));
+    EXPECT_TRUE(ants_test::contains(flat, "makeEtagMatchProp()"));
+    EXPECT_TRUE(ants_test::contains(flat, "makeFieldsProp()"));
+    EXPECT_TRUE(ants_test::contains(flat, "\"stem\""));
+    EXPECT_TRUE(ants_test::contains(flat, "\"stems\""));
+    EXPECT_TRUE(ants_test::contains(flat, "\"min_run\""));
+    EXPECT_TRUE(ants_test::contains(flat, "\"max_sites\""));
 
     // Contract table + the two opt-in predicates name the verb.
     const std::string ciFlat = ants_test::squashWhitespace(ci);
-    EXPECT_TRUE(has(ciFlat, "co_change_family"));
+    EXPECT_TRUE(ants_test::contains(ciFlat, "co_change_family"));
     const std::string contract =
         ants_test::slurpFunctionBody(ci, "ClaudeIntegration::callerCwdContractFor");
     ASSERT_FALSE(contract.empty());
-    EXPECT_TRUE(has(contract, "co_change_family"));
+    EXPECT_TRUE(ants_test::contains(contract, "co_change_family"));
     const std::string etag =
         ants_test::slurpFunctionBody(ci, "ClaudeIntegration::isEtagSupportedTool");
     ASSERT_FALSE(etag.empty());
-    EXPECT_TRUE(has(etag, "QStringLiteral(\"co_change_family\")"));
+    EXPECT_TRUE(ants_test::contains(etag, "QStringLiteral(\"co_change_family\")"));
     EXPECT_TRUE(mcp::isDefaultCompactTool(QStringLiteral("co_change_family")));
 }
 
@@ -493,10 +490,10 @@ TEST(CoChangeFamily, ScanIgnoresDeclaredSourceRoots) {
     // The whole point of the divergence from find_sources: a config key's
     // docs/ and CLAUDE.md mentions are co-change sites, so the handler must
     // not narrow the walk to the declared roots.
-    EXPECT_FALSE(has(body, "ProjectSettings"));
-    EXPECT_FALSE(has(body, "sourceRoots"));
-    EXPECT_FALSE(has(body, "testRoots"));
-    EXPECT_FALSE(has(body, "collectCandidates"));
+    EXPECT_FALSE(ants_test::contains(body, "ProjectSettings"));
+    EXPECT_FALSE(ants_test::contains(body, "sourceRoots"));
+    EXPECT_FALSE(ants_test::contains(body, "testRoots"));
+    EXPECT_FALSE(ants_test::contains(body, "collectCandidates"));
 }
 
 // ANTS-5066 — Site::text clipping must cost O(line_length), not

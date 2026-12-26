@@ -7,6 +7,7 @@
 
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <gtest/gtest.h>
 
@@ -55,10 +56,7 @@ void removeMatching(QDir dir, const QString &stem) {
 }
 
 QString source(const char *rel) {
-    QFile f(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
-            + QStringLiteral("/../../../src/") + QString::fromLatin1(rel));
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath() + QStringLiteral("/../../../src/") + QString::fromLatin1(rel));
 }
 
 QString body(const QString &src, const QString &signature) {

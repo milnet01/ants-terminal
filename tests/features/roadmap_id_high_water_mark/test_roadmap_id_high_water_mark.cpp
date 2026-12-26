@@ -3,6 +3,7 @@
 // spec.md; the rules are roadmap-format.md § 3.5.1's.
 
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -85,20 +86,7 @@ QByteArray renderedRoadmap(const QString &markLine, const QString &extra = QStri
     return s.toUtf8();
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false;
-    return f.write(body) == body.size();
-}
-
-QString readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly))
-        return QString();
-    return QString::fromUtf8(f.readAll());
-}
+using ants_test::writeFile;
 
 QStringList markLines(const QString &text) {
     QStringList out;
@@ -303,7 +291,7 @@ TEST(RoadmapIdHighWaterMark, Inv3RenderWritesTheMarkUnderTheNotice) {
     Seeded s;
     ASSERT_TRUE(seed(s));
     ASSERT_TRUE(renderTo(*s.store, s.pid, s.root));
-    const QString first = readAll(s.root + QStringLiteral("/ROADMAP.md"));
+    const QString first = ants_test::slurpQString(s.root + QStringLiteral("/ROADMAP.md"));
     const QStringList lines = first.split(QLatin1Char('\n'));
     ASSERT_GE(lines.size(), 3);
     EXPECT_TRUE(lines.at(1).contains(QLatin1String("Generated from the Ants Terminal")))
@@ -311,7 +299,7 @@ TEST(RoadmapIdHighWaterMark, Inv3RenderWritesTheMarkUnderTheNotice) {
     EXPECT_EQ(lines.at(2), seededLine()) << first.left(400).toStdString();
 
     ASSERT_TRUE(renderTo(*s.store, s.pid, s.root));
-    EXPECT_EQ(readAll(s.root + QStringLiteral("/ROADMAP.md")), first)
+    EXPECT_EQ(ants_test::slurpQString(s.root + QStringLiteral("/ROADMAP.md")), first)
         << "two renders of one store must write the same bytes";
 }
 
@@ -333,7 +321,7 @@ TEST(RoadmapIdHighWaterMark, Inv4ReMigrationKeepsOneMark) {
     const auto out = loadPlan(*s.store, plan, s.root, false);
     ASSERT_TRUE(out.ok) << out.error.toStdString();
     ASSERT_TRUE(renderTo(*s.store, s.pid, s.root));
-    EXPECT_EQ(markLines(readAll(s.root + QStringLiteral("/ROADMAP.md"))),
+    EXPECT_EQ(markLines(ants_test::slurpQString(s.root + QStringLiteral("/ROADMAP.md"))),
               QStringList{seededLine()});
 }
 

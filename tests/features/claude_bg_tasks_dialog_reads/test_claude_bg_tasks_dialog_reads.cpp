@@ -18,13 +18,12 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 QString dialogSource() {
-    QFile f(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
-            + QStringLiteral("/../../../src/claudebgtasksdialog.cpp"));
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath() + QStringLiteral("/../../../src/claudebgtasksdialog.cpp"));
 }
 
 QString functionBody(const QString &src, const QString &signature) {

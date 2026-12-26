@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QDir>
 #include <QFile>
@@ -38,20 +39,7 @@ public:
     using AuditDialog::allowlisted;
 };
 
-bool writeFile(const QString &path, const QString &body) {
-    QFileInfo fi(path);
-    QDir().mkpath(fi.absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    f.write(body.toUtf8());
-    return true;
-}
-
-QString readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
+using ants_test::writeFile;
 
 DebtSweepEngine::Finding mkDebt(const QString &cat, const QString &detector,
                                 const QString &file, int line,
@@ -91,7 +79,7 @@ TEST(DebtSweepDialog, INVD2_DebtFixInlineDeletesLine) {
     const auto d = mkDebt("code_drift", "orphan_q_unused", "src/foo.cpp", 2,
                           "orphan Q_UNUSED(stale)", true);
     EXPECT_TRUE(dlg.debtFixInline(d));
-    const QString body = readFile(root + "/src/foo.cpp");
+    const QString body = ants_test::slurpQString(root + "/src/foo.cpp");
     EXPECT_EQ(body.count(QLatin1Char('\n')), 3) << "the marker's line was not removed";
     EXPECT_FALSE(body.contains(QStringLiteral("Q_UNUSED(stale)"))) << body.toStdString();
 }
@@ -113,9 +101,9 @@ TEST(DebtSweepDialog, INVD3_DebtDeferToRoadmap) {
     };
 
     ASSERT_TRUE(dlg.debtDeferToRoadmap(deferred, heading));
-    EXPECT_EQ(readFile(root + "/.roadmap-counter").trimmed().toStdString(), "3002");
+    EXPECT_EQ(ants_test::slurpQString(root + "/.roadmap-counter").trimmed().toStdString(), "3002");
 
-    const QString rm = readFile(root + "/ROADMAP.md");
+    const QString rm = ants_test::slurpQString(root + "/ROADMAP.md");
     EXPECT_TRUE(rm.contains(QStringLiteral("### 🧹 Debt-sweep fold-in (")))
         << rm.toStdString();
     EXPECT_TRUE(rm.contains(QStringLiteral("[ANTS-3001]"))) << rm.toStdString();
@@ -128,8 +116,8 @@ TEST(DebtSweepDialog, INVD3_DebtDeferToRoadmap) {
 
     // Wrong heading: false return, both files untouched (no ID leak).
     EXPECT_FALSE(dlg.debtDeferToRoadmap(deferred, QStringLiteral("## nope")));
-    EXPECT_EQ(readFile(root + "/ROADMAP.md"), rm);
-    EXPECT_EQ(readFile(root + "/.roadmap-counter").trimmed().toStdString(), "3002");
+    EXPECT_EQ(ants_test::slurpQString(root + "/ROADMAP.md"), rm);
+    EXPECT_EQ(ants_test::slurpQString(root + "/.roadmap-counter").trimmed().toStdString(), "3002");
 }
 
 // INV-D4 — allow writes a matching allowlist entry; reload makes it match.

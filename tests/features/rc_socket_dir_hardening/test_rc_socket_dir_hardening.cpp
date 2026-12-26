@@ -53,7 +53,12 @@ int dirMode(const QString &path) {
 
 // ---- Engine tests --------------------------------------------------
 
-void testEngine() {
+// ---- Wiring tests (source-grep) -----------------------------------
+
+}  // namespace
+
+TEST(RcSocketDirHardening, SD1HappyPath) {
+    expect_reset();
     // SD-1 happy path — call on a non-existent path; helper creates
     // it 0700, owned by us, ISDIR.
     {
@@ -67,7 +72,11 @@ void testEngine() {
                (std::string("SD-1 dir mode 0700, got 0")
                 + std::to_string(dirMode(target))).c_str());
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcSocketDirHardening, SD2Idempotent) {
+    expect_reset();
     // SD-2 idempotent — second call on the same path returns true,
     // no recreation needed.
     {
@@ -84,7 +93,11 @@ void testEngine() {
         expect(QFile::exists(target + QStringLiteral("/marker")),
                "SD-2 idempotent — marker survives");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcSocketDirHardening, SD3SymlinkReject) {
+    expect_reset();
     // SD-3 symlink reject — pre-create as a symlink (even one
     // pointing to a valid dir) → helper rejects.
     {
@@ -101,7 +114,11 @@ void testEngine() {
         const bool ok = ensureSocketDir(symlinkTarget);
         expect(!ok, "SD-3 symlink rejected (even pointing to valid dir)");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcSocketDirHardening, SD4WrongModeReject) {
+    expect_reset();
     // SD-4 wrong-mode reject — pre-create 0755 → reject.
     {
         QTemporaryDir tmp;
@@ -112,27 +129,23 @@ void testEngine() {
         const bool ok = ensureSocketDir(target);
         expect(!ok, "SD-4 mode-0755 rejected");
     }
-
-    // SD-5 (skipped — different-UID reject requires CAP_CHOWN to
-    //       fixture; WI-5 scrapes the st_uid checks).
-
-    // SD-6 (folded into WI-2 source-grep — the path-format invariant
-    //       doesn't justify dragging remotecontrol.cpp.o into the
-    //       link line of test_core).
+    EXPECT_EQ(0, expect_finish());
 }
 
-// ---- Wiring tests (source-grep) -----------------------------------
-
-void testWiring() {
-    const std::string rc = ants_test::slurpRemoteControl();
+TEST(RcSocketDirHardening, WI1EnsureSocketDirDefinedSecureioH) {
+    expect_reset();
     const std::string secio = ants_test::slurpFile(SRC_SECUREIO_H_PATH);
-
     // WI-1 — ensureSocketDir defined in secureio.h.
     {
         expect(secio.find("ensureSocketDir") != std::string::npos,
                "WI-1 ensureSocketDir defined in secureio.h");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcSocketDirHardening, WI2DefaultSocketPathFallbackUsesTmpAntsUid) {
+    expect_reset();
+    const std::string rc = ants_test::slurpRemoteControl();
     // WI-2 — defaultSocketPath fallback uses /tmp/ants-<uid>/ form,
     // not the old /tmp/ants-terminal-<uid>.sock form.
     {
@@ -141,7 +154,12 @@ void testWiring() {
         expect(rc.find("/tmp/ants-terminal-%1.sock") == std::string::npos,
                "WI-2b old /tmp/ants-terminal-<uid>.sock format removed");
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcSocketDirHardening, WI3StartCallsEnsureSocketDirSocketContainingDirectory) {
+    expect_reset();
+    const std::string rc = ants_test::slurpRemoteControl();
     // WI-3 — start() calls ensureSocketDir on the socket-containing
     // directory before listen().
     {
@@ -155,7 +173,12 @@ void testWiring() {
                    "WI-3 start() calls ensureSocketDir before listen");
         }
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(RcSocketDirHardening, WI5BothArmsRefuseDirectoryAnotherUser) {
+    expect_reset();
+    const std::string secio = ants_test::slurpFile(SRC_SECUREIO_H_PATH);
     // WI-4 — ensureSocketDir creates atomically with ::mkdir(…, 0700).
     // WI-5 (INV-3) — both its arms refuse a directory another user owns; a
     // test cannot fixture that without CAP_CHOWN, so the check is scraped.
@@ -171,15 +194,5 @@ void testWiring() {
                    body, "if (st.st_uid != ::getuid()) return false;") == 2,
                "WI-5 ensureSocketDir refuses a foreign owner in both arms");
     }
+    EXPECT_EQ(0, expect_finish());
 }
-
-int runMain() {
-    expect_reset();
-    testEngine();
-    testWiring();
-    return expect_finish();
-}
-
-}  // namespace
-
-TEST(RcSocketDirHardening, Main) { ASSERT_EQ(0, runMain()); }

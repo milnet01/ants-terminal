@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QDir>
 #include <QFile>
@@ -771,10 +772,7 @@ TEST(McpPathAnchor, MissingLeafUnderSymlinkedAncestorRejects) {
 // symlinked directory that leads out, an outside path given directly, and a
 // FIFO inside the root are all refused, and each leaves the QFile closed.
 namespace {
-bool writeFile(const QString &path, const QByteArray &bytes) {
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
-}
+using ants_test::writeFile;
 }  // namespace
 
 TEST(McpPathAnchor, OpenInsideProjectJudgesTheOpenedFile) {

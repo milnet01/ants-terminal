@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <QDir>
 #include <QFile>
@@ -96,14 +97,7 @@ QString baselinePath(const QString &root) {
     return root + QStringLiteral("/.audit_cache/baseline-findings.json");
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    f.write(body);
-    f.close();
-    return true;
-}
+using ants_test::writeFile;
 
 QJsonObject mk(const QString &file, int line, const QString &rule,
                const QString &msg) {

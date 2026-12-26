@@ -3,6 +3,7 @@
 // Source-scrape: MainWindow and TerminalWidget both need a live PTY.
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <gtest/gtest.h>
 
@@ -17,9 +18,7 @@
 
 namespace {
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 std::string mainWindow() {
     return ants_test::stripComments(ants_test::slurpMainWindow());

@@ -29,21 +29,13 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 ANTS_TEST_SCOPE();
 
 namespace {
 
 
-
-QString slurp(const QString &path) {
-    QFile f(path);
-    // ANTS-2060 — return empty (not std::exit, which would abort the whole
-    // shared gtest bundle); a missing source then fails just this test.
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-    return QString::fromUtf8(f.readAll());
-}
 
 // Strip // line comments so the I3 grep doesn't false-positive on
 // narrative documentation that talks about startShell / shellCommand.
@@ -62,7 +54,7 @@ QString stripLineComments(const QString &src) {
 }
 
 void checkI1() {
-    const QString hdr = slurp(QStringLiteral(SRC_TERMINALWIDGET_H_PATH));
+    const QString hdr = ants_test::slurpQString(QStringLiteral(SRC_TERMINALWIDGET_H_PATH));
     const QString code = stripLineComments(hdr);
     // Canonical form: two parameters, both `const QString &`, in this order.
     // Both within the one declaration: `const QString &shellTitle` elsewhere
@@ -75,7 +67,7 @@ void checkI1() {
 }
 
 void checkI2() {
-    const QString src = slurp(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
+    const QString src = ants_test::slurpQString(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
     // Find the invokeMethod call that launches VtStream::start. The
     // canonical shape is multi-line; concatenate neighbouring lines
     // into one string for regex-free substring matching.

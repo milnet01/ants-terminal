@@ -18,18 +18,13 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_SOURCE_DIR
 #error "ANTS_SOURCE_DIR compile definition required"
 #endif
 
 ANTS_TEST_SCOPE();
-
-namespace {
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-}  // namespace
 
 // INV-1 — a shape query locates a func, and `include_bodies` returns its full
 // definition, through the verb's own signature-to-symbol parse.
@@ -73,11 +68,11 @@ TEST(SimilarCodeBodies, VerbAndSchemaWiring) {
     const std::string rc = ants_test::stripComments(ants_test::slurpFunctionBody(
         ants_test::slurpRemoteControl(), "RemoteControl::cmdSimilarCode("));
     const std::string ci = ants_test::slurpClaudeIntegration();
-    EXPECT_TRUE(has(rc, "include_bodies"));
-    EXPECT_TRUE(has(rc, "ReadRegion::extract"));
-    EXPECT_TRUE(has(rc, "scSymbolFromSignature"));
-    EXPECT_TRUE(has(rc, "body_unavailable"));
-    EXPECT_TRUE(has(ci, "include_bodies"));   // advertised in the similar_code schema
+    EXPECT_TRUE(ants_test::contains(rc, "include_bodies"));
+    EXPECT_TRUE(ants_test::contains(rc, "ReadRegion::extract"));
+    EXPECT_TRUE(ants_test::contains(rc, "scSymbolFromSignature"));
+    EXPECT_TRUE(ants_test::contains(rc, "body_unavailable"));
+    EXPECT_TRUE(ants_test::contains(ci, "include_bodies"));   // advertised in the similar_code schema
 }
 
 // INV-3 (ANTS-6642) — a name the file defines twice gives `body_unavailable`,

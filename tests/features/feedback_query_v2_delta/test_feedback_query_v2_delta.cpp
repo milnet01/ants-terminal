@@ -22,6 +22,7 @@
 #include <sstream>
 #include <string>
 #include "../../_support/srcgrep.h"  // ANTS-3833 — slurpRemoteControl
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -85,15 +86,6 @@ const char *kV1 =
     "- **What:** a new gap.\n";
 
 QString v1() { return QString::fromUtf8(kV1); }
-
-bool writeStr(const QString &path, const QString &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const QByteArray u = body.toUtf8();
-    const bool ok = (f.write(u) == u.size());
-    f.close();
-    return ok;
-}
 
 }  // namespace
 
@@ -356,7 +348,7 @@ TEST(FeedbackV2Delta, ReadPurity) {
 TEST(FeedbackV2Delta, LiveEnvelope) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = dir.path() + "/TEST_Ants_MCP_Feedback.md";
-    ASSERT_TRUE(writeStr(p, v2()));
+    ASSERT_TRUE(ants_test::writeFile(p, v2()));
     RemoteControl rc(nullptr);
     QJsonObject req;
     req["path"] = p;
@@ -394,7 +386,7 @@ TEST(FeedbackV2Delta, Ants4702ReportsAnUnknownFormatVersion) {
                  QStringLiteral("ants-mcp-feedback: 4"));
     ASSERT_TRUE(body.contains(QStringLiteral("ants-mcp-feedback: 4")))
         << "precondition: the marker was not rewritten, so this asserts nothing";
-    ASSERT_TRUE(writeStr(p, body));
+    ASSERT_TRUE(ants_test::writeFile(p, body));
 
     RemoteControl rc(nullptr);
     QJsonObject req;
@@ -423,7 +415,7 @@ TEST(FeedbackV2Delta, Ants4702ReportsAnUnknownFormatVersion) {
 TEST(FeedbackV2Delta, Ants4702KnownVersionIsQuiet) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = dir.path() + "/TEST_Ants_MCP_Feedback.md";
-    ASSERT_TRUE(writeStr(p, v2()));
+    ASSERT_TRUE(ants_test::writeFile(p, v2()));
     RemoteControl rc(nullptr);
     QJsonObject req;
     req["path"] = p;
@@ -440,7 +432,7 @@ TEST(FeedbackV2Delta, Ants4702KnownVersionIsQuiet) {
 TEST(FeedbackV2Delta, LiveV1Envelope) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = dir.path() + "/TEST_Ants_MCP_Feedback.md";
-    ASSERT_TRUE(writeStr(p, v1()));
+    ASSERT_TRUE(ants_test::writeFile(p, v1()));
     RemoteControl rc(nullptr);
     QJsonObject req;
     req["path"] = p;

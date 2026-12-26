@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #ifndef SRC_SECUREIO_H_PATH
 #  error "SRC_SECUREIO_H_PATH compile definition required"
 #endif
@@ -38,20 +39,13 @@ namespace {
 
 
 
-bool contains(const std::string &h, const std::string &n) {
-    return h.find(n) != std::string::npos;
-}
+using ants_test::contains;
 
 }  // namespace
 
-static int runMain() {
+TEST(SecureioConfigbackupSplit, I1SecureioHHasPermsHelpersBut) {
     expect_reset();
     const std::string secureio  = ants_test::slurpFile(SRC_SECUREIO_H_PATH);
-    const std::string backup    = ants_test::slurpFile(SRC_CONFIGBACKUP_H_PATH);
-    const std::string config    = ants_test::slurpFile(SRC_CONFIG_CPP_PATH);
-    const std::string allowlist = ants_test::slurpFile(SRC_CLAUDEALLOWLIST_CPP_PATH);
-    const std::string settings  = ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH);
-
     // I1 — secureio.h has perms helpers but NOT rotation / lock.
     expect(contains(secureio, "setOwnerOnlyPerms(QFileDevice &f)"),
            "I1/secureio-defines-setOwnerOnlyPerms-fd-overload");
@@ -63,7 +57,12 @@ static int runMain() {
     expect(!contains(secureio, "class ConfigWriteLock"),
            "I1/secureio-does-NOT-define-ConfigWriteLock",
            "ConfigWriteLock leaked back into secureio.h");
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(SecureioConfigbackupSplit, I2ConfigbackupHOwnsRotationLockNon) {
+    expect_reset();
+    const std::string backup    = ants_test::slurpFile(SRC_CONFIGBACKUP_H_PATH);
     // I2 — configbackup.h owns rotation + lock + non-copyable lock.
     expect(contains(backup, "rotateCorruptFileAside"),
            "I2/configbackup-defines-rotation");
@@ -83,7 +82,14 @@ static int runMain() {
     expect(contains(dtor, "::flock(m_fd, LOCK_UN)")
                && contains(dtor, "::close(m_fd)"),
            "I2/ConfigWriteLock-destructor-releases-the-fd");
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(SecureioConfigbackupSplit, I3EveryRotationCallerIncludesConfigbackupH) {
+    expect_reset();
+    const std::string config    = ants_test::slurpFile(SRC_CONFIG_CPP_PATH);
+    const std::string allowlist = ants_test::slurpFile(SRC_CLAUDEALLOWLIST_CPP_PATH);
+    const std::string settings  = ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH);
     // I3 — every rotation caller includes configbackup.h.
     expect(contains(config, "#include \"configbackup.h\""),
            "I3/config.cpp-includes-configbackup");
@@ -105,7 +111,14 @@ static int runMain() {
         expect(contains(text, "#include \"configbackup.h\""), name.c_str());
     }
     expect(callers >= 3, "I3/rotation-callers-were-found");
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(SecureioConfigbackupSplit, I4PermsHelperCallersRetainSecureioH) {
+    expect_reset();
+    const std::string config    = ants_test::slurpFile(SRC_CONFIG_CPP_PATH);
+    const std::string allowlist = ants_test::slurpFile(SRC_CLAUDEALLOWLIST_CPP_PATH);
+    const std::string settings  = ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH);
     // I4 — perms-helper callers retain the secureio.h include. Each
     // of these files calls setOwnerOnlyPerms (config.cpp + allowlist
     // do; settingsdialog also does after the 0.7.31 chmod hardening).
@@ -115,10 +128,5 @@ static int runMain() {
            "I4/claudeallowlist.cpp-still-includes-secureio");
     expect(contains(settings, "#include \"secureio.h\""),
            "I4/settingsdialog.cpp-still-includes-secureio");
-
-    return expect_finish();
-}
-
-TEST(SecureioConfigbackupSplit, Main) {
-    ASSERT_EQ(0, runMain());
+    EXPECT_EQ(0, expect_finish());
 }

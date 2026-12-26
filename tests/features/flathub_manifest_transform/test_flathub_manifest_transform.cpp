@@ -18,21 +18,14 @@
 
 #include <gtest/gtest.h>
 #include <QTemporaryDir>
+
+#include "../../_support/testfiles.h"
 #ifndef TRANSFORMER_PATH
 #error "TRANSFORMER_PATH compile definition required"
 #endif
 #ifndef DEV_MANIFEST_PATH
 #error "DEV_MANIFEST_PATH compile definition required"
 #endif
-
-// Whole-file read; empty string when the path cannot be opened, which the
-// caller reports as its own failure rather than silently passing.
-static std::string readFile(const char *path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return {};
-    return std::string(std::istreambuf_iterator<char>(in),
-                       std::istreambuf_iterator<char>());
-}
 
 // The sha256 value of the `lua` module's archive source, taken from a
 // manifest's text. Scoped to that module: the search starts at
@@ -147,7 +140,7 @@ static int runMain() {
     // names: a transformer that rewrote the hash would be caught only when
     // it happened to rewrite it to something other than one fixed constant.
     {
-        const std::string devSha = luaSha256(readFile(DEV_MANIFEST_PATH));
+        const std::string devSha = luaSha256(ants_test::slurpFile(DEV_MANIFEST_PATH));
         if (devSha.empty()) {
             fail("INV-3: no `sha256:` under the dev manifest's lua module");
         } else if (!has("sha256: " + devSha)) {
@@ -155,7 +148,7 @@ static int runMain() {
         }
     }
     {
-        const std::string devLua = luaBlock(readFile(DEV_MANIFEST_PATH));
+        const std::string devLua = luaBlock(ants_test::slurpFile(DEV_MANIFEST_PATH));
         if (devLua.empty() || luaBlock(out) != devLua) {
             fail("INV-3: the lua module must be byte-identical to the dev manifest's");
         }
@@ -264,7 +257,6 @@ static int runMain() {
             "flathub_manifest_transform: %d assertion(s) failed\n", failures);
         return 1;
     }
-    std::fprintf(stdout, "flathub_manifest_transform: all invariants passed\n");
     return 0;
 }
 

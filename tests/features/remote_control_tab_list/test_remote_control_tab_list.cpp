@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #ifndef SRC_REMOTECONTROL_H_PATH
 #error "SRC_REMOTECONTROL_H_PATH compile definition required"
 #endif
@@ -29,9 +30,7 @@
 namespace {
 
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 int fail(const char *label, const char *why) {
     ADD_FAILURE_AT(__FILE__, __LINE__) << "[" << label << "] " << why;

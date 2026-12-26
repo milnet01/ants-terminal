@@ -16,6 +16,8 @@
 #include <QStringLiteral>
 #include <QTemporaryDir>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 // Minimal ants-v1 roadmap with one real bullet so RoadmapIndex finds
@@ -30,19 +32,7 @@ const char *kRoadmap =
     "\n"
     "- \xF0\x9F\x93\x8B [ANTS-0099] **Seed bullet.** Kind: chore.\n";
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 QString roadmapPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));
@@ -90,10 +80,10 @@ TEST(McpRoadmapLogAtomicity, Inv1HappyPathAppends) {
         << "happy-path append should succeed";
     EXPECT_EQ(resp.value(QStringLiteral("id")).toString(),
               QStringLiteral("ANTS-0101"));
-    EXPECT_EQ(readFile(counterPath(tmp.path())).trimmed(),
+    EXPECT_EQ(ants_test::slurpBytes(counterPath(tmp.path())).trimmed(),
               QByteArray("101"))
         << "counter must advance to the new id on success";
-    const QByteArray roadmap = readFile(roadmapPath(tmp.path()));
+    const QByteArray roadmap = ants_test::slurpBytes(roadmapPath(tmp.path()));
     EXPECT_TRUE(roadmap.contains("ANTS-0101"))
         << "new bullet must be spliced into ROADMAP.md";
     EXPECT_TRUE(roadmap.contains("Atomicity probe bullet."));
@@ -115,7 +105,7 @@ TEST(McpRoadmapLogAtomicity, Inv2CounterFailureKeepsCounter) {
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("counter_write_failed"));
-    EXPECT_EQ(readFile(counterPath(tmp.path())).trimmed(),
+    EXPECT_EQ(ants_test::slurpBytes(counterPath(tmp.path())).trimmed(),
               QByteArray("100"))
         << "counter must NOT advance when its commit fails — otherwise "
            "the next allocation reuses the id";
@@ -127,14 +117,14 @@ TEST(McpRoadmapLogAtomicity, Inv3RoadmapRolledBack) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(seedProject(tmp.path(), QStringLiteral("100")));
-    const QByteArray before = readFile(roadmapPath(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(tmp.path()));
 
     RemoteControl rc(nullptr);
     RemoteControl::setForceCounterCommitFailForTest(true);
     (void)rc.cmdRoadmapLogAppendForTest(appendReq(tmp.path()));
     RemoteControl::setForceCounterCommitFailForTest(false);
 
-    const QByteArray after = readFile(roadmapPath(tmp.path()));
+    const QByteArray after = ants_test::slurpBytes(roadmapPath(tmp.path()));
     EXPECT_FALSE(after.contains("ANTS-0101"))
         << "rolled-back ROADMAP.md must not contain the new id";
     EXPECT_FALSE(after.contains("Atomicity probe bullet."));

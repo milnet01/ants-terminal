@@ -8,36 +8,21 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 
 namespace {
-
-QString readText(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
 
 QString mainwindowSource() { return QString::fromStdString(ants_test::slurpMainWindow()); }
 
 QString trackerSource() {
     const QDir src = QDir(QStringLiteral(SRC_DIR));
-    return readText(src.filePath(QStringLiteral("kwinpositiontracker.cpp")));
+    return ants_test::slurpQString(src.filePath(QStringLiteral("kwinpositiontracker.cpp")));
 }
 
 QString functionBody(const QString &src, const QString &signature) {
-    const int start = src.indexOf(signature);
-    if (start < 0) return QString();
-    const int brace = src.indexOf(QChar('{'), start);
-    if (brace < 0) return QString();
-    int depth = 1;
-    int i = brace + 1;
-    while (i < src.size() && depth > 0) {
-        if (src.at(i) == QChar('{')) ++depth;
-        else if (src.at(i) == QChar('}')) --depth;
-        ++i;
-    }
-    return src.mid(brace, i - brace);
+    return QString::fromStdString(
+        ants_test::slurpFunctionBody(src.toStdString(), signature.toStdString()));
 }
 
 }  // namespace
