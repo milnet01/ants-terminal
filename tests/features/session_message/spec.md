@@ -108,6 +108,9 @@ sleeping or faking a clock.
   `subject` and `body` before storing. The reply names matched parameters
   in `scrubbed_params` and other removed text in `removed_fragments`.
   *Test:* `Ants5412SendScrubsLeakedToolMarkup`.
+- **Snooze and lapse** (ANTS-6758) — the design contract's INV-17, INV-18 and
+  INV-19, § 2.8. *Test:* the four `Ants6758` cases. The store cases put a time
+  in 2001 or 2999, because the reads use SQLite's clock.
 
 ## Also asserted, and not from the design contract's invariant list
 

@@ -1187,7 +1187,14 @@ public:
         QString createdAt;
         QString body;
         QString ackedAt;      // empty ⇒ unread. § 2.3: two states, one column.
+        QString snoozedUntil; // ANTS-6758: empty ⇒ never snoozed
+        QString expiresAt;    // ANTS-6758: empty ⇒ never lapses
     };
+
+    // ANTS-6758 (§ 2.8) — a send's `expiresAt` is when an unacked, unsnoozed
+    // copy stops counting; empty means never. Unlike the writes, the reads
+    // below compare against SQLite's own clock, so what is waiting is decided
+    // in one place; a test gives a row a past or a far future time instead.
 
     // On refusal these return false and set *code to the `mcp-error-codes.md`
     // code the verb surfaces verbatim — `unknown_project`, `inbox_full`,
@@ -1198,7 +1205,8 @@ public:
                      const QString &body, const QString &fromSession,
                      const QString &createdAt, qint64 *messageId,
                      QString *code, QString *error = nullptr,
-                     QString *aliasOf = nullptr);
+                     QString *aliasOf = nullptr,
+                     const QString &expiresAt = QString());
 
     // ANTS-6720 — sendMessage(), except that an UNACKED message from the same
     // sender to the same project with the identical body is answered instead
@@ -1209,7 +1217,8 @@ public:
                             const QString &body, const QString &fromSession,
                             const QString &createdAt, qint64 *messageId,
                             bool *deduplicated, QString *code,
-                            QString *error = nullptr, QString *aliasOf = nullptr);
+                            QString *error = nullptr, QString *aliasOf = nullptr,
+                            const QString &expiresAt = QString());
 
     // ANTS-6720 — the newest unacked message from `fromProjectId` to
     // `toProjectId` whose body is exactly `body`: its id, 0 when there is none,
@@ -1235,7 +1244,8 @@ public:
                           const QString &fromSession, const QString &createdAt,
                           bool includeSelf, bool dryRun,
                           QVector<BroadcastOutcome> *outcomes, QString *code,
-                          QString *error = nullptr);
+                          QString *error = nullptr,
+                          const QString &expiresAt = QString());
 
     // ANTS-5700 — `to` as a list: one ordinary message per named project, in
     // the order given, a repeated slug sent once. An unregistered slug lands
@@ -1246,9 +1256,12 @@ public:
                     const QString &body, const QString &fromSession,
                     const QString &createdAt, bool dryRun,
                     QVector<BroadcastOutcome> *outcomes, QString *code,
-                    QString *error = nullptr);
+                    QString *error = nullptr,
+                    const QString &expiresAt = QString());
 
-    // `limit <= 0` returns every row. Ordered newest first.
+    // `limit <= 0` returns every row. Ordered newest first. Without
+    // `includeAcked`, and in *unackedOut, only WAITING mail: not acked, not
+    // lapsed, not snoozed. `includeAcked` returns every row there is.
     bool inboxFor(qint64 projectId, bool includeAcked, int limit, int offset,
                   QVector<Message> *out, int *unackedOut,
                   QString *error = nullptr) const;
@@ -1266,6 +1279,8 @@ public:
         QString createdAt;
         QString preview;      // the body's first kMailPreviewChars characters
         QString ackedAt;      // empty ⇒ not acked
+        QString snoozedUntil; // the reader put it off until then
+        QString expiresAt;
     };
     static constexpr int kMailPreviewChars = 120;
 
@@ -1288,6 +1303,15 @@ public:
     bool ackMessage(qint64 projectId, qint64 messageId, const QString &ackedAt,
                     bool *alreadyAcked, QString *code, QString *error = nullptr);
 
+    // ANTS-6758 (§ 2.8) — hides one message from the waiting mail until
+    // `until`, and stops it lapsing. A second snooze moves the time; a time
+    // already past brings the message back. An acked message is left alone and
+    // reported in *alreadyAcked. Refusals as ackMessage.
+    bool snoozeMessage(qint64 projectId, qint64 messageId, const QString &until,
+                       bool *alreadyAcked, QString *code, QString *error = nullptr);
+    // How many messages are snoozed now; nullopt on a query failure.
+    std::optional<int> snoozedCount(qint64 projectId, QString *error = nullptr) const;
+
     // § 2.4 — what session_orient's `mail_pending` block needs, and ONLY that:
     // the unacked count and the distinct senders. Two aggregate queries, no row
     // bodies — an orientation call runs on every session start, and loading up
@@ -1301,7 +1325,8 @@ public:
     // § 2.6 — deletes acked mail in THIS project's inbox whose `acked_at` is
     // strictly before `cutoff`. Unacked mail is spared at any age: an old
     // unread message means nobody has picked that project up, which is exactly
-    // when it still matters. Returns the row count, or -1 on error.
+    // when it still matters. ANTS-6758 — mail that lapsed before `cutoff` goes
+    // too. Returns the row count, or -1 on error.
     int pruneAckedMail(qint64 projectId, const QString &cutoff,
                        QString *error = nullptr);
 
@@ -1475,7 +1500,8 @@ private:
     // ANTS-6720 — the one send path; sendMessage() is it with dedupe off.
     bool sendMessageImpl(qint64 fromProjectId, const QString &toSlug,
                          const QString &body, const QString &fromSession,
-                         const QString &createdAt, bool dedupe, qint64 *messageId,
+                         const QString &createdAt, const QString &expiresAt,
+                         bool dedupe, qint64 *messageId,
                          bool *deduplicated, QString *code, QString *error,
                          QString *aliasOf);
 

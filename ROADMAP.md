@@ -93393,13 +93393,17 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: release-0.7.115-staging-gate-2026-10-30.
 
-- 📋 [ANTS-6758] **session_message: snooze a message, expire a broadcast, and notify only when the unread count changes.**
+- ✅ [ANTS-6758] **session_message: snooze a message, expire a broadcast, and notify only when the unread count changes.**
   The rest of ANTS-5699, which shipped the subject-line inbox. Asked by
   contact-list, finbreak, lotto-tracker, mame-curator. Three parts, each
   with a store change: a deferred state beside acked; an expiry on
   to:"*" mail; hooks/ants-inbox-notice.sh announcing on a changed count
   only (check first: it already keeps state under ants-inbox/). Needs a
   schema bump, so read .claude/rules/roadmap-store.md first.
+  2026-12-26: Shipped snooze and lapse. No schema bump: the times live in
+  an optional table, message_timing, that older builds ignore (ANTS-4622
+  § 2.8). The third part, a notice only when mail has arrived, had already
+  shipped as ANTS-5716.
   **Layman:** Let a session put a message aside for later, let old broadcasts lapse on their own, and stop repeating the same "you have mail" notice.
   Kind: enhancement.
   Source: token-survey-2026-10-15 (split from ANTS-5699, 2026-11-13).

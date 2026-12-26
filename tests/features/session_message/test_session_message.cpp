@@ -683,14 +683,15 @@ TEST(SessionMessage, Inv7SchemaDeclaresEveryOp) {
     ASSERT_FALSE(block.isEmpty()) << "session_message tool block not found";
 
     for (const char *key : {"op", "to", "body", "from_session", "message_id",
-                            "include_acked", "limit", "offset", "include_self"}) {
+                            "include_acked", "limit", "offset", "include_self",
+                            "days"}) {
         EXPECT_TRUE(block.contains(QStringLiteral("props[\"%1\"]")
                                        .arg(QString::fromLatin1(key))))
             << "inputSchema.properties is missing \"" << key << "\"";
     }
     // Without the enum values a client offering completions never surfaces the
     // ops at all — the half of ANTS-4621 that a properties check alone misses.
-    for (const char *op : {"send", "inbox", "outbox", "ack"}) {
+    for (const char *op : {"send", "inbox", "outbox", "ack", "snooze"}) {
         EXPECT_TRUE(block.contains(QStringLiteral("e.append(QStringLiteral(\"%1\"))")
                                        .arg(QString::fromLatin1(op))))
             << "op enum is missing \"" << op << "\"";
@@ -1395,4 +1396,196 @@ TEST(SessionMessage, Ants5412SendScrubsLeakedToolMarkup) {
     ASSERT_TRUE(store.inboxFor(alphaId, true, 0, 0, &rows, &unacked, &err));
     ASSERT_EQ(rows.size(), 1);
     EXPECT_EQ(rows.at(0).body.toStdString(), "Heads up\n\nThe note.");
+}
+
+// --- ANTS-6758 § 2.8 — snooze and lapse -------------------------------------
+// Reads use SQLite's clock, so a row is put in the past or the far future.
+namespace {
+constexpr const char *kPast   = "2001-01-01T00:00:00Z";
+constexpr const char *kFuture = "2999-01-01T00:00:00Z";
+
+struct TimedInbox : Fixture {
+    qint64 alpha = 0, bravo = 0;
+    bool init() {
+        if (!Fixture::init()) return false;
+        alpha = addProject(QStringLiteral("alpha"));
+        bravo = addProject(QStringLiteral("bravo"));
+        return alpha > 0 && bravo > 0;
+    }
+    qint64 send(const char *body, const char *expiresAt = "") {
+        QString code, err;
+        qint64 id = 0;
+        EXPECT_TRUE(store->sendMessage(alpha, QStringLiteral("bravo"), QString::fromLatin1(body),
+                                       QString(), QString::fromLatin1(kT1), &id, &code, &err,
+                                       nullptr, QString::fromLatin1(expiresAt)))
+            << err.toStdString();
+        return id;
+    }
+    void snooze(qint64 id, const char *until) {
+        bool already = true;
+        QString code, err;
+        EXPECT_TRUE(store->snoozeMessage(bravo, id, QString::fromLatin1(until), &already, &code, &err))
+            << err.toStdString();
+        EXPECT_FALSE(already);
+    }
+    // The bodies bravo's inbox lists; the count and mailSummaryFor must agree.
+    QStringList waiting(bool all = false) {
+        QVector<RoadmapStore::Message> rows;
+        int unacked = -1, summary = -1;
+        QStringList senders, bodies;
+        QString err;
+        EXPECT_TRUE(store->inboxFor(bravo, all, 0, 0, &rows, &unacked, &err)) << err.toStdString();
+        EXPECT_TRUE(store->mailSummaryFor(bravo, &summary, &senders, &err)) << err.toStdString();
+        for (const auto &m : rows) bodies.prepend(m.body);
+        EXPECT_EQ(unacked, summary);
+        EXPECT_EQ(senders.isEmpty(), summary == 0);
+        if (!all) {
+            EXPECT_EQ(bodies.size(), summary);
+        }
+        return bodies;
+    }
+    bool hasTimingTable() {
+        return rowCount(*store, QStringLiteral("SELECT count(*) FROM sqlite_master "
+                                               "WHERE name = 'message_timing'")) == 1;
+    }
+};
+}  // namespace
+
+TEST(SessionMessage, Ants6758SnoozedMailWaitsOutOfTheWay) {
+    TimedInbox f;
+    ASSERT_TRUE(f.init());
+    const qint64 later = f.send("later");
+    f.send("now");
+    EXPECT_FALSE(f.hasTimingTable()) << "an ordinary send creates nothing";
+    f.snooze(later, kFuture);
+    EXPECT_EQ(f.waiting(), QStringList{QStringLiteral("now")});
+    EXPECT_EQ(f.waiting(true), (QStringList{QStringLiteral("later"), QStringLiteral("now")}));
+    EXPECT_EQ(f.store->snoozedCount(f.bravo), 1);
+
+    // The sender sees it is put off, and it is still unacked to them.
+    QVector<RoadmapStore::SentMessage> sent;
+    int unacked = 0;
+    ASSERT_TRUE(f.store->outboxFor(f.alpha, 0, 0, 0, &sent, &unacked));
+    EXPECT_EQ(unacked, 2);
+    EXPECT_EQ(sent.last().snoozedUntil, QString::fromLatin1(kFuture));
+
+    // Its time comes, and it is back.
+    f.snooze(later, kPast);
+    EXPECT_EQ(f.waiting().size(), 2);
+    EXPECT_EQ(f.store->snoozedCount(f.bravo), 0);
+
+    bool already = false;
+    QString code, err;
+    ASSERT_TRUE(f.store->ackMessage(f.bravo, later, QString::fromLatin1(kNew), &already, &code, &err));
+    EXPECT_TRUE(f.store->snoozeMessage(f.bravo, later, QString::fromLatin1(kFuture), &already, &code, &err));
+    EXPECT_TRUE(already);
+    EXPECT_FALSE(f.store->snoozeMessage(f.alpha, later, QString::fromLatin1(kFuture), &already, &code, &err));
+    EXPECT_EQ(code, QStringLiteral("not_found")) << "another project's mail";
+}
+
+TEST(SessionMessage, Ants6758UnreadMailLapsesOnlyWhenItsSenderSaidSo) {
+    TimedInbox f;
+    ASSERT_TRUE(f.init());
+    f.send("plain");
+    f.send("lapsed", kPast);
+    f.send("current", kFuture);
+    EXPECT_EQ(f.waiting(), (QStringList{QStringLiteral("plain"), QStringLiteral("current")}));
+    EXPECT_EQ(f.waiting(true).size(), 3);
+    int unacked = 0;
+    ASSERT_TRUE(f.store->outboxFor(f.alpha, 0, 0, 0, nullptr, &unacked));
+    EXPECT_EQ(unacked, 2) << "nobody is waited on for a lapsed message";
+
+    // A snooze stops a message lapsing: the reader asked to see it again.
+    const qint64 kept = f.send("kept", kPast);
+    f.snooze(kept, kPast);
+    EXPECT_TRUE(f.waiting().contains(QStringLiteral("kept")));
+
+    // The prune takes the lapsed one, its timing row with it, and no other.
+    EXPECT_EQ(f.store->pruneAckedMail(f.bravo, QString::fromLatin1(kCut)), 1);
+    EXPECT_EQ(f.waiting(true), (QStringList{QStringLiteral("plain"), QStringLiteral("current"),
+                                            QStringLiteral("kept")}));
+    EXPECT_EQ(rowCount(*f.store, QStringLiteral("SELECT count(*) FROM message_timing")), 2);
+}
+
+TEST(SessionMessage, Ants6758CapAndDedupeCountOpenMail) {
+    TimedInbox f;
+    ASSERT_TRUE(f.init());
+    const auto dedupe = [&f] {
+        QString code, err;
+        qint64 id = 0;
+        bool dup = false;
+        EXPECT_TRUE(f.store->sendMessageDeduped(f.alpha, QStringLiteral("bravo"), QStringLiteral("same"),
+                                                QString(), QString::fromLatin1(kT1), &id, &dup, &code, &err));
+        return dup;
+    };
+    f.send("same", kPast);
+    EXPECT_FALSE(dedupe()) << "a lapsed copy does not stand in for a new one";
+    EXPECT_TRUE(dedupe());
+
+    for (int i = 1; i < RoadmapStore::kMailInboxCap; ++i) f.snooze(f.send("x"), kFuture);
+    QVector<RoadmapStore::BroadcastOutcome> out;
+    QString code, err;
+    ASSERT_TRUE(f.store->sendToMany(f.alpha, {QStringLiteral("bravo")}, QStringLiteral("y"), QString(),
+                                    QString::fromLatin1(kT1), true, &out, &code, &err));
+    EXPECT_EQ(out.value(0).code, QStringLiteral("inbox_full")) << "a snooze frees no slot";
+}
+
+TEST(SessionMessage, Ants6758TheVerbSnoozesExpiresAndPreviews) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("xdg")).toUtf8());
+    ASSERT_TRUE(RoadmapStore::defaultPath().startsWith(tmp.path()));
+    QHash<QString, QString> roots;
+    {
+        RoadmapStore store(RoadmapStore::defaultPath());
+        QString err;
+        ASSERT_TRUE(store.open(&err)) << err.toStdString();
+        for (const QString &slug : {QStringLiteral("alpha"), QStringLiteral("bravo")}) {
+            ASSERT_TRUE(QDir().mkpath(tmp.filePath(slug)));
+            roots[slug] = QFileInfo(tmp.filePath(slug)).canonicalFilePath();
+            ASSERT_TRUE(store.registerProject(roots[slug], slug, slug, &err).has_value());
+        }
+    }
+    RemoteControl rc(nullptr);
+    const auto as = [&](const char *who, QJsonObject req) {
+        req[QStringLiteral("caller_cwd")] = roots[QString::fromLatin1(who)];
+        return rc.cmdSessionMessage(req).object();
+    };
+    const auto text = [](const QJsonObject &o) { return QJsonDocument(o).toJson().toStdString(); };
+
+    // Every send form carries the end date and says so.
+    for (const QJsonValue &to : {QJsonValue("bravo"), QJsonValue("*"), QJsonValue(QJsonArray{"bravo"})}) {
+        const QJsonObject r = as("alpha", {{"op", "send"}, {"to", to}, {"body", "hi"}, {"days", 7}});
+        EXPECT_TRUE(r.contains("expires_at")) << text(r);
+    }
+    const QJsonObject inbox = as("bravo", {});
+    ASSERT_EQ(inbox.value("unacked_count").toInt(), 3) << text(inbox);
+    EXPECT_FALSE(inbox.contains("snoozed_count"));
+    for (const QJsonValue v : inbox.value("messages").toArray())
+        EXPECT_TRUE(v.toObject().contains("expires_at")) << text(inbox);
+    EXPECT_FALSE(as("alpha", {{"op", "send"}, {"to", "bravo"}, {"body", "b"}}).contains("expires_at"));
+
+    // A dry run of either mark writes nothing.
+    const QJsonValue id = inbox.value("messages").toArray().first().toObject().value("message_id");
+    for (const char *op : {"ack", "snooze"}) {
+        const QJsonObject r = as("bravo", {{"op", op}, {"message_id", id}, {"days", 3}, {"dry_run", true}});
+        EXPECT_TRUE(r.value(QStringLiteral("would_") + QLatin1String(op)).toBool()) << text(r);
+    }
+    EXPECT_EQ(as("bravo", {}).value("unacked_count").toInt(), 4);
+
+    EXPECT_TRUE(as("bravo", {{"op", "snooze"}, {"message_id", id}, {"days", 3}}).contains("snoozed_until"));
+    QJsonObject after = as("bravo", {});
+    EXPECT_EQ(after.value("unacked_count").toInt(), 3) << text(after);
+    EXPECT_EQ(after.value("snoozed_count").toInt(), 1);
+    as("bravo", {{"op", "snooze"}, {"message_id", id}, {"days", 0}});
+    after = as("bravo", {});
+    EXPECT_EQ(after.value("unacked_count").toInt(), 4) << text(after);
+    EXPECT_FALSE(after.contains("snoozed_count"));
+
+    for (const QJsonObject &bad : {QJsonObject{{"op", "snooze"}, {"message_id", id}},
+                                   QJsonObject{{"op", "snooze"}, {"days", 2}},
+                                   QJsonObject{{"op", "snooze"}, {"message_id", id}, {"days", 366}},
+                                   QJsonObject{{"op", "send"}, {"to", "alpha"}, {"body", "x"}, {"days", 0}}})
+        EXPECT_EQ(as("bravo", bad).value("code").toString(), QStringLiteral("bad_args")) << text(bad);
 }

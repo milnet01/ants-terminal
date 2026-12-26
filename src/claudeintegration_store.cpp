@@ -2962,7 +2962,8 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "`body`; to:\"*\" reaches every registered project, a list "
                         "each named one; both return sent[] and refused[]), op:\"inbox\" (default: your unacked mail, newest "
                         "first; include_body adds long bodies), op:\"outbox\" (mail you sent), op:\"ack\" (needs "
-                        "`message_id`; idempotent), op:\"projects\" (every "
+                        "`message_id`; idempotent), op:\"snooze\" (`message_id` + "
+                        "`days`: hide until then), op:\"projects\" (every "
                         "registered slug, root and github_repo). An entry "
                         "with `acked_at` has been read. Refusals: no_project (run "
                         "roadmap_migrate first), unknown_project, inbox_full, "
@@ -2991,6 +2992,13 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "a send answers with the id of your identical unacked "
                         "message to that project instead of writing a second; "
                         "once that one is acked, the same body sends again. "
+                        "`days` (ANTS-6758) on a send makes the message lapse: "
+                        "unread by then, it leaves the inbox and every count. "
+                        "op:\"snooze\" puts one of your messages aside for "
+                        "`days`, stays unacked, and never lapses after that; "
+                        "days:0 brings it back. inbox reports `snoozed_count` "
+                        "when there is any, and include_acked lists snoozed and "
+                        "lapsed mail too. "
                         "Confirmation is two states in "
                         "one nullable column: an entry carrying `acked_at` has "
                         "been read. Every op needs the CALLING project "
@@ -3006,8 +3014,8 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "answers `not_found`, the same code an absent id gets, "
                         "so a probe cannot learn that an id exists. Acked mail "
                         "is pruned 30 days after `acked_at`, opportunistically "
-                        "on ops that already write; UNACKED mail is never "
-                        "auto-pruned at any age, because an old unread message "
+                        "on ops that already write; UNACKED mail with no "
+                        "`days` is never auto-pruned at any age, because an old unread message "
                         "means nobody has picked that project up, which is "
                         "exactly when it still matters. DISTINCT from the "
                         "*_Ants_MCP_Feedback.md corpus and does not replace "
@@ -3033,13 +3041,24 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         e.append(QStringLiteral("inbox"));
                         e.append(QStringLiteral("outbox"));
                         e.append(QStringLiteral("ack"));
+                        e.append(QStringLiteral("snooze"));
                         e.append(QStringLiteral("projects"));
                         p["enum"] = e;
                         p["description"] = QStringLiteral(
                             "Default \"inbox\". \"outbox\": mail you sent. \"send\" "
-                            "needs `to`, `body`; \"ack\" needs `message_id`. "
-                            "\"projects\": every slug.");
+                            "needs `to`, `body`; \"ack\", \"snooze\": "
+                            "`message_id`. \"projects\": every slug.");
                         props["op"] = p;
+                    }
+                    {
+                        // ANTS-6758 — read by op:"send" and op:"snooze".
+                        QJsonObject p;
+                        p["type"] = "integer";
+                        p["description"] = QStringLiteral(
+                            "send: unread mail lapses after this many days "
+                            "(1-365; default never). snooze: hide it this long "
+                            "(0-365; 0 = show now).");
+                        props["days"] = p;
                     }
                     {
                         // ANTS-6720 — read only by op:"send" to one slug.
@@ -3123,7 +3142,7 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         QJsonObject p;
                         p["type"] = "integer";
                         p["description"] = QStringLiteral(
-                            "op:\"ack\" — the message to mark read. "
+                            "op:\"ack\", \"snooze\" — the message to mark. "
                             "op:\"inbox\" — return just this message, acked "
                             "or not.");
                         props["message_id"] = p;
@@ -3133,8 +3152,8 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         p["type"] = "boolean";
                         p["default"] = false;
                         p["description"] = QStringLiteral(
-                            "op:\"inbox\" — also return mail you have already "
-                            "acked. Default false, which is the useful view: "
+                            "op:\"inbox\" — also return acked, snoozed and "
+                            "lapsed mail. Default false, which is the useful view: "
                             "what still needs reading.");
                         props["include_acked"] = p;
                     }

@@ -141,17 +141,18 @@ rationale for it lives above the array rather than inside the SQL.**
 The ladder takes exactly one rung per step and stamps `user_version` once after
 the last (`src/roadmapstore.cpp`, the `rungs != 1` guard).
 
-### 2.3 The verb: `session_message`, ops `send` / `inbox` / `outbox` / `ack`
+### 2.3 The verb: `session_message` and its ops
 
 One verb with ops, matching `roadmap_log` and `roadmap_migrate`, rather than
 three thin verbs.
 
 | op | Required | Optional | Returns |
 |---|---|---|---|
-| `send` | `caller_cwd`, `to`, `body` | `from_session`, `dry_run`, `include_self` (§ 2.7), `dedupe` | `message_id`, `to`, `created_at`; with `dedupe`, `deduplicated`; for `to:"*"`, § 2.7's shape |
-| `inbox` | `caller_cwd` | `include_acked`, `limit`, `offset`, `message_id` | `messages[]`, `unacked_count` |
+| `send` | `caller_cwd`, `to`, `body` | `from_session`, `dry_run`, `include_self` (§ 2.7), `dedupe`, `days` (§ 2.8) | `message_id`, `to`, `created_at`; with `dedupe`, `deduplicated`; for `to:"*"`, § 2.7's shape |
+| `inbox` | `caller_cwd` | `include_acked`, `limit`, `offset`, `message_id` | `messages[]`, `unacked_count`, `snoozed_count` (§ 2.8) |
 | `outbox` | `caller_cwd` | `to`, `limit`, `offset` | `messages[]` (`message_id`, `to`, `created_at`, `preview`, `acked_at`), `unacked_count` |
-| `ack` | `caller_cwd`, `message_id` | — | `acked_at`, `already_acked` |
+| `ack` | `caller_cwd`, `message_id` | `dry_run` | `acked_at`, `already_acked` |
+| `snooze` | `caller_cwd`, `message_id`, `days` | `dry_run` | `snoozed_until`, `already_acked` (§ 2.8) |
 | `projects` | `caller_cwd` | — | `projects[]` (`export_slug`, `name`, `root`, `github_repo`, `github_repos`), `count` |
 
 `inbox` with `message_id` returns that one message, acked or not (ANTS-5601).
@@ -308,7 +309,8 @@ unless capped. Two rules, and they are deliberately asymmetric:
   **What this deliberately does not promise:** a dormant project's acked mail
   survives past 30 days, because nothing is running to prune it. The bound is
   *opportunistic*, not a clock — see § 4.
-- **Unacked mail is never auto-pruned**, at any age. Deleting undelivered mail
+- **Unacked mail is never auto-pruned**, at any age, unless its sender gave it
+  an end date (§ 2.8). Deleting undelivered mail
   is the one prune that loses the thing the feature exists to carry; an old
   unread message means nobody has picked that project up, which is exactly when
   the message still matters.
@@ -355,6 +357,38 @@ feedback corpus. The user decided it on 2026-10-16 (roadmap ANTS-5741).
   refused lists. The handler only shapes the reply. INV-11 to INV-13 drive
   that method against a temporary store, as INV-9 drives `sendMessage()`,
   because the handler opens the real machine-global store.
+
+### 2.8 Snooze and lapse (ANTS-6758)
+
+Two times can be set on a message. Its reader can put it aside until one, and
+its sender can let it lapse at the other. Asked for by contact-list, finbreak,
+lotto-tracker and mame-curator.
+
+- **They live in an optional table, `message_timing`** (`message_id`,
+  `snoozed_until`, `expires_at`), which the first write that needs it creates.
+  `kSchemaVersion` does not move, because a bump would lock every running
+  session out of the store. A build that predates the table ignores it, so there
+  a snoozed or lapsed message still shows as unread.
+- **Its row goes with its message**, by `ON DELETE CASCADE`. An older build
+  prunes `message` without knowing the table, and SQLite may give a pruned id
+  to a new message.
+- **`snooze`** takes `message_id` and `days`, 0 to 365. Until then the message
+  is out of `inbox`, `unacked_count`, `session_orient` and the status-bar chip.
+  It stays unacked. A second snooze moves the time, and `days:0` brings the
+  message back now. `inbox` reports `snoozed_count` when it is not zero, so mail
+  put aside is not forgotten. An acked message is left alone and answers
+  `already_acked:true`.
+- **`send` with `days`**, 1 to 365, gives every copy an `expires_at`. An
+  unacked copy past it leaves the same four places, and § 2.6's prune deletes it
+  30 days later. Without `days` a message never lapses.
+- **A snooze stops a message lapsing**, because its reader asked to see it again.
+- **The inbox cap, `dedupe` and the sender's `unacked_count` count open mail**:
+  unacked and not lapsed. A snoozed message is open, so a snooze frees no slot
+  and the sender still sees it as unacked, with its `snoozed_until`.
+- **`include_acked` lists every message**, snoozed and lapsed ones too. A row
+  carries `snoozed_until` and `expires_at` where it has them.
+- **Reads compare against SQLite's own clock**; every written time is still the
+  caller's.
 
 ## 3. Invariants
 
@@ -458,6 +492,18 @@ feedback corpus. The user decided it on 2026-10-16 (roadmap ANTS-5741).
   `Ants6720SchemaAndPreview` checks the handler calls it;
   `Ants6726GithubReposListsEveryRemote` runs `GitOrigin::githubRepos` over
   mixed, origin-less and absent configs, and checks the handler calls it.
+- **INV-17** — A snoozed message is out of the inbox and every waiting count
+  until its time, then back, and is unacked to its sender throughout. *Test:*
+  `Ants6758SnoozedMailWaitsOutOfTheWay`.
+- **INV-18** — An unacked message leaves the inbox only past the end date its
+  sender gave, and never once its reader has snoozed it. The prune takes such a
+  message and its `message_timing` row; the cap and `dedupe` ignore it. *Test:*
+  `Ants6758UnreadMailLapsesOnlyWhenItsSenderSaidSo`,
+  `Ants6758CapAndDedupeCountOpenMail`.
+- **INV-19** — `send` in each of its three forms reports `expires_at` when
+  given `days`, `snooze` refuses `bad_args` without both arguments, and a
+  `dry_run` of `ack` or `snooze` writes nothing. *Test:*
+  `Ants6758TheVerbSnoozesExpiresAndPreviews`.
 
 ## 4. RAM / build cost
 
@@ -526,7 +572,8 @@ sits at exactly the 6000 lines ANTS-3833 INV-6 caps a TU at, with no headroom
 ## 6. Tests
 
 Feature test: `tests/features/session_message/`, covering INV-1, INV-2, INV-3,
-INV-4, INV-8, INV-9, INV-10, INV-11, INV-12, INV-13, INV-14, INV-15 and INV-16 — written out rather than as a range, so
+INV-4, INV-8, INV-9, INV-10, INV-11, INV-12, INV-13, INV-14, INV-15, INV-16,
+INV-17, INV-18 and INV-19 — written out rather than as a range, so
 the parity between this list and § 3 stays mechanically checkable. INV-4 and
 INV-10 are covered by source inspection, the rest by behaviour against a
 temporary store. INV-5 is withdrawn. Label
@@ -565,7 +612,8 @@ however well it reads.
 `ants-mcpd` serves it. A rebuilt `ants-mcpd` reaches a client on its next
 reconnect (`/mcp`), with no terminal relaunch. The verb holds no running
 state, so it has no stop/start control of its own. § 2.7 changes nothing
-here.
+here. Under § 2.8 the status-bar chip counts snoozed and lapsed mail until the
+terminal is next relaunched, because the terminal itself reads that count.
 
 ## Cold-eyes loop log
 

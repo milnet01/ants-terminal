@@ -1112,6 +1112,9 @@ The contract is `docs/specs/ANTS-4622-cross-session-mailbox.md`.
   `alias_of`, the project's current slug. In a `to` list, that entry's
   object in `sent`, `refused` or `would_refuse` carries it. `to` echoes what
   was sent, and `op:"outbox"`'s `to` filter takes the current slug only.
+- **`unacked_count` leaves out mail that is snoozed or has lapsed**
+  (ANTS-6758); `snoozed_count` appears when there is any. `days` sets both:
+  how long to snooze, or how long a sent message stays unread before it lapses.
 
 ### `colony` (ANTS-4908)
 

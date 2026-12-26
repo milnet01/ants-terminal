@@ -55,6 +55,9 @@ QString RemoteControl::mailBodyWithSubject(const QString &subject, const QString
 
 namespace {
 
+// ANTS-6758 — the longest a message can be snoozed, or given to lapse.
+constexpr int kMaxDays = 365;
+
 QJsonDocument refuse(const char *code, const QString &message) {
     return QJsonDocument(mcp::refusal(QString::fromLatin1(code), message));
 }
@@ -71,6 +74,14 @@ QJsonDocument refuseUnknownProject(const RoadmapStore &store, const QString &to,
     return QJsonDocument(e);
 }
 
+// ANTS-6758 — each key absent when the message has no such time.
+void addTiming(QJsonObject &o, const QString &snoozedUntil, const QString &expiresAt) {
+    if (!snoozedUntil.isEmpty())
+        o[QStringLiteral("snoozed_until")] = snoozedUntil;
+    if (!expiresAt.isEmpty())
+        o[QStringLiteral("expires_at")] = expiresAt;
+}
+
 QJsonObject messageToJson(const RoadmapStore::Message &m, bool wholeBody) {
     QJsonObject o = RemoteControl::mailBodyFields(m.body, wholeBody);
     o[QStringLiteral("message_id")]   = double(m.id);
@@ -81,13 +92,17 @@ QJsonObject messageToJson(const RoadmapStore::Message &m, bool wholeBody) {
     // state, so a null would make a client test the value instead of the key.
     if (!m.ackedAt.isEmpty())
         o[QStringLiteral("acked_at")] = m.ackedAt;
+    addTiming(o, m.snoozedUntil, m.expiresAt);
     return o;
 }
-
 
 QJsonDocument refuseStore(const QString &code, const QString &err) {
     return refuse(code.isEmpty() ? "io_error" : code.toLatin1().constData(),
                   QStringLiteral("session_message: %1").arg(err));
+}
+
+QString stamp(const QDateTime &utc) {
+    return utc.toString(QStringLiteral("yyyy-MM-ddTHH:mm:ssZ"));
 }
 
 // What every op shares, read once by cmdSessionMessage.
@@ -105,12 +120,12 @@ struct MailCall {
     void pruneAfterWrite() const {
         if (dryRun)
             return;
-        const QString cutoff =
-            QDateTime::currentDateTimeUtc()
-                .addDays(-RoadmapStore::kMailAckedTtlDays)
-                .toString(QStringLiteral("yyyy-MM-ddTHH:mm:ssZ"));
         QString ignored;
-        store.pruneAckedMail(self, cutoff, &ignored);
+        store.pruneAckedMail(self, daysFromNow(-RoadmapStore::kMailAckedTtlDays), &ignored);
+    }
+
+    QString daysFromNow(int days) const {
+        return stamp(QDateTime::fromString(now, Qt::ISODate).addDays(days));
     }
 };
 
@@ -156,12 +171,13 @@ QJsonDocument fanOutReply(MailCall &c,
 // ANTS-5741 (§ 2.7) — `to:"*"` addresses every registered project. The store
 // owns the walk, the cap split and the dry-run split; this only shapes the
 // reply.
-QJsonDocument sendBroadcast(MailCall &c, const QString &body, const QString &from) {
+QJsonDocument sendBroadcast(MailCall &c, const QString &body, const QString &from,
+                            const QString &expiresAt) {
     const bool includeSelf = c.req.value(QStringLiteral("include_self")).toBool(false);
     QVector<RoadmapStore::BroadcastOutcome> outcomes;
     QString code, err;
     if (!c.store.broadcastMessage(c.self, body, from, c.now, includeSelf, c.dryRun,
-                                  &outcomes, &code, &err))
+                                  &outcomes, &code, &err, expiresAt))
         return refuseStore(code, err);
     return fanOutReply(c, outcomes, QStringLiteral("*"));
 }
@@ -169,7 +185,7 @@ QJsonDocument sendBroadcast(MailCall &c, const QString &body, const QString &fro
 // ANTS-5700 — `to` as a list of slugs. The store owns the walk; the reply is
 // the broadcast's.
 QJsonDocument sendToList(MailCall &c, const QJsonArray &to, const QString &body,
-                         const QString &from) {
+                         const QString &from, const QString &expiresAt) {
     QStringList slugs;
     for (const QJsonValue &v : to) {
         if (!v.isString() || v.toString().isEmpty() || v.toString() == QLatin1String("*"))
@@ -184,7 +200,7 @@ QJsonDocument sendToList(MailCall &c, const QJsonArray &to, const QString &body,
     QVector<RoadmapStore::BroadcastOutcome> outcomes;
     QString code, err;
     if (!c.store.sendToMany(c.self, slugs, body, from, c.now, c.dryRun, &outcomes,
-                            &code, &err))
+                            &code, &err, expiresAt))
         return refuseStore(code, err);
     return fanOutReply(c, outcomes, to);
 }
@@ -222,8 +238,10 @@ QJsonDocument sendPreview(MailCall &c, const QString &to, const QString &body,
     }
     c.out[QStringLiteral("dry_run")]    = true;
     c.out[QStringLiteral("would_send")] = duplicate == 0;
-    if (duplicate != 0)
+    if (duplicate != 0) {
         c.out[QStringLiteral("duplicate_of")] = double(duplicate);
+        c.out.remove(QStringLiteral("expires_at"));
+    }
     c.out[QStringLiteral("to")]         = to;
     if (target->viaAlias)
         c.out[QStringLiteral("alias_of")] = target->exportSlug;
@@ -246,12 +264,21 @@ QJsonDocument opSend(MailCall &c) {
     // ANTS-7825 — the subject is the body's first line, as the inbox shows it.
     const QString body = RemoteControl::mailBodyWithSubject(subject, text);
     const QString from = c.req.value(QStringLiteral("from_session")).toString();
+    // ANTS-6758 — the message lapses after `days`; absent, it never does.
+    int days = 0;
+    if (const QJsonObject bad = mcp::boundedInt(c.req, QStringLiteral("session_message"),
+                                                QStringLiteral("days"), 0, 1, kMaxDays, &days);
+        !bad.isEmpty())
+        return QJsonDocument(bad);
+    const QString expiresAt = days > 0 ? c.daysFromNow(days) : QString();
+    addTiming(c.out, QString(), expiresAt);
     if (c.req.value(QStringLiteral("to")).isArray()) {
         if (c.req.value(QStringLiteral("dedupe")).toBool(false))
             return refuse("bad_args",
                           QStringLiteral("session_message: `dedupe` applies to one "
                                          "recipient, not to a list"));
-        return sendToList(c, c.req.value(QStringLiteral("to")).toArray(), body, from);
+        return sendToList(c, c.req.value(QStringLiteral("to")).toArray(), body, from,
+                          expiresAt);
     }
     if (to.isEmpty())
         return refuse("bad_args",
@@ -263,7 +290,7 @@ QJsonDocument opSend(MailCall &c) {
             return refuse("bad_args",
                           QStringLiteral("session_message: `dedupe` applies to one "
                                          "recipient, not to:\"*\""));
-        return sendBroadcast(c, body, from);
+        return sendBroadcast(c, body, from, expiresAt);
     }
     if (c.dryRun)
         return sendPreview(c, to, body, from, dedupe);
@@ -273,9 +300,10 @@ QJsonDocument opSend(MailCall &c) {
     QString code, err, aliasOf;
     const bool sent =
         dedupe ? c.store.sendMessageDeduped(c.self, to, body, from, c.now, &id,
-                                            &deduplicated, &code, &err, &aliasOf)
+                                            &deduplicated, &code, &err, &aliasOf,
+                                            expiresAt)
                : c.store.sendMessage(c.self, to, body, from, c.now, &id, &code, &err,
-                                     &aliasOf);
+                                     &aliasOf, expiresAt);
     if (!sent) {
         if (code == QLatin1String("unknown_project"))
             return refuseUnknownProject(c.store, to, err);
@@ -291,6 +319,7 @@ QJsonDocument opSend(MailCall &c) {
     if (deduplicated) {
         // Nothing was written, so there is no new created_at and no prune.
         c.out[QStringLiteral("deduplicated")] = true;
+        c.out.remove(QStringLiteral("expires_at"));   // the older copy keeps its own
         return QJsonDocument(c.out);
     }
     c.pruneAfterWrite();
@@ -339,11 +368,27 @@ std::optional<qint64> messageIdArg(const QJsonObject &req) {
     return qint64(raw);
 }
 
+// The dry run of an ack or a snooze: the read both make, and no write.
+QJsonDocument markPreview(MailCall &c, qint64 id, const QString &wouldKey) {
+    RoadmapStore::Message m;
+    QString code, err;
+    if (!c.store.messageFor(c.self, id, &m, &code, &err))
+        return refuseStore(code, err);
+    const bool already = !m.ackedAt.isEmpty();
+    c.out[QStringLiteral("dry_run")]       = true;
+    c.out[QStringLiteral("message_id")]    = double(id);
+    c.out[QStringLiteral("already_acked")] = already;
+    c.out[wouldKey]                        = !already;
+    return QJsonDocument(c.out);
+}
+
 QJsonDocument opAck(MailCall &c, qint64 id) {
     if (id == 0)
         return refuse("bad_args",
                       QStringLiteral("session_message: op:\"ack\" needs a "
                                      "`message_id`"));
+    if (c.dryRun)
+        return markPreview(c, id, QStringLiteral("would_ack"));
     bool already = false;
     QString code, err;
     if (!c.store.ackMessage(c.self, id, c.now, &already, &code, &err))
@@ -353,6 +398,33 @@ QJsonDocument opAck(MailCall &c, qint64 id) {
     c.out[QStringLiteral("already_acked")] = already;
     if (!already)
         c.out[QStringLiteral("acked_at")] = c.now;
+    return QJsonDocument(c.out);
+}
+
+// ANTS-6758 (§ 2.8) — puts one message aside for `days`; 0 brings it back.
+QJsonDocument opSnooze(MailCall &c, qint64 id) {
+    int days = -1;
+    if (const QJsonObject bad = mcp::boundedInt(c.req, QStringLiteral("session_message"),
+                                                QStringLiteral("days"), -1, 0, kMaxDays, &days);
+        !bad.isEmpty())
+        return QJsonDocument(bad);
+    if (id == 0 || days < 0)
+        return refuse("bad_args",
+                      QStringLiteral("session_message: op:\"snooze\" needs a "
+                                     "`message_id` and `days` (0 brings the "
+                                     "message back now)"));
+    if (c.dryRun)
+        return markPreview(c, id, QStringLiteral("would_snooze"));
+    const QString until = c.daysFromNow(days);
+    bool already = false;
+    QString code, err;
+    if (!c.store.snoozeMessage(c.self, id, until, &already, &code, &err))
+        return refuseStore(code, err);
+    c.pruneAfterWrite();
+    c.out[QStringLiteral("message_id")]    = double(id);
+    c.out[QStringLiteral("already_acked")] = already;
+    if (!already)
+        c.out[QStringLiteral("snoozed_until")] = until;
     return QJsonDocument(c.out);
 }
 
@@ -396,6 +468,12 @@ QJsonDocument opInbox(MailCall &c, qint64 id) {
     c.out[QStringLiteral("messages")]      = arr;
     c.out[QStringLiteral("unacked_count")] = unacked;
     c.out[QStringLiteral("count")]         = arr.size();
+    // ANTS-6758 — said, so that mail put aside is not forgotten.
+    const auto snoozed = c.store.snoozedCount(c.self, &err);
+    if (!snoozed)
+        return refuseStore(QString(), err);
+    if (*snoozed > 0)
+        c.out[QStringLiteral("snoozed_count")] = *snoozed;
     if (omitted > 0) {
         c.out[QStringLiteral("bodies_omitted")] = omitted;
         c.out[QStringLiteral("bodies_hint")] = QStringLiteral(
@@ -438,6 +516,7 @@ QJsonDocument opOutbox(MailCall &c) {
         o[QStringLiteral("preview")]    = m.preview;
         if (!m.ackedAt.isEmpty())
             o[QStringLiteral("acked_at")] = m.ackedAt;
+        addTiming(o, m.snoozedUntil, m.expiresAt);
         arr.append(o);
     }
     c.out[QStringLiteral("messages")]      = arr;
@@ -462,11 +541,11 @@ QJsonDocument RemoteControl::cmdSessionMessage(const QJsonObject &req) {
         QStringLiteral("inbox"));
     if (op != QStringLiteral("send") && op != QStringLiteral("inbox")
         && op != QStringLiteral("outbox") && op != QStringLiteral("ack")
-        && op != QStringLiteral("projects"))
+        && op != QStringLiteral("snooze") && op != QStringLiteral("projects"))
         return refuse("bad_mode",
                       QStringLiteral("session_message: unknown op \"%1\" — "
-                                     "expected send, inbox, outbox, ack or "
-                                     "projects").arg(op));
+                                     "expected send, inbox, outbox, ack, snooze "
+                                     "or projects").arg(op));
 
     RoadmapStore store(RoadmapStore::defaultPath());
     QString err;
@@ -494,7 +573,7 @@ QJsonDocument RemoteControl::cmdSessionMessage(const QJsonObject &req) {
                           .arg(cwd));
 
     MailCall c{store, *self, req,
-               QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ssZ")),
+               stamp(QDateTime::currentDateTimeUtc()),
                req.value(QStringLiteral("dry_run")).toBool(false),
                QJsonObject{{QStringLiteral("ok"), true}, {QStringLiteral("op"), op}}};
     if (op == QStringLiteral("send"))
@@ -508,5 +587,7 @@ QJsonDocument RemoteControl::cmdSessionMessage(const QJsonObject &req) {
         return refuse("bad_args",
                       QStringLiteral("session_message: `message_id` must be a "
                                      "positive integer"));
-    return op == QStringLiteral("ack") ? opAck(c, *id) : opInbox(c, *id);
+    if (op == QStringLiteral("ack"))
+        return opAck(c, *id);
+    return op == QStringLiteral("snooze") ? opSnooze(c, *id) : opInbox(c, *id);
 }

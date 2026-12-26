@@ -86,6 +86,21 @@ constexpr const char *kMessageInboxIdxDdl =
 constexpr const char *kMessageFromIdxDdl =
     "CREATE INDEX idx_message_from  ON message(from_project_id)";
 
+// ANTS-6758 — the mailbox's optional side table: when a snoozed message comes
+// back, and when an unread one lapses. It is NOT part of the versioned schema:
+// the first write that needs it creates it, and a build that predates it never
+// looks. A kSchemaVersion bump would have locked every running session out of
+// the store. A later bump may adopt it by running this statement in its rung.
+// The cascade is for those older builds: they prune `message` without knowing
+// this table, and SQLite may give a pruned id to a new message.
+constexpr const char *kMessageTimingDdl = R"(CREATE TABLE IF NOT EXISTS message_timing (
+  message_id     INTEGER PRIMARY KEY REFERENCES message(message_id) ON DELETE CASCADE,
+  snoozed_until  TEXT
+                   CHECK (snoozed_until IS NULL OR snoozed_until GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z'),
+  expires_at     TEXT
+                   CHECK (expires_at IS NULL OR expires_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z')
+))";
+
 // ANTS-4513 § 4.1 — the feedback corpus. Shared by createSchema() and the
 // 4 → 5 rung for kMessageTableDdl's reason. A reporter is one
 // *_Ants_MCP_Feedback.md file: `content` is the document verbatim and is the
@@ -2752,12 +2767,43 @@ QString RoadmapStore::mailArgsError(const QString &body, const QString &fromSess
 
 namespace {
 
-// § 2.6 — the cap counts UNACKED rows, so acking frees a slot.
-std::optional<int> unackedCount(const QSqlDatabase &db, qint64 toProjectId,
-                                QString *error) {
+// ANTS-6758 (§ 2.8) — the predicates every mailbox read shares, over a
+// `message m` joined by timingJoin(). OPEN is mail nobody has dealt with:
+// unacked and not lapsed. A snooze stops a message lapsing, because its reader
+// asked to see it again. WAITING is open mail that is not snoozed now.
+#define ANTS_MAIL_NOW "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
+const QString kMailOpen = QStringLiteral(
+    "m.acked_at IS NULL AND (t.expires_at IS NULL OR t.snoozed_until IS NOT NULL "
+    "OR t.expires_at > " ANTS_MAIL_NOW ")");
+const QString kMailSnoozed = QStringLiteral("t.snoozed_until > " ANTS_MAIL_NOW);
+const QString kMailWaiting =
+    kMailOpen + QStringLiteral(" AND (t.snoozed_until IS NULL OR NOT ")
+    + kMailSnoozed + QLatin1Char(')');
+#undef ANTS_MAIL_NOW
+
+// message_timing, or an empty stand-in while no write has created it.
+QString timingSource(const QSqlDatabase &db) {
+    QSqlQuery q(db);
+    const bool present =
+        q.exec(QStringLiteral("SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                              "AND name = 'message_timing'"))
+        && q.next();
+    return present ? QStringLiteral("message_timing")
+                   : QStringLiteral("(SELECT NULL AS message_id, NULL AS snoozed_until, "
+                                    "NULL AS expires_at WHERE 0)");
+}
+
+QString timingJoin(const QSqlDatabase &db) {
+    return QStringLiteral(" LEFT JOIN ") + timingSource(db)
+           + QStringLiteral(" t ON t.message_id = m.message_id ");
+}
+
+// The mail in one project's inbox that `predicate` selects.
+std::optional<int> countInbox(const QSqlDatabase &db, qint64 toProjectId,
+                              const QString &predicate, QString *error) {
     QSqlQuery c(db);
-    c.prepare(QStringLiteral(
-        "SELECT count(*) FROM message WHERE to_project_id = ? AND acked_at IS NULL"));
+    c.prepare(QStringLiteral("SELECT count(*) FROM message m") + timingJoin(db)
+              + QStringLiteral("WHERE m.to_project_id = ? AND ") + predicate);
     c.addBindValue(toProjectId);
     if (!c.exec() || !c.next()) {
         if (error) *error = lastErr(c);
@@ -2766,9 +2812,16 @@ std::optional<int> unackedCount(const QSqlDatabase &db, qint64 toProjectId,
     return c.value(0).toInt();
 }
 
+// What a send writes, the same for every recipient.
+struct Letter {
+    QString fromSession;
+    QString createdAt;
+    QString body;
+    QString expiresAt;   // empty: never lapses
+};
+
 std::optional<qint64> insertMessage(QSqlDatabase &db, qint64 fromProjectId,
-                                    qint64 toProjectId, const QString &fromSession,
-                                    const QString &createdAt, const QString &body,
+                                    qint64 toProjectId, const Letter &letter,
                                     QString *error) {
     QSqlQuery ins(db);
     ins.prepare(QStringLiteral(
@@ -2780,14 +2833,30 @@ std::optional<qint64> insertMessage(QSqlDatabase &db, qint64 fromProjectId,
     // `NOT NULL DEFAULT ''` would refuse the commonest call there is — a send
     // carrying no session provenance. Normalised here rather than pushed onto
     // every caller, since `from_session` is optional by design (§ 2.1).
-    ins.addBindValue(fromSession.isNull() ? QString::fromLatin1("") : fromSession);
-    ins.addBindValue(createdAt);
-    ins.addBindValue(body);
+    ins.addBindValue(letter.fromSession.isNull() ? QString::fromLatin1("")
+                                                 : letter.fromSession);
+    ins.addBindValue(letter.createdAt);
+    ins.addBindValue(letter.body);
     if (!ins.exec()) {
         if (error) *error = lastErr(ins);
         return std::nullopt;
     }
-    return ins.lastInsertId().toLongLong();
+    const qint64 id = ins.lastInsertId().toLongLong();
+    if (letter.expiresAt.isEmpty())
+        return id;
+
+    if (!exec(db, QString::fromLatin1(kMessageTimingDdl), error))
+        return std::nullopt;
+    QSqlQuery t(db);
+    t.prepare(QStringLiteral(
+        "INSERT INTO message_timing (message_id, expires_at) VALUES (?,?)"));
+    t.addBindValue(id);
+    t.addBindValue(letter.expiresAt);
+    if (!t.exec()) {
+        if (error) *error = lastErr(t);
+        return std::nullopt;
+    }
+    return id;
 }
 
 // ANTS-7398 — the recipient step every send path shares. False only on an I/O
@@ -2815,20 +2884,20 @@ bool resolveRecipient(const RoadmapStore &store, const QString &slug,
 // error. A full inbox refuses rather than dropping the oldest: a silently
 // dropped message is indistinguishable from one that was never sent.
 bool deliverMessage(QSqlDatabase &db, qint64 fromProjectId, qint64 toProjectId,
-                    const QString &fromSession, const QString &createdAt,
-                    const QString &body, bool dryRun,
+                    const Letter &letter, bool dryRun,
                     RoadmapStore::BroadcastOutcome *o, QString *error) {
-    const auto unacked = unackedCount(db, toProjectId, error);
-    if (!unacked)
+    // § 2.6 — the cap counts OPEN mail, so an ack frees a slot and a snooze
+    // does not.
+    const auto open = countInbox(db, toProjectId, kMailOpen, error);
+    if (!open)
         return false;
-    if (*unacked >= RoadmapStore::kMailInboxCap) {
+    if (*open >= RoadmapStore::kMailInboxCap) {
         o->code = QStringLiteral("inbox_full");
         return true;
     }
     if (dryRun)
         return true;
-    const auto id = insertMessage(db, fromProjectId, toProjectId, fromSession,
-                                  createdAt, body, error);
+    const auto id = insertMessage(db, fromProjectId, toProjectId, letter, error);
     if (!id)
         return false;
     o->messageId = *id;
@@ -2840,18 +2909,21 @@ bool deliverMessage(QSqlDatabase &db, qint64 fromProjectId, qint64 toProjectId,
 bool RoadmapStore::sendMessage(qint64 fromProjectId, const QString &toSlug,
                                const QString &body, const QString &fromSession,
                                const QString &createdAt, qint64 *messageId,
-                               QString *code, QString *error, QString *aliasOf) {
+                               QString *code, QString *error, QString *aliasOf,
+                               const QString &expiresAt) {
     return sendMessageImpl(fromProjectId, toSlug, body, fromSession, createdAt,
-                           false, messageId, nullptr, code, error, aliasOf);
+                           expiresAt, false, messageId, nullptr, code, error, aliasOf);
 }
 
 bool RoadmapStore::sendMessageDeduped(qint64 fromProjectId, const QString &toSlug,
                                       const QString &body, const QString &fromSession,
                                       const QString &createdAt, qint64 *messageId,
                                       bool *deduplicated, QString *code,
-                                      QString *error, QString *aliasOf) {
+                                      QString *error, QString *aliasOf,
+                                      const QString &expiresAt) {
     return sendMessageImpl(fromProjectId, toSlug, body, fromSession, createdAt,
-                           true, messageId, deduplicated, code, error, aliasOf);
+                           expiresAt, true, messageId, deduplicated, code, error,
+                           aliasOf);
 }
 
 std::optional<qint64> RoadmapStore::unackedDuplicate(qint64 fromProjectId,
@@ -2860,9 +2932,10 @@ std::optional<qint64> RoadmapStore::unackedDuplicate(qint64 fromProjectId,
                                                      QString *error) const {
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
-        "SELECT message_id FROM message WHERE from_project_id = ? "
-        "AND to_project_id = ? AND acked_at IS NULL AND body = ? "
-        "ORDER BY message_id DESC LIMIT 1"));
+        "SELECT m.message_id FROM message m")
+        + timingJoin(m_db) + QStringLiteral("WHERE m.from_project_id = ? "
+        "AND m.to_project_id = ? AND ") + kMailOpen + QStringLiteral(" AND m.body = ? "
+        "ORDER BY m.message_id DESC LIMIT 1"));
     q.addBindValue(fromProjectId);
     q.addBindValue(toProjectId);
     q.addBindValue(body);
@@ -2875,7 +2948,8 @@ std::optional<qint64> RoadmapStore::unackedDuplicate(qint64 fromProjectId,
 
 bool RoadmapStore::sendMessageImpl(qint64 fromProjectId, const QString &toSlug,
                                    const QString &body, const QString &fromSession,
-                                   const QString &createdAt, bool dedupe,
+                                   const QString &createdAt,
+                                   const QString &expiresAt, bool dedupe,
                                    qint64 *messageId, bool *deduplicated,
                                    QString *code, QString *error, QString *aliasOf) {
     if (deduplicated) *deduplicated = false;
@@ -2928,8 +3002,8 @@ bool RoadmapStore::sendMessageImpl(qint64 fromProjectId, const QString &toSlug,
     }
 
     BroadcastOutcome o;
-    if (!deliverMessage(m_db, fromProjectId, toProjectId, fromSession, createdAt,
-                        body, false, &o, error)) {
+    if (!deliverMessage(m_db, fromProjectId, toProjectId,
+                        {fromSession, createdAt, body, expiresAt}, false, &o, error)) {
         if (code) *code = QStringLiteral("io_error");
         return false;
     }
@@ -2951,7 +3025,7 @@ bool RoadmapStore::sendToMany(qint64 fromProjectId, const QStringList &toSlugs,
                               const QString &body, const QString &fromSession,
                               const QString &createdAt, bool dryRun,
                               QVector<BroadcastOutcome> *outcomes, QString *code,
-                              QString *error) {
+                              QString *error, const QString &expiresAt) {
     const auto ioFail = [&] {
         if (code) *code = QStringLiteral("io_error");
         return false;
@@ -2983,8 +3057,9 @@ bool RoadmapStore::sendToMany(qint64 fromProjectId, const QStringList &toSlugs,
             return ioFail();
         if (toId == 0)
             o.code = QStringLiteral("unknown_project");
-        else if (!deliverMessage(m_db, fromProjectId, toId, fromSession, createdAt,
-                                 body, dryRun, &o, error))
+        else if (!deliverMessage(m_db, fromProjectId, toId,
+                                 {fromSession, createdAt, body, expiresAt}, dryRun,
+                                 &o, error))
             return ioFail();
         out.append(o);
     }
@@ -2999,7 +3074,8 @@ bool RoadmapStore::broadcastMessage(qint64 fromProjectId, const QString &body,
                                     const QString &fromSession,
                                     const QString &createdAt, bool includeSelf,
                                     bool dryRun, QVector<BroadcastOutcome> *outcomes,
-                                    QString *code, QString *error) {
+                                    QString *code, QString *error,
+                                    const QString &expiresAt) {
     const auto ioFail = [&] {
         if (code) *code = QStringLiteral("io_error");
         return false;
@@ -3032,8 +3108,9 @@ bool RoadmapStore::broadcastMessage(qint64 fromProjectId, const QString &body,
             continue;
         BroadcastOutcome o;
         o.toSlug = p.exportSlug;
-        if (!deliverMessage(m_db, fromProjectId, p.projectId, fromSession,
-                            createdAt, body, dryRun, &o, error))
+        if (!deliverMessage(m_db, fromProjectId, p.projectId,
+                            {fromSession, createdAt, body, expiresAt}, dryRun, &o,
+                            error))
             return ioFail();
         out.append(o);
     }
@@ -3055,11 +3132,13 @@ namespace {
 // reply addresses `to`, so an inbox read that returned only the numeric id
 // would leave the reply path unusable. Shared by inboxFor and messageFor so
 // the two reads cannot disagree on a column.
-const char *const kMessageSelect =
-    "SELECT m.message_id, p.export_slug, m.from_session, m.created_at, "
-    "m.body, m.acked_at FROM message m "
-    "JOIN project p ON p.project_id = m.from_project_id "
-    "WHERE m.to_project_id = ?";
+QString messageSelect(const QSqlDatabase &db) {
+    return QStringLiteral(
+               "SELECT m.message_id, p.export_slug, m.from_session, m.created_at, "
+               "m.body, m.acked_at, t.snoozed_until, t.expires_at FROM message m "
+               "JOIN project p ON p.project_id = m.from_project_id")
+           + timingJoin(db) + QStringLiteral("WHERE m.to_project_id = ?");
+}
 
 RoadmapStore::Message messageFromRow(const QSqlQuery &q) {
     RoadmapStore::Message m;
@@ -3068,7 +3147,9 @@ RoadmapStore::Message messageFromRow(const QSqlQuery &q) {
     m.fromSession = q.value(2).toString();
     m.createdAt   = q.value(3).toString();
     m.body        = q.value(4).toString();
-    m.ackedAt     = q.value(5).isNull() ? QString() : q.value(5).toString();
+    m.ackedAt     = q.value(5).toString();
+    m.snoozedUntil = q.value(6).toString();
+    m.expiresAt    = q.value(7).toString();
     return m;
 }
 
@@ -3077,8 +3158,7 @@ RoadmapStore::Message messageFromRow(const QSqlQuery &q) {
 bool RoadmapStore::messageFor(qint64 projectId, qint64 messageId, Message *out,
                               QString *code, QString *error) const {
     QSqlQuery q(m_db);
-    q.prepare(QString::fromLatin1(kMessageSelect)
-              + QStringLiteral(" AND m.message_id = ?"));
+    q.prepare(messageSelect(m_db) + QStringLiteral(" AND m.message_id = ?"));
     q.addBindValue(projectId);
     q.addBindValue(messageId);
     if (!q.exec()) {
@@ -3105,7 +3185,7 @@ bool RoadmapStore::inboxFor(qint64 projectId, bool includeAcked, int limit,
     if (out) out->clear();
 
     if (unackedOut) {
-        const auto unacked = unackedCount(m_db, projectId, error);
+        const auto unacked = countInbox(m_db, projectId, kMailWaiting, error);
         if (!unacked)
             return false;
         *unackedOut = *unacked;
@@ -3113,9 +3193,9 @@ bool RoadmapStore::inboxFor(qint64 projectId, bool includeAcked, int limit,
     if (!out)
         return true;
 
-    QString sql = QString::fromLatin1(kMessageSelect);
+    QString sql = messageSelect(m_db);
     if (!includeAcked)
-        sql += QStringLiteral(" AND m.acked_at IS NULL");
+        sql += QStringLiteral(" AND ") + kMailWaiting;
     sql += QStringLiteral(" ORDER BY m.message_id DESC");
     if (limit > 0)
         sql += QStringLiteral(" LIMIT %1 OFFSET %2").arg(limit).arg(qMax(0, offset));
@@ -3148,8 +3228,8 @@ bool RoadmapStore::outboxFor(qint64 projectId, qint64 toProjectId, int limit,
 
     if (unackedOut) {
         QSqlQuery q(m_db);
-        q.prepare(QStringLiteral("SELECT COUNT(*) FROM message m "
-                                 "WHERE m.from_project_id = ? AND m.acked_at IS NULL")
+        q.prepare(QStringLiteral("SELECT COUNT(*) FROM message m") + timingJoin(m_db)
+                  + QStringLiteral("WHERE m.from_project_id = ? AND ") + kMailOpen
                   + recipient);
         bindScope(q);
         if (!q.exec() || !q.next()) {
@@ -3164,8 +3244,9 @@ bool RoadmapStore::outboxFor(qint64 projectId, qint64 toProjectId, int limit,
     // substr() on a TEXT value counts characters, so it never splits one.
     QString sql = QStringLiteral(
         "SELECT m.message_id, p.export_slug, m.created_at, substr(m.body, 1, %1), "
-        "m.acked_at FROM message m JOIN project p ON p.project_id = m.to_project_id "
-        "WHERE m.from_project_id = ?").arg(kMailPreviewChars)
+        "m.acked_at, t.snoozed_until, t.expires_at FROM message m "
+        "JOIN project p ON p.project_id = m.to_project_id").arg(kMailPreviewChars)
+        + timingJoin(m_db) + QStringLiteral("WHERE m.from_project_id = ?")
         + recipient + QStringLiteral(" ORDER BY m.message_id DESC");
     if (limit > 0)
         sql += QStringLiteral(" LIMIT %1 OFFSET %2").arg(limit).arg(qMax(0, offset));
@@ -3183,12 +3264,88 @@ bool RoadmapStore::outboxFor(qint64 projectId, qint64 toProjectId, int limit,
         m.toSlug    = q.value(1).toString();
         m.createdAt = q.value(2).toString();
         m.preview   = q.value(3).toString();
-        m.ackedAt   = q.value(4).isNull() ? QString() : q.value(4).toString();
+        m.ackedAt   = q.value(4).toString();
+        m.snoozedUntil = q.value(5).toString();
+        m.expiresAt    = q.value(6).toString();
         out->append(m);
     }
     if (!rowsEnded(q, error))
         return false;
     return true;
+}
+
+namespace {
+
+// Whether message `messageId` in this project's inbox is acked; nullopt with
+// *code when it cannot be read. Scoped to the caller's own inbox in the SELECT
+// rather than checked afterwards: a message addressed to another project
+// answers `not_found`, the same code an absent id gets, so a probe cannot use
+// the refusal to learn that an id exists (§ 2.3).
+std::optional<bool> isAcked(const QSqlDatabase &db, qint64 projectId,
+                            qint64 messageId, QString *code, QString *error) {
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral(
+        "SELECT acked_at FROM message WHERE message_id = ? AND to_project_id = ?"));
+    q.addBindValue(messageId);
+    q.addBindValue(projectId);
+    if (!q.exec()) {
+        if (error) *error = lastErr(q);
+        if (code)  *code  = QStringLiteral("io_error");
+        return std::nullopt;
+    }
+    if (!q.next()) {
+        if (code)  *code  = QStringLiteral("not_found");
+        if (error) *error = QStringLiteral("no message %1 in this project's inbox")
+                                .arg(messageId);
+        return std::nullopt;
+    }
+    return !q.value(0).isNull();
+}
+
+}  // namespace
+
+bool RoadmapStore::snoozeMessage(qint64 projectId, qint64 messageId,
+                                 const QString &until, bool *alreadyAcked,
+                                 QString *code, QString *error) {
+    if (alreadyAcked) *alreadyAcked = false;
+    const auto ioFail = [code] {
+        if (code) *code = QStringLiteral("io_error");
+        return false;
+    };
+
+    ImmediateTx tx(m_db, m_inTransaction);
+    if (!tx.begin(error))
+        return ioFail();
+    const auto acked = isAcked(m_db, projectId, messageId, code, error);
+    if (!acked)
+        return false;
+    if (*acked) {
+        if (alreadyAcked) *alreadyAcked = true;
+        if (code) code->clear();
+        return true;
+    }
+
+    if (!exec(m_db, QString::fromLatin1(kMessageTimingDdl), error))
+        return ioFail();
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral(
+        "INSERT INTO message_timing (message_id, snoozed_until) VALUES (?,?) "
+        "ON CONFLICT(message_id) DO UPDATE SET snoozed_until = excluded.snoozed_until"));
+    q.addBindValue(messageId);
+    q.addBindValue(until);
+    if (!q.exec()) {
+        if (error) *error = lastErr(q);
+        return ioFail();
+    }
+    if (!tx.commit(error))
+        return ioFail();
+    if (code) code->clear();
+    return true;
+}
+
+std::optional<int> RoadmapStore::snoozedCount(qint64 projectId, QString *error) const {
+    return countInbox(m_db, projectId, kMailOpen + QStringLiteral(" AND ") + kMailSnoozed,
+                      error);
 }
 
 bool RoadmapStore::ackMessage(qint64 projectId, qint64 messageId,
@@ -3202,27 +3359,10 @@ bool RoadmapStore::ackMessage(qint64 projectId, qint64 messageId,
         return false;
     }
 
-    // Scoped to the caller's own inbox in the SELECT rather than checked
-    // afterwards: a message addressed to another project answers `not_found`,
-    // the same code an absent id gets, so a probe cannot use the refusal to
-    // learn that an id exists (§ 2.3).
-    QSqlQuery q(m_db);
-    q.prepare(QStringLiteral(
-        "SELECT acked_at FROM message WHERE message_id = ? AND to_project_id = ?"));
-    q.addBindValue(messageId);
-    q.addBindValue(projectId);
-    if (!q.exec()) {
-        if (error) *error = lastErr(q);
-        if (code)  *code  = QStringLiteral("io_error");
+    const auto acked = isAcked(m_db, projectId, messageId, code, error);
+    if (!acked)
         return false;
-    }
-    if (!q.next()) {
-        if (code)  *code  = QStringLiteral("not_found");
-        if (error) *error = QStringLiteral("no message %1 in this project's inbox")
-                                .arg(messageId);
-        return false;
-    }
-    if (!q.value(0).isNull()) {
+    if (*acked) {
         // Idempotent: the FIRST ack is the fact, so the stamp is left alone.
         // Nothing was written, so the destructor's rollback ends the read.
         if (alreadyAcked) *alreadyAcked = true;
@@ -3253,7 +3393,7 @@ bool RoadmapStore::mailSummaryFor(qint64 projectId, int *unackedOut,
     if (unackedOut) *unackedOut = 0;
     if (senders) senders->clear();
 
-    const auto unacked = unackedCount(m_db, projectId, error);
+    const auto unacked = countInbox(m_db, projectId, kMailWaiting, error);
     if (!unacked)
         return false;
     if (unackedOut) *unackedOut = *unacked;
@@ -3263,9 +3403,9 @@ bool RoadmapStore::mailSummaryFor(qint64 projectId, int *unackedOut,
     QSqlQuery s(m_db);
     s.prepare(QStringLiteral(
         "SELECT DISTINCT p.export_slug FROM message m "
-        "JOIN project p ON p.project_id = m.from_project_id "
-        "WHERE m.to_project_id = ? AND m.acked_at IS NULL "
-        "ORDER BY p.export_slug"));
+        "JOIN project p ON p.project_id = m.from_project_id")
+        + timingJoin(m_db) + QStringLiteral("WHERE m.to_project_id = ? AND ")
+        + kMailWaiting + QStringLiteral(" ORDER BY p.export_slug"));
     s.addBindValue(projectId);
     if (!s.exec()) {
         if (error) *error = lastErr(s);
@@ -3280,16 +3420,20 @@ bool RoadmapStore::mailSummaryFor(qint64 projectId, int *unackedOut,
 
 int RoadmapStore::pruneAckedMail(qint64 projectId, const QString &cutoff,
                                  QString *error) {
-    // `acked_at IS NOT NULL` is what spares unacked mail at ANY age, and it is
-    // the whole invariant: an age filter alone would delete a message nobody
-    // has read, which is exactly when it still matters. Scoped to the calling
-    // project's own INBOX — scoped to from_project_id it would prune rows in
-    // other projects' inboxes and never its own (§ 2.6).
+    // `acked_at IS NOT NULL` is what spares unacked mail at ANY age: an age
+    // filter alone would delete a message nobody has read, which is exactly
+    // when it still matters. The one unacked row that goes is one its sender
+    // gave an end date, that long past and never snoozed (§ 2.8). Scoped to the
+    // calling project's own INBOX — scoped to from_project_id it would prune
+    // rows in other projects' inboxes and never its own (§ 2.6).
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
         "DELETE FROM message WHERE to_project_id = ? "
-        "AND acked_at IS NOT NULL AND acked_at < ?"));
+        "AND ((acked_at IS NOT NULL AND acked_at < ?) OR message_id IN "
+        "(SELECT message_id FROM ") + timingSource(m_db)
+        + QStringLiteral(" WHERE snoozed_until IS NULL AND expires_at < ?))"));
     q.addBindValue(projectId);
+    q.addBindValue(cutoff);
     q.addBindValue(cutoff);
     if (!q.exec()) {
         if (error) *error = lastErr(q);

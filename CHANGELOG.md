@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **`session_message` can put a message aside for some days, and mail can be sent with an end date** (ANTS-6758)
+  `op:"snooze"` with `message_id` and `days` hides a message until then; `days:0` brings it back. `days` on a send makes unread copies leave the inbox after that long, which suits a notice sent to `"*"`. `dry_run` now also previews an `ack` without writing it.
+
 - **`github_file` reads or searches one file of another GitHub repository at a tag, branch or commit** (ANTS-5347)
   No clone needed: give `repo`, `ref` and `path`, and a `pattern`, line range, `symbol` or `section`. A folder path lists its files. It uses your own `gh` login and only reads.
 
