@@ -78278,7 +78278,7 @@ template / mutate this state atomically" → movable. If it's
   Source: RetroDB cross-session report 2026-05-17.
   Lanes: mcp-test-audit.
 
-- 📋 [ANTS-1495] **git_state — include worktrees[] + feature_branches[] for projects with branch-role conventions.**
+- ✅ [ANTS-1495] **git_state — include worktrees[] + feature_branches[] for projects with branch-role conventions.**
   RetroArch Issue 3: deliberately uses two long-lived local branches
   (local/audit-2026-04 = roadmap/docs, local/fixes-2026-04 = source
   in /tmp/ra-fixes worktree). The agent has to learn this split from
@@ -78301,6 +78301,9 @@ template / mutate this state atomically" → movable. If it's
   2026-12-26: Moved to planned, part (a) only: worktrees[] in git_state.
   Work in separate worktrees is now routine. Part (b), a remembered
   branch map, is not wanted: session_memory already holds free notes.
+  Part (a) only: worktrees[] in op:"status", {path, branch, current,
+  missing}. Absent when there is one working folder, and no second git
+  process runs then.
   **Layman:** Report extra git working folders and what each branch is for, so an assistant does not have to work it out again every session.
   Kind: enhancement.
   Source: RetroArch cross-session report 2026-05-17.

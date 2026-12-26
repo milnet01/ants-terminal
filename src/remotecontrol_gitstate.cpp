@@ -6,6 +6,7 @@
 #include "mcprefusal.h"
 #include "remotecontrol_internal.h"
 #include "githooksreport.h"   // ANTS-5505 — git_state op:"hooks"
+#include "gitrepo.h"
 #include "gitwrap.h"
 #include "pathvalidation.h"
 #include "utf8cut.h"   // ANTS-6269
@@ -13,6 +14,7 @@
 #include <QFile>
 #include <QRegularExpression>
 #include <QSet>
+#include <algorithm>
 
 using namespace rcdetail;  // ANTS-3833
 
@@ -171,6 +173,44 @@ void parseStatusHeader(const QString &headerLine, QJsonObject &out) {
     out["behind"]   = behindN;
 }
 
+// ANTS-1495 — the repository's working folders, when it has more than one:
+// the main one first, the rest by path. A second git runs only where the git
+// directory shows a linked one.
+static void addWorktrees(const QString &rootCanonical, QJsonObject &out) {
+    const QString top = GitRepo::rootOf(rootCanonical);
+    const QDir gitDir(GitRepo::gitDirOf(top + QStringLiteral("/.git")));
+    const bool linked = QFileInfo(gitDir.path()).dir().dirName() == QLatin1String("worktrees");
+    if (!linked && QDir(gitDir.filePath(QStringLiteral("worktrees")))
+                       .isEmpty(QDir::Dirs | QDir::NoDotAndDotDot))
+        return;
+    // Not -z, which needs git 2.36.
+    const GitWrap::Result g = GitWrap::run(rootCanonical,
+        {QStringLiteral("worktree"), QStringLiteral("list"), QStringLiteral("--porcelain")});
+    if (!gitFailure(g, QStringLiteral("worktree list")).isEmpty() || g.stdoutTruncated) return;
+
+    QList<QJsonObject> all;
+    const QString here = QFileInfo(top).canonicalFilePath();
+    const QStringList lines = QString::fromUtf8(g.stdoutBytes).split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        if (line.startsWith(QLatin1String("worktree "))) {
+            const QString path = line.mid(9);
+            QJsonObject w{{"path", path}, {"branch", QString()}};
+            if (!QFileInfo::exists(path)) w["missing"] = true;
+            else if (QFileInfo(path).canonicalFilePath() == here) w["current"] = true;
+            all.append(w);
+        } else if (!all.isEmpty() && line.startsWith(QLatin1String("branch refs/heads/"))) {
+            all.last()["branch"] = line.mid(18);
+        }
+    }
+    if (all.size() < 2) return;
+    std::sort(all.begin() + 1, all.end(), [](const QJsonObject &a, const QJsonObject &b) {
+        return a.value("path").toString() < b.value("path").toString();
+    });
+    QJsonArray worktrees;
+    for (const QJsonObject &w : all) worktrees.append(w);
+    out["worktrees"] = worktrees;
+}
+
 // ANTS-1391: req carries optional caller_cwd; pass-through to the
 // read-verb resolveRootCanonical overload.
 QJsonObject runStatusOp(const ants::RootProvider *roots, const QJsonObject &req) {
@@ -246,6 +286,7 @@ QJsonObject runStatusOp(const ants::RootProvider *roots, const QJsonObject &req)
     if (!out.contains("behind"))   out["behind"]   = 0;
     out["files"]     = files;
     out["untracked"] = untracked;
+    addWorktrees(rootCanonical, out);
     return out;
 }
 

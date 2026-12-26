@@ -271,22 +271,25 @@ TEST(McpGitState, WiringContract) {
     EXPECT_EQ(0, expect_failures()) << expect_failures() << " ANTS-1250 invariant(s) failed";
 }
 
+// Runs git in `root` as a test identity, with no signing and no hooks.
+static bool gitIn(const QString &root, const QStringList &args) {
+    QProcess p;
+    p.setWorkingDirectory(root);
+    p.start(QStringLiteral("git"), QStringList{
+        QStringLiteral("-c"), QStringLiteral("user.name=t"),
+        QStringLiteral("-c"), QStringLiteral("user.email=t@example.invalid"),
+        QStringLiteral("-c"), QStringLiteral("commit.gpgsign=false"),
+        QStringLiteral("-c"), QStringLiteral("core.hooksPath=/dev/null")} + args);
+    return p.waitForFinished(60000) && p.exitCode() == 0;
+}
+
 // ANTS-8087 — status paths are the names on disk: unquoted, and a rename
 // gives its new name with the old one beside it.
 TEST(McpGitState, Ants8087StatusPathsAreTheNamesOnDisk) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     const QString root = QFileInfo(tmp.path()).canonicalFilePath();
-    const auto git = [&root](const QStringList &args) {
-        QProcess p;
-        p.setWorkingDirectory(root);
-        p.start(QStringLiteral("git"), QStringList{
-            QStringLiteral("-c"), QStringLiteral("user.name=t"),
-            QStringLiteral("-c"), QStringLiteral("user.email=t@example.invalid"),
-            QStringLiteral("-c"), QStringLiteral("commit.gpgsign=false"),
-            QStringLiteral("-c"), QStringLiteral("core.hooksPath=/dev/null")} + args);
-        return p.waitForFinished(60000) && p.exitCode() == 0;
-    };
+    const auto git = [&root](const QStringList &args) { return gitIn(root, args); };
     const auto put = [&root](const QString &name) {
         return ants_test::writeFile(root + QLatin1Char('/') + name, "x\n");
     };
@@ -319,4 +322,42 @@ TEST(McpGitState, Ants8087StatusPathsAreTheNamesOnDisk) {
                          accented};
     expected.sort();
     EXPECT_EQ(paths, expected);
+}
+
+// ANTS-1495 — status names the repository's other working folders, and says
+// nothing about them when there are none.
+TEST(McpGitState, Ants1495StatusListsTheWorktrees) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString base = QFileInfo(tmp.path()).canonicalFilePath();
+    const QString root = base + QStringLiteral("/main");
+    ASSERT_TRUE(QDir().mkpath(root));
+    ASSERT_TRUE(gitIn(root, {"init", "-q", "-b", "trunk"}));
+    ASSERT_TRUE(gitIn(root, {"commit", "-q", "--allow-empty", "-m", "init"}));
+
+    RemoteControl rc(nullptr);
+    const auto status = [&rc](const QString &cwd) {
+        return rc.cmdGitState(QJsonObject{{"caller_cwd", cwd}, {"op", "status"}}).object();
+    };
+    EXPECT_FALSE(status(root).contains("worktrees"));
+
+    ASSERT_TRUE(gitIn(root, {"worktree", "add", "-q", "-b", "fix/a", "../side one"}));
+    ASSERT_TRUE(gitIn(root, {"worktree", "add", "-q", "--detach", "../loose"}));
+    ASSERT_TRUE(gitIn(root, {"worktree", "add", "-q", "-b", "old", "../gone"}));
+    ASSERT_TRUE(QDir(base + QStringLiteral("/gone")).removeRecursively());
+
+    const auto text = [&](const QString &cwd) {
+        std::string out;
+        for (const QJsonValue v : status(cwd).value("worktrees").toArray()) {
+            const QJsonObject w = v.toObject();
+            out += QDir(base).relativeFilePath(w.value("path").toString()).toStdString() + "="
+                + w.value("branch").toString().toStdString()
+                + (w.value("current").toBool() ? " current" : "")
+                + (w.value("missing").toBool() ? " missing" : "") + ";";
+        }
+        return out;
+    };
+    EXPECT_EQ(text(root), "main=trunk current;gone=old missing;loose=;side one=fix/a;");
+    EXPECT_EQ(text(base + QStringLiteral("/side one")),
+              "main=trunk;gone=old missing;loose=;side one=fix/a current;");
 }

@@ -114,7 +114,9 @@ path filter).
   (ANTS-7160): `tests/features/git_state_vendored/spec.md`.
 - **INV-2.** `op:"status"` parses `--porcelain=v1 -b` output; the
   `## branch...origin/branch [ahead N, behind M]` header line is
-  parsed into `branch`/`upstream`/`ahead`/`behind`.
+  parsed into `branch`/`upstream`/`ahead`/`behind`. A repository with linked
+  worktrees adds `worktrees[]` (ANTS-1495):
+  `tests/features/mcp_git_state/spec.md`.
 - **INV-3.** `op:"log"`: `n` server-clamped to `[1, 100]`; when
   `body:true`, each per-commit body capped at 1 KiB (truncate with
   `…` suffix).

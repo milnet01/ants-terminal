@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **`git_state` lists the other working folders of a repository, with the branch each one holds** (ANTS-1495)
+  A repository with a single folder gets the same reply as before.
+
 - **`read_region` finds a rule by its bold name, such as `section:"INV-3"`** (ANTS-4770)
   It tries this only when no heading matches, and returns the whole list item or paragraph.
 

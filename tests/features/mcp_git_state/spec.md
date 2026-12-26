@@ -74,3 +74,11 @@ ANTS-1248/1249 — proves the test catches absence of the wiring.)
 
 `op:"status"` paths are the names on disk, unquoted; a renamed or copied entry
 also carries `orig_path`. *Test:* `McpGitState.Ants8087StatusPathsAreTheNamesOnDisk`.
+
+## ANTS-1495 — worktrees
+
+`op:"status"` carries `worktrees[]` only when the repository has more than one
+working folder: each one's `path` and `branch` (empty when detached), sorted by
+path after the main one. `current:true` marks the caller's own, `missing:true`
+one whose folder is gone.
+*Test:* `McpGitState.Ants1495StatusListsTheWorktrees`.
