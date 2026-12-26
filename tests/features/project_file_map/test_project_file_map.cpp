@@ -179,6 +179,21 @@ TEST(ProjectFileMap, Inv8UnchangedFilesAreCountedFromGitOnce) {
     EXPECT_EQ(again.filesOpened, 3);
 }
 
+TEST(ProjectFileMap, Inv8ARememberedCountIsNotUsedForAFileOfAnotherSize) {
+    if (!haveGit()) GTEST_SKIP() << "git not in PATH";
+    Repo repo;
+    ASSERT_TRUE(repo.ok);
+    // As when "git lfs pull" swaps a pointer for the file: git still calls it
+    // unchanged.
+    ASSERT_TRUE(writeFile(repo.at("a.txt"), "pointer\n"));
+    ASSERT_TRUE(git(repo.dir, {"add", "-A"}));
+    ASSERT_TRUE(git(repo.dir, {"update-index", "--assume-unchanged", "a.txt"}));
+    const std::atomic_bool stop{false};
+    EXPECT_EQ(numbers(FileMap::read(repo.dir, stop))["a.txt"], (std::pair<qint64, qint64>{8, 1}));
+    ASSERT_TRUE(writeFile(repo.at("a.txt"), "1\n2\n3\n4\n5\n"));
+    EXPECT_EQ(numbers(FileMap::read(repo.dir, stop))["a.txt"], (std::pair<qint64, qint64>{10, 5}));
+}
+
 TEST(ProjectFileMap, Inv8AConvertedFileIsReadItself) {
     if (!haveGit()) GTEST_SKIP() << "git not in PATH";
     Repo repo;

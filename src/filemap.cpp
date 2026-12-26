@@ -75,10 +75,15 @@ struct Pending {
     ino_t inode = 0;
 };
 
-// Line counts by blob id. The id is made from the contents, so a count never
-// goes stale; it is kept until Ants closes.
+// The size and lines of git's copies, by blob id. The id is made from the
+// contents, so an entry never goes stale; it is kept until Ants closes. The
+// project's file can still differ from the copy, so its size is compared.
+struct Counted {
+    qint64 bytes = -1;
+    qint64 lines = kUncounted;
+};
 QMutex s_countsMutex;
-QHash<QByteArray, qint64> s_counts;
+QHash<QByteArray, Counted> s_counts;
 
 // Runs `work(0)` to `work(jobs - 1)`, `threads` at once, and waits.
 void runAll(int jobs, int threads, const std::function<void(int)> &work) {
@@ -110,10 +115,8 @@ void countBlobs(const QString &root, const std::vector<Pending *> &files,
     for (const Pending *file : files) ids += file->blob + '\n';
     QProcess p;
     p.setWorkingDirectory(root);
-    QProcessEnvironment env = GitWrap::readOnlyEnvironment();
-    // A partial clone would download each missing copy.
-    env.insert(QStringLiteral("GIT_NO_LAZY_FETCH"), QStringLiteral("1"));
-    p.setProcessEnvironment(env);
+    p.setProcessEnvironment(GitWrap::readOnlyEnvironment());
+    // HostExec's guard keeps a partial clone from downloading a missing copy.
     HostExec::start(p, QStringLiteral("git"),
                     {QStringLiteral("cat-file"), QStringLiteral("--batch"),
                      QStringLiteral("--buffer")});
@@ -193,8 +196,10 @@ void countAll(const QString &root, std::vector<Pending> &files, Listing &out,
     };
     {
         QMutexLocker lock(&s_countsMutex);
-        for (Pending *file : uncounted(true))
-            file->entry.lines = s_counts.value(file->blob, kUncounted);
+        for (Pending *file : uncounted(true)) {
+            const Counted known = s_counts.value(file->blob);
+            if (known.bytes == file->entry.bytes) file->entry.lines = known.lines;
+        }
     }
     const std::vector<Pending *> blobs = uncounted(true);
     out.askedOfGit = static_cast<int>(blobs.size());
@@ -207,7 +212,8 @@ void countAll(const QString &root, std::vector<Pending> &files, Listing &out,
         QMutexLocker lock(&s_countsMutex);
         if (s_counts.size() + out.askedOfGit > kMaxRemembered) s_counts.clear();
         for (const Pending *file : blobs)
-            if (file->entry.lines != kUncounted) s_counts.insert(file->blob, file->entry.lines);
+            if (file->entry.lines != kUncounted)
+                s_counts.insert(file->blob, {file->entry.bytes, file->entry.lines});
     }
 
     std::vector<Pending *> rest = uncounted(false);
@@ -261,12 +267,19 @@ qint64 countLines(QFile &f) {
 
 Listing read(const QString &root, const std::atomic_bool &stop) {
     Listing out;
-    const GitWrap::Result git = GitWrap::runWithin(
-        root,
-        {QStringLiteral("ls-files"), QStringLiteral("--cached"), QStringLiteral("--modified"),
-         QStringLiteral("--others"), QStringLiteral("--exclude-standard"),
-         QStringLiteral("--stage"), QStringLiteral("-t"), QStringLiteral("-z")},
-        kMaxListBytes, kGitBudgetMs, /*cLocale=*/false);
+    const QStringList args{QStringLiteral("ls-files"), QStringLiteral("--cached"),
+                           QStringLiteral("--others"), QStringLiteral("--exclude-standard"),
+                           QStringLiteral("--stage"), QStringLiteral("-t"),
+                           QStringLiteral("-z")};
+    const auto list = [&](const QStringList &extra) {
+        return GitWrap::runWithin(root, args + extra, kMaxListBytes, kGitBudgetMs,
+                                  /*cLocale=*/false);
+    };
+    GitWrap::Result git = list({QStringLiteral("--modified")});
+    // In a copied or restored project git reads every file to find the changed
+    // ones. Without that, no blob id can be trusted to be the file's.
+    const bool changesKnown = !git.timedOut;
+    if (!changesKnown && !stop) git = list({});
     if (!git.started || git.timedOut || git.crashed || (git.exitCode != 0 && !git.stdoutTruncated)) {
         out.error = GitWrap::failureReason(git);
         return out;
@@ -300,7 +313,7 @@ Listing read(const QString &root, const std::atomic_bool &stop) {
         indexOf.insert(name, files.size());
         Pending file;
         file.entry.path = QFile::decodeName(name);
-        if (words.size() == 4) file.blob = words.at(2);
+        if (changesKnown && words.size() == 4) file.blob = words.at(2);
         files.push_back(std::move(file));
     }
     std::erase_if(files, [&root](Pending &file) {
@@ -310,8 +323,10 @@ Listing read(const QString &root, const std::atomic_bool &stop) {
     if (stop) return out;
     out.files.reserve(static_cast<qsizetype>(files.size()));
     for (const Pending &file : files) out.files.append(file.entry);
-    if (tooMany)
-        out.notice = QStringLiteral("Only the first %1 files are shown").arg(out.files.size());
+    if (tooMany) {
+        if (!out.notice.isEmpty()) out.notice += QStringLiteral(". ");
+        out.notice += QStringLiteral("Only the first %1 files are shown").arg(out.files.size());
+    }
     return out;
 }
 

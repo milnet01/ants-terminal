@@ -42,5 +42,5 @@ a missing copy for this.
 
 ## Not tested
 
-The button's place in the status bar, the limits on files and time, and that
-git does not download.
+The button's place in the status bar, the limits on files and time (past git's
+own, every file is read directly), and that git does not download.
