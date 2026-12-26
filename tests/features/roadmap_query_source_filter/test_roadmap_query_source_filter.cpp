@@ -378,8 +378,9 @@ struct ReviewProject {
                   + ".**\n  Layman: A thing.\n  Kind: " + i.kind + ".\n  Source: "
                   + i.source + ".\n";
         EXPECT_TRUE(writeFile(QDir(proj.path()).filePath(QStringLiteral("ROADMAP.md")), md));
-        if (migrated)
+        if (migrated) {
             EXPECT_TRUE(ants_test::migrateDefaultStore(proj.path()));
+        }
     }
 
     QStringList ids(QJsonObject req) const {
