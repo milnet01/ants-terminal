@@ -284,7 +284,8 @@ Full contract:
 `docs/audit-checks-by-language.md` § 6 owns their shape; both programs' audit
 windows and the `~/.claude` tools read them.
 
-- `audit_skip` — paths treated as third-party or generated.
+- `audit_skip` — paths treated as third-party or generated. `audit_run`
+  leaves their findings out and counts them in `project_skipped_count`.
 - `audit_quiet_rules` — rules the owner does not want shown. Ants' audit
   window and `audit_run` count their findings as suppressed.
 - `languages` — `{"add": [...], "remove": [...]}`, the owner's correction to

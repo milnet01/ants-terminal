@@ -885,6 +885,7 @@ struct ParsedOutput {
     int        rawCount = 0;
     int        suppressedCount = 0;  // ledger, allowlist and quiet-rule matches
     int        outOfScopeCount = 0;  // in a path git ignores or the project skips
+    int        projectSkippedCount = 0;  // the project's share of outOfScopeCount
     QJsonArray samples;  // first N matching lines as {file,line,message,severity}
     // ANTS-1870 — the FULL per-finding set (every non-suppressed finding,
     // not just the `sampleCap` preview), each carrying its `fp`. Bounded at
@@ -1141,8 +1142,10 @@ ParsedOutput parseToolOutput(const QString &tool,
         return fileStr.startsWith(QLatin1String("./")) ? fileStr.mid(2) : fileStr;
     };
     const auto outOfScope = [&](const QString &fileStr) {
-        if (project.skipped && project.skipped->match(relPath(fileStr)).hasMatch())
+        if (project.skipped && project.skipped->match(relPath(fileStr)).hasMatch()) {
+            ++out.projectSkippedCount;
             return true;
+        }
         return !ignoredDirs.isEmpty()
             && AuditEngine::inIgnoredDir(relPath(fileStr), ignoredDirs);
     };
@@ -3239,9 +3242,10 @@ struct Suppressions {
 // ── ANTS-3615 — honour `suppressions`. Before this the field was parsed
 // into req.suppressionsMode and then never read: a caller passing
 // "none" or "path:<file>" got no effect AND no refusal, which is worse
-// than an unadvertised gap. The headless engine has two suppression
-// sources — the ANTS-1820 learned-FP ledger and the project-local
-// `.audit_allowlist.json` — and `suppressions` now governs both.
+// than an unadvertised gap. The headless engine has three suppression
+// sources — the ANTS-1820 learned-FP ledger, the project-local
+// `.audit_allowlist.json` and the project's `audit_quiet_rules` — and
+// `suppressions` governs them all.
 // (`.audit_suppress` stays GUI-only: it is keyed by the line-grain
 // dedupKey the runner never materialises, and the drift-resilient
 // learned-FP ledger supersedes it for the headless path.)
@@ -3315,7 +3319,7 @@ FindingFilters loadFindingFilters(const RunRequest &req, const QString &canonPro
     const ProjectSettings::Settings settings = ProjectSettings::load(canonProject);
     // A call that names its paths asked for them, skipped or not.
     if (!settings.auditSkip.isEmpty() && req.paths.isEmpty())
-        f.project.skipped.emplace(AuditEngine::skippedPathEre(settings.auditSkip));
+        f.project.skipped.emplace(AuditEngine::projectSkipEre(settings.auditSkip));
     if (supp.on) {
         f.project.quiet = settings.auditQuietRules;
         f.learnedFps = ants::auditfp::fingerprintSet(
@@ -3446,6 +3450,7 @@ bool ToolRecorder::record(const QString &tool, const QString &status,
     // suppressedCount; afterFilterCount is the raw total minus them.
     tr.afterFilterCount = parsed.rawCount - parsed.suppressedCount;
     tr.samples          = parsed.samples;
+    m_r.projectSkippedCount += parsed.projectSkippedCount;
     // ANTS-3395 — a JSON tool that logged a fatal abort (e.g. trivy "run
     // error: fs scan error") produced no real findings; mark it crashed so
     // it surfaces in incomplete_tools[] (ANTS-2032) rather than as a clean

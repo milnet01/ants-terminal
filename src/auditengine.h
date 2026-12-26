@@ -407,6 +407,8 @@ const QString &skippedPathEre();
 // ANTS-7977 — the same, with a project's own `audit_skip` paths added
 // (ProjectSettings::Settings::auditSkip, whose entries hold no quote).
 QString skippedPathEre(const QStringList &projectPaths);
+// The project's paths alone; `projectPaths` is not empty.
+QString projectSkipEre(const QStringList &projectPaths);
 
 // trivy `--skip-dirs`: comma-joined dir list, build glob first. trivy's
 // skip-dirs honours shell-style globs, so `build-*` covers every preset.

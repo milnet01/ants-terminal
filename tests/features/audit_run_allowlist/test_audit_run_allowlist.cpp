@@ -144,9 +144,9 @@ TEST(AuditRunAllowlist, Inv3bMissingAndMalformedAreEmpty) {
         << "INV-3: malformed file → empty";
 }
 
-// INV-8 — a headless run obeys .ants/project.json: a rule kept quiet counts as
-// suppressed, and a finding in a path the project skips is not counted.
-TEST(AuditRunAllowlist, Inv8TheProjectsAuditSettingsApply) {
+// INV-10 — a headless run obeys .ants/project.json: a rule kept quiet counts as
+// suppressed, and a finding in a path the project skips is reported as skipped.
+TEST(AuditRunAllowlist, Inv10TheProjectsAuditSettingsApply) {
     QTemporaryDir dir;
     QTemporaryDir bin;
     ASSERT_TRUE(dir.isValid() && bin.isValid());
@@ -165,7 +165,9 @@ TEST(AuditRunAllowlist, Inv8TheProjectsAuditSettingsApply) {
     ASSERT_TRUE(fake("cppcheck",
         "echo 'src/a.cpp:1:1: style: unused [unreadVariable]' >&2\n"
         "echo 'src/a.cpp:2:1: error: null [nullPointer]' >&2\n"
-        "echo 'ext/b.cpp:3:1: error: null [nullPointer]' >&2\n"));
+        "echo 'ext/b.cpp:3:1: error: null [nullPointer]' >&2\n"
+        // A folder only the audit's own skip list names.
+        "echo 'src/target/c.cpp:4:1: error: null [nullPointer]' >&2\n"));
     ASSERT_TRUE(fake("ruff",
         "echo '[{\"filename\":\"a.py\",\"code\":\"UP031\",\"message\":\"old format\"},"
         "{\"filename\":\"a.py\",\"code\":\"F401\",\"message\":\"unused\"}]'\n"));
@@ -180,11 +182,14 @@ TEST(AuditRunAllowlist, Inv8TheProjectsAuditSettingsApply) {
         const AuditRunner::RunResult r = AuditRunner::runAudit(req);
         const auto c = r.byTool.value(QStringLiteral("cppcheck"));
         const auto p = r.byTool.value(QStringLiteral("ruff"));
-        return QStringLiteral("%1/%2 %3/%4 %5").arg(c.afterFilterCount).arg(c.rawCount)
-            .arg(p.afterFilterCount).arg(p.rawCount).arg(r.error).trimmed().toStdString();
+        const int skipped =
+            AuditRunner::doneEnvelope(r).value("project_skipped_count").toInt();
+        return QStringLiteral("%1/%2 %3/%4 skipped %5 %6").arg(c.afterFilterCount)
+            .arg(c.rawCount).arg(p.afterFilterCount).arg(p.rawCount).arg(skipped)
+            .arg(r.error).trimmed().toStdString();
     };
-    EXPECT_EQ(counts(QStringLiteral("auto")), "1/2 1/2");
-    EXPECT_EQ(counts(QStringLiteral("none")), "2/2 2/2")
+    EXPECT_EQ(counts(QStringLiteral("auto")), "2/3 1/2 skipped 1");
+    EXPECT_EQ(counts(QStringLiteral("none")), "3/3 2/2 skipped 1")
         << "\"none\" kept a rule quiet, or counted a skipped path";
 }
 

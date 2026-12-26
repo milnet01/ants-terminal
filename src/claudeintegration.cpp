@@ -2615,7 +2615,7 @@ const QHash<QString, QString> kLeanSummary = {
     {QStringLiteral("audit_run/min_confidence"), QStringLiteral("Hide findings scored below this (0-100, default 0 = off) from counts and samples; adds below_confidence_floor_count.")},
     {QStringLiteral("audit_run/paths"), QStringLiteral("Paths to narrow file-scoped tools to; gitleaks and trivy ignore them. Scope auto only: full or a narrowing scope refuses bad_args.")},
     {QStringLiteral("audit_run/scope"), QStringLiteral("auto (default), full (whole tracked src/, deterministic), files, since-last-run (adds delta), since-tag:<tag>, branch-diff.")},
-    {QStringLiteral("audit_run/suppressions"), QStringLiteral("auto (default: learned-FP ledger + allowlist), none, or path:<file>.")},
+    {QStringLiteral("audit_run/suppressions"), QStringLiteral("auto (default: learned-FP ledger, allowlist, the project's quiet rules), none, or path:<file>. Never lifts audit_skip.")},
     {QStringLiteral("audit_run/tools"), QStringLiteral("cppcheck, clazy, clang-tidy, ruff, bandit, semgrep, gitleaks, trivy, shellcheck, eslint, mypy; all but eslint, mypy (they run project code).")},
 };
 // ANTS-7342 — the deferred verbs outside kLeanVerbs: an argument

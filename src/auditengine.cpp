@@ -285,8 +285,7 @@ const QString &skippedPathEre() {
     return kEre;
 }
 
-QString skippedPathEre(const QStringList &projectPaths) {
-    if (projectPaths.isEmpty()) return skippedPathEre();
+QString projectSkipEre(const QStringList &projectPaths) {
     static const QRegularExpression special(QStringLiteral("([][.*+?^${}()|])"));
     QStringList paths;
     for (const QString &path : projectPaths) {
@@ -295,8 +294,12 @@ QString skippedPathEre(const QStringList &projectPaths) {
         // A folder covers what is below it; a file is matched whole.
         paths << escaped + (path.endsWith(QLatin1Char('/')) ? QString() : QStringLiteral("$"));
     }
-    return skippedPathEre() + QStringLiteral("|^(\\./)?(") + paths.join(QLatin1Char('|'))
-           + QLatin1Char(')');
+    return QStringLiteral("^(\\./)?(") + paths.join(QLatin1Char('|')) + QLatin1Char(')');
+}
+
+QString skippedPathEre(const QStringList &projectPaths) {
+    if (projectPaths.isEmpty()) return skippedPathEre();
+    return skippedPathEre() + QLatin1Char('|') + projectSkipEre(projectPaths);
 }
 
 QString trivySkipDirsCsv() {
