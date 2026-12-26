@@ -533,6 +533,8 @@
         "src/indexcache.h",
         "src/sourcescrapes.cpp",
         "src/sourcescrapes.h",
+        "src/anchorhold.cpp",
+        "src/anchorhold.h",
         "src/commentclaims.cpp",
         "src/commentclaims.h",
         "src/duplicateblocks.cpp",

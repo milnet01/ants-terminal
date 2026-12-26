@@ -190,6 +190,9 @@ Listed only where behavior isn't obvious from the name.
   `CMakeLists.txt`'s path definitions (`BuildTargets::pathDefinitions`),
   helpers and variables, and the strings each looks for. ANTS-5602. Python
   and shell tests get a line scan for reads only. ANTS-6180.
+- `anchorhold` (Qt6::Core, `ants_mcpcore_lib`) — whether a file holds the
+  text or regex a test searches for, now and at a git revision; `source_scrapes`
+  uses it to charge an anchor to its holder and for `lost_since`. ANTS-6280.
 - `commentclaims` (Qt6::Core, `ants_mcpcore_lib`) — the `comment_claims`
   verb's seam: comments harvested by each file's comment syntax and checked
   for missing quotations, dead `see` references and unknown ticket ids, with

@@ -368,7 +368,12 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "truncated, warning and next_offset. A reader row's scrapes counts its "
                         "anchors, so 0 means read that test by hand; walk:true marks one that "
                         "lists files. scanned.unresolved_reads counts reads whose file could "
-                        "not be told, with one example.");
+                        "not be told, with one example. A test over several files has each "
+                        "anchor charged to the files that hold it; scanned.held_elsewhere "
+                        "counts the others. lost_since:\"HEAD\" is the check before a build "
+                        "(ANTS-6280): the searched text an uncommitted edit removed, no "
+                        "readers, paths optional. An anchor the file still holds outside the "
+                        "function a test cuts out counts as held.");
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject props;
@@ -404,6 +409,10 @@ void appendToolSchemasReports(QJsonArray &tools) {
                             "Leave out readers that only list files (glob, rglob, os.walk); default false.");
                         props["skip_walks"] = p;
                     }
+                    props["lost_since"] = QJsonObject{   // ANTS-6280
+                        {"type", "string"},
+                        {"description", QStringLiteral(
+                             "A git revision, such as HEAD: only the anchors its files held that no file the test reads holds now.")}};
                     schema["properties"] = props;
                     setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);

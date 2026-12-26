@@ -11,6 +11,7 @@
 // analyseScript.
 
 #include "sourcescrapes.h"
+#include "anchorhold.h"
 #include "digitseparator.h"
 #include "mcprefusal.h"
 
@@ -1738,6 +1739,13 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         return mcp::refusal(QStringLiteral("bad_args"),
                             QStringLiteral("source_scrapes: \"skip_walks\" must be a boolean"));
     const bool skipWalks = skipArg.toBool(false);   // ANTS-6782
+    // ANTS-6280 — only the anchors an edit since this revision removed.
+    const bool lostOnly = args.contains(QStringLiteral("lost_since"));
+    AnchorHold::Since since;
+    if (lostOnly) {
+        since = AnchorHold::since(rootCanonical, args.value(QStringLiteral("lost_since")).toString(), verb);
+        if (!since.refusal.isEmpty()) return since.refusal;
+    }
     const QDir root(rootCanonical);
     QStringList wanted;
     for (const QJsonValue v : std::as_const(asked)) {
@@ -1856,8 +1864,9 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     // analysed and dropped, so no call holds every file's text at once.
     for (const QString &abs : std::as_const(files))
         if (isHeader(abs)) collectHelpers(readText(abs), &readers);
+    // A file deleted since the revision was there to be read (ANTS-6280).
     const std::function<bool(const QString &)> existing = [&](const QString &rel) {
-        return QFileInfo(root.filePath(rel)).isFile();
+        return since.changed.contains(rel) || QFileInfo(root.filePath(rel)).isFile();
     };
 
     QJsonArray scrapes, readersShown;   // ANTS-7463 (F461) — capped at `limit`
@@ -1876,6 +1885,49 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         return std::any_of(wanted.cbegin(), wanted.cend(), [&](const QString &w) {
             return holds(w, dirOrFile) || holds(dirOrFile, w);
         });
+    };
+    // ANTS-6280 — which of the requested files an anchor's rows name.
+    AnchorHold::Texts now(rootCanonical), then(rootCanonical, since.sha);
+    int heldElsewhere = 0, undecided = 0;
+    using AnchorHold::Held;
+    const auto heldNow = [&now](const QSet<QString> &paths, const AnchorHold::Needle &needle) {
+        Held any = Held::No;
+        for (const QString &p : paths) {
+            const Held h = now.holds(p, needle);
+            if (h == Held::Yes) return h;
+            if (h == Held::Unknown) any = h;
+        }
+        return any;
+    };
+    // A test over several files finds its anchor in any of them, so it is
+    // charged to those that hold it; one none holds stays on each.
+    const auto holders = [&](const Anchor &a, const QStringList &among) {
+        if (a.paths.size() < 2) return among;
+        const AnchorHold::Needle needle(a.anchor, a.regex);
+        QStringList out;
+        for (const QString &p : among)
+            if (now.holds(p, needle) == Held::Yes) out.append(p);
+        if (out.isEmpty() && heldNow(a.paths, needle) != Held::Yes) return among;
+        heldElsewhere += int(among.size() - out.size());
+        return out;
+    };
+    // The changed files that held it at the revision, where no file its test
+    // reads holds it now.
+    const auto losers = [&](const Anchor &a, const QStringList &among) {
+        QStringList out;
+        bool unknown = false;
+        const AnchorHold::Needle needle(a.anchor, a.regex);
+        for (const QString &p : among) {
+            if (!since.changed.contains(p)) continue;
+            const Held h = then.holds(p, needle);
+            if (h == Held::Yes) out.append(p);
+            if (h == Held::Unknown) unknown = true;
+        }
+        if (out.isEmpty()) {
+            if (unknown) ++undecided;
+            return out;
+        }
+        return heldNow(a.paths, needle) == Held::Yes ? QStringList() : out;
     };
     struct Row {
         QString path, file;
@@ -1907,8 +1959,10 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
                                             fileRelativeDirs(rel, text, root), byName, listFiles)
                                   : analyseScript(rel, text, moduleRoots, existing, listFiles);
         if (fr.cutShort) ++filesCutShort;
-        for (const Anchor &a : fr.anchors)
-            for (const QString &p : matching(a.paths)) {
+        for (const Anchor &a : fr.anchors) {
+            const QStringList searched = matching(a.paths);
+            for (const QString &p : searched) ++pins[pinKey(p, rel, a.test)];
+            for (const QString &p : lostOnly ? losers(a, searched) : holders(a, searched)) {
                 QJsonObject o;
                 o[QStringLiteral("path")] = p;
                 o[QStringLiteral("test")] = a.test.isEmpty() ? QJsonValue() : QJsonValue(a.test);
@@ -1917,10 +1971,10 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
                 o[QStringLiteral("anchor")] = a.anchor;
                 o[QStringLiteral("kind")] = a.regex ? QStringLiteral("regex") : QStringLiteral("literal");
                 rows.append({p, rel, a.line, o});
-                ++pins[pinKey(p, rel, a.test)];
             }
+        }
         for (const Read &r : fr.reads)
-            for (const QString &p : matching(skipWalks && r.walk ? QSet<QString>() : r.paths)) {
+            for (const QString &p : matching(lostOnly || (skipWalks && r.walk) ? QSet<QString>() : r.paths)) {
                 const QString key = p + QLatin1Char('\n') + rel + QLatin1Char('\n') + r.test
                                     + QLatin1Char('\n') + r.via;
                 if (readerSeen.contains(key)) continue;
@@ -1965,6 +2019,12 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     scanned[QStringLiteral("scrapes_total")] = total;
     scanned[QStringLiteral("readers_total")] = int(readersAll.size());
     scanned[QStringLiteral("unresolved_anchors")] = unresolved;
+    if (lostOnly) {
+        scanned[QStringLiteral("changed_files")] = int(since.changed.size());
+        scanned[QStringLiteral("undecided_anchors")] = undecided;
+    } else {
+        scanned[QStringLiteral("held_elsewhere")] = heldElsewhere;
+    }
     scanned[QStringLiteral("unresolved_reads")] = unresolvedReads;
     if (unresolvedReads) scanned[QStringLiteral("unresolved_read_example")] = unresolvedExample;
     scanned[QStringLiteral("truncated")] = walk.truncated;
@@ -1979,7 +2039,8 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     env[QStringLiteral("ok")] = true;
     env[QStringLiteral("paths")] = QJsonArray::fromStringList(wanted);
     env[QStringLiteral("scrapes")] = scrapes;
-    env[QStringLiteral("readers")] = readersShown;
+    if (lostOnly) env[QStringLiteral("lost_since")] = since.sha;
+    else env[QStringLiteral("readers")] = readersShown;
     env[QStringLiteral("limit")] = limit;
     env[QStringLiteral("offset")] = offset;
     env[QStringLiteral("scanned")] = scanned;
@@ -2004,6 +2065,12 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         QStringLiteral("in a JavaScript or TypeScript test, a read other than readFileSync or readFile, "
                        "such as an import, and a read or test title whose call spans lines"),
         QStringLiteral("test files other than C++, Python, shell, JavaScript and TypeScript")};
+    if (lostOnly) {
+        QJsonArray gaps = env.value(QStringLiteral("not_covered")).toArray();
+        gaps.prepend(QStringLiteral("an anchor its file still holds elsewhere, where the test searches one "
+                                    "function or in order: it counts as held"));
+        env[QStringLiteral("not_covered")] = gaps;
+    }
     if (testFiles == 0) {
         env[QStringLiteral("notices")] = QJsonArray{
             QStringLiteral("no C++, Python, shell, JavaScript or TypeScript test file found under test_roots "

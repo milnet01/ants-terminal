@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **`source_scrapes` can say which text a test looks for was removed by an edit** (ANTS-6280)
+  Pass `lost_since:"HEAD"` before a build. A test that searches several files now has each string charged to the file that holds it, not to all of them.
+
 - **`function_sizes` and `comment_claims` can save a whole-project scan to a file** (ANTS-6427)
   The reply is a short summary with a handle that `read_spill` pages. `comment_claims` needs `offload:true` for the uncut list.
 

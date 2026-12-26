@@ -36,7 +36,7 @@ QJsonDocument RemoteControl::cmdSourceScrapes(const QJsonObject &req) {
     const QString root =
         ants::requiredCallerCwd(m_roots, req, QStringLiteral("source_scrapes"), &refusal);
     if (root.isEmpty()) return QJsonDocument(refusal);
-    return QJsonDocument(SourceScrapes::run(root, ants::pickPresentKeys(req, {"path", "paths", "limit", "offset", "skip_walks"})));
+    return QJsonDocument(SourceScrapes::run(root, ants::pickPresentKeys(req, {"path", "paths", "limit", "offset", "skip_walks", "lost_since"})));
 }
 
 QJsonDocument RemoteControl::cmdCommentClaims(const QJsonObject &req) {

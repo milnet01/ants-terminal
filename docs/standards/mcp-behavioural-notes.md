@@ -298,7 +298,8 @@ call made before dispatching verbs in parallel.
   test that runs a script counts as reading it (ANTS-6180). A JavaScript or
   TypeScript test's import is not a read (ANTS-8010). `notices` appears when
   no test file was read, or when most files under the test roots are in a
-  language the verb does not read. Contract:
+  language the verb does not read. `lost_since:"HEAD"` answers the check
+  before a build, which searched text an edit removed (ANTS-6280). Contract:
   [`tests/features/mcp_source_scrapes/spec.md`](../../tests/features/mcp_source_scrapes/spec.md).
 
 - **`comment_claims` reports a finding only where a lookup decides it**

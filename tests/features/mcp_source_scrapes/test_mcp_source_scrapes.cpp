@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QTemporaryDir>
 
 #include <fstream>
@@ -481,6 +482,109 @@ TEST(SourceScrapes, Inv16SkipWalksDropsListingReaders) {
                                        {QStringLiteral("skip_walks"), QStringLiteral("yes")}});
     EXPECT_EQ(bad.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"))
         << QJsonDocument(bad).toJson().constData();
+}
+
+// ANTS-6280 — a test over a list of files searches all of them; its anchor is
+// charged to the file holding it. One no file holds stays on each.
+TEST(SourceScrapes, Ants6280ListAnchorIsChargedToItsHolder) {
+    std::unique_ptr<QTemporaryDir> dir(fixture());
+    writeFile(dir->filePath("tests/list/test_list.cpp"),
+              "TEST(L, Held) {\n"
+              "    const std::string all = slurpList(LIST_SOURCES);\n"
+              "    EXPECT_NE(all.find(\"int b(\"), npos);\n"
+              "    EXPECT_EQ(all.find(\"nowhere\"), npos);\n"
+              "}\n");
+    const QJsonObject a = forPath(*dir, "src/a.cpp");
+    EXPECT_TRUE(row(a, QStringLiteral("int b(")).isEmpty());
+    EXPECT_FALSE(row(a, QStringLiteral("nowhere")).isEmpty());
+    EXPECT_EQ(a.value(QStringLiteral("scanned")).toObject().value(QStringLiteral("held_elsewhere")).toInt(), 1);
+    const QJsonObject b = forPath(*dir, "src/b.cpp");
+    EXPECT_FALSE(row(b, QStringLiteral("int b(")).isEmpty());
+    EXPECT_FALSE(row(b, QStringLiteral("nowhere")).isEmpty());
+    // The test still searches a.cpp for both, so its reader row counts both.
+    for (const QJsonObject &o : readersFrom(a, QStringLiteral("tests/list/test_list.cpp")))
+        EXPECT_EQ(o.value(QStringLiteral("scrapes")).toInt(), 2);
+}
+
+// ANTS-6280 — the pre-build question: which text a test searches for did this
+// edit remove? Only an anchor the ref's file held and no file of its test
+// holds now is a row.
+TEST(SourceScrapes, Ants6280LostSinceNamesRemovedAnchors) {
+    std::unique_ptr<QTemporaryDir> dir(fixture());
+    const auto git = [&dir](const QStringList &args) {
+        QProcess p;
+        p.setWorkingDirectory(dir->path());
+        p.start(QStringLiteral("git"),
+                QStringList{QStringLiteral("-c"), QStringLiteral("user.email=t@example.invalid"),
+                            QStringLiteral("-c"), QStringLiteral("user.name=t"),
+                            QStringLiteral("-c"), QStringLiteral("commit.gpgsign=false")} + args);
+        return p.waitForFinished(20000) && p.exitCode() == 0;
+    };
+    writeFile(dir->filePath("src/a.cpp"),
+              "int a() { return 0; }\n// say \"hi\"\nint moved;\nint kept;\nint two\n  words;\n");
+    writeFile(dir->filePath("src/gone.cpp"), "int cee;\n");
+    writeFile(dir->filePath("tests/lost/test_lost.cpp"),
+              "TEST(G, Gone) {\n"
+              "    const std::string g = slurpFile(std::string(ROOT_DIR) + \"/src/gone.cpp\");\n"
+              "    EXPECT_NE(g.find(\"cee\"), npos);\n"
+              "}\n"
+              "TEST(G, List) {\n"
+              "    const std::string all = slurpList(LIST_SOURCES);\n"
+              "    EXPECT_NE(all.find(\"int moved;\"), npos);\n"
+              "    EXPECT_NE(all.find(\"int two\\n  words;\"), npos);\n"
+              "    EXPECT_EQ(all.find(\"never here\"), npos);\n"
+              "}\n"
+              "TEST(G, One) {\n"
+              "    const std::string src = slurpFile(SRC_A_PATH);\n"
+              "    EXPECT_NE(src.find(\"int kept;\"), npos);\n"
+              "    EXPECT_NE(src.find(\"int moved;\"), npos);\n"
+              "}\n");
+    ASSERT_TRUE(git({QStringLiteral("init"), QStringLiteral("-q")}));
+    ASSERT_TRUE(git({QStringLiteral("add"), QStringLiteral("-A")}));
+    ASSERT_TRUE(git({QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("one")}));
+    const auto lost = [&dir](const QJsonObject &extra = {}) {
+        QJsonObject args = extra;
+        args[QStringLiteral("lost_since")] = QStringLiteral("HEAD");
+        return call(*dir, args);
+    };
+    const QJsonObject clean = lost();
+    EXPECT_TRUE(clean.value(QStringLiteral("ok")).toBool()) << QJsonDocument(clean).toJson().constData();
+    EXPECT_TRUE(clean.value(QStringLiteral("scrapes")).toArray().isEmpty());
+    EXPECT_EQ(clean.value(QStringLiteral("scanned")).toObject().value(QStringLiteral("changed_files")).toInt(), 0);
+
+    writeFile(dir->filePath("src/a.cpp"), "int z;\nint kept;\n");
+    writeFile(dir->filePath("src/b.cpp"), "int b() { return 0; }\nint moved;\n");
+    ASSERT_TRUE(QFile::remove(dir->filePath("src/gone.cpp")));
+    const QJsonObject r = lost();
+    QStringList got;
+    for (const QJsonValue v : r.value(QStringLiteral("scrapes")).toArray()) {
+        const QJsonObject o = v.toObject();
+        got << o.value(QStringLiteral("path")).toString() + QLatin1Char(' ')
+                   + o.value(QStringLiteral("test")).toString() + QLatin1Char(' ')
+                   + o.value(QStringLiteral("anchor")).toString();
+    }
+    got.sort();
+    // "int moved;" left a.cpp for b.cpp: lost to G.One, still found by G.List.
+    EXPECT_EQ(got, (QStringList{QStringLiteral("src/a.cpp G.List int two\\n  words;"),
+                                QStringLiteral("src/a.cpp G.One int moved;"),
+                                QStringLiteral("src/a.cpp S.One int a("),
+                                QStringLiteral("src/a.cpp S.One say \\\"hi\\\""),
+                                QStringLiteral("src/a.cpp S.Regex a\\s*\\("),
+                                QStringLiteral("src/gone.cpp G.Gone cee")}))
+        << QJsonDocument(r).toJson().constData();
+    EXPECT_FALSE(r.contains(QStringLiteral("readers")));
+    EXPECT_EQ(r.value(QStringLiteral("scanned")).toObject().value(QStringLiteral("changed_files")).toInt(), 3);
+    EXPECT_TRUE(lost({{QStringLiteral("path"), QStringLiteral("src/b.cpp")}})
+                    .value(QStringLiteral("scrapes")).toArray().isEmpty());
+
+    for (const QJsonValue &bad : {QJsonValue(QStringLiteral("nosuchref")), QJsonValue(QStringLiteral("--all")),
+                                  QJsonValue(QString()), QJsonValue(3)})
+        EXPECT_EQ(call(*dir, {{QStringLiteral("lost_since"), bad}}).value(QStringLiteral("code")).toString(),
+                  QStringLiteral("bad_args"));
+    QTemporaryDir plain;
+    writeFile(plain.filePath("src/a.cpp"), "int a;\n");
+    EXPECT_EQ(call(plain, {{QStringLiteral("lost_since"), QStringLiteral("HEAD")}})
+                  .value(QStringLiteral("code")).toString(), QStringLiteral("not_a_git_repo"));
 }
 
 // ANTS-6628 — a listing cut at 2,000 files, and a test file read only up to an

@@ -140256,7 +140256,7 @@ worked after these.
   Source: review-readability-2026-10-22 L28.
   Lanes: review-engines.
 
-- 📋 [ANTS-6280] **Ants MCP: source_scrapes cannot say which anchors an uncommitted edit removed, and charges a source-list test's anchors to every listed file.**
+- ✅ [ANTS-6280] **Ants MCP: source_scrapes cannot say which anchors an uncommitted edit removed, and charges a source-list test's anchors to every listed file.**
   Measured on the ANTS-6137 edit (16 files). The reply was 94 KB,
   over the client cap. Of 313 rows, 233 anchors were absent from the
   row's own `path`: tests that read ANTS_AUDITDIALOG_SOURCES (and
@@ -140267,6 +140267,10 @@ worked after these.
   a `lost_since:<ref>` option returning only those rows, and rows from
   a list-reading test attributed to the list member that holds the
   anchor.
+  2026-12-26: Shipped. lost_since:<revision> returns only the anchors a changed
+  or deleted file held at that revision and no file the test reads holds
+  now. A list-reading test's anchor is charged to the files holding it, so
+  a whole-tree sweep fell from 89366 rows to 25299.
   **Layman:** Before each build the session checks that no test's pinned text was deleted; the tool should do that check itself.
   Kind: enhancement.
   Source: self-found 2026-10-24 (ANTS-6137 lane).

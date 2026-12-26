@@ -718,6 +718,8 @@ add_library(ants_mcpcore_lib STATIC
     src/codewalk.cpp
     src/functionsizes.cpp
     src/sourcescrapes.cpp
+    # ANTS-6280 — does a file hold a test's anchor, now and at a revision.
+    src/anchorhold.cpp
     src/commentclaims.cpp
     src/duplicateblocks.cpp
     # ANTS-3664 — one finding shape for the doc-lint verbs (Qt6::Core-only).
