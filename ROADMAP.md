@@ -88328,7 +88328,7 @@ plus two gaps hit while sweeping stale spec citations under ANTS-4757.
   Source: in-session-2026-09-07, found while fixing ANTS-4848.
   Lanes: mcp, roadmap-store, tests.
 
-- 📋 [ANTS-4937] **mcp_trace records argument shape but no caller, so a lane's brief-required argument cannot be verified.**
+- ✅ [ANTS-4937] **mcp_trace records argument shape but no caller, so a lane's brief-required argument cannot be verified.**
   `McpTraceRecord` carries no caller identity: `ClaudeIntegration::recordToJson` (src/claudeintegration.cpp) emits id, ts_ms, tool, arg_keys, arg_bytes, raw_bytes, args_sha16, resp_bytes, duration_us, cache_hit and result — and nothing naming the caller. The ring is
   server-wide, so a parent session's calls, its subagents' and another tab's
   interleave with nothing separating them.
@@ -88366,6 +88366,8 @@ plus two gaps hit while sweeping stale spec citations under ANTS-4757.
   2026-12-26: Reviewed on the user's rule of today: can it be built now,
   and should it be? Yes to both. Each Claude Code session now has its
   own ants-mcpd, so the caller can be named without the old bridge.
+  Shipped: records keep tool_use_id from Claude Code's _meta; agent
+  filter reads the helper's transcript (spec INV-13).
   **Layman:** The call log shows which settings each tool call carried but not who made it, so you cannot check that a dispatched reviewer actually obeyed its instructions.
   Kind: enhancement.
   Source: cc-session-feedback claude-config 2026-08-28.

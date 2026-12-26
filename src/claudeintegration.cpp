@@ -636,13 +636,15 @@ QJsonObject ClaudeIntegration::recordToJson(const McpTraceRecord &r) {
     o["duration_us"] = r.durationUs;
     o["cache_hit"]   = r.cacheHit;
     o["result"]      = r.result;
+    if (!r.toolUseId.isEmpty()) o["tool_use_id"] = r.toolUseId;
     return o;
 }
 
 void ClaudeIntegration::recordMcpTrace(
     const QString &toolName, const QJsonObject &args,
     qint64 argBytes, qint64 rawBytes, qint64 respBytes,
-    qint64 durationUs, bool cacheHit, const QString &result) {
+    qint64 durationUs, bool cacheHit, const QString &toolUseId,
+    const QString &result) {
     // INV-5: mcp_trace never records itself.
     if (toolName == QLatin1String("mcp_trace")) return;
     McpTraceRecord rec;
@@ -657,6 +659,7 @@ void ClaudeIntegration::recordMcpTrace(
     rec.durationUs = durationUs;
     rec.cacheHit   = cacheHit;
     rec.result     = result;
+    rec.toolUseId  = toolUseId;
     m_mcpTraceRing.append(rec);
     if (m_mcpTraceRing.size() > kMcpTraceCap) {
         m_mcpTraceRing.removeFirst();
@@ -716,7 +719,7 @@ QString ClaudeIntegration::handlerRefusalCode(const QString &responseText) {
 void ClaudeIntegration::recordDispatch(
     const QString &toolName, const QJsonObject &argsObj,
     qint64 argBytes, qint64 rawBytes, qint64 outBytes, qint64 wrapBytes,
-    qint64 durUs, bool cachedHit, const QString &result) {
+    qint64 durUs, bool cachedHit, const QString &toolUseId, const QString &result) {
     // ANTS-1432 — recordCall now fires on every dispatch. The engine
     // routes the byte counts into success- or failed-* accumulators
     // based on `success`. Pre-1432 behaviour skipped failed branches
@@ -732,7 +735,7 @@ void ClaudeIntegration::recordDispatch(
     m_tokenUsage.recordCall(trackedTool, argBytes, outBytes,
                             wrapBytes, durUs, succeeded);
     recordMcpTrace(toolName, argsObj, argBytes, rawBytes, outBytes,
-                   durUs, cachedHit, result);
+                   durUs, cachedHit, toolUseId, result);
     // ANTS-1427 — per-dispatch audit trail. Gated on
     // DebugLog::Claude so production is a single bit-test.
     // recordDispatch is the unique observation point (ANTS-1402);
@@ -830,7 +833,7 @@ void ClaudeIntegration::endTokenSession() {
 }
 
 QJsonObject ClaudeIntegration::queryMcpTrace(
-    quint64 since, int limit) const {
+    quint64 since, int limit, const QSet<QString> *onlyToolUses) const {
     // INV-4: limit clamps to [1, ring_capacity].
     if (limit < 1)             limit = 1;
     if (limit > kMcpTraceCap)  limit = kMcpTraceCap;
@@ -839,6 +842,7 @@ QJsonObject ClaudeIntegration::queryMcpTrace(
     int emitted = 0;
     for (const McpTraceRecord &r : m_mcpTraceRing) {
         if (r.id < since) continue;              // INV-3: id >= since
+        if (onlyToolUses && !onlyToolUses->contains(r.toolUseId)) continue;
         if (emitted >= limit) break;             // INV-4 cap
         records.append(recordToJson(r));
         if (r.id > maxReturnedId) maxReturnedId = r.id;
@@ -1287,7 +1291,7 @@ void ClaudeIntegration::finishToolDispatch(const McpCallContext &ctx,
         }
         recordDispatch(toolName, argsObj, argBytes,
                        /*rawBytes=*/ctx.requestBytes, outBytes,
-                       wrapBytes, durUs, cachedHit,
+                       wrapBytes, durUs, cachedHit, ctx.toolUseId,
                        dispatchResult);
         haveResult = true;
     } else {
@@ -1312,7 +1316,7 @@ void ClaudeIntegration::finishToolDispatch(const McpCallContext &ctx,
                        /*outBytes=*/0,
                        /*wrapBytes=*/0,
                        durUs,
-                       /*cachedHit=*/false,
+                       /*cachedHit=*/false, ctx.toolUseId,
                        QStringLiteral("tool_not_found"));
     }
     sendMcpResponse(ctx.socket, ctx.requestId,
@@ -3337,6 +3341,10 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
         c.toolName       = toolName;
         c.args           = argsObj;
         c.requestBytes   = buf.size();
+        // The cap keeps a made-up id from growing the ring.
+        c.toolUseId      = params.value(QStringLiteral("_meta")).toObject()
+                               .value(QStringLiteral("claudecode/toolUseId"))
+                               .toString().left(128);
         c.dispatchResult = dispatchResult;
         c.traceTimer     = mcpTraceTimer;
         return c;

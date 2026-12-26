@@ -41,6 +41,12 @@ QFileInfoList agentTranscripts(const QString &folder, const QString &glob);
 // not the file exists. session_cost and run_trace both resolve through it (ANTS-7435).
 QString transcriptPathFor(const QString &folder, const QString &id);
 
+// ANTS-4937 — the tool-use ids in helper agent `agent`'s transcript
+// ("agent-<id>" or the bare id), for the project at `cwd`. Empty with *refusal
+// set when `agent` is no id or has no transcript.
+QSet<QString> agentToolUses(const QStringList &projectsDirs, const QString &cwd,
+                            const QString &agent, QJsonObject *refusal);
+
 // The most recently written of `files`, and how many of the others were written
 // within kActiveWindowMs of `nowMs`. `path` is empty when `files` is.
 struct Newest {

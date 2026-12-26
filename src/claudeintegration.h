@@ -421,6 +421,7 @@ public:
         // on the GUI thread (they read m_toolParamKeys); a call that has any
         // was refused before dispatch.
         QStringList   ignoredArgKeys;
+        QString       toolUseId;   // ANTS-4937, see McpTraceRecord
     };
 
     // ANTS-5072 — what transformReply hands finishToolDispatch: the reply
@@ -707,7 +708,9 @@ public:
     // Filter: id >= since (INV-3 inclusive). Result envelope shape:
     //   {ok, records, next_id, ring_capacity, ring_size}
     // See docs/specs/ANTS-1360-mcp-debug-log-tap-mcp.md.
-    QJsonObject queryMcpTrace(quint64 since, int limit) const;
+    // ANTS-4937 — with `onlyToolUses`, only the calls whose tool-use id it holds.
+    QJsonObject queryMcpTrace(quint64 since, int limit,
+                              const QSet<QString> *onlyToolUses = nullptr) const;
 
     // ANTS-1360 — test-only seam. Drive record/query/clear without
     // standing up the QLocalSocket round-trip. Mirrors ANTS-1357's
@@ -715,15 +718,17 @@ public:
     void recordMcpTraceForTest(
         const QString &toolName, const QJsonObject &args,
         qint64 argBytes, qint64 respBytes, qint64 durationUs,
-        bool cacheHit, const QString &result, qint64 rawBytes = -1) {
+        bool cacheHit, const QString &result, qint64 rawBytes = -1,
+        const QString &toolUseId = {}) {
         // rawBytes trails with a default so the ANTS-1360 tests that
         // predate ANTS-2135 compile unchanged; the ANTS-2135 test passes
         // it explicitly to exercise the raw-frame-size field.
         recordMcpTrace(toolName, args, argBytes, rawBytes, respBytes,
-                       durationUs, cacheHit, result);
+                       durationUs, cacheHit, toolUseId, result);
     }
-    QJsonObject queryMcpTraceForTest(quint64 since, int limit) const {
-        return queryMcpTrace(since, limit);
+    QJsonObject queryMcpTraceForTest(quint64 since, int limit,
+                                     const QSet<QString> *onlyToolUses = nullptr) const {
+        return queryMcpTrace(since, limit, onlyToolUses);
     }
     int mcpTraceSizeForTest() const {
         return m_mcpTraceRing.size();
@@ -1190,6 +1195,10 @@ private:
         qint64      durationUs  = 0;
         bool        cacheHit    = false;
         QString     result;
+        // ANTS-4937 — the client's id for the call (`_meta`
+        // "claudecode/toolUseId"). A session and its helper agents share one
+        // connection, and only the transcript of the caller holds this id.
+        QString     toolUseId;
     };
     QList<McpTraceRecord>  m_mcpTraceRing;
     quint64                m_mcpTraceNextId = 1;
@@ -1198,7 +1207,8 @@ private:
     void recordMcpTrace(
         const QString &toolName, const QJsonObject &args,
         qint64 argBytes, qint64 rawBytes, qint64 respBytes,
-        qint64 durationUs, bool cacheHit, const QString &result);
+        qint64 durationUs, bool cacheHit, const QString &toolUseId,
+        const QString &result);
 
     // ANTS-1402 — single dispatch-observation hook. Both
     // m_tokenUsage.recordCall and recordMcpTrace see byte-
@@ -1210,7 +1220,7 @@ private:
         const QString &toolName, const QJsonObject &argsObj,
         qint64 argBytes, qint64 rawBytes, qint64 outBytes,
         qint64 wrapBytes, qint64 durUs, bool cachedHit,
-        const QString &result);
+        const QString &toolUseId, const QString &result);
     static QJsonObject argShapeOf(const QJsonObject &args);
     static QString argsSha16Of(const QJsonObject &args);
     static QJsonObject recordToJson(const McpTraceRecord &r);

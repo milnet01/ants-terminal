@@ -2686,7 +2686,9 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "debugging third-party MCP integrations. "
                         "Records are structured (shape + lengths + "
                         "hashes only) — raw argument values are never "
-                        "stored. next_id is the paging cursor (the newest "
+                        "stored. tool_use_id is the client's id for the call; "
+                        "agent:\"agent-<id>\" keeps one helper agent's calls. "
+                        "next_id is the paging cursor (the newest "
                         "returned id plus one), not the next id the server "
                         "will issue. ANTS-1360.");
                     t["selection_hint"] = QStringLiteral(
@@ -2711,8 +2713,15 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "Maximum records returned. Hard cap = ring "
                         "cap (200). Out-of-range values are clamped.");
                     QJsonObject props;
+                    QJsonObject agentProp;
+                    agentProp["type"] = "string";
+                    agentProp["description"] = QStringLiteral(
+                        "Return only the calls this helper agent made, by its "
+                        "transcript under caller_cwd (ANTS-4937).");
                     props["since"] = sinceProp;
                     props["limit"] = limitProp;
+                    props["agent"] = agentProp;
+                    props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
                     setInputSchema(t, schema, {});
                     tools.append(t);

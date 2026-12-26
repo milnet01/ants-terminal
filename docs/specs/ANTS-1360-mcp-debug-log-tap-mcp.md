@@ -325,6 +325,13 @@ instructions by the consuming assistant.
   `result == "tool_not_found"` carry `resp_bytes = 0` (no
   response was emitted) and a valid (small, microsecond-range)
   `duration_us`.
+- **INV-13 (whose call, ANTS-4937)** A record keeps the client's id for
+  the call, `params._meta["claudecode/toolUseId"]`, as `tool_use_id`, cut to
+  128 characters and absent when the client sent none. `agent:"agent-<id>"`
+  returns only the calls whose id is in that helper agent's own transcript
+  under `caller_cwd`; `limit` counts the calls returned. An agent with no
+  transcript refuses `not_found`, a malformed id `bad_args`. A session and its
+  helpers share one connection, so nothing else in a call tells them apart.
 
 ### 2.9 RAM budget detail
 

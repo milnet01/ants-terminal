@@ -17,6 +17,7 @@
 #include "remotecontrol.h"
 #include "remotecontrolgate.h"
 #include "rootprovider.h"
+#include "sessioncostverb.h"  // ANTS-4937 — mcp_trace agent
 #include "testauditengine.h"  // ANTS-1397 — test_audit_* trio engine
 #include "workerthread.h"
 #ifdef ANTS_LUA_PLUGINS
@@ -24,6 +25,7 @@
 #endif
 
 #include <QDateTime>
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -663,8 +665,19 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
             const quint64 since = static_cast<quint64>(
                 args.value("since").toVariant().toLongLong());
             const int limit = args.value("limit").toInt(50);
+            // ANTS-4937 — one helper agent's calls.
+            const QString agent = args.value("agent").toString();
+            QJsonObject refusal;
+            QSet<QString> toolUses;
+            if (!agent.isEmpty())
+                toolUses = SessionCost::agentToolUses(
+                    SessionCost::projectsDirs(),
+                    args.value("caller_cwd").toString(QDir::currentPath()), agent, &refusal);
             return QString::fromUtf8(
-                QJsonDocument(ci->queryMcpTrace(since, limit))
+                QJsonDocument(refusal.isEmpty()
+                                  ? ci->queryMcpTrace(since, limit,
+                                                      agent.isEmpty() ? nullptr : &toolUses)
+                                  : refusal)
                     .toJson(QJsonDocument::Compact));
         });
 

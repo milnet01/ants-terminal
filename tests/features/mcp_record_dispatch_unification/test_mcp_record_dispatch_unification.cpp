@@ -37,7 +37,7 @@ TEST(mcp_record_dispatch_unification, Inv1DeclarationPresent) {
                     "void recordDispatch( const QString &toolName, "
                     "const QJsonObject &argsObj, qint64 argBytes, qint64 rawBytes, "
                     "qint64 outBytes, qint64 wrapBytes, qint64 durUs, bool cachedHit, "
-                    "const QString &result);"),
+                    "const QString &toolUseId, const QString &result);"),
            "INV-1: recordDispatch declared in claudeintegration.h with its signature");
     expect(contains(h, "ANTS-1402"),
            "INV-1: ANTS-1402 anchor comment present in header");

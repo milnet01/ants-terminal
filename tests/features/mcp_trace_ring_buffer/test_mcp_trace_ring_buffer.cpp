@@ -4,12 +4,16 @@
 #include <gtest/gtest.h>
 
 #include "claudeintegration.h"
+#include "sessioncostverb.h"
 
+#include <QDir>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
 #include <QStringLiteral>
+#include <QTemporaryDir>
 
 namespace {
 
@@ -431,4 +435,72 @@ TEST(McpTraceRingBuffer, NestedArgsShapeOnly) {
                                    .toObject();
     EXPECT_EQ(argKeys.value(QStringLiteral("outer")).toString(),
               QStringLiteral("object<2>"));
+}
+
+// INV-13 — a call keeps the client's id for it, and a set of ids narrows the
+// reply to those calls.
+TEST(McpTraceRingBuffer, Ants4937CallsAreToldApartByToolUse) {
+    ClaudeIntegration ci;
+    McpReplyChannel out([](const QByteArray &) {}, [] {}, [] { return true; });
+    const auto call = [&](const QJsonObject &meta) {
+        QJsonObject params{{QStringLiteral("name"), QStringLiteral("nonexistent_tool")},
+                           {QStringLiteral("arguments"), simpleArgs()}};
+        if (!meta.isEmpty()) params[QStringLiteral("_meta")] = meta;
+        ci.handleMcpLine(QJsonDocument(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+                                                   {QStringLiteral("id"), 1},
+                                                   {QStringLiteral("method"), QStringLiteral("tools/call")},
+                                                   {QStringLiteral("params"), params}})
+                             .toJson(QJsonDocument::Compact),
+                         &out);
+    };
+    const QString key = QStringLiteral("claudecode/toolUseId");
+    call({{key, QStringLiteral("toolu_main")}});
+    call({{key, QStringLiteral("toolu_helper")}});
+    call({});
+    call({{key, QString(5000, QLatin1Char('x'))}});
+
+    const QJsonArray all = ci.queryMcpTraceForTest(0, 10).value(QStringLiteral("records")).toArray();
+    ASSERT_EQ(all.size(), 4);
+    EXPECT_EQ(all.at(0).toObject().value(QStringLiteral("tool_use_id")).toString(),
+              QStringLiteral("toolu_main"));
+    EXPECT_FALSE(all.at(2).toObject().contains(QStringLiteral("tool_use_id")));
+    EXPECT_EQ(all.at(3).toObject().value(QStringLiteral("tool_use_id")).toString().size(), 128);
+
+    // The limit counts the calls kept, not the ones passed over.
+    const QSet<QString> helper{QStringLiteral("toolu_helper")};
+    const QJsonObject kept = ci.queryMcpTraceForTest(0, 1, &helper);
+    const QJsonArray rows = kept.value(QStringLiteral("records")).toArray();
+    ASSERT_EQ(rows.size(), 1);
+    EXPECT_EQ(rows.at(0).toObject().value(QStringLiteral("id")).toInt(), 2);
+    const QSet<QString> none;
+    EXPECT_TRUE(ci.queryMcpTraceForTest(0, 10, &none)
+                    .value(QStringLiteral("records")).toArray().isEmpty());
+}
+
+// INV-13 — a helper agent's ids are read from its own transcript.
+TEST(McpTraceRingBuffer, Ants4937HelperIdsComeFromItsTranscript) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString helpers = tmp.path()
+        + QStringLiteral("/-proj-x/11111111-2222-3333-4444-555555555555/subagents");
+    ASSERT_TRUE(QDir().mkpath(helpers));
+    QFile f(helpers + QStringLiteral("/agent-abc123.jsonl"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(R"({"type":"user","message":{"role":"user","content":"a \"tool_use\" in prose"}})" "\n"
+            R"({"type":"assistant","message":{"content":[{"type":"text","text":"x"},{"type":"tool_use","id":"toolu_1","name":"a"},{"type":"tool_use","id":"toolu_2","name":"b"}]}})" "\n"
+            R"({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_other"}]}})" "\n");
+    f.close();
+    const auto ids = [&](const char *agent, QJsonObject *refusal) {
+        return SessionCost::agentToolUses({tmp.path()}, QStringLiteral("/proj/x"),
+                                          QString::fromLatin1(agent), refusal);
+    };
+    const QSet<QString> want{QStringLiteral("toolu_1"), QStringLiteral("toolu_2")};
+    QJsonObject ok, missing, bad;
+    EXPECT_EQ(ids("agent-abc123", &ok), want);
+    EXPECT_EQ(ids("abc123", &ok), want);
+    EXPECT_TRUE(ok.isEmpty());
+    EXPECT_TRUE(ids("agent-zzz999", &missing).isEmpty());
+    EXPECT_EQ(missing.value(QStringLiteral("code")).toString(), QStringLiteral("not_found"));
+    EXPECT_TRUE(ids("../../etc/passwd", &bad).isEmpty());
+    EXPECT_EQ(bad.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
 }

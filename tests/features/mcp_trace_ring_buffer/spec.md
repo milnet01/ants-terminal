@@ -33,6 +33,11 @@ Spec: `docs/specs/ANTS-1360-mcp-debug-log-tap-mcp.md`.
   (WrapDetectableViaRingSize)
 - **INV-12 (failure-path bytes)** — `resp_bytes:0` + non-negative
   `duration_us`. (FailurePathRespBytesZero)
+- **INV-13 (whose call)** — `tool_use_id` is recorded, capped and
+  absent when not sent, and filters the reply
+  (Ants4937CallsAreToldApartByToolUse); a helper agent's ids come from its
+  transcript (Ants4937HelperIdsComeFromItsTranscript). The `agent` argument's
+  wiring in `mcptoolregistry.cpp` has no test of its own.
 - **args_sha16 determinism** — same args hash equal across
   records. (ArgsSha16IsDeterministic)
 - **raw_bytes (ANTS-2135)** — the raw inbound JSON-RPC frame size

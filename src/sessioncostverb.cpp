@@ -279,6 +279,38 @@ QString transcriptPathFor(const QString &folder, const QString &id) {
     return QDir(folder).filePath(leaf);
 }
 
+QSet<QString> agentToolUses(const QStringList &projectsDirs, const QString &cwd,
+                            const QString &agent, QJsonObject *refusal) {
+    const QString id = agent.startsWith(QLatin1String("agent-"))
+        ? agent : QStringLiteral("agent-") + agent;
+    if (!isSessionId(id)) {
+        *refusal = mcp::refusal("bad_args",
+            QStringLiteral("mcp_trace: agent \"%1\" is not a helper-agent id").arg(agent));
+        return {};
+    }
+    const QString folder = folderFor(projectsDirs, cwd);
+    QFile f(folder.isEmpty() ? QString() : transcriptPathFor(folder, id));
+    if (f.fileName().isEmpty() || !f.open(QIODevice::ReadOnly)) {
+        *refusal = mcp::refusal("not_found",
+            QStringLiteral("mcp_trace: no transcript of %1 for %2").arg(id, cwd));
+        return {};
+    }
+    QSet<QString> out;
+    while (!f.atEnd()) {
+        const QByteArray line = f.readLine();
+        if (!line.contains("\"tool_use\"")) continue;
+        const QJsonArray content = QJsonDocument::fromJson(line).object()
+            .value(QStringLiteral("message")).toObject()
+            .value(QStringLiteral("content")).toArray();
+        for (const QJsonValue &v : content) {
+            const QJsonObject block = v.toObject();
+            if (block.value(QStringLiteral("type")).toString() == QLatin1String("tool_use"))
+                out.insert(block.value(QStringLiteral("id")).toString());
+        }
+    }
+    return out;
+}
+
 Newest newestOf(QFileInfoList files, qint64 nowMs) {
     Newest out;
     if (files.isEmpty())

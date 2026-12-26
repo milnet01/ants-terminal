@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **mcp_trace shows whose call each one was** (ANTS-4937)
+  Each record carries the client's id for the call, and `agent:"agent-<id>"` returns only the calls one helper agent made.
+
 - **`session_cost` totals a helper agent together with the helpers it started** (ANTS-6294)
   Pass `include_descendants:true` for summed requests, tokens and cost, with a row for each helper.
 
