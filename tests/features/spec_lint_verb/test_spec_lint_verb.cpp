@@ -1734,3 +1734,24 @@ TEST(SpecLintVerb, Ants5017TestBesideTheSpecIsItsSurface) {
          {QStringLiteral("checks"), QJsonArray{QStringLiteral("spec_lint")}}}).object();
     EXPECT_TRUE(findingsOfKind(d, "invariant_no_test").isEmpty()) << dump(d).toStdString();
 }
+
+// ANTS-5017 — only a test SOURCE beside a spec stands in for its test clauses:
+// a document or data file named test_* hides nothing.
+TEST(SpecLintVerb, Ants5017OnlyASourceFileIsASiblingTest) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = canon(tmp.path());
+    ASSERT_TRUE(writeText(root + QStringLiteral("/docs/specs/spec.md"),
+                          QStringLiteral("# A\n\n## Invariants\n\n- **INV-1** — a.\n")));
+    for (const char *name : {"test_plan.md", "TEST_STRATEGY.md", "test_data.json", "Test_x.cpp"})
+        ASSERT_TRUE(writeText(root + QStringLiteral("/docs/specs/") + QLatin1String(name),
+                              QStringLiteral("x\n")));
+    const auto run = [&] {
+        return callLint(root, {{QStringLiteral("path"), QStringLiteral("docs/specs/spec.md")}});
+    };
+    const QJsonObject r = run();
+    EXPECT_EQ(findingsOfKind(r, "invariant_no_test").size(), 1) << dump(r).toStdString();
+    EXPECT_FALSE(r.contains(QStringLiteral("sibling_tests")));
+    ASSERT_TRUE(writeText(root + QStringLiteral("/docs/specs/test_x.py"), QStringLiteral("x = 1\n")));
+    EXPECT_TRUE(findingsOfKind(run(), "invariant_no_test").isEmpty());
+}

@@ -4989,6 +4989,23 @@ QJsonDocument RemoteControl::cmdCoChangeFamily(const QJsonObject &req) {
 // Read-only. A wired file opens two at most (the CMake file, and the source
 // when suites are wanted); an unlisted source also reads each bundle's sources
 // to suggest an owner. The parse lives in buildtargets.cpp.
+namespace {
+
+// What every path of one call shares, read once: 100 unlisted sources each
+// re-reading it took 3 s.
+struct BuildTargetLookup {
+    QDir    root;
+    QString cmakeRel;
+    QString buildDir;
+    bool    suites = true;
+    QList<BuildTargets::Target> all;
+    // A bundle source's own #include lines, filled as candidates are ranked.
+    QHash<QString, QString> includeLines;
+};
+QJsonObject buildTargetAnswer(BuildTargetLookup &lookup, const QString &rel);
+
+}  // namespace
+
 QJsonDocument RemoteControl::cmdBuildTargetFor(const QJsonObject &req) {
     const QString rootCanonical = resolveRootCanonical(m_roots, req);
     if (rootCanonical.isEmpty()) {
@@ -5002,55 +5019,48 @@ QJsonDocument RemoteControl::cmdBuildTargetFor(const QJsonObject &req) {
             aliasClash(req, "build_target_for", {"path", "paths"});
         !clash.isEmpty())
         return QJsonDocument(clash);
-    if (const QJsonValue pathsVal = req.value(QStringLiteral("paths"));
-        !pathsVal.isUndefined() && !pathsVal.isNull()) {
+    const QJsonValue pathsVal = req.value(QStringLiteral("paths"));
+    const bool batch = !pathsVal.isUndefined() && !pathsVal.isNull();
+    const QJsonArray paths = pathsVal.toArray();
+    if (batch) {
         constexpr qsizetype kMaxPaths = 100;   // each entry reads files
-        const QJsonArray paths = pathsVal.toArray();
         if (paths.isEmpty() || paths.size() > kMaxPaths
             || std::any_of(paths.begin(), paths.end(), [](const QJsonValue &v) {
                    return v.toString().isEmpty(); }))
             return rlErr(QStringLiteral("bad_args"),
                 QStringLiteral("build_target_for: `paths` must be an array of 1 to "
                                "%1 non-empty paths").arg(kMaxPaths));
-        QJsonObject one = req;
-        one.remove(QStringLiteral("paths"));
-        QJsonArray files;
-        int found = 0;
-        for (const QJsonValue &p : paths) {
-            one[QStringLiteral("path")] = p;
-            const QJsonObject answer = cmdBuildTargetFor(one).object();
-            if (answer.value(QStringLiteral("found")).toBool()) ++found;
-            files.append(answer);
-        }
-        QJsonObject out;
-        out[QStringLiteral("ok")]          = true;
-        out[QStringLiteral("files")]       = files;
-        out[QStringLiteral("count")]       = files.size();
-        out[QStringLiteral("files_found")] = found;
-        return QJsonDocument(out);
     }
 
     const QString pathRaw = req.value(QStringLiteral("path")).toString();
-    if (pathRaw.isEmpty()) {
+    if (!batch && pathRaw.isEmpty()) {
         return rlErr(QStringLiteral("missing_field"),
             QStringLiteral(
                 "build_target_for: `path` is required (or `paths` for several)"));
     }
-    const auto pathCheck = PathValidation::validatePath(
-        pathRaw, rootCanonical, QStringLiteral("build_target_for"),
-        QStringLiteral("path"));
-    if (pathCheck.bad) return QJsonDocument(pathCheck.err);
-
     const QDir root(rootCanonical);
     // The path as CMakeLists.txt would spell it: project-relative, forward
     // slashes, no leading `./`. A caller passing an absolute path or a
     // `./`-prefixed one must get the same answer as one passing the bare
     // relative form, or the verb is a lookup that only works when you already
-    // know the convention.
-    QString rel = pathCheck.resolved.isEmpty()
-                      ? pathRaw
-                      : root.relativeFilePath(pathCheck.resolved);
-    while (rel.startsWith(QLatin1String("./"))) rel = rel.mid(2);
+    // know the convention. Empty with `*refusal` set for a bad path.
+    const auto relOf = [&](const QString &raw, QJsonObject *refusal) {
+        const auto check = PathValidation::validatePath(
+            raw, rootCanonical, QStringLiteral("build_target_for"),
+            QStringLiteral("path"));
+        if (check.bad) {
+            *refusal = check.err;
+            return QString();
+        }
+        QString rel = check.resolved.isEmpty()
+                          ? raw
+                          : root.relativeFilePath(check.resolved);
+        while (rel.startsWith(QLatin1String("./"))) rel = rel.mid(2);
+        return rel;
+    };
+    QJsonObject refusal;
+    const QString onlyRel = batch ? QString() : relOf(pathRaw, &refusal);
+    if (!refusal.isEmpty()) return QJsonDocument(refusal);
 
     const QString cmakeRel = req.value(QStringLiteral("cmake_path")).toString(
         QStringLiteral("CMakeLists.txt"));
@@ -5073,12 +5083,40 @@ QJsonDocument RemoteControl::cmdBuildTargetFor(const QJsonObject &req) {
             QStringLiteral(
                 "build_target_for: cannot read %1").arg(cmakeRel));
     }
-    const QList<BuildTargets::Target> all =
-        BuildTargets::parse(QString::fromUtf8(cf.readAll()));
+    BuildTargetLookup lookup;
+    lookup.root     = root;
+    lookup.cmakeRel = cmakeRel;
+    lookup.buildDir =
+        req.value(QStringLiteral("build_dir")).toString(QStringLiteral("build"));
+    lookup.suites = req.value(QStringLiteral("suites")).toBool(true);
+    lookup.all = BuildTargets::parse(QString::fromUtf8(cf.readAll()));
     cf.close();
 
-    const QString buildDir =
-        req.value(QStringLiteral("build_dir")).toString(QStringLiteral("build"));
+    if (!batch) return QJsonDocument(buildTargetAnswer(lookup, onlyRel));
+    QJsonArray files;
+    int found = 0;
+    for (const QJsonValue &p : paths) {
+        QJsonObject bad;
+        const QString rel = relOf(p.toString(), &bad);
+        const QJsonObject answer = bad.isEmpty() ? buildTargetAnswer(lookup, rel) : bad;
+        if (answer.value(QStringLiteral("found")).toBool()) ++found;
+        files.append(answer);
+    }
+    QJsonObject out;
+    out[QStringLiteral("ok")]          = true;
+    out[QStringLiteral("files")]       = files;
+    out[QStringLiteral("count")]       = files.size();
+    out[QStringLiteral("files_found")] = found;
+    return QJsonDocument(out);
+}
+
+namespace {
+
+// One path's reply. `rel` is project-relative.
+QJsonObject buildTargetAnswer(BuildTargetLookup &lookup, const QString &rel) {
+    const QDir &root = lookup.root;
+    const QString &buildDir = lookup.buildDir;
+    const QList<BuildTargets::Target> &all = lookup.all;
 
     QJsonArray targets;
     const QList<BuildTargets::Target> owners = BuildTargets::ownersOf(all, rel);
@@ -5097,7 +5135,7 @@ QJsonDocument RemoteControl::cmdBuildTargetFor(const QJsonObject &req) {
     QJsonObject out;
     out[QStringLiteral("ok")]             = true;
     out[QStringLiteral("path")]           = rel;
-    out[QStringLiteral("cmake_path")]     = cmakeRel;
+    out[QStringLiteral("cmake_path")]     = lookup.cmakeRel;
     out[QStringLiteral("targets")]        = targets;
     out[QStringLiteral("targets_parsed")] = int(all.size());
     // `found:false` is a real answer, not a refusal: a header, a doc, or a
@@ -5123,18 +5161,25 @@ QJsonDocument RemoteControl::cmdBuildTargetFor(const QJsonObject &req) {
             && QFileInfo(newFile.fileName()).isFile()
             && newFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
             constexpr qint64 kIncludePrefixBytes = 64 * 1024;
-            const auto readPrefix = [&root](const QString &source) {
-                QFile f(root.filePath(source));
-                return QFileInfo(f.fileName()).isFile()
-                           && f.open(QIODevice::ReadOnly | QIODevice::Text)
-                           ? QString::fromUtf8(f.read(kIncludePrefixBytes))
-                           : QString();
+            const auto readIncludes = [&lookup](const QString &source) {
+                const auto known = lookup.includeLines.constFind(source);
+                if (known != lookup.includeLines.cend()) return *known;
+                QString lines;
+                QFile f(lookup.root.filePath(source));
+                if (QFileInfo(f.fileName()).isFile()
+                    && f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                    const QStringList names = BuildTargets::quotedIncludes(
+                        QString::fromUtf8(f.read(kIncludePrefixBytes)));
+                    for (const QString &name : names)
+                        lines += QStringLiteral("#include \"%1\"\n").arg(name);
+                }
+                return *lookup.includeLines.insert(source, lines);
             };
             QJsonArray candidates;
             for (const BuildTargets::Candidate &c : BuildTargets::candidateBundles(
                      all, BuildTargets::quotedIncludes(QString::fromUtf8(
                               newFile.read(kIncludePrefixBytes))),
-                     readPrefix)) {
+                     readIncludes)) {
                 QJsonObject o;
                 o[QStringLiteral("name")] = c.name;
                 o[QStringLiteral("build_command")] =
@@ -5155,7 +5200,7 @@ QJsonDocument RemoteControl::cmdBuildTargetFor(const QJsonObject &req) {
     // instead of costing a `--gtest_list_tests` launch per bundle. Skipped for
     // a non-source path and suppressible for a caller that only wants the
     // target.
-    if (req.value(QStringLiteral("suites")).toBool(true)) {
+    if (lookup.suites) {
         QFile sf(root.filePath(rel));
         if (QFileInfo(sf.fileName()).isFile()
             && sf.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -5174,8 +5219,10 @@ QJsonDocument RemoteControl::cmdBuildTargetFor(const QJsonObject &req) {
             }
         }
     }
-    return QJsonDocument(out);
+    return out;
 }
+
+}  // namespace
 
 // ANTS-1636 — find_sources. Project-scoped topic-to-files discovery.
 QJsonDocument RemoteControl::cmdFindSources(const QJsonObject &req) {

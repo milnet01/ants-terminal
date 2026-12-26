@@ -16,6 +16,7 @@
 #include "readregion.h"
 #include "secretredact.h"        // ANTS-4448 — strip credentials from a
                                  // SARIF-carried remote URL on read-back
+#include "speclog.h"             // loopLogRefs, shared with append_loop
 #include "specparse.h"           // ANTS-3665 — hoisted spec-body parser
 #include "modelswitchledger.h"   // ANTS-1735 — model_switch_stats aggregation
 #include "modelnearmissledger.h" // ANTS-1894 — model_switch_stats near-miss arm
@@ -2057,21 +2058,22 @@ static QString latestIsoDate(const QString &text, QString latest) {
 // ending `loop-log.md` (spec-format.md § 6's
 // `docs/reviews/<ID>-<topic>-loop-log.md`).
 static QStringList loopLogFileTargets(const QString &section) {
-    static const QRegularExpression refRe(
-        QStringLiteral(R"(\]\(([^)\s]+)\)|`([^`\s]+)`)"));
-    QStringList targets;
-    auto it = refRe.globalMatch(section);
-    while (it.hasNext()) {
-        const auto m = it.next();
-        QString t = m.captured(1).isEmpty() ? m.captured(2) : m.captured(1);
-        const int hash = t.indexOf(QLatin1Char('#'));
-        if (hash >= 0) t.truncate(hash);
-        if (t.endsWith(QStringLiteral("loop-log.md")) &&
-            !t.startsWith(QLatin1Char('/')) && !t.contains(QStringLiteral("://")))
-            targets.append(t);
-    }
+    const SpecLog::LoopLogRefs refs = SpecLog::loopLogRefs(section);
+    QStringList targets =
+        refs.links.filter(QRegularExpression(QStringLiteral("loop-log\\.md$")))
+        + refs.named;
     targets.removeDuplicates();
     return targets;
+}
+
+QString loopLogPath(const QString &rootCanonical, const QString &specDir,
+                              const QString &target) {
+    const QString besideSpec = QDir::cleanPath(specDir + QLatin1Char('/') + target);
+    if (QFileInfo::exists(besideSpec)
+        || QDir::cleanPath(target).startsWith(QStringLiteral("..")))
+        return besideSpec;
+    const QString fromRoot = QDir::cleanPath(rootCanonical + QLatin1Char('/') + target);
+    return QFileInfo::exists(fromRoot) ? fromRoot : besideSpec;
 }
 
 // The latest ISO date in the spec's loop-log sections and in each record they
@@ -2091,7 +2093,7 @@ static QString specLastLoopDate(const QString &rootCanonical, const QString &rel
             *hasRows = true;
         latest = latestIsoDate(section, latest);
         for (const QString &target : loopLogFileTargets(section)) {
-            const QString path = QDir::cleanPath(specDir + QLatin1Char('/') + target);
+            const QString path = loopLogPath(rootCanonical, specDir, target);
             QFile f(path);
             QString log;
             if (PathValidation::openInsideProject(f, rootCanonical, path) &&

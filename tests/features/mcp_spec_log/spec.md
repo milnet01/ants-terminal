@@ -109,6 +109,11 @@ Invariants exercised (docs/specs/ANTS-1963-spec-log-mcp-tool-write.md §3 / §6)
   `- **Status:**` or `> **Status:**` in that form. `set_status` adds an absent
   one after the header's first run of fields, else under the title, and the
   reply carries `inserted:true`. *Test:* `Ants5690ListQuoteAndAbsentStatus`.
-- T29 — (ANTS-5797) with no link, one backticked relative `.md` path whose file
-  name contains "loop" is the pointer T17 follows; another file named in prose
+- T29 — (ANTS-5797) with no link, one backticked relative path ending
+  `loop-log.md` is the pointer T17 follows; another file named in prose
   is not. *Test:* `Ants5797BacktickedPathIsAPointer`.
+- T30 — an added Status goes above a last field that owns a list or a fence, so
+  a second `set_status` removes none of its lines.
+  *Test:* `InsertedStatusLeavesAFieldsOwnBlockAlone`.
+- T31 — a pointer to a file absent beside the spec is tried from the project
+  root. *Test:* `BacktickedLoopLogMayBeRootRelative`.

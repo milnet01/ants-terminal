@@ -28,7 +28,7 @@ nothing about that.
 | `CandidatesBreakATieBySourcesThenOrder` | ANTS-5251: a tie goes to the bundle with more including sources, then to the one declared first. |
 | `LiveCmakeSendsARemoteControlTestToTestClaude` | ANTS-5251: against the real tree, a source including `remotecontrol.h` is sent to `test_claude`, the bundle ANTS-4500's test needed. |
 | `Ants6642FifoIsNeverOpened` | ANTS-6642: through `RemoteControl::cmdBuildTargetFor`, a FIFO `cmake_path` refuses `bad_path` and a FIFO `path` is answered `ok:true`; neither is opened, so neither blocks. |
-| `Ants5421PathsAnswersEachPath` | ANTS-5421: `paths` returns `files[]` in the order given, each entry the reply its path gets alone, a refusal included. An empty, mistyped or over-100 array refuses `bad_args`; `path` beside `paths` refuses `bad_op_combo`. |
+| `Ants5421PathsAnswersEachPath` | ANTS-5421: `paths` returns `files[]` in the order given, each entry the reply its path gets alone, a refusal included. A CMake file that cannot be read refuses the whole call. An empty, mistyped or over-100 array refuses `bad_args`; `path` beside `paths` refuses `bad_op_combo`. |
 
 ## What is NOT locked
 

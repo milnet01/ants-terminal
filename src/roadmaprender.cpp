@@ -241,6 +241,18 @@ QStringList bulletLines(const RoadmapStore::ItemWrite &it, const TrailerLines &e
     return lines;
 }
 
+QString withPlainLaymanLabel(const QString &text) {
+    const QString bold = QStringLiteral("**") + kLaymanLabel + QStringLiteral("**");
+    QStringList lines = text.split(QLatin1Char('\n'));
+    for (QString &line : lines) {
+        const qsizetype at = line.indexOf(bold, 0, Qt::CaseInsensitive);
+        if (at < 0 || !line.left(at).trimmed().isEmpty()) continue;
+        line.remove(at + bold.size() - 2, 2);
+        line.remove(at, 2);
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
 QStringList TrailerLines::keys() const {
     QStringList out;
     if (layman)   out << QStringLiteral("layman");

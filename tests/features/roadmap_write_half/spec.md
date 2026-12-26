@@ -446,3 +446,4 @@ inside a code span or a fence, and one already bold, is left alone.
 |---|---|
 | `Ants4685BodyLaymanLineRendersBold` | The plain line comes out bold and reads back as the same value; a quoted label and a bold one are unchanged. |
 | `Ants4685QueryBodyIsStillTheStoredText` | `include_body` shows the plain label, an `amend_body` quoting it lands, and the file shows it bold. |
+| `Ants4685AmendTakesTheBoldLineTheFileShows` | `amend_body` and `amend_batch` take an `old_text` copied from the file, bold label included. A miss on a label the stored body holds does not suggest `amend_field`, which refuses there. |
