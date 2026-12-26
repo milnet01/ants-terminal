@@ -34,4 +34,4 @@ check "control: a working write passes (got $rc)" "$([[ $rc == 0 ]]; echo $?)"
 check "control: the mirror is refreshed" "$(grep -qx 'new text' "$mirror"; echo $?)"
 
 [[ $failures == 0 ]] || { echo "$out"; exit 1; }
-echo PASS
+exit 0

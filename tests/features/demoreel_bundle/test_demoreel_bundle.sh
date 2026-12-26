@@ -23,4 +23,4 @@ esac
 
 got="$("$bin" --version)"
 [ "$got" = "$want" ] || { echo "FAIL: --version printed '$got', want '$want'"; exit 1; }
-echo "PASS: $bin prints '$got'"
+exit 0

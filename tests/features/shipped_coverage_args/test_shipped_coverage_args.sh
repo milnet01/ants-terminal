@@ -107,5 +107,4 @@ if [[ $failures -gt 0 ]]; then
     echo "FAILED: $failures assertion(s)"
     exit 1
 fi
-echo "PASS"
 exit 0

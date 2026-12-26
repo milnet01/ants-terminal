@@ -249,7 +249,6 @@ static int runMain() {
             "flatpak_host_shell: %d assertion(s) failed\n", failures);
         return 1;
     }
-    std::fprintf(stdout, "flatpak_host_shell: all invariants passed\n");
     return 0;
 }
 

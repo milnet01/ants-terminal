@@ -59,10 +59,11 @@ int runScenario(const char *scenarioName, const char *clearSeq, bool repaintIden
     const int growth = sbAfterPhase2 - sbAfterPhase1;
     const int threshold = kRows + 10;   // see spec.md §Invariant
 
-    std::fprintf(stderr,
-                 "[%s] scrollback: phase1=%d  phase2=%d  growth=%d  threshold=%d  %s\n",
-                 scenarioName, sbAfterPhase1, sbAfterPhase2, growth, threshold,
-                 (growth <= threshold ? "PASS" : "FAIL"));
+    if (!(growth <= threshold)) {
+        std::fprintf(stderr,
+                     "[%s] scrollback: phase1=%d  phase2=%d  growth=%d  threshold=%d  FAIL\n",
+                     scenarioName, sbAfterPhase1, sbAfterPhase2, growth, threshold);
+    }
 
     if (growth > threshold) {
         std::fprintf(stderr,
@@ -142,12 +143,6 @@ static int runInkOverflowScenario() {
         ADD_FAILURE();
         ++failures;
     }
-    if (failures == 0) {
-        std::fprintf(stderr,
-                     "[ink-overflow-repaint] phase1=%d phase2=%d growth=%d "
-                     "threshold=%d PASS\n",
-                     sbAfterPhase1, sbAfterPhase2, growth, threshold);
-    }
     return failures;
 }
 
@@ -197,7 +192,6 @@ static int runUserClearScenario() {
                      kept, kLinesPerPhase - kRows + 1);
         return 1;
     }
-    std::fprintf(stderr, "[user-clear] sb=%d → 0  PASS\n", sbBefore);
     return 0;
 }
 
@@ -234,7 +228,6 @@ static int runStandaloneMode3Scenario() {
                      sbAfter);
         return 1;
     }
-    std::fprintf(stderr, "[standalone-3J] sb=%d → 0  PASS\n", sbBefore);
     return 0;
 }
 

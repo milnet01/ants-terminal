@@ -264,7 +264,6 @@ static int runMain() {
             "flathub_manifest_transform: %d assertion(s) failed\n", failures);
         return 1;
     }
-    std::fprintf(stdout, "flathub_manifest_transform: all invariants passed\n");
     return 0;
 }
 

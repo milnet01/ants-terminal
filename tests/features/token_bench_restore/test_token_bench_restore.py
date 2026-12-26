@@ -31,8 +31,8 @@ spec.loader.exec_module(bench)
 
 
 def check(ok, msg):
-    print(("PASS  " if ok else "FAIL  ") + msg)
     if not ok:
+        print("FAIL  " + msg)
         failures.append(msg)
 
 

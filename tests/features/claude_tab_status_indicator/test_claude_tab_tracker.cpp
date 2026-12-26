@@ -108,8 +108,6 @@ int checkTranscriptMapping(const char *label, const char *jsonl,
         std::fprintf(stderr, "[%s] FAIL planMode expected false\n", label);
         return 1;
     }
-    std::printf("[%-32s] state=%d planMode=%d  PASS\n",
-                label, int(snap.state), snap.planMode);
     return 0;
 }
 
@@ -194,8 +192,6 @@ int checkMultiShellIndependence() {
         std::fprintf(stderr, "[INV-1] FAIL B bled with A's transition: state=%d\n", int(sB2.state)); return 1;
     }
 
-    std::printf("[%-32s] A=ToolUse→Thinking  B=Idle (independent)  PASS\n",
-                "INV-1-multi-shell-independence");
     return 0;
 }
 
@@ -264,8 +260,6 @@ int checkAwaitingInputOverride() {
         std::fprintf(stderr, "[INV-4] FAIL idempotent clear re-fired: %d\n", int(spy.count())); return 1;
     }
 
-    std::printf("[%-32s] awaiting=1→0 underlying=ToolUse preserved  PASS\n",
-                "INV-4-awaiting-override");
     return 0;
 }
 
@@ -320,7 +314,6 @@ int checkUntrackReleasesResources() {
         return 1;
     }
 
-    std::printf("[%-32s] tracked=0 state=NotRunning  PASS\n", "INV-3-untrack-releases");
     return 0;
 }
 
@@ -363,7 +356,6 @@ int checkPlanModeLatching() {
         std::fprintf(stderr, "[INV-5] FAIL plan mode not exited\n"); return 1;
     }
 
-    std::printf("[%-32s] enter=1 latch=1 exit=0  PASS\n", "INV-5-plan-mode-latch");
     return 0;
 }
 
@@ -408,8 +400,6 @@ int checkSessionIdRouting() {
         std::fprintf(stderr, "[INV-6] FAIL unknown session id didn't return 0\n"); return 1;
     }
 
-    std::printf("[%-32s] A/B resolved; empty/unknown→0  PASS\n",
-                "INV-6-session-id-routing");
     return 0;
 }
 
@@ -449,7 +439,6 @@ int checkBashToolSurfacing() {
                      qPrintable(s2.tool)); return 1;
     }
 
-    std::printf("[%-32s] Bash→Read surfaced  PASS\n", "INV-7-bash-tool-surfacing");
     return 0;
 }
 
@@ -483,8 +472,6 @@ int checkOrphanScanCadence() {
                      trackerOk ? "ok" : "missing", pollOk ? "ok" : "missing");
         return 1;
     }
-    std::printf("[%-32s] both callers throttle the orphan scan  PASS\n",
-                "ANTS-5089-orphan-scan-cadence");
     return 0;
 }
 
@@ -565,8 +552,6 @@ int checkProjectCwdScopedTranscript() {
         return 1;
     }
 
-    std::printf("[%-32s] cwdA→A.jsonl  cwdB→B.jsonl (independent)  PASS\n",
-                "INV-8-project-cwd-scoped");
     return 0;
 }
 
@@ -675,9 +660,6 @@ int checkTranscriptBindsAfterClaudeStarts() {
         return 1;
     }
 
-    std::printf("[%-32s] late transcript bound, foreign one ignored  PASS\n",
-                "INV-10-late-transcript-binds");
-
     // INV-11 (ANTS-6747) — /clear starts a new session id, and a new
     // transcript, under the same Claude PID. Claude Code records the live
     // id in ~/.claude/sessions/<pid>.json; the tracker must follow it.
@@ -741,8 +723,6 @@ int checkTranscriptBindsAfterClaudeStarts() {
             return 1;
         }
     }
-    std::printf("[%-32s] followed the new session id; bad ids ignored  PASS\n",
-                "INV-11-rebind-after-clear");
     return 0;
 }
 
@@ -810,8 +790,6 @@ int checkRestartDropsOldTranscript() {
                      qUtf8Printable(tracker.transcriptPath(shell)), int(s.state));
         return 1;
     }
-    std::printf("[%-32s] old transcript dropped on restart  PASS\n",
-                "INV-12-restart-drops-transcript");
     return 0;
 }
 

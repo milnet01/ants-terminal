@@ -118,11 +118,12 @@ int runForeignSessionIsDropped() {
                               startedSpy.count() == 0 && stoppedSpy.count() == 0;
 
     const bool ok = stateUnchanged && toolUnchanged && noStateSignal && noToolSignal;
-    std::fprintf(stderr,
-        "[I1 foreign-dropped]   stateUnchanged=%d toolUnchanged=%d "
-        "noStateSig=%d noToolSig=%d  %s\n",
-        stateUnchanged, toolUnchanged, noStateSignal, noToolSignal,
-        ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+            "[I1 foreign-dropped]   stateUnchanged=%d toolUnchanged=%d "
+            "noStateSig=%d noToolSig=%d  FAIL\n",
+            stateUnchanged, toolUnchanged, noStateSignal, noToolSignal);
+    }
 
     delete ci;
     return ok ? 0 : 1;
@@ -144,11 +145,12 @@ int runFocusedSessionIsHonoured() {
     const bool toolSignalFired = toolSpy.count() == 1;
 
     const bool ok = stateOk && toolOk && stateSignalFired && toolSignalFired;
-    std::fprintf(stderr,
-        "[I2 focused-honoured]  state=%d tool='%s' stateSig=%d toolSig=%d  %s\n",
-        (int)ci->currentState(), qUtf8Printable(ci->currentTool()),
-        (int)stateSpy.count(), (int)toolSpy.count(),
-        ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+            "[I2 focused-honoured]  state=%d tool='%s' stateSig=%d toolSig=%d  FAIL\n",
+            (int)ci->currentState(), qUtf8Printable(ci->currentTool()),
+            (int)stateSpy.count(), (int)toolSpy.count());
+    }
 
     delete ci;
     return ok ? 0 : 1;
@@ -167,9 +169,11 @@ int runPermissionRequestUngated() {
     const bool sidStashed = ci->lastHookSessionId() == QString::fromLatin1(kSiblingSession);
 
     const bool ok = fired && sidStashed;
-    std::fprintf(stderr,
-        "[I3 perm-ungated]      fired=%d sidStashed=%d  %s\n",
-        fired, sidStashed, ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+            "[I3 perm-ungated]      fired=%d sidStashed=%d  FAIL\n",
+            fired, sidStashed);
+    }
 
     delete ci;
     return ok ? 0 : 1;
@@ -192,10 +196,11 @@ int runPrePollTolerance() {
     const bool stateOk = ci->currentState() == ClaudeState::Idle;
 
     const bool ok = startFired && stateFired && stateOk;
-    std::fprintf(stderr,
-        "[I4 pre-poll-tolerant] startSig=%d stateSig=%d state=%d  %s\n",
-        startFired, stateFired, (int)ci->currentState(),
-        ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+            "[I4 pre-poll-tolerant] startSig=%d stateSig=%d state=%d  FAIL\n",
+            startFired, stateFired, (int)ci->currentState());
+    }
 
     delete ci;
     return ok ? 0 : 1;
@@ -220,9 +225,11 @@ int runColdStartPermissionRequestDropped() {
     const bool sidNotStashed = ci->lastHookSessionId().isEmpty();
 
     const bool ok = notFired && sidNotStashed;
-    std::fprintf(stderr,
-        "[I5 coldstart-perm-drop] notFired=%d sidNotStashed=%d  %s\n",
-        notFired, sidNotStashed, ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+            "[I5 coldstart-perm-drop] notFired=%d sidNotStashed=%d  FAIL\n",
+            notFired, sidNotStashed);
+    }
 
     delete ci;
     return ok ? 0 : 1;

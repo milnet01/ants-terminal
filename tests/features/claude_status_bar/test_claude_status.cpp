@@ -136,11 +136,12 @@ int runTranscriptScenarios() {
         const bool stateOk = (got == s.state);
         const bool toolOk  = (QString(s.toolName) == tool);
 
-        std::fprintf(stderr,
-                     "[%-30s] state=%d (want %d) tool='%s' (want '%s')  %s\n",
-                     s.label, (int)got, (int)s.state,
-                     qUtf8Printable(tool), s.toolName,
-                     (stateOk && toolOk) ? "PASS" : "FAIL");
+        if (!(stateOk && toolOk)) {
+            std::fprintf(stderr,
+                         "[%-30s] state=%d (want %d) tool='%s' (want '%s')  FAIL\n",
+                         s.label, (int)got, (int)s.state,
+                         qUtf8Printable(tool), s.toolName);
+        }
 
         if (!stateOk || !toolOk) ++failures;
     }
@@ -220,10 +221,12 @@ int runTabSwitchStateReset() {
 
     const bool ok = stateCleared && toolCleared && ctxCleared &&
                     signalEmitted && signalArgOk;
-    std::fprintf(stderr,
-        "[tab-switch-reset]   state=%d tool='%s' ctx=%d sig=%d sigArg=%d  %s\n",
-        (int)post, qUtf8Printable(postTool), postCtx,
-        signalEmitted, signalArgOk, ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+            "[tab-switch-reset]   state=%d tool='%s' ctx=%d sig=%d sigArg=%d  FAIL\n",
+            (int)post, qUtf8Printable(postTool), postCtx,
+            signalEmitted, signalArgOk);
+    }
 
     return ok ? 0 : 1;
 }
@@ -249,9 +252,11 @@ int runContextPercent() {
     const int want = 5;    // 50000 * 100 / 1,000,000
 
     const bool ok = (got == want) && (spy.count() >= 1);
-    std::fprintf(stderr,
-        "[context-percent]    input_tokens=50000 percent=%d (want %d) signals=%d  %s\n",
-        got, want, (int)spy.count(), ok ? "PASS" : "FAIL");
+    if (!ok) {
+        std::fprintf(stderr,
+            "[context-percent]    input_tokens=50000 percent=%d (want %d) signals=%d  FAIL\n",
+            got, want, (int)spy.count());
+    }
 
     return ok ? 0 : 1;
 }

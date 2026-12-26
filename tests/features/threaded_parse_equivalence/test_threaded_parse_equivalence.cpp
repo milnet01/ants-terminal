@@ -456,10 +456,6 @@ TEST(ThreadedParseEquivalence, Main) {
         std::fprintf(stderr, "\n%d assertion(s) failed\n", failures);
         FAIL();
     }
-    std::printf("threaded_parse_equivalence: %zu fixtures passed\n",
-                fixtures.size());
-    return;
-
 }
 
 // The worker's batches, runs expanded, carry the same action stream as the

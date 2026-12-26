@@ -121,7 +121,5 @@ TEST(RoadmapStatusBarRefresh, Main) {
          "INV-5b: status-bar.md mentions m_statusTimer");
     must(contains(sb, "singleShot(0)"),
          "INV-5c: status-bar.md mentions singleShot(0)");
-
-    if (!HasFailure()) std::cout << "PASS\n";
 }
 

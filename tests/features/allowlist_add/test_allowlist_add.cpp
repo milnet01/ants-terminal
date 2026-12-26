@@ -138,10 +138,11 @@ int checkNormalize() {
     for (const auto &c : kNormalize) {
         const QString got = ClaudeAllowlistDialog::normalizeRule(c.input);
         const bool ok = (got == QString::fromUtf8(c.expected));
-        std::fprintf(stderr,
-                     "[norm/%-24s] input='%s' got='%s' want='%s'  %s\n",
-                     c.label, c.input, qUtf8Printable(got), c.expected,
-                     ok ? "PASS" : "FAIL");
+        if (!ok) {
+            std::fprintf(stderr,
+                         "[norm/%-24s] input='%s' got='%s' want='%s'  FAIL\n",
+                         c.label, c.input, qUtf8Printable(got), c.expected);
+        }
         if (!ok) ++failures;
     }
 
@@ -164,10 +165,11 @@ int checkGeneralize() {
     for (const auto &c : kGeneralize) {
         const QString got = ClaudeAllowlistDialog::generalizeRule(c.input);
         const bool ok = (got == QString::fromUtf8(c.expected));
-        std::fprintf(stderr,
-                     "[gen/ %-24s] input='%s' got='%s' want='%s'  %s\n",
-                     c.label, c.input, qUtf8Printable(got), c.expected,
-                     ok ? "PASS" : "FAIL");
+        if (!ok) {
+            std::fprintf(stderr,
+                         "[gen/ %-24s] input='%s' got='%s' want='%s'  FAIL\n",
+                         c.label, c.input, qUtf8Printable(got), c.expected);
+        }
         if (!ok) ++failures;
     }
     return failures;
@@ -241,12 +243,13 @@ int checkSubsume() {
         const bool got = ClaudeAllowlistDialog::ruleSubsumes(
             QString::fromUtf8(c.broad), QString::fromUtf8(c.narrow));
         const bool ok = (got == c.expected);
-        std::fprintf(stderr,
-                     "[sub/ %-24s] broad='%s' narrow='%s' got=%s want=%s  %s\n",
-                     c.label, c.broad, c.narrow,
-                     got ? "true" : "false",
-                     c.expected ? "true" : "false",
-                     ok ? "PASS" : "FAIL");
+        if (!ok) {
+            std::fprintf(stderr,
+                         "[sub/ %-24s] broad='%s' narrow='%s' got=%s want=%s  FAIL\n",
+                         c.label, c.broad, c.narrow,
+                         got ? "true" : "false",
+                         c.expected ? "true" : "false");
+        }
         if (!ok) ++failures;
     }
     return failures;

@@ -111,7 +111,6 @@ static int runMain() {
             "flatpak_lua_module: %d assertion(s) failed\n", failures);
         return 1;
     }
-    std::fprintf(stdout, "flatpak_lua_module: all invariants passed\n");
     return 0;
 }
 
