@@ -2253,6 +2253,9 @@ constexpr int kCitedByMaxAnchors      = 64;
 constexpr int kCitedByMaxScope        = 256;
 constexpr int kCitedByDefaultMaxCells = 500;
 constexpr int kCitedByMaxCellsCap     = 5000;
+// ANTS-7930 — above workspace_search's 5 s: the first read of a docs tree not
+// yet in the disk cache of a spinning disk takes seconds on its own.
+constexpr int kCitedByDefaultBudgetMs = 20000;
 // § 4 — the pathological-case guard, 100× the default `max_cells`. Past it
 // cell COLLECTION stops and every run is still drained to completion: the
 // matched-anchor set is 64 booleans and the matching-file set is a path set,
@@ -2331,7 +2334,7 @@ QJsonDocument RemoteControl::cmdCitedBy(const QJsonObject &req) {
     }
 
     // § 2.3 — the budget is for the WHOLE set of runs, not per run.
-    int budgetMs = kWorkspaceSearchHardKillMs;
+    int budgetMs = kCitedByDefaultBudgetMs;
     const QJsonValue tsVal = req.value(QStringLiteral("timeout_sec"));
     if (tsVal.isDouble()) {
         const int requestedMs = tsVal.toInt() * 1000;

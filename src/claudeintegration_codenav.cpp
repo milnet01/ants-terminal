@@ -816,7 +816,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     "(so a case-insensitive hit cannot be mapped back to its "
                     "anchor), and with several -F patterns a nested anchor loses "
                     "leftmost-first and is reported uncited. 64 sequential runs "
-                    "over a docs tree cost ~0.45 s against a 5 s default budget, "
+                    "over a cached docs tree cost ~0.45 s against a 20 s default budget, "
                     "and it is still one round-trip either way.\n"
                     "`case` is \"insensitive\" by default and there is NO \"smart\" "
                     "mode: rg resolves --smart-case over the combined pattern set, "
@@ -831,7 +831,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     "is true. A 50,000-cell collection ceiling guards the "
                     "pathological case; past it collection stops but every run "
                     "still drains, so no anchor is misreported as uncited.\n"
-                    "`timeout_sec` (default 5, clamp 1-30) is the budget for the "
+                    "`timeout_sec` (default 20, clamp 1-30) is the budget for the "
                     "WHOLE anchor set, not per run. Any failed rg run refuses "
                     "rg_failed and discards the cells already tallied — a partial "
                     "cell set is indistinguishable from a complete one.\n"
@@ -905,12 +905,12 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     {
                         QJsonObject p;
                         p["type"]        = "integer";
-                        p["default"]     = 5;
+                        p["default"]     = 20;
                         p["minimum"]     = 1;
                         p["maximum"]     = 30;
                         p["description"] = QStringLiteral(
                             "Wall-clock budget in seconds for the WHOLE anchor "
-                            "set, not per run (default 5).");
+                            "set, not per run (default 20).");
                         props["timeout_sec"] = p;
                     }
                     props["caller_cwd"]  = makeCallerCwdReadProp();
