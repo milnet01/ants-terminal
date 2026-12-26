@@ -356,6 +356,13 @@ TEST(BuildTargetFor, Ants5421PathsAnswersEachPath) {
               QStringLiteral("core"));
     EXPECT_FALSE(files.at(3).toObject().value(QStringLiteral("ok")).toBool());
 
+    // The CMake file is read once for the call, so a bad one refuses the call.
+    QJsonObject noCmake{{QStringLiteral("caller_cwd"), tmp.path()},
+                        {QStringLiteral("cmake_path"), QStringLiteral("absent.txt")},
+                        {QStringLiteral("paths"), QJsonArray::fromStringList(paths)}};
+    EXPECT_EQ(rc.cmdBuildTargetFor(noCmake).object().value(QStringLiteral("code")).toString(),
+              QStringLiteral("not_found"));
+
     // An empty, mistyped or over-long paths refuses, and so does sending both.
     QJsonArray many;
     for (int i = 0; i < 101; ++i) many.append(QStringLiteral("src/main.cpp"));
