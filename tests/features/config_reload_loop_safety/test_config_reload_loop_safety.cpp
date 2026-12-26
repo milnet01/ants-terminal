@@ -15,6 +15,7 @@
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 #include "config.h"
 
 #include <QCoreApplication>
@@ -36,17 +37,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-std::string readFile(const char *path) {
-    std::ifstream f(path);
-    if (!f) return {};
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
-}
-
-bool contains(const std::string &haystack, const std::string &needle) {
-    return haystack.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // ANTS-1384 — move the file's mtime 10 s into the past and return it (-1
 // on failure), so a rewrite shows as a later mtime without sleeping past
@@ -121,7 +112,7 @@ void expectIdempotent(const char *name, Setter &&apply) {
 
 TEST(ConfigReloadLoopSafety, Inv1_setThemeIdempotent_callShape) {
     expect_reset();
-    const std::string config = readFile(SRC_CONFIG_CPP_PATH);
+    const std::string config = ants_test::slurpFile(SRC_CONFIG_CPP_PATH);
     expect(!config.empty(), "INV-1: src/config.cpp readable");
     const std::string body = extractBody(config, "void Config::setTheme(");
     expect(!body.empty(), "INV-1: Config::setTheme body found");
@@ -291,7 +282,7 @@ TEST(ConfigReloadLoopSafety, Inv2_onConfigFileChanged_skipsNoOpApplyTheme) {
 
 TEST(ConfigReloadLoopSafety, Inv3_reentrancyGuard) {
     expect_reset();
-    const std::string header = readFile(SRC_MAINWINDOW_H_PATH);
+    const std::string header = ants_test::slurpFile(SRC_MAINWINDOW_H_PATH);
     expect(!header.empty(), "INV-3: src/mainwindow.h readable");
     expect(contains(header, "bool m_inConfigReload"),
            "INV-3: m_inConfigReload member declared in mainwindow.h");

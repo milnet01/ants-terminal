@@ -6,6 +6,7 @@
 // project. Mirrors the changelog_log_normalize harness.
 
 #include "../../_support/expect.h"
+#include "../../_support/testfiles.h"
 #include "changeloglog.h"
 #include "remotecontrol.h"
 
@@ -37,23 +38,10 @@ const char *kFlat =
     "## [0.1.0] - 2026-01-01\n\n"
     "- old.\n";
 
-bool contains(const std::string &h, const std::string &n) {
-    return h.find(n) != std::string::npos;
-}
+using ants_test::contains;
 size_t at(const std::string &h, const std::string &n) { return h.find(n); }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-std::string readFileStd(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll().toStdString();
-}
+using ants_test::writeFile;
 QString clPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("CHANGELOG.md"));
 }
@@ -194,7 +182,7 @@ TEST(changelog_log_subsection, Inv7HandlerWrites) {
     // and says it wrote on a real run too.
     EXPECT_EQ(resp.value(QStringLiteral("section")).toString(), QStringLiteral("Unreleased"));
     EXPECT_EQ(resp.value(QStringLiteral("written")), QJsonValue(true));
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     EXPECT_TRUE(contains(md, "### 2026-07-24 Added — Shiny feature (PROJ-9)"));
     EXPECT_TRUE(contains(md, "What it does for you."));
     EXPECT_TRUE(contains(md, "- **The wiring.** (PROJ-9)"));
@@ -226,7 +214,7 @@ TEST(changelog_log_subsection, Inv8DryRunWritesNothing) {
         QStringLiteral("A fix")));
     EXPECT_GT(resp.value(QStringLiteral("bytes")).toInt(), 0);
     // The file is byte-identical to the input.
-    EXPECT_EQ(readFileStd(clPath(tmp.path())), std::string(kFlat));
+    EXPECT_EQ(ants_test::slurpFile(clPath(tmp.path())), std::string(kFlat));
 }
 
 // INV-10 (ANTS-6637) — the names a scrub dropped from the body and from a

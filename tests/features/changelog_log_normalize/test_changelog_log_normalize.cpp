@@ -9,6 +9,7 @@
 // Mirrors the changelog_log_writer / changelog_log_add_batch harnesses.
 
 #include "../../_support/expect.h"
+#include "../../_support/testfiles.h"
 #include "changeloglog.h"
 #include "remotecontrol.h"
 
@@ -66,24 +67,11 @@ const char *kStrayProse =
     "## [0.1.0]\n\n"
     "- old.\n";
 
-bool contains(const std::string &h, const std::string &n) {
-    return h.find(n) != std::string::npos;
-}
+using ants_test::contains;
 // Index of the first occurrence, or npos.
 size_t at(const std::string &h, const std::string &n) { return h.find(n); }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-std::string readFileStd(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll().toStdString();
-}
+using ants_test::writeFile;
 QString clPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("CHANGELOG.md"));
 }
@@ -353,7 +341,7 @@ TEST(changelog_log_normalize, Inv7HandlerWrites) {
     EXPECT_GT(resp.value(QStringLiteral("file_bytes")).toInt(), 0);
     EXPECT_EQ(orderOf(resp, "order_after"),
               (QStringList{QStringLiteral("Added"), QStringLiteral("Fixed")}));
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     EXPECT_LT(at(md, "### Added"), at(md, "### Fixed"));
 }
 
@@ -378,7 +366,7 @@ TEST(changelog_log_normalize, Inv8HandlerDryRunWritesNothing) {
     EXPECT_TRUE(resp.value(QStringLiteral("changed")).toBool());
     EXPECT_FALSE(resp.contains(QStringLiteral("bytes_written")));
     // File is untouched — still Fixed-before-Added on disk.
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     EXPECT_LT(at(md, "### Fixed"), at(md, "### Added"));
 }
 
@@ -399,7 +387,7 @@ TEST(changelog_log_normalize, Inv9HandlerAlreadyCanonicalNoWrite) {
     EXPECT_FALSE(resp.value(QStringLiteral("changed")).toBool());
     EXPECT_FALSE(resp.contains(QStringLiteral("bytes_written")));
     // Content unchanged.
-    EXPECT_EQ(readFileStd(clPath(tmp.path())), std::string(kCanonical));
+    EXPECT_EQ(ants_test::slurpFile(clPath(tmp.path())), std::string(kCanonical));
 }
 
 // INV-12 — handler write path with stray prose: the fold is written, and
@@ -432,7 +420,7 @@ TEST(changelog_log_normalize, Inv12HandlerWritesProseFold) {
     EXPECT_EQ(resp.value(QStringLiteral("bytes_written")).toInt(), 2);
     // No advisory: the only stray line was foldable.
     EXPECT_FALSE(resp.contains(QStringLiteral("advisory")));
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     EXPECT_TRUE(contains(md,
         "- **Add one.** (ANTS-0001)\n\n  A stray paragraph wedged"));
 }
@@ -465,5 +453,5 @@ TEST(changelog_log_normalize, Inv13HandlerDryRunPreviewsProseFold) {
                              "blocks."));
     EXPECT_FALSE(resp.contains(QStringLiteral("bytes_written")));
     // File untouched — the paragraph is still flush-left on disk.
-    EXPECT_EQ(readFileStd(clPath(tmp.path())), std::string(kStrayProse));
+    EXPECT_EQ(ants_test::slurpFile(clPath(tmp.path())), std::string(kStrayProse));
 }

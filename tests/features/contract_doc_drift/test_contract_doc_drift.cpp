@@ -14,6 +14,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_AUDITDIALOG_SOURCES
 #error "ANTS_AUDITDIALOG_SOURCES compile definition required (INV-10 source-grep)"
@@ -22,13 +23,7 @@
 namespace {
 
 // Write `content` to `path`, creating parent dirs. Returns false on I/O error.
-bool writeFile(const QString &path, const QString &content) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    f.write(content.toUtf8());
-    return true;
-}
+using ants_test::writeFile;
 
 // How many finding lines mention `needle`.
 int countMentions(const QString &out, const QString &needle) {

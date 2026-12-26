@@ -7,6 +7,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <gtest/gtest.h>
 
@@ -42,11 +43,6 @@ bool writeScript(const QString &path, const QByteArray &text) {
     f.write(text);
     f.close();
     return ::chmod(path.toLocal8Bit().constData(), 0755) == 0;
-}
-
-QByteArray readLog(const QString &path) {
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 
 // The fake claude: logs "update" for an update and "run:<args>|X=<X>" for
@@ -107,7 +103,7 @@ QByteArray runCase(Sandbox &s, const QByteArray &args, const QByteArray &mode = 
             if (tick) tick(clock.elapsed());
         }
     }
-    return readLog(s.log);
+    return ants_test::slurpBytes(s.log);
 }
 
 void check(bool ok, const char *tag, const std::string &what, const QByteArray &log) {
@@ -305,7 +301,7 @@ TEST(ClaudeUpdateWrapper, InstallWritesTheBuiltInWrapperOnce) {
            "the wrapper is not built in as :/claude-wrapper/claude");
     expect(ClaudeUpdateWrapper::install(s.wrapDir), "ANTS-7844-INV-8",
            "install() into an empty folder failed");
-    expect(readLog(wrapper) == builtInText && QFileInfo(wrapper).isExecutable(),
+    expect(ants_test::slurpBytes(wrapper) == builtInText && QFileInfo(wrapper).isExecutable(),
            "ANTS-7844-INV-8", "the installed wrapper is not the built-in one, executable");
     struct utimbuf old{1000000000, 1000000000};
     ::utime(wrapper.toLocal8Bit().constData(), &old);
@@ -445,7 +441,7 @@ TEST(ClaudeUpdateWrapper, NoTerminalNoUpdate) {
     p.setProcessEnvironment(pe);
     p.start(wrapper, {"--chrome"});
     p.waitForFinished(5000);
-    const QByteArray log = readLog(s.log);
+    const QByteArray log = ants_test::slurpBytes(s.log);
     check(log == "run:--chrome|X=\n", "ANTS-7844-INV-2",
           "without a terminal the wrapper must not update", log);
     EXPECT_EQ(0, expect_finish());

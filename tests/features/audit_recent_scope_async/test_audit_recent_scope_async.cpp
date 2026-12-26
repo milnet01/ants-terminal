@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QDir>
 #include <QFile>
@@ -38,10 +39,7 @@ bool runGit(const QString &dir, const QStringList &args) {
         && p.exitCode() == 0;
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly) && f.write(body) == body.size();
-}
+using ants_test::writeFile;
 
 bool commitAll(const QString &dir, const char *message) {
     return runGit(dir, {QStringLiteral("add"), QStringLiteral("-A")})

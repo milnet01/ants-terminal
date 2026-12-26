@@ -20,6 +20,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <gtest/gtest.h>
 
@@ -48,11 +49,6 @@ void put(const QString &path, const QByteArray &data) {
     QFile f(path);
     ASSERT_TRUE(f.open(QIODevice::WriteOnly)) << qPrintable(path);
     f.write(data);
-}
-
-QByteArray get(const QString &path) {
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 
 }  // namespace
@@ -92,9 +88,9 @@ TEST(AppImageDesktop, Inv3WritesEntryAndIcons) {
 
     ASSERT_TRUE(AppImageDesktop::integrate(a, "/x/Ants.AppImage", h));
     const QString entryPath = h + "/applications/" + AppImageDesktop::kEntryName;
-    EXPECT_EQ(get(entryPath), AppImageDesktop::rewriteEntry(kEntry, "/x/Ants.AppImage"));
-    EXPECT_EQ(get(h + "/icons/hicolor/48x48/apps/ants-terminal.png"), "png48");
-    EXPECT_EQ(get(h + "/icons/hicolor/256x256/apps/ants-terminal.png"), "png256");
+    EXPECT_EQ(ants_test::slurpBytes(entryPath), AppImageDesktop::rewriteEntry(kEntry, "/x/Ants.AppImage"));
+    EXPECT_EQ(ants_test::slurpBytes(h + "/icons/hicolor/48x48/apps/ants-terminal.png"), "png48");
+    EXPECT_EQ(ants_test::slurpBytes(h + "/icons/hicolor/256x256/apps/ants-terminal.png"), "png256");
     EXPECT_FALSE(QFileInfo::exists(h + "/icons/hicolor/scalable"));
 
     const QDateTime before = QFileInfo(entryPath).lastModified();
@@ -104,7 +100,7 @@ TEST(AppImageDesktop, Inv3WritesEntryAndIcons) {
 
     // A moved AppImage refreshes the entry.
     ASSERT_TRUE(AppImageDesktop::integrate(a, "/y/Ants.AppImage", h));
-    EXPECT_TRUE(get(entryPath).contains("Exec=\"/y/Ants.AppImage\""));
+    EXPECT_TRUE(ants_test::slurpBytes(entryPath).contains("Exec=\"/y/Ants.AppImage\""));
 }
 
 TEST(AppImageDesktop, Inv4NoBundledEntry) {

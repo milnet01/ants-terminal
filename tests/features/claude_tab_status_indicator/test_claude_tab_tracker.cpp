@@ -37,6 +37,7 @@
 
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 #include "claudeintegration.h"
 #include <gtest/gtest.h>
 #include "claudetabtracker.h"
@@ -59,14 +60,6 @@
 
 namespace {
 
-bool write_file(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    f.write(body);
-    f.close();
-    return true;
-}
-
 // INV-2 via the parser helper. Cheap way to validate every documented
 // last-event variant produces the expected ClaudeState.
 int checkTranscriptMapping(const char *label, const char *jsonl,
@@ -74,7 +67,7 @@ int checkTranscriptMapping(const char *label, const char *jsonl,
     QTemporaryDir tmp;
     if (!tmp.isValid()) { std::fprintf(stderr, "[%s] tmpdir fail\n", label); return 1; }
     const QString path = tmp.path() + "/session.jsonl";
-    if (!write_file(path, jsonl)) {
+    if (!ants_test::writeFile(path, jsonl)) {
         std::fprintf(stderr, "[%s] write fail\n", label); return 1;
     }
     auto snap = ClaudeIntegration::parseTranscriptTail(path, /*latchedPlanMode=*/false);
@@ -121,10 +114,10 @@ int checkMultiShellIndependence() {
     const QString pathA = tmp.path() + "/a.jsonl";
     const QString pathB = tmp.path() + "/b.jsonl";
 
-    write_file(pathA,
+    ants_test::writeFile(pathA,
         R"({"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash","input":{"command":"ls"}}]}}
 )");
-    write_file(pathB,
+    ants_test::writeFile(pathB,
         R"({"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"done"}]}}
 )");
 
@@ -170,7 +163,7 @@ int checkMultiShellIndependence() {
     // Independence proof: flip A's transcript to an end_turn and verify
     // B's state is unchanged.
     // A goes to a state B does not hold, so a bleed would show.
-    write_file(pathA,
+    ants_test::writeFile(pathA,
         R"({"type":"assistant","message":{"stop_reason":null,"content":[{"type":"text","text":"A busy now"}]}}
 )");
     spy.clear();
@@ -208,7 +201,7 @@ int checkAwaitingInputOverride() {
         std::fprintf(stderr, "[INV-4] FAIL QTemporaryDir setup\n"); return 1;
     }
     const QString path = tmp.path() + "/s.jsonl";
-    write_file(path,
+    ants_test::writeFile(path,
         R"({"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash","input":{}}]}}
 )");
 
@@ -273,7 +266,7 @@ int checkUntrackReleasesResources() {
         std::fprintf(stderr, "[INV-3] FAIL QTemporaryDir setup\n"); return 1;
     }
     const QString path = tmp.path() + "/s.jsonl";
-    write_file(path,
+    ants_test::writeFile(path,
         R"({"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"ok"}]}}
 )");
 
@@ -305,7 +298,7 @@ int checkUntrackReleasesResources() {
     }
 
     // The watch is released: a write to the old transcript moves nothing.
-    write_file(path,
+    ants_test::writeFile(path,
         R"({"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash","input":{}}]}}
 )");
     QTest::qWait(600);
@@ -328,7 +321,7 @@ int checkPlanModeLatching() {
     const pid_t pid = 55555;
     const QString path = tmp.path() + "/plan.jsonl";
 
-    write_file(path,
+    ants_test::writeFile(path,
         R"({"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"entering plan"}]}}
 {"type":"permission-mode","permissionMode":"plan"}
 )");
@@ -338,7 +331,7 @@ int checkPlanModeLatching() {
     }
 
     // Tail without a permission-mode event — latch must persist.
-    write_file(path,
+    ants_test::writeFile(path,
         R"({"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"still in plan"}]}}
 )");
     tracker.forceRefreshForTest(pid);
@@ -347,7 +340,7 @@ int checkPlanModeLatching() {
     }
 
     // Switch back to default.
-    write_file(path,
+    ants_test::writeFile(path,
         R"({"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"back"}]}}
 {"type":"permission-mode","permissionMode":"default"}
 )");
@@ -373,8 +366,8 @@ int checkSessionIdRouting() {
     const char *body =
         R"({"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"ok"}]}}
 )";
-    write_file(pathA, body);
-    write_file(pathB, body);
+    ants_test::writeFile(pathA, body);
+    ants_test::writeFile(pathB, body);
 
     ClaudeTabTracker tracker;
     const pid_t pidA = 301;
@@ -411,7 +404,7 @@ int checkBashToolSurfacing() {
     if (!tmp.isValid()) { std::fprintf(stderr, "[INV-7] tmpdir fail\n"); return 1; }
 
     const QString path = tmp.path() + "/bash.jsonl";
-    write_file(path,
+    ants_test::writeFile(path,
         R"({"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash","input":{"command":"ls -la"}}]}}
 )");
 
@@ -429,7 +422,7 @@ int checkBashToolSurfacing() {
     }
 
     // Flip to Read — tool must update.
-    write_file(path,
+    ants_test::writeFile(path,
         R"({"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Read","input":{"file_path":"/tmp/x"}}]}}
 )");
     tracker.forceRefreshForTest(pid);
@@ -528,8 +521,8 @@ int checkProjectCwdScopedTranscript() {
 
     const QString jsonlA = projectsDir + "/" + encA + "/sessA.jsonl";
     const QString jsonlB = projectsDir + "/" + encB + "/sessB.jsonl";
-    write_file(jsonlA, "{}\n");
-    write_file(jsonlB, "{}\n");
+    ants_test::writeFile(jsonlA, "{}\n");
+    ants_test::writeFile(jsonlB, "{}\n");
 
     const QString gotA = ClaudeIntegration::sessionPathForCwd(cwdA);
     const QString gotB = ClaudeIntegration::sessionPathForCwd(cwdB);
@@ -609,7 +602,7 @@ int checkTranscriptBindsAfterClaudeStarts() {
     const QString otherDir = projectsDir + "/" +
         ClaudeIntegration::encodeProjectPath(QFileInfo(otherCwd).canonicalFilePath());
     QDir().mkpath(otherDir);
-    write_file(otherDir + "/other.jsonl",
+    ants_test::writeFile(otherDir + "/other.jsonl",
         R"({"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"other"}]}}
 )");
 
@@ -645,7 +638,7 @@ int checkTranscriptBindsAfterClaudeStarts() {
     QDir().mkpath(projDir);
     const QByteArray ts =
         QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs).toUtf8();
-    write_file(projDir + "/session.jsonl",
+    ants_test::writeFile(projDir + "/session.jsonl",
         "{\"type\":\"assistant\",\"timestamp\":\"" + ts + "\",\"message\":"
         "{\"stop_reason\":\"tool_use\",\"content\":[{\"type\":\"tool_use\","
         "\"name\":\"Bash\",\"input\":{}}]}}\n");
@@ -682,13 +675,13 @@ int checkTranscriptBindsAfterClaudeStarts() {
     }
     const QString newId = QStringLiteral("0a1b2c3d-1111-2222-3333-444455556666");
     const QString newPath = projDir + "/" + newId + ".jsonl";
-    write_file(newPath,
+    ants_test::writeFile(newPath,
         "{\"type\":\"assistant\",\"timestamp\":\"" + ts + "\",\"message\":"
         "{\"stop_reason\":\"tool_use\",\"content\":[{\"type\":\"tool_use\","
         "\"name\":\"Bash\",\"input\":{}}]}}\n");
     const QString sessionsDir = tmp.path() + "/.claude/sessions";
     QDir().mkpath(sessionsDir);
-    write_file(sessionsDir + QStringLiteral("/%1.json").arg(child),
+    ants_test::writeFile(sessionsDir + QStringLiteral("/%1.json").arg(child),
                "{\"pid\":" + QByteArray::number(child) + ",\"sessionId\":\"" +
                    newId.toUtf8() + "\",\"status\":\"busy\"}");
     const bool rebound = QTest::qWaitFor([&]() {
@@ -710,7 +703,7 @@ int checkTranscriptBindsAfterClaudeStarts() {
     // A sessions file naming an id that is not a plain session id, or one
     // with no transcript on disk, leaves the binding alone.
     for (const char *bad : {"../../other/other", "ffffffff-0000-0000-0000-000000000000"}) {
-        write_file(sessionsDir + QStringLiteral("/%1.json").arg(child),
+        ants_test::writeFile(sessionsDir + QStringLiteral("/%1.json").arg(child),
                    QByteArray("{\"sessionId\":\"") + bad + "\"}");
         // The poll itself, without waiting for its timer.
         if (!QMetaObject::invokeMethod(&tracker, "pollAllShells", Qt::DirectConnection)) {
@@ -762,7 +755,7 @@ int checkRestartDropsOldTranscript() {
     tracker.trackShell(shell);
     // The old session's transcript, mid tool call.
     const QString oldPath = tmp.path() + "/oldsession.jsonl";
-    write_file(oldPath,
+    ants_test::writeFile(oldPath,
         R"({"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash","input":{}}]}}
 )");
     tracker.forceRefreshForTest(shell, oldPath);
@@ -890,7 +883,7 @@ TEST(ClaudeTabStatusIndicator, Ants7269ConfigDirLocatesTranscripts) {
                       + ClaudeIntegration::encodeProjectPath(cwd);
     QDir().mkpath(dir);
     const QString jsonl = dir + "/sess.jsonl";
-    write_file(jsonl, "{}\n");
+    ants_test::writeFile(jsonl, "{}\n");
 
     const QString got = ClaudeIntegration::sessionPathForCwd(cwd);
     EXPECT_EQ(QFileInfo(got).canonicalFilePath().toStdString(),
@@ -913,8 +906,8 @@ TEST(ClaudeTabStatusIndicator, Ants7269TabSwitchUnwatchesEveryTranscript) {
     ASSERT_TRUE(tmp.isValid());
     const QString a = tmp.path() + "/a.jsonl";
     const QString b = tmp.path() + "/b.jsonl";
-    write_file(a, "{}\n");
-    write_file(b, "{}\n");
+    ants_test::writeFile(a, "{}\n");
+    ants_test::writeFile(b, "{}\n");
 
     ClaudeIntegration ci;
     ci.setShellPid(1111111);

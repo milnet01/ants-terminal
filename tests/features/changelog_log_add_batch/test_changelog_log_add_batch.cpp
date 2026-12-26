@@ -3,6 +3,7 @@
 // temp project. Mirrors the changelog_log_writer harness.
 
 #include "../../_support/expect.h"
+#include "../../_support/testfiles.h"
 #include "remotecontrol.h"
 
 #include <gtest/gtest.h>
@@ -45,21 +46,8 @@ QByteArray roadmapBody() {
         "  Source: test.\n");
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-std::string readFileStd(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll().toStdString();
-}
-bool contains(const std::string &h, const std::string &n) {
-    return h.find(n) != std::string::npos;
-}
+using ants_test::writeFile;
+using ants_test::contains;
 QString clPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("CHANGELOG.md"));
 }
@@ -102,7 +90,7 @@ TEST(changelog_log_add_batch, Inv1CleanBatchAllApply) {
         << resp.value(QStringLiteral("error")).toString().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("applied_count")).toInt(), 2);
     EXPECT_EQ(resp.value(QStringLiteral("skipped_count")).toInt(), 0);
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     EXPECT_TRUE(contains(md, "- **First feature.** (ANTS-1001)"));
     EXPECT_TRUE(contains(md, "- **A bug fix.** (ANTS-1002)"));
 }
@@ -157,7 +145,7 @@ TEST(changelog_log_add_batch, Inv2MixedModes) {
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << resp.value(QStringLiteral("error")).toString().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("applied_count")).toInt(), 2);
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     EXPECT_TRUE(contains(md, "- **Hand-written one.**"));
     EXPECT_TRUE(contains(md, "- **Did the thing.** (ANTS-0042)"))
         << "headline pulled from ROADMAP";
@@ -202,7 +190,7 @@ TEST(changelog_log_add_batch, Inv3BadEntrySkipped) {
               QStringLiteral("bad_category"));
     EXPECT_EQ(skipped.at(1).toObject().value(QStringLiteral("code")).toString(),
               QStringLiteral("missing_field"));
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     EXPECT_TRUE(contains(md, "- **Good one.**"));
     EXPECT_FALSE(contains(md, "Bad cat."));
 }
@@ -240,7 +228,7 @@ TEST(changelog_log_add_batch, Inv4ResultReadsInInputOrder) {
     ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
         << env.value(QStringLiteral("error")).toString().toStdString();
 
-    const std::string body = readFileStd(clPath(dir.path()));
+    const std::string body = ants_test::slurpFile(clPath(dir.path()));
     const auto p0 = body.find("Entry zero.");
     const auto p1 = body.find("Entry one.");
     const auto p2 = body.find("Entry two.");
@@ -306,7 +294,7 @@ TEST(changelog_log_add_batch, Inv5EmptyEntriesBadArgs) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(clPath(tmp.path()), QByteArray(kChangelog)));
-    const std::string before = readFileStd(clPath(tmp.path()));
+    const std::string before = ants_test::slurpFile(clPath(tmp.path()));
 
     RemoteControl rc(nullptr);
     // Empty array.
@@ -339,7 +327,7 @@ TEST(changelog_log_add_batch, Inv5EmptyEntriesBadArgs) {
                       .value(QStringLiteral("code")).toString(),
                   QStringLiteral("bad_args"));
     }
-    EXPECT_EQ(readFileStd(clPath(tmp.path())), before)
+    EXPECT_EQ(ants_test::slurpFile(clPath(tmp.path())), before)
         << "a bad_args refusal must not touch the file";
 }
 
@@ -397,7 +385,7 @@ TEST(changelog_log_add_batch, Inv7DryRunWritesNothing) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(clPath(tmp.path()), QByteArray(kChangelog)));
-    const std::string before = readFileStd(clPath(tmp.path()));
+    const std::string before = ants_test::slurpFile(clPath(tmp.path()));
 
     RemoteControl rc(nullptr);
 
@@ -423,7 +411,7 @@ TEST(changelog_log_add_batch, Inv7DryRunWritesNothing) {
         EXPECT_TRUE(contains(
             resp.value(QStringLiteral("bullet")).toString().toStdString(),
             "- **Previewed only.** (ANTS-9001)"));
-        EXPECT_EQ(readFileStd(clPath(tmp.path())), before)
+        EXPECT_EQ(ants_test::slurpFile(clPath(tmp.path())), before)
             << "single-op dry_run must not write CHANGELOG.md";
     }
 
@@ -453,7 +441,7 @@ TEST(changelog_log_add_batch, Inv7DryRunWritesNothing) {
         for (const auto &row : resp.value(QStringLiteral("applied")).toArray())
             EXPECT_GT(row.toObject().value(QStringLiteral("line")).toInt(), 0);
         EXPECT_EQ(resp.value(QStringLiteral("applied")).toArray().size(), 2);
-        EXPECT_EQ(readFileStd(clPath(tmp.path())), before)
+        EXPECT_EQ(ants_test::slurpFile(clPath(tmp.path())), before)
             << "add_batch dry_run must not write CHANGELOG.md";
     }
 }
@@ -504,7 +492,7 @@ TEST(changelog_log_add_batch, Ants4395PerEntryLinesAreDistinctAndReal) {
     // And each reported line must actually hold that entry in the file — the
     // point is not that the numbers differ but that they are TRUE.
     const QStringList lines =
-        QString::fromStdString(readFileStd(clPath(tmp.path())))
+        QString::fromStdString(ants_test::slurpFile(clPath(tmp.path())))
             .split(QLatin1Char('\n'));
     ASSERT_GT(lines.size(), qMax(l0, l1));
     EXPECT_TRUE(lines.at(l0 - 1).contains(QStringLiteral("(ANTS-1010)")))
@@ -542,7 +530,7 @@ TEST(changelog_log_add_batch, Ants5673FixEntryDropsTheDefectLayman) {
 
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << resp.value(QStringLiteral("error")).toString().toStdString();
-    EXPECT_FALSE(contains(readFileStd(clPath(tmp.path())), "quietly ignores the choice"))
+    EXPECT_FALSE(contains(ants_test::slurpFile(clPath(tmp.path())), "quietly ignores the choice"))
         << "the defect's Layman line was written as a Fixed entry's body";
     const QJsonObject a =
         resp.value(QStringLiteral("applied")).toArray().first().toObject();
@@ -620,7 +608,7 @@ TEST(changelog_log_add_batch, Ants6800NewBulletsMatchThePlainWrappedStyle) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << resp.value(QStringLiteral("error")).toString().toStdString();
 
-    const std::string md = readFileStd(clPath(tmp.path()));
+    const std::string md = ants_test::slurpFile(clPath(tmp.path()));
     EXPECT_FALSE(contains(md, "- **")) << md;
     EXPECT_TRUE(contains(md, "- Short one (DFR-0051).\n")) << md;
     EXPECT_TRUE(contains(md, "- One added alone (DFR-0052).\n")) << md;

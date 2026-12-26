@@ -13,6 +13,8 @@
 #include <QString>
 #include <QTemporaryDir>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 const char *kChangelog =
@@ -45,8 +47,7 @@ protected:
     QString path() const { return tmp.path() + QStringLiteral("/CHANGELOG.md"); }
 
     QByteArray bytes() const {
-        QFile f(path());
-        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        return ants_test::slurpBytes(path());
     }
 
     QJsonObject amend(const QString &oldText, const QString &newText,

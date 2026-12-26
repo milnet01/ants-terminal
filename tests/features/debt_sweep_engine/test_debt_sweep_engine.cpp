@@ -20,6 +20,7 @@
 #include "debtsweepengine.h"
 #include "../../_support/peak_memory.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -38,12 +39,6 @@ void writeFile(const QString &dir, const QString &rel,
         return;
     }
     f.write(body);
-}
-
-QString slurp(const QString &abs) {
-    QFile f(abs);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
 }
 
 bool gitAvailable() {
@@ -122,7 +117,7 @@ TEST(DebtSweepEngine, Inv9ApplyNotFixableNoOp) {
     EXPECT_FALSE(v.applied);
     EXPECT_EQ(v.errorCode, QString("not_fixable"));
     EXPECT_FALSE(v.errorMessage.isEmpty());
-    EXPECT_EQ(slurp(tmp.path() + "/src/foo.cpp"),
+    EXPECT_EQ(ants_test::slurpQString(tmp.path() + "/src/foo.cpp"),
               QStringLiteral("int main() { return 0; }\n"));
 }
 
@@ -634,7 +629,7 @@ TEST(DebtSweepEngine, Inv15ApplyDuplicateIncludeDeletes) {
 
     const auto v = DebtSweepEngine::applyMechanicalFix(tmp.path(), f);
     EXPECT_TRUE(v.applied);
-    const QString body = slurp(tmp.path() + "/src/x.cpp");
+    const QString body = ants_test::slurpQString(tmp.path() + "/src/x.cpp");
     EXPECT_EQ(body.count("#include \"a.h\""), 1);
 
     // Re-apply: line 2 is now `int x;` — not a duplicate include.
@@ -677,7 +672,7 @@ TEST(DebtSweepEngine, Inv17ApplyObsoleteIdiomRewrites) {
 
     const auto v = DebtSweepEngine::applyMechanicalFix(tmp.path(), f);
     EXPECT_TRUE(v.applied);
-    const QString body = slurp(tmp.path() + "/src/x.cpp");
+    const QString body = ants_test::slurpQString(tmp.path() + "/src/x.cpp");
     EXPECT_TRUE(body.contains("QString s = QString();"));
     EXPECT_FALSE(body.contains("QString::null"));
 
@@ -704,7 +699,7 @@ TEST(DebtSweepEngine, Ants7283ApplyObsoleteIdiomSkipsComments) {
     EXPECT_TRUE(DebtSweepEngine::applyMechanicalFix(tmp.path(), f).applied);
     f.line = 2;
     EXPECT_FALSE(DebtSweepEngine::applyMechanicalFix(tmp.path(), f).applied);
-    EXPECT_EQ(slurp(tmp.path() + "/src/x.cpp"),
+    EXPECT_EQ(ants_test::slurpQString(tmp.path() + "/src/x.cpp"),
               QString("QString s = QString(); // was QString::null\n"
                       "int n = 0; // x.toAscii() is gone\n"));
 }
@@ -1227,7 +1222,7 @@ TEST(DebtSweepEngine, Ants6646ApplyRefusesMarkerForOtherVariable) {
     const auto v = DebtSweepEngine::applyMechanicalFix(tmp.path(), f);
     EXPECT_FALSE(v.applied);
     EXPECT_EQ(v.errorCode, QString("file_changed"));
-    EXPECT_TRUE(slurp(tmp.path() + "/src/foo.cpp").contains("Q_UNUSED(keep)"))
+    EXPECT_TRUE(ants_test::slurpQString(tmp.path() + "/src/foo.cpp").contains("Q_UNUSED(keep)"))
         << "a valid marker for another variable was deleted";
 }
 

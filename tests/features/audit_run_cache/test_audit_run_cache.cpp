@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include "auditcache.h"
 #include "auditrunner.h"
@@ -25,9 +26,7 @@
 namespace {
 
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // Write a JSON object to <root>/.audit_cache/index.json. Used to
 // seed a known-state manifest for reaper / version / priorRun tests.

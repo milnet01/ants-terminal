@@ -32,6 +32,8 @@
 
 #include <vector>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 // Subclass exposing the protected v2 helpers the tests drive.
@@ -53,20 +55,7 @@ public:
     using TrendSnapshot = AuditDialog::TrendSnapshot;
 };
 
-bool writeFile(const QString &path, const QString &body) {
-    QFileInfo fi(path);
-    QDir().mkpath(fi.absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    f.write(body.toUtf8());
-    return true;
-}
-
-QString readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
+using ants_test::writeFile;
 
 Finding mkFinding(const QString &checkId, const QString &file, int line,
                   const QString &msg, const QString &dedupKey,
@@ -143,7 +132,7 @@ TEST(AuditDialogV2, INV13_AppendAllowlistEntry) {
     ASSERT_TRUE(dlg.appendAllowlistEntry(f, QStringLiteral("known FP")));
 
     // File written with exactly one matching entry.
-    const QString json = readFile(root + "/.audit_allowlist.json");
+    const QString json = ants_test::slurpQString(root + "/.audit_allowlist.json");
     ASSERT_FALSE(json.isEmpty());
     const QJsonArray arr =
         QJsonDocument::fromJson(json.toUtf8()).object().value("allowlist").toArray();
@@ -174,7 +163,7 @@ TEST(AuditDialogV2, Ants6478UnparseableAllowlistIsNotRewritten) {
     EXPECT_FALSE(dlg.appendAllowlistEntry(
         mkFinding("r2", "src/a.cpp", 1, "m", "k"), QStringLiteral("why")))
         << "an append onto an unparseable allowlist must be refused";
-    EXPECT_EQ(readFile(path), broken) << "the unparseable allowlist was rewritten";
+    EXPECT_EQ(ants_test::slurpQString(path), broken) << "the unparseable allowlist was rewritten";
 }
 
 // ANTS-6478 — the append holds the allowlist's write lock across its read
@@ -210,8 +199,8 @@ TEST(AuditDialogV2, Ants6479CorruptTrendIsKeptAside) {
     const QStringList aside = fi.absoluteDir().entryList(
         {fi.fileName() + QStringLiteral(".corrupt-*")}, QDir::Files);
     ASSERT_EQ(aside.size(), 1) << "the corrupt history was not kept aside";
-    EXPECT_EQ(readFile(fi.absolutePath() + "/" + aside.first()), broken);
-    EXPECT_EQ(QJsonDocument::fromJson(readFile(dlg.trendPath()).toUtf8()).array().size(), 1)
+    EXPECT_EQ(ants_test::slurpQString(fi.absolutePath() + "/" + aside.first()), broken);
+    EXPECT_EQ(QJsonDocument::fromJson(ants_test::slurpQString(dlg.trendPath()).toUtf8()).array().size(), 1)
         << "the new snapshot was not written";
 }
 
@@ -237,10 +226,10 @@ TEST(AuditDialogV2, INV14_FoldFindingsIntoRoadmap) {
     ASSERT_TRUE(dlg.foldFindingsIntoRoadmap(findings, heading));
 
     // Counter advanced by exactly K (2000 -> 2002).
-    EXPECT_EQ(readFile(root + "/.roadmap-counter").trimmed().toStdString(), "2002");
+    EXPECT_EQ(ants_test::slurpQString(root + "/.roadmap-counter").trimmed().toStdString(), "2002");
 
     // ROADMAP carries the dated block + both allocated ids after the heading.
-    const QString rm = readFile(root + "/ROADMAP.md");
+    const QString rm = ants_test::slurpQString(root + "/ROADMAP.md");
     EXPECT_TRUE(rm.contains(QStringLiteral("### 🔍 Audit fold-in (")))
         << rm.toStdString();
     EXPECT_TRUE(rm.contains(QStringLiteral("[ANTS-2001]"))) << rm.toStdString();
@@ -252,8 +241,8 @@ TEST(AuditDialogV2, INV14_FoldFindingsIntoRoadmap) {
     // A wrong heading is a no-op (no further counter advance, no second block).
     EXPECT_FALSE(dlg.foldFindingsIntoRoadmap(
         findings, QStringLiteral("## no-such-heading")));
-    EXPECT_EQ(readFile(root + "/ROADMAP.md"), rm) << "ROADMAP.md was rewritten";
-    EXPECT_EQ(readFile(root + "/.roadmap-counter").trimmed().toStdString(), "2002");
+    EXPECT_EQ(ants_test::slurpQString(root + "/ROADMAP.md"), rm) << "ROADMAP.md was rewritten";
+    EXPECT_EQ(ants_test::slurpQString(root + "/.roadmap-counter").trimmed().toStdString(), "2002");
 }
 
 // ANTS-7340 — the dialog's fold runs on a worker. With the counter lock held
@@ -305,14 +294,14 @@ TEST(AuditDialogV2, Ants7340FoldRunsOffTheGuiThread) {
     EXPECT_TRUE(dlg.m_foldBusy) << "a held lock must read as busy";
     ::flock(held, LOCK_UN);
     ::close(held);
-    EXPECT_EQ(readFile(counter).trimmed().toStdString(), "2000");
+    EXPECT_EQ(ants_test::slurpQString(counter).trimmed().toStdString(), "2000");
 
     fold();
     ASSERT_TRUE(waitFor(3)) << "the fold never finished";
     ASSERT_EQ(results.size(), 3u);
     EXPECT_TRUE(results[2]);
-    EXPECT_EQ(readFile(counter).trimmed().toStdString(), "2002");
-    EXPECT_TRUE(readFile(root + "/ROADMAP.md").contains(QStringLiteral("[ANTS-2002]")));
+    EXPECT_EQ(ants_test::slurpQString(counter).trimmed().toStdString(), "2002");
+    EXPECT_TRUE(ants_test::slurpQString(root + "/ROADMAP.md").contains(QStringLiteral("[ANTS-2002]")));
 }
 
 // Smoke — a fresh dialog (no completed run) has no actionable findings.

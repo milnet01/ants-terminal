@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -43,17 +44,7 @@ std::string between(const std::string &src, const std::string &begin,
     return src.substr(b, e - b);
 }
 
-bool contains(const std::string &h, const std::string &n) {
-    return h.find(n) != std::string::npos;
-}
-
-bool write_file(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    f.write(body);
-    f.close();
-    return true;
-}
+using ants_test::contains;
 
 }  // namespace
 
@@ -214,7 +205,7 @@ TEST(ClaudePromptLifecycle, RuleRetention) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     const QString path = tmp.path() + "/s.jsonl";
-    ASSERT_TRUE(write_file(path,
+    ASSERT_TRUE(ants_test::writeFile(path,
         R"({"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash","input":{}}]}}
 )"));
 

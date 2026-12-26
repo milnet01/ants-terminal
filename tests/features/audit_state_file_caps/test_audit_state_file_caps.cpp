@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <QByteArray>
 #include <QFile>
@@ -21,10 +22,7 @@ constexpr qint64 kPadBytes = 40LL * 1024 * 1024;
 
 constexpr char kRulePack[] = R"({"rules":[{"id":"cap_probe","command":"true"}]})";
 
-bool writeFile(const QString &path, const QByteArray &bytes) {
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
-}
+using ants_test::writeFile;
 
 bool hasCheck(const AuditDialog &dlg, const QString &id) {
     for (const AuditCheck &c : dlg.checksForTest())

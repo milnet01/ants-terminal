@@ -8,6 +8,7 @@
 #include "auditrunner.h"
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <gtest/gtest.h>
 
@@ -21,14 +22,6 @@ namespace {
 // on the tool name, so an allowlist entry with "rule":"cppcheck" targets it.
 const char *kRaw =
     "src/foo.cpp:42:7: warning: bogus thing here [uselessAssignment]\n";
-
-bool writeAllowlist(const QString &path, const QString &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    f.write(body.toUtf8());
-    f.close();
-    return true;
-}
 
 QString entryJson(const QString &rule, const QString &glob,
                   const QString &lineRegex) {
@@ -46,7 +39,7 @@ TEST(AuditRunAllowlist, Inv1MatchingEntrySuppresses) {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
     const QString path = dir.path() + "/.audit_allowlist.json";
-    ASSERT_TRUE(writeAllowlist(
+    ASSERT_TRUE(ants_test::writeFile(
         path, entryJson("cppcheck", "src/**", "bogus thing")));
 
     const AuditRunner::internal::ParsedCounts before =
@@ -69,7 +62,7 @@ TEST(AuditRunAllowlist, Inv2RuleIdentityIsExact) {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
     const QString path = dir.path() + "/.audit_allowlist.json";
-    ASSERT_TRUE(writeAllowlist(
+    ASSERT_TRUE(ants_test::writeFile(
         path, entryJson("clazy", "src/**", "bogus thing")));
 
     const AuditRunner::internal::ParsedCounts c =
@@ -84,7 +77,7 @@ TEST(AuditRunAllowlist, Inv2bPathGlobMustMatch) {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
     const QString path = dir.path() + "/.audit_allowlist.json";
-    ASSERT_TRUE(writeAllowlist(
+    ASSERT_TRUE(ants_test::writeFile(
         path, entryJson("cppcheck", "tests/**", "bogus thing")));
 
     const AuditRunner::internal::ParsedCounts c =
@@ -102,7 +95,7 @@ TEST(AuditRunAllowlist, Inv3CatastrophicRegexDropped) {
     const QString path = dir.path() + "/.audit_allowlist.json";
     // (a+)+ — quantifier inside a quantified group, the canonical
     // catastrophic-backtracking shape isCatastrophicRegex rejects.
-    ASSERT_TRUE(writeAllowlist(
+    ASSERT_TRUE(ants_test::writeFile(
         path, entryJson("cppcheck", "src/**", "(a+)+")));
 
     EXPECT_TRUE(AuditEngine::loadAllowlist(path).isEmpty())
@@ -120,7 +113,7 @@ TEST(AuditRunAllowlist, Inv3BadEntriesLeaveTheRest) {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
     const QString path = dir.path() + "/.audit_allowlist.json";
-    ASSERT_TRUE(writeAllowlist(path, QStringLiteral(
+    ASSERT_TRUE(ants_test::writeFile(path, QStringLiteral(
         "{\"version\":1,\"allowlist\":["
         "{\"rule\":\"cppcheck\",\"path_glob\":\"src/**\",\"line_regex\":\"(a+)+\"},"
         "{\"rule\":\"cppcheck\",\"path_glob\":\"src/**\",\"line_regex\":\"(unclosed\"},"
@@ -139,7 +132,7 @@ TEST(AuditRunAllowlist, Inv3bMissingAndMalformedAreEmpty) {
         << "INV-3: missing file → empty";
 
     const QString bad = dir.path() + "/bad.json";
-    ASSERT_TRUE(writeAllowlist(bad, QStringLiteral("{not json")));
+    ASSERT_TRUE(ants_test::writeFile(bad, QStringLiteral("{not json")));
     EXPECT_TRUE(AuditEngine::loadAllowlist(bad).isEmpty())
         << "INV-3: malformed file → empty";
 }
@@ -151,14 +144,14 @@ TEST(AuditRunAllowlist, Inv8TheProjectsAuditSettingsApply) {
     QTemporaryDir bin;
     ASSERT_TRUE(dir.isValid() && bin.isValid());
     ASSERT_TRUE(QDir(dir.path()).mkpath(QStringLiteral(".ants")));
-    ASSERT_TRUE(writeAllowlist(dir.path() + "/.ants/project.json", QStringLiteral(
+    ASSERT_TRUE(ants_test::writeFile(dir.path() + "/.ants/project.json", QStringLiteral(
         R"({"audit_skip":[{"path":"ext/","by":"owner","at":"2026-12-26"}],)"
         R"("audit_quiet_rules":[)"
         R"({"checker":"cppcheck","rule":"unreadVariable","by":"owner","at":"2026-12-26"},)"
         R"({"checker":"ruff","rule":"UP031","by":"owner","at":"2026-12-26"}]})")));
     const auto fake = [&bin](const char *tool, const char *script) {
         const QString path = bin.filePath(QLatin1String(tool));
-        return writeAllowlist(path, QStringLiteral("#!/bin/sh\n") + QLatin1String(script))
+        return ants_test::writeFile(path, QStringLiteral("#!/bin/sh\n") + QLatin1String(script))
             && QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner
                                            | QFileDevice::ExeOwner);
     };
@@ -211,13 +204,13 @@ TEST(AuditRunAllowlist, Inv4ModesChooseTheAllowlist) {
     QTemporaryDir bin;
     ASSERT_TRUE(dir.isValid() && bin.isValid());
     ASSERT_TRUE(QDir(dir.path()).mkpath(QStringLiteral("src")));
-    ASSERT_TRUE(writeAllowlist(dir.path() + "/src/foo.cpp", "int x;\n"));
-    ASSERT_TRUE(writeAllowlist(dir.path() + "/.audit_allowlist.json",
+    ASSERT_TRUE(ants_test::writeFile(dir.path() + "/src/foo.cpp", "int x;\n"));
+    ASSERT_TRUE(ants_test::writeFile(dir.path() + "/.audit_allowlist.json",
                                entryJson("cppcheck", "src/**", "bogus thing")));
-    ASSERT_TRUE(writeAllowlist(dir.path() + "/named.json",
+    ASSERT_TRUE(ants_test::writeFile(dir.path() + "/named.json",
                                entryJson("cppcheck", "src/**", "bogus thing")));
     const QString fake = bin.path() + "/cppcheck";
-    ASSERT_TRUE(writeAllowlist(fake, QStringLiteral(
+    ASSERT_TRUE(ants_test::writeFile(fake, QStringLiteral(
         "#!/bin/sh\necho 'src/foo.cpp:42:7: warning: bogus thing here "
         "[uselessAssignment]' >&2\n")));
     ASSERT_TRUE(QFile::setPermissions(fake, QFileDevice::ReadOwner
@@ -248,7 +241,7 @@ TEST(AuditRunAllowlist, Inv4bRecognisedModesAccepted) {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
     const QString path = dir.path() + "/.audit_allowlist.json";
-    ASSERT_TRUE(writeAllowlist(
+    ASSERT_TRUE(ants_test::writeFile(
         path, entryJson("cppcheck", "src/**", "bogus thing")));
 
     QTemporaryDir noTools;
@@ -305,7 +298,7 @@ TEST(AuditRunAllowlist, Inv6SharedEngineImplementation) {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
     const QString path = dir.path() + "/.audit_allowlist.json";
-    ASSERT_TRUE(writeAllowlist(
+    ASSERT_TRUE(ants_test::writeFile(
         path, entryJson("cppcheck", "src/**", "bogus thing")));
     const QList<AuditEngine::AllowlistEntry> al =
         AuditEngine::loadAllowlist(path);

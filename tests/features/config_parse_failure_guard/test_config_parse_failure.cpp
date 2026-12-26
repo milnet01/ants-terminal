@@ -12,6 +12,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 #include "config.h"
 #include "secureio.h"
 
@@ -484,10 +485,6 @@ void putConfig(const QString &path, const QByteArray &json) {
     ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
     f.write(json);
 }
-QByteArray configBytes(const QString &path) {
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
-}
 }  // namespace
 
 TEST(ConfigParseFailureGuard, Ants8090ReloadKeepsSettingsOnAMistake) {
@@ -547,15 +544,15 @@ TEST(ConfigParseFailureGuard, Ants8090ATakenInChangeStillNeedsApplying) {
     const QString path = setupSandbox(tmp, envGuard, R"({"font_size":14})") + "/config.json";
     Config cfg;
     cfg.setFontSize(15);
-    EXPECT_TRUE(cfg.isAppliedOwnWrite(configBytes(path)));
+    EXPECT_TRUE(cfg.isAppliedOwnWrite(ants_test::slurpBytes(path)));
     Config other;
     other.setTheme(QStringLiteral("Light"));
     cfg.setFontSize(16);
     cfg.setFontSize(17);   // a second save must not hide it
-    EXPECT_FALSE(cfg.isAppliedOwnWrite(configBytes(path)));
+    EXPECT_FALSE(cfg.isAppliedOwnWrite(ants_test::slurpBytes(path)));
     ASSERT_TRUE(cfg.reload());
     cfg.setFontSize(18);
-    EXPECT_TRUE(cfg.isAppliedOwnWrite(configBytes(path)));
+    EXPECT_TRUE(cfg.isAppliedOwnWrite(ants_test::slurpBytes(path)));
 }
 
 TEST(ConfigParseFailureGuard, Ants8090AScratchConfigNeverWrites) {

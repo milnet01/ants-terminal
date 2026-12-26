@@ -7,6 +7,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #include "claudetasklist.h"
 #include "claudecontent.h"   // ANTS-2002 — content-as-array helper
 
@@ -45,9 +46,7 @@ std::string readFile(const char *path) {
     return ss.str();
 }
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // Write a JSONL fixture into a temp file inside `dir`. Returns the
 // file path. Each `lines` element is one event (one JSONL line).

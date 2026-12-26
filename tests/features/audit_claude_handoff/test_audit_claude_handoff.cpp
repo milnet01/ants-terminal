@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include <QDir>
 #include <QFile>
@@ -20,11 +21,7 @@
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &bytes) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
-}
+using ants_test::writeFile;
 
 const AuditCheck *findCheck(const QList<AuditCheck> &checks, const QString &id) {
     for (const AuditCheck &c : checks)
