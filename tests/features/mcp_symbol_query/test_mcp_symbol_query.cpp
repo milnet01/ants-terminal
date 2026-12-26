@@ -2019,6 +2019,7 @@ TEST(McpSymbolQuery, Ants7016IncludeBodyBlanksSecrets) {
         << "find_definition attached no body: " << body.toStdString();
     EXPECT_FALSE(body.contains(token)) << body.toStdString();
     EXPECT_TRUE(body.contains(QStringLiteral("[REDACTED:"))) << body.toStdString();
+    EXPECT_EQ(defs.first().toObject().value("redacted").toInt(), 1);   // ANTS-7127
 
     const QJsonObject call = rc.cmdFindCaller(req).object();
     ASSERT_TRUE(call.value("ok").toBool());
@@ -2028,6 +2029,7 @@ TEST(McpSymbolQuery, Ants7016IncludeBodyBlanksSecrets) {
         << "find_caller attached no body: " << cbody.toStdString();
     EXPECT_FALSE(cbody.contains(token)) << cbody.toStdString();
     EXPECT_TRUE(cbody.contains(QStringLiteral("[REDACTED:"))) << cbody.toStdString();
+    EXPECT_EQ(call.value("definition").toObject().value("redacted").toInt(), 1);   // ANTS-7127
 }
 
 // ANTS-7369 — the per-file byte pre-check reads in 256 KiB blocks; a name
@@ -2261,4 +2263,69 @@ TEST(SymbolQueryCppForms, Ants7248MultiLineParameterListKind) {
         root, QStringLiteral("neverClosed"), o);
     EXPECT_EQ(never.definitionsTotal, 1)
         << "a list that never closes still reports its row";
+}
+
+// ANTS-5234 — an attached body is capped, by default and by max_body_bytes;
+// 0 lifts it to read_region's own cap.
+TEST(McpSymbolQuery, Ants5234IncludeBodyIsCapped) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    QString src = QStringLiteral("int hugeOne() {\n    int total = 0;\n");
+    for (int i = 0; i < 600; ++i)
+        src += QStringLiteral("    total += %1;  // filler to make this line long\n").arg(i);
+    src += QStringLiteral("    return total;\n}\nint callsHuge() { return hugeOne(); }\n");
+    writeFile(root, QStringLiteral("src/huge.cpp"), src);
+
+    RemoteControl rc(nullptr);
+    const auto bodyRow = [&](bool caller, int maxBody) {
+        QJsonObject req;
+        req["caller_cwd"]   = root;
+        req["symbol"]       = QStringLiteral("hugeOne");
+        req["include_body"] = true;
+        if (maxBody >= 0) req["max_body_bytes"] = maxBody;
+        const QJsonObject r = caller ? rc.cmdFindCaller(req).object()
+                                     : rc.cmdFindDefinition(req).object();
+        return caller ? r.value("definition").toObject()
+                      : r.value("definitions").toArray().first().toObject();
+    };
+    for (const bool caller : {false, true}) {
+        SCOPED_TRACE(caller ? "find_caller" : "find_definition");
+        const QJsonObject dflt = bodyRow(caller, -1);
+        ASSERT_FALSE(dflt.value("body").toString().isEmpty());
+        EXPECT_TRUE(dflt.value("body_truncated").toBool());
+        EXPECT_LE(dflt.value("body").toString().toUtf8().size(), 8192);
+        const QJsonObject small = bodyRow(caller, 1000);
+        EXPECT_TRUE(small.value("body_truncated").toBool());
+        EXPECT_LE(small.value("body").toString().toUtf8().size(), 1000);
+        const QJsonObject whole = bodyRow(caller, 0);
+        EXPECT_FALSE(whole.contains("body_truncated"));
+        EXPECT_TRUE(whole.value("body").toString().contains(QStringLiteral("return total;")));
+    }
+}
+
+// ANTS-7003 — a capped find_caller names what it did not reach, as
+// find_definition does. The cap is the verb's own, hence the file count.
+TEST(McpSymbolQuery, Ants7003CappedFindCallerNamesWhatItDidNotReach) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    for (int i = 0; i < 5001; ++i)
+        writeFile(root, QStringLiteral("lane/aaa/f%1.c").arg(i), QStringLiteral("int x;\n"));
+    writeFile(root, QStringLiteral("lane/zzz/user.c"),
+              QStringLiteral("int use(void) { return far_away(); }\n"));
+    QJsonObject req;
+    req["caller_cwd"] = root;
+    req["symbol"]     = QStringLiteral("far_away");
+    req["lane"]       = QStringLiteral("lane");
+    RemoteControl rc(nullptr);
+    for (const bool filesOnly : {false, true}) {
+        req["files_only"] = filesOnly;
+        const QJsonObject r = rc.cmdFindCaller(req).object();
+        ASSERT_TRUE(r.value("walk_capped").toBool());
+        EXPECT_EQ(r.value("walk_stopped_in").toString(), QStringLiteral("lane/aaa"));
+        EXPECT_EQ(r.value("walk_unreached").toArray(), QJsonArray{QStringLiteral("lane/zzz")});
+        EXPECT_EQ(r.value("walk_unreached_count").toInt(), 1);
+        EXPECT_TRUE(r.value("hint").toString().contains(QStringLiteral("workspace_search")));
+    }
 }

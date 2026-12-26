@@ -235,6 +235,9 @@ struct TrailerLines {
     bool priority = false;
     bool lanes    = false;
     bool evidence = false;
+    // ANTS-4685 — where the body's own `Layman:` label starts when it is not
+    // bold yet, else -1. bulletLines() bolds it, as a composed one is.
+    qsizetype plainLaymanAt = -1;
     // The composed keys in the order the render emits them.
     QStringList keys() const;
 };

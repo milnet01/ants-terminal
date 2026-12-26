@@ -1196,6 +1196,21 @@ void describeCap(const QString &root, const QString &stoppedAt,
     }
 }
 
+// describeCap for a walk of `scanRoot`, which is `root` or a lane under it.
+// stoppedAt is root-relative and describeCap reads the lane's own top-level
+// folders, so both sides are re-based onto the lane.
+void describeLaneCap(const QString &root, const QString &scanRoot,
+                     const QString &stoppedAt, QString *stoppedIn,
+                     QStringList *unreached) {
+    const QString laneRel = scanRoot.mid(root.size() + 1);
+    const QString lanePrefix =
+        laneRel.isEmpty() ? QString() : laneRel + QLatin1Char('/');
+    describeCap(scanRoot, stoppedAt.mid(lanePrefix.size()), stoppedIn, unreached);
+    if (lanePrefix.isEmpty()) return;
+    if (!stoppedIn->isEmpty()) stoppedIn->prepend(lanePrefix);
+    for (QString &u : *unreached) u.prepend(lanePrefix);
+}
+
 // ANTS-3805 — the folder a `lane` scopes the walk to. Cleaned and re-checked
 // against the root so a `..` cannot walk outside the project; a lane that
 // does not resolve under the root, or does not exist, is ignored rather than
@@ -1328,20 +1343,9 @@ DefResult findDefinition(const QString &rootCanonical,
     const QString scanRoot = laneScanRoot(rootCanonical, opts.lane);
     walk(st, scanRoot);
     DefResult found = finishDefs(st, st.filesScanned, st.walkCapped);
-    if (st.walkCapped) {
-        // stoppedAt is root-relative; describeCap reads the lane's own
-        // top-level folders, so both sides are re-based onto the lane.
-        const QString laneRel = scanRoot.mid(root.size() + 1);
-        const QString lanePrefix =
-            laneRel.isEmpty() ? QString() : laneRel + QLatin1Char('/');
-        describeCap(scanRoot, st.stoppedAt.mid(lanePrefix.size()),
-                    &found.walkStoppedIn, &found.walkUnreached);
-        if (!lanePrefix.isEmpty()) {
-            if (!found.walkStoppedIn.isEmpty())
-                found.walkStoppedIn.prepend(lanePrefix);
-            for (QString &u : found.walkUnreached) u.prepend(lanePrefix);
-        }
-    }
+    if (st.walkCapped)
+        describeLaneCap(root, scanRoot, st.stoppedAt,
+                        &found.walkStoppedIn, &found.walkUnreached);
     return found;
 }
 
@@ -1426,7 +1430,11 @@ CallResult findCaller(const QString &rootCanonical,
     st.collectDefs = true;
     st.defCap = kDefDefaultResults;
 
-    walk(st, laneScanRoot(rootCanonical, opts.lane));   // ANTS-3805
+    const QString scanRoot = laneScanRoot(rootCanonical, opts.lane);   // ANTS-3805
+    walk(st, scanRoot);
+    if (st.walkCapped)   // ANTS-7003
+        describeLaneCap(QDir::cleanPath(rootCanonical), scanRoot, st.stoppedAt,
+                        &r.walkStoppedIn, &r.walkUnreached);
 
     r.callers = st.calls;
     r.callersTotal = st.callsTotal;

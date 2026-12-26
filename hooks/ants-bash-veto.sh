@@ -264,7 +264,7 @@ SCAN
 # The block branch: a read of this project's own ROADMAP.md.
 reason=""
 [ "$roadmap_read" -eq 1 ] && \
-    reason='use mcp__ants__roadmap_query (status=active returns ~10x fewer tokens than full ROADMAP)'
+    reason='use mcp__ants__roadmap_query (status=active returns ~10x fewer tokens than full ROADMAP); nothing in this command ran'
 
 # ANTS-7229 — a read-only git form runs, with a tip toward git_state. Refused,
 # it cost a whole turn 729 times in 45 days (claude-config, 2026-12-02), and a

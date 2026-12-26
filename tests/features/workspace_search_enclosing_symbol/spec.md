@@ -23,6 +23,7 @@ live `MainWindow` to invoke).
 | ES-6 | An empty `symbols` array returns an empty string (no crash on a file the outline could not scan). |
 | WI-1 | workspace_search (`cmdWorkspaceSearch` and its `WsSearch` steps) reads `enclosing_symbol`, scans each distinct matched file via `FileOutline::compute`, resolves each match through `enclosingSymbolForLine`, and writes the `enclosing` field. |
 | WI-2 | `RemoteControl::enclosingSymbolForLine` is declared as a `static inline` helper in `remotecontrol.h` (testable without the MainWindow chain). |
+| ES-7 | (ANTS-5310) A place folded into a row's `also_at` carries its own `enclosing`; `enclosing_annotated` still counts rows. *Test:* `Ants5310AlsoAtEntriesAreAnnotated`. |
 | WI-3 | The MCP `tools/list` schema in `claudeintegration.cpp` registers the `enclosing_symbol` property on `workspace_search`. |
 
 ## Acceptance
@@ -36,8 +37,6 @@ event loop); WI-1..WI-3 are source-greps via the `SRC_*` compile defs the
 - Brace-bounded (precise) enclosing attribution — would need per-symbol end
   lines, which the flat outline does not carry. Nearest-preceding is the
   documented, cheap heuristic (ES-2).
-- Per-`also_at` duplicate annotation — only the primary match in a dedup group
-  carries `enclosing`; `also_at` entries stay bare `{file, line}`.
 - Runtime exercise of the full handler — it needs a live `MainWindow`; the
   per-file scan + cache loop is locked by WI-1 source-grep.
 

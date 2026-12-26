@@ -67,6 +67,8 @@ bool isRenderable(const RoadmapStore::ItemWrite &it) {
     return it.visibility != QLatin1String("internal");
 }
 
+constexpr QLatin1String kLaymanLabel("Layman:");
+
 // Continuation lines carry two spaces, per roadmap-format.md § 3.5's example.
 void appendIndented(QStringList *out, const QString &text) {
     const QStringList lines = text.split(QLatin1Char('\n'));
@@ -202,8 +204,14 @@ QStringList bulletLines(const RoadmapStore::ItemWrite &it, const TrailerLines &e
     head += QStringLiteral(" **") + it.headline.simplified() + QStringLiteral("**");
     lines.append(head);
 
-    if (!it.body.isEmpty())
-        appendIndented(&lines, it.body);
+    if (!it.body.isEmpty()) {
+        QString body = it.body;
+        if (emitted.plainLaymanAt >= 0) {
+            body.insert(emitted.plainLaymanAt + kLaymanLabel.size(), QStringLiteral("**"));
+            body.insert(emitted.plainLaymanAt, QStringLiteral("**"));
+        }
+        appendIndented(&lines, body);
+    }
     if (emitted.layman)
         appendIndented(&lines, QStringLiteral("**Layman:** ") + laymanRendered(it.layman));
     // Required piece (INV-12).
@@ -278,6 +286,12 @@ TrailerLines trailerLines(const RoadmapStore::ItemWrite &it) {
     // The base rule for all five: the column has a value and the body does not
     // already declare that key at a line start.
     out.layman   = !it.layman.isEmpty()   && !shadows(tv.layman);
+    if (shadows(tv.layman)) {
+        const qsizetype at = it.body.lastIndexOf(
+            kLaymanLabel, tv.layman.offset - 1, Qt::CaseInsensitive);
+        if (at >= 0 && (at == 0 || it.body.at(at - 1) != QLatin1Char('*')))
+            out.plainLaymanAt = at;
+    }
     // ANTS-4505 — one rule for the two list-valued keys too, where they used to
     // need their own. They compared ELEMENT BY ELEMENT because comparing a
     // pre-split string against a joined column diverges on separator spacing

@@ -1410,6 +1410,14 @@ TEST(changelog_log_writer, Ants4561ReleasedBodyIsCappedAndSaysSo) {
     ASSERT_TRUE(uncapped.value(QStringLiteral("ok")).toBool());
     EXPECT_FALSE(uncapped.contains(QStringLiteral("released_body_truncated")))
         << "max_body_bytes:0 is the documented opt-out";
+
+    // ANTS-7075 — a size moved into the allowed range is reported; one used
+    // as given is not.
+    const QString key = QStringLiteral("max_body_bytes_effective");
+    EXPECT_EQ(runRelease(3, 10).value(key).toInt(), 2000);
+    EXPECT_EQ(runRelease(3, 5000000).value(key).toInt(), 1048576);
+    for (const int given : {-1, 0, 2000, 5000})
+        EXPECT_FALSE(runRelease(3, given).contains(key)) << given;
 }
 
 TEST(changelog_log_writer, Ants4475OpAliasAcceptsTheSiblingSpelling) {

@@ -171,34 +171,99 @@ InsertResult insertAtSectionEnd(QStringList lines, int hdrIdx,
     return r;
 }
 
+// ANTS-5690 — `lines` with the header fields a spec writes as list items
+// (`- **Status:** …`) or in a quote turned plain, one line for one line, so
+// SpecParse's rules read them. Any other list item becomes blank: it ends a
+// field's value.
+QStringList plainHeaderView(const QStringList &lines) {
+    static const QRegularExpression quoteRe(QStringLiteral(R"(^>[ \t]?)"));
+    static const QRegularExpression fieldItemRe(
+        QStringLiteral(R"(^[-*+][ \t]+(?=\*\*[^*:]+:\*\*))"));
+    static const QRegularExpression itemRe(QStringLiteral(R"(^[ \t]*[-*+][ \t])"));
+    const QVector<bool> fence = MarkdownScan::fenceMask(lines);
+    QStringList out = lines;
+    for (int i = 0; i < out.size(); ++i) {
+        if (fence.at(i)) continue;
+        out[i].remove(quoteRe);
+        if (fieldItemRe.match(out.at(i)).hasMatch()) out[i].remove(fieldItemRe);
+        else if (itemRe.match(out.at(i)).hasMatch()) out[i].clear();
+    }
+    return out;
+}
+
+// The Status field: a plain one first, else a list-item or quoted one.
+SpecParse::FieldExtent findStatus(const QStringList &lines) {
+    const QString name = QStringLiteral("Status");
+    const SpecParse::FieldExtent plain = SpecParse::headerField(lines, name);
+    return plain.found() ? plain
+                         : SpecParse::headerField(plainHeaderView(lines), name);
+}
+
+// Adds `**Status:** text` to a spec that has no Status: after the header's
+// first run of fields, in their form, else under the `# ` title. Returns its
+// 0-based line, or -1 when the header has neither.
+int insertStatus(QStringList &lines, const QString &text) {
+    static const QRegularExpression fieldRe(QStringLiteral(R"(^\*\*[^*:]+:\*\*)"));
+    static const QRegularExpression titleRe(QStringLiteral(R"(^#\s)"));
+    const QVector<bool> fence = MarkdownScan::fenceMask(lines);
+    const QStringList view = plainHeaderView(lines);
+    const auto isField = [&](int i) {
+        return !fence.at(i) && fieldRe.match(view.at(i)).hasMatch();
+    };
+    int title = -1;
+    for (int i = 0; i < lines.size(); ++i) {
+        if (fence.at(i)) continue;
+        if (SpecParse::isHeaderBlockEnd(lines.at(i))) break;
+        if (title < 0 && titleRe.match(lines.at(i)).hasMatch()) title = i;
+        if (!isField(i)) continue;
+        int end = i + 1;
+        while (end < lines.size() && !fence.at(end)
+               && (isField(end) || !SpecParse::endsFieldValue(view.at(end))))
+            ++end;
+        const QString prefix =
+            lines.at(i).left(lines.at(i).indexOf(QStringLiteral("**")));
+        lines.insert(end, prefix + QStringLiteral("**Status:** ") + text);
+        return end;
+    }
+    if (title < 0) return -1;
+    if (title + 1 < lines.size() && !lines.at(title + 1).trimmed().isEmpty())
+        lines.insert(title + 1, QString());
+    lines.insert(title + 1, QStringLiteral("**Status:** ") + text);
+    lines.insert(title + 1, QString());
+    return title + 2;
+}
+
 // The steps setStatus and appendStatus share: refuse a line break in the
 // text, find the Status field's extent (SpecParse owns it, ANTS-3785), then
 // fill the result. `edit` changes `lines` and returns the 0-based line to
-// report. `needs` completes "spec_log: no Status line found (...)".
+// report. `needs` completes "spec_log: no Status line found (...)". With
+// `insertAbsent`, an absent field is added rather than refused (ANTS-5690).
 // ANTS-4114 — `previousValue` is the value being replaced. These verbs impose
 // no Status vocabulary (each project's standard states its own, in shapes that
 // share no grammar), so the value already in the file is the one
 // project-agnostic evidence of it.
 template <class Edit>
 EditResult editStatusField(const QString &content, const QString &text,
-                           const QString &needs, Edit edit) {
+                           const QString &needs, bool insertAbsent, Edit edit) {
     if (const QString e = lineBreakError(QStringLiteral("status"), text);
         !e.isEmpty())
         return fail(QStringLiteral("bad_args"), e);
     bool ewn = false;
     QStringList lines = toLines(content, ewn);
-    const SpecParse::FieldExtent e =
-        SpecParse::headerField(lines, QStringLiteral("Status"));
-    if (!e.found())
+    const SpecParse::FieldExtent e = findStatus(lines);
+    const int line = e.found()      ? edit(lines, e)
+                     : insertAbsent ? insertStatus(lines, text)
+                                    : -1;
+    if (line < 0)
         return fail(QStringLiteral("unrecognised_format"),
                     QStringLiteral("spec_log: no \"**Status:**\" line found (%1)")
                         .arg(needs));
-    const int line = edit(lines, e);
 
     EditResult r;
     r.ok = true;
     r.previousValue = e.value;
-    r.newValue = SpecParse::headerField(lines, QStringLiteral("Status")).value;
+    r.newValue = findStatus(lines).value;
+    r.inserted = !e.found();
     r.content = fromLines(lines, ewn);
     r.line = line + 1;  // 1-based; the callbacks return 0-based
     return r;
@@ -213,7 +278,9 @@ EditResult setStatus(const QString &content, const QString &newStatus,
     // paragraph while still reporting success.
     return editStatusField(
         content, newStatus,
-        QStringLiteral("set_status needs one to rewrite"),
+        QStringLiteral("set_status needs one to rewrite, or a `# ` title to "
+                       "add one under"),
+        /*insertAbsent=*/true,
         [&](QStringList &lines, const SpecParse::FieldExtent &e) {
             // ANTS-4136 — `preserveBody` keeps the continuation lines and
             // rewrites only the opener. The reported loss was a wrapped
@@ -228,7 +295,9 @@ EditResult setStatus(const QString &content, const QString &newStatus,
                 for (int k = e.line + e.lineCount - 1; k > e.line; --k)
                     lines.removeAt(k);
             }
-            lines[e.line] = QStringLiteral("**Status:** ") + newStatus;
+            QString &opener = lines[e.line];   // ANTS-5690 — keep its `- ` or `> `
+            opener.truncate(opener.indexOf(QStringLiteral("**Status:**")));
+            opener += QStringLiteral("**Status:** ") + newStatus;
             return e.line;
         });
 }
@@ -237,6 +306,7 @@ EditResult appendStatus(const QString &content, const QString &text) {
     // The text lands after the last continuation line, never mid-paragraph.
     return editStatusField(
         content, text, QStringLiteral("append_status needs one to extend"),
+        /*insertAbsent=*/false,
         [&](QStringList &lines, const SpecParse::FieldExtent &e) {
             const int last = e.line + e.lineCount - 1;
             QString &tail = lines[last];
@@ -722,7 +792,10 @@ QString loopLogPointer(const QString &content) {
     const QVector<bool> fence = MarkdownScan::fenceMask(lines);
     static const QRegularExpression linkRe(
         QStringLiteral(R"(\[[^\]]*\]\(([^)\s]+)\))"));
+    static const QRegularExpression namedRe(
+        QStringLiteral("`((?![/~])[^`\\s]*\\.md)(?:#[^`\\s]*)?`"));
     QSet<QString> targets;
+    QSet<QString> named;   // ANTS-5797 — backticked paths, used when none is linked
     for (int i = hdr + 1; i < end; ++i) {
         if (fence.at(i)) continue;
         const QString &line = lines.at(i);
@@ -739,7 +812,16 @@ QString loopLogPointer(const QString &content) {
                 !target.contains(QStringLiteral("://")))
                 targets.insert(target);
         }
+        it = namedRe.globalMatch(line);
+        while (it.hasNext()) {
+            const QString target = it.next().captured(1);
+            if (!target.contains(QStringLiteral("://")) &&
+                target.section(QLatin1Char('/'), -1)
+                    .contains(QStringLiteral("loop"), Qt::CaseInsensitive))
+                named.insert(target);
+        }
     }
+    if (targets.isEmpty()) targets = named;
     // Two different files linked: which one is the log is a guess.
     if (targets.size() != 1) return {};
     const auto only = targets.constBegin();   // checked: GCC cannot prove it

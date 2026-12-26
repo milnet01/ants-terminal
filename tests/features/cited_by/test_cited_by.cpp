@@ -581,3 +581,17 @@ TEST(CitedBy, Ants5052GuardNoOverrideStillOk) {
         << "GUARD: every one of the 30 citation lines must be tallied with "
            "no override";
 }
+
+// ANTS-7930 — one cold read of a docs tree on a spinning disk took 3 s, so
+// cited_by has its own 20 s default. Structural: only a slow disk separates
+// the two defaults at run time.
+TEST(CitedBy, Ants7930OwnTwentySecondDefault) {
+    const std::string rc = ants_test::stripComments(ants_test::slurpRemoteControl());
+    const std::string cb = ants_test::slurpFunctionBody(rc, "RemoteControl::cmdCitedBy");
+    ASSERT_FALSE(cb.empty());
+    EXPECT_NE(rc.find("kCitedByDefaultBudgetMs = 20000"), std::string::npos);
+    EXPECT_NE(cb.find("budgetMs = kCitedByDefaultBudgetMs"), std::string::npos)
+        << "cited_by takes another verb's default budget";
+    EXPECT_NE(cb.find("requestedMs <= kWorkspaceSearchMaxBudgetMs"), std::string::npos)
+        << "timeout_sec keeps the shared ceiling";
+}

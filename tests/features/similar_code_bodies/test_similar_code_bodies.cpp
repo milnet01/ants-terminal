@@ -156,3 +156,41 @@ TEST(SimilarCodeBodies, Ants7016BodiesBlankSecrets) {
     }
     EXPECT_TRUE(sawBody) << "no match carried a body";
 }
+
+// INV-5 (ANTS-7127) — a body with a blanked secret says how many were blanked.
+// INV-6 (ANTS-5234) — each body is capped, by default and by max_body_bytes.
+TEST(SimilarCodeBodies, Ants5234And7127BodyIsCappedAndCountsRedactions) {
+    QTemporaryDir dir;
+    const QString root = QFileInfo(dir.path()).canonicalFilePath();
+    QDir().mkpath(root + "/src");
+    QByteArray src = "int hugeOne(int a) {\n    const char *t = \"ghp_" + QByteArray(36, 'a') + "\";\n";
+    for (int i = 0; i < 600; ++i)
+        src += "    a += " + QByteArray::number(i) + ";  // filler to make this line long\n";
+    src += "    return a + (t != nullptr);\n}\n";
+    QFile f(root + "/src/huge.cpp");
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(src);
+    f.close();
+
+    RemoteControl rc(nullptr);
+    const auto match = [&](int maxBody) {
+        QJsonObject req;
+        req["caller_cwd"]     = root;
+        req["shape"]          = QStringLiteral("int hugeOne(int a)");
+        req["include_bodies"] = true;
+        if (maxBody >= 0) req["max_body_bytes"] = maxBody;
+        return rc.cmdSimilarCode(req).object().value("matches").toArray().first().toObject();
+    };
+    const auto bytes = [](const QJsonObject &m) {
+        qsizetype n = 0;
+        for (const auto &l : m.value("body").toArray()) n += l.toString().toUtf8().size() + 1;
+        return n;
+    };
+    const QJsonObject dflt = match(-1);
+    EXPECT_EQ(dflt.value("redacted").toInt(), 1);
+    EXPECT_TRUE(dflt.value("body_truncated").toBool());
+    EXPECT_GT(bytes(dflt), 1000);
+    EXPECT_LE(bytes(dflt), 8193);
+    EXPECT_LE(bytes(match(1000)), 1001);
+    EXPECT_FALSE(match(0).value("body_truncated").toBool());
+}

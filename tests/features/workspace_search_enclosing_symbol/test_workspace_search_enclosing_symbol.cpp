@@ -311,3 +311,30 @@ TEST(WorkspaceSearchEnclosing, Ants7276MatchPastTheOutlineCapIsNotMisattributed)
     EXPECT_FALSE(matches.at(0).toObject().contains(QStringLiteral("enclosing")))
         << QJsonDocument(env).toJson().toStdString();
 }
+
+// ANTS-5310 — a row folded into also_at names its own enclosing symbol.
+// enclosing_annotated still counts rows, not folded places.
+TEST(WorkspaceSearchEnclosing, Ants5310AlsoAtEntriesAreAnnotated) {
+    if (QStandardPaths::findExecutable(QStringLiteral("rg")).isEmpty())
+        GTEST_SKIP() << "ripgrep not installed";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeSrc(QDir(tmp.path()).filePath(QStringLiteral("two.cpp")),
+                         "void first() {\n    marker_token();\n}\n"
+                         "void second() {\n    marker_token();\n}\n"));
+    const QJsonObject env = searchTree(tmp, /*enclosing=*/true);
+    const QJsonArray matches = env.value(QStringLiteral("matches")).toArray();
+    ASSERT_EQ(matches.size(), 1) << QJsonDocument(env).toJson().toStdString();
+    const QJsonObject m = matches.first().toObject();
+    EXPECT_EQ(m.value(QStringLiteral("enclosing")).toString(), QStringLiteral("first"));
+    const QJsonArray also = m.value(QStringLiteral("also_at")).toArray();
+    ASSERT_EQ(also.size(), 1);
+    EXPECT_EQ(also.first().toObject().value(QStringLiteral("enclosing")).toString(),
+              QStringLiteral("second")) << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(env.value(QStringLiteral("enclosing_annotated")).toInt(), 1);
+
+    const QJsonArray plain = searchTree(tmp, /*enclosing=*/false)
+        .value(QStringLiteral("matches")).toArray();
+    EXPECT_FALSE(plain.first().toObject().value(QStringLiteral("also_at")).toArray()
+                     .first().toObject().contains(QStringLiteral("enclosing")));
+}

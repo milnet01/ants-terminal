@@ -1044,3 +1044,36 @@ TEST(TraceSource, Ants6505FileReadIsBounded) {
     EXPECT_NE(body.find("f.read(kMaxFileBytes + 1"), std::string::npos)
         << "serve must read one byte past the limit at most";
 }
+
+// ANTS-5798 — a named lambda inside a function is a function definition; one at
+// file or namespace scope stays the one variable row it was.
+TEST_F(TraceServe, Ants5798LocalNamedLambdaIsADefinition) {
+    ASSERT_TRUE(write(QStringLiteral("lambdas.cpp"),
+                      "auto fileLambda = [](int x) { return x; };\n"
+                      "namespace n { auto spaceLambda = [] { return 1; }; }\n"
+                      "int hostFn(int k) {\n"
+                      "    int plainLocal = k;\n"
+                      "    const auto localLambda = [&](int x) {\n"
+                      "        return x + plainLocal;\n"
+                      "    };\n"
+                      "    return localLambda(1);\n"
+                      "}\n"));
+    const QJsonObject r = traceSymbol(QStringLiteral("localLambda"));
+    const QJsonArray defs = arr(r, "definitions");
+    ASSERT_EQ(defs.size(), 1) << dump(r);
+    const QJsonObject d = defs.at(0).toObject();
+    EXPECT_EQ(d.value(QStringLiteral("kind")).toString(), QStringLiteral("function"));
+    EXPECT_EQ(d.value(QStringLiteral("line")).toInt(), 5);
+    EXPECT_EQ(d.value(QStringLiteral("end_line")).toInt(), 7);
+    const QJsonArray callers = arr(r, "callers");
+    ASSERT_EQ(callers.size(), 1) << dump(r);
+    EXPECT_EQ(callers.at(0).toObject().value(QStringLiteral("caller")).toObject()
+                  .value(QStringLiteral("name")).toString(), QStringLiteral("hostFn"));
+    for (const char *name : {"fileLambda", "spaceLambda"}) {
+        const QJsonArray one = arr(traceSymbol(QString::fromLatin1(name)), "definitions");
+        ASSERT_EQ(one.size(), 1) << name << dump(one);
+        EXPECT_EQ(one.at(0).toObject().value(QStringLiteral("kind")).toString(),
+                  QStringLiteral("variable")) << name;
+    }
+    EXPECT_TRUE(arr(traceSymbol(QStringLiteral("plainLocal")), "definitions").isEmpty());
+}

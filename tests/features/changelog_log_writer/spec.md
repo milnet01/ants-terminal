@@ -230,3 +230,10 @@ skeleton's `(Nothing yet. …)`. An entry beside such a note still releases.
 `op:"release"` with a `date` that is not `YYYY-MM-DD` refuses `bad_args` and
 writes nothing.
 *Test:* `Ants6030ReleaseDateMustBeIso`.
+
+### ANTS-7075 — a moved size cap is reported
+
+`op:"release"` moves a positive `max_body_bytes` into 2000–1048576. When that
+changes it, the reply carries `max_body_bytes_effective`; a value used as given
+adds nothing.
+*Test:* `Ants4561ReleasedBodyIsCappedAndSaysSo`.

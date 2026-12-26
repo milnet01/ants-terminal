@@ -122,3 +122,28 @@ TEST(roadmap_query_mode_hint, Ants4511ValidModeCarriesNoHint) {
     EXPECT_TRUE(resp.value(QStringLiteral("hint")).toString().isEmpty())
         << "a successful query must not carry the bad_mode hint";
 }
+
+// G4 (ANTS-5284) — "by_id" with an id or ids is the bullets lookup it asks for.
+TEST(roadmap_query_mode_hint, Ants5284ByIdWithAnIdAnswersLikeBullets) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(QDir(tmp.path()).filePath(QStringLiteral("ROADMAP.md")),
+                          minimalRoadmap()));
+    RemoteControl rc(nullptr);
+    for (const char *key : {"id", "ids"}) {
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")] = tmp.path();
+        const QString id = QStringLiteral("ANTS-7777");
+        req[QLatin1String(key)] = QLatin1String(key) == QLatin1String("id")
+                                      ? QJsonValue(id) : QJsonValue(QJsonArray{id});
+        req[QStringLiteral("mode")] = QStringLiteral("bullets");
+        const QJsonObject want = rc.cmdRoadmapQuery(req).object();
+        req[QStringLiteral("mode")] = QStringLiteral("by_id");
+        const QJsonObject got = rc.cmdRoadmapQuery(req).object();
+        ASSERT_TRUE(got.value(QStringLiteral("ok")).toBool())
+            << key << ": " << got.value(QStringLiteral("error")).toString().toStdString();
+        EXPECT_EQ(got.value(QStringLiteral("bullets")).toArray().size(), 1) << key;
+        EXPECT_EQ(got.value(QStringLiteral("bullets")), want.value(QStringLiteral("bullets")))
+            << key;
+    }
+}

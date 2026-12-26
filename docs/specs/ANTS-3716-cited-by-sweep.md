@@ -89,8 +89,9 @@ Request:
 - **`case`** (optional) — `insensitive` (default) or `sensitive`. **There is no
   `smart` mode**; § 2.2 gives the measurement that rules it out.
 - **`max_cells`** (optional, default 500, clamp 1–5000).
-- **`timeout_sec`** (optional, default 5, clamp 1–30) — the rg wall-clock
-  budget, same shape and default as `workspace_search`'s.
+- **`timeout_sec`** (optional, default 20, clamp 1–30) — the rg wall-clock
+  budget, the same shape as `workspace_search`'s. The default is higher: the
+  first read of a docs tree on a spinning disk takes seconds (ANTS-7930).
 
 **Anchors are not escaped, and that is a correctness requirement rather than a
 simplification.** `QRegularExpression::escape` backslashes every character
@@ -171,8 +172,8 @@ different one of them each. Measured on ripgrep 15.2.0:
 Both vanish when each anchor gets its own run, and neither survivable rule is
 one a caller should have to know. **The cost of deleting them is 0.45 s.**
 Measured: 64 sequential rg runs over this project's `docs/` tree plus
-`README.md` and `CLAUDE.md` take 0.45 s wall-clock, against a 5 s default
-budget; the equivalent single combined run is ~0.00 s. The saving the combined
+`README.md` and `CLAUDE.md` take 0.45 s wall-clock once the disk cache holds
+them, against a 20 s default budget; the equivalent single combined run is ~0.00 s. The saving the combined
 pass bought was never the point — § 1's cost is N *MCP round-trips of
 reasoning*, and N runs inside one verb call is still one round-trip and one
 response.

@@ -434,3 +434,15 @@ goes to that section's end.
 | `Ants6828BeforeIdOnTheFileRefuses` | On a project the store does not serve, both ops refuse `unsupported_format` and ROADMAP.md is unchanged. |
 
 **Would break this:** ignoring `before_id`, which files the items at the section's end.
+
+## ANTS-4685 — a body's own Layman line renders bold
+
+A `Layman:` label at a line start of a stored body renders as `**Layman:**`,
+as the one composed from the column does. The stored body, and the one
+`roadmap_query` returns, stay plain. A label
+inside a code span or a fence, and one already bold, is left alone.
+
+| Case | Asserts |
+|---|---|
+| `Ants4685BodyLaymanLineRendersBold` | The plain line comes out bold and reads back as the same value; a quoted label and a bold one are unchanged. |
+| `Ants4685QueryBodyIsStillTheStoredText` | `include_body` shows the plain label, an `amend_body` quoting it lands, and the file shows it bold. |

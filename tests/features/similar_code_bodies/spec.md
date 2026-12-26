@@ -30,6 +30,11 @@ The behavioural invariants drive `cmdSimilarCode` on a bare
 - **INV-4** (ANTS-7016) — with `claude.mcp_redact_secrets` on (the default),
   each `body` line from `cmdSimilarCode` has its secrets blanked to
   `[REDACTED:<kind>]`, as read_region's are.
+- **INV-5** (ANTS-7127) — a body with a blanked secret carries `redacted`, the
+  count read_region reports.
+- **INV-6** (ANTS-5234) — each body is cut at 8192 bytes, or at
+  `max_body_bytes`, and `body_truncated` says so; `max_body_bytes:0` leaves
+  read_region's own cap.
 
 ## Out of scope (v1)
 

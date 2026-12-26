@@ -7,8 +7,8 @@ refusals, atomicity.
 
 Invariants exercised (docs/specs/ANTS-1963-spec-log-mcp-tool-write.md §3 / §6):
 
-- T1 — set_status rewrites only the Status line; no Status line →
-  unrecognised_format.
+- T1 — set_status rewrites only the Status line; no Status line, header field
+  or title → unrecognised_format.
 - T2 — append_loop appends a bullet at the end of an existing Cold-eyes
   loop log section, before any trailing `## ` section.
 - T3 — append_inv appends INV-N at the end of the Invariants section with
@@ -105,3 +105,10 @@ Invariants exercised (docs/specs/ANTS-1963-spec-log-mcp-tool-write.md §3 / §6)
   leaked tool-call markup before they are written; the reply names matched
   parameters in `scrubbed_params` and other removed text in
   `removed_fragments`. *Test:* `Ants5412AppendInvScrubsLeakedToolMarkup`.
+- T28 — (ANTS-5690) `set_status` and `append_status` edit a Status written as
+  `- **Status:**` or `> **Status:**` in that form. `set_status` adds an absent
+  one after the header's first run of fields, else under the title, and the
+  reply carries `inserted:true`. *Test:* `Ants5690ListQuoteAndAbsentStatus`.
+- T29 — (ANTS-5797) with no link, one backticked relative `.md` path whose file
+  name contains "loop" is the pointer T17 follows; another file named in prose
+  is not. *Test:* `Ants5797BacktickedPathIsAPointer`.

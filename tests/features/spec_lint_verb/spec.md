@@ -26,6 +26,7 @@ registration sites.
 | `Ants7032BracketCommentsAndMultiLineQuotesAreRead` | ANTS-7032 | The CMake text is read across lines: a `#[[ ]]` bracket comment at any `=` level unwires what it holds, and a quoted argument spanning lines keeps a `#` on a later line as text until its closing quote. |
 | `Ants6650ScopedRunIgnoresUserDiffPrefixes` | ANTS-6650 | A scoped run asks git for `a/` and `b/` headers, so a repository with `diff.mnemonicPrefix=true` still matches the edited spec and reports its finding in the diff. |
 | `Ants6316*` | ANTS-6316 | `header_layman_absorbed`: a line starting `Layman` straight under a header field or its wrapped value, with no blank line between. It names the line and is reported only where the Layman check is on. A field value that mentions the word is not one. |
+| `Ants5017TestBesideTheSpecIsItsSurface` | ANTS-5017 | A spec whose own folder holds a `test_*` file is not reported `invariant_no_test`; `spec_lint` names the file once in `sibling_tests`. A spec with no such file is reported as before. `doc_lint` follows the same rule. |
 | `Ants6972WrappedValueReadsAsTheParserReadsIt` | ANTS-6972 | `header_field_empty` reads a wrapped value by `SpecParse::endsFieldValue`, `headerField`'s own stop rule: a next line starting `**bold**` or `#tag` is a value; a `**Field:**` marker or a heading is not. |
 
 The last of those is the only row in either lane that asserts the **project's

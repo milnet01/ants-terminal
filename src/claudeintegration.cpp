@@ -1572,6 +1572,17 @@ QJsonObject makeEtagMatchProp() {
     return p;
 }
 
+// ANTS-5234 — max_body_bytes, for the verbs that attach a symbol's body.
+QJsonObject makeBodyCapProp() {
+    QJsonObject p;
+    p["type"]        = "integer";
+    p["default"]     = 8192;
+    p["description"] = QStringLiteral(
+        "Byte cap on each attached body (default 8192; 0 = read_region's own "
+        "512 KiB). A cut body carries body_truncated.");
+    return p;
+}
+
 // find_definition's and find_caller's `lang`: the language
 // families their scan supports (ANTS-2150 / ANTS-3558).
 QJsonObject makeSymbolLangProp() {
@@ -2568,7 +2579,7 @@ const QHash<QString, QString> kLeanSummary = {
     {QStringLiteral("changelog_log/dated"), QStringLiteral("release: close under ## <date>, for a project with no versions.")},
     {QStringLiteral("changelog_log/entries"), QStringLiteral("add_batch: entries, each {summary + category|kind} or {id} alone; written in input order.")},
     {QStringLiteral("changelog_log/headline"), QStringLiteral("add_subsection: the dated topic headline.")},
-    {QStringLiteral("changelog_log/max_body_bytes"), QStringLiteral("release: cap on the echoed released_body (default 16384; 0 = no cap).")},
+    {QStringLiteral("changelog_log/max_body_bytes"), QStringLiteral("release: cap on the echoed released_body (default 16384; 0 = no cap). A clamped value comes back as max_body_bytes_effective.")},
     {QStringLiteral("changelog_log/op"), QStringLiteral("Default add. Each op's arguments and refusals: tool_info {name:\"changelog_log\"}.")},
     {QStringLiteral("changelog_log/path"), QStringLiteral("A second, existing changelog (project-relative); omit for the root CHANGELOG.md.")},
     {QStringLiteral("changelog_log/summary"), QStringLiteral("Bold one-line summary; on add_from_roadmap it replaces the cited headline.")},

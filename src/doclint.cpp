@@ -348,6 +348,14 @@ bool patchTocRegion(QStringList &lines, const QList<DocFinding::Finding> &gaps,
 
 }  // namespace
 
+QString siblingTestFile(const QString &rootCanonical, const QString &relDoc) {
+    const QString dir = QFileInfo(relDoc).path();
+    const QStringList tests = QDir(QDir(rootCanonical).filePath(dir)).entryList(
+        {QStringLiteral("test_*")}, QDir::Files, QDir::Name);
+    return tests.isEmpty() ? QString()
+                           : QDir::cleanPath(dir + QLatin1Char('/') + tests.first());
+}
+
 Result run(const QStringList &relDocs, const Options &opts) {
     Result r;
     const QDir rootDir(opts.rootCanonical);
@@ -454,7 +462,11 @@ Result run(const QStringList &relDocs, const Options &opts) {
 
         if (wantSpecLint && eligible(kSpecLint, rel, opts, genreSet)) {
             specLintRan = true;
-            const SpecLint::Result sl = SpecLint::check(text, rel, opts.spec);
+            SpecLint::Options specOpts = opts.spec;
+            const QString testFile = siblingTestFile(opts.rootCanonical, rel);
+            specOpts.siblingTest = !testFile.isEmpty();
+            const SpecLint::Result sl = SpecLint::check(text, rel, specOpts);
+            if (sl.siblingTestUsed) r.stats.siblingTests.insert(rel, testFile);
             r.findings.append(sl.findings);
             // OR-ed: it describes the run's configuration, not a per-document
             // outcome, and is identical for every document anyway.

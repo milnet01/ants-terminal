@@ -681,7 +681,7 @@ QJsonDocument clRelease(const QJsonObject &req, const QString &clPath, bool dryR
     {
         const QByteArray fullBody = res.released_body.toUtf8();
         // max_body_bytes: default 16384; 0 or less = no cap; any other
-        // value is moved into [2000, 1 MiB] and the reply does not say so.
+        // value is moved into [2000, 1 MiB], and a moved one is reported.
         constexpr qint64 kDefaultCap = 16384;
         constexpr qint64 kMinCap     = 2000;
         constexpr qint64 kMaxCap     = 1048576;   // 1 MiB
@@ -693,6 +693,8 @@ QJsonDocument clRelease(const QJsonObject &req, const QString &clPath, bool dryR
             else if (want < kMinCap)  cap = kMinCap;
             else if (want > kMaxCap)  cap = kMaxCap;
             else                      cap = want;
+            if (want > 0 && cap != want)   // ANTS-7075
+                out["max_body_bytes_effective"] = cap;
         }
         if (cap > 0 && fullBody.size() > cap) {
             // Cut the bytes, not a QString a character at a time — this

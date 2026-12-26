@@ -1900,6 +1900,7 @@ QJsonDocument RemoteControl::cmdSpecLog(const QJsonObject &req) {
     if (statusOp) {
         out["previous_status"] = res.previousValue;
         out["new_status"]      = res.newValue;   // ANTS-6364
+        if (res.inserted) out["inserted"] = true;   // ANTS-5690
     }
     // ANTS-4353/4364 — say which SHAPE was written and which DIRECTION
     // was inferred, so a caller can see which way the row went instead of

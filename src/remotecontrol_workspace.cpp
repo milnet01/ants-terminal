@@ -1869,19 +1869,27 @@ struct OutlineCache {
     }
 };
 
-// Annotates each row with its enclosing symbol; returns how many it annotated.
+// Annotates each row, and each place folded into its also_at (ANTS-5310), with
+// its enclosing symbol; returns how many ROWS it annotated.
 int annotateEnclosing(QJsonArray &matches, OutlineCache &outlines) {
-    int enclosingAnnotated = 0;
-    for (qsizetype i = 0; i < matches.size(); ++i) {
-        QJsonObject m = matches.at(i).toObject();
+    const auto annotate = [&outlines](QJsonObject &m) {
         const QString enclosing = RemoteControl::enclosingSymbolForLine(
             outlines.symbolsFor(m.value("file").toString()),
             m.value("line").toInt());
-        if (!enclosing.isEmpty()) {
-            m["enclosing"] = enclosing;
-            matches.replace(i, m);
-            ++enclosingAnnotated;
+        if (!enclosing.isEmpty()) m["enclosing"] = enclosing;
+        return !enclosing.isEmpty();
+    };
+    int enclosingAnnotated = 0;
+    for (qsizetype i = 0; i < matches.size(); ++i) {
+        QJsonObject row = matches.at(i).toObject();
+        if (annotate(row)) ++enclosingAnnotated;
+        QJsonArray also = row.value("also_at").toArray();
+        for (qsizetype k = 0; k < also.size(); ++k) {
+            QJsonObject place = also.at(k).toObject();
+            if (annotate(place)) also.replace(k, place);
         }
+        if (!also.isEmpty()) row["also_at"] = also;
+        matches.replace(i, row);
     }
     return enclosingAnnotated;
 }
@@ -2253,6 +2261,9 @@ constexpr int kCitedByMaxAnchors      = 64;
 constexpr int kCitedByMaxScope        = 256;
 constexpr int kCitedByDefaultMaxCells = 500;
 constexpr int kCitedByMaxCellsCap     = 5000;
+// ANTS-7930 — above workspace_search's 5 s: the first read of a docs tree not
+// yet in the disk cache of a spinning disk takes seconds on its own.
+constexpr int kCitedByDefaultBudgetMs = 20000;
 // § 4 — the pathological-case guard, 100× the default `max_cells`. Past it
 // cell COLLECTION stops and every run is still drained to completion: the
 // matched-anchor set is 64 booleans and the matching-file set is a path set,
@@ -2331,7 +2342,7 @@ QJsonDocument RemoteControl::cmdCitedBy(const QJsonObject &req) {
     }
 
     // § 2.3 — the budget is for the WHOLE set of runs, not per run.
-    int budgetMs = kWorkspaceSearchHardKillMs;
+    int budgetMs = kCitedByDefaultBudgetMs;
     const QJsonValue tsVal = req.value(QStringLiteral("timeout_sec"));
     if (tsVal.isDouble()) {
         const int requestedMs = tsVal.toInt() * 1000;
@@ -4986,11 +4997,44 @@ QJsonDocument RemoteControl::cmdBuildTargetFor(const QJsonObject &req) {
                 "build_target_for: no focused project"));
     }
 
+    // ANTS-5421 — paths[] answers each file as its own call would.
+    if (const QJsonObject clash =
+            aliasClash(req, "build_target_for", {"path", "paths"});
+        !clash.isEmpty())
+        return QJsonDocument(clash);
+    if (const QJsonValue pathsVal = req.value(QStringLiteral("paths"));
+        !pathsVal.isUndefined() && !pathsVal.isNull()) {
+        constexpr qsizetype kMaxPaths = 100;   // each entry reads files
+        const QJsonArray paths = pathsVal.toArray();
+        if (paths.isEmpty() || paths.size() > kMaxPaths
+            || std::any_of(paths.begin(), paths.end(), [](const QJsonValue &v) {
+                   return v.toString().isEmpty(); }))
+            return rlErr(QStringLiteral("bad_args"),
+                QStringLiteral("build_target_for: `paths` must be an array of 1 to "
+                               "%1 non-empty paths").arg(kMaxPaths));
+        QJsonObject one = req;
+        one.remove(QStringLiteral("paths"));
+        QJsonArray files;
+        int found = 0;
+        for (const QJsonValue &p : paths) {
+            one[QStringLiteral("path")] = p;
+            const QJsonObject answer = cmdBuildTargetFor(one).object();
+            if (answer.value(QStringLiteral("found")).toBool()) ++found;
+            files.append(answer);
+        }
+        QJsonObject out;
+        out[QStringLiteral("ok")]          = true;
+        out[QStringLiteral("files")]       = files;
+        out[QStringLiteral("count")]       = files.size();
+        out[QStringLiteral("files_found")] = found;
+        return QJsonDocument(out);
+    }
+
     const QString pathRaw = req.value(QStringLiteral("path")).toString();
     if (pathRaw.isEmpty()) {
         return rlErr(QStringLiteral("missing_field"),
             QStringLiteral(
-                "build_target_for: `path` is required"));
+                "build_target_for: `path` is required (or `paths` for several)"));
     }
     const auto pathCheck = PathValidation::validatePath(
         pathRaw, rootCanonical, QStringLiteral("build_target_for"),

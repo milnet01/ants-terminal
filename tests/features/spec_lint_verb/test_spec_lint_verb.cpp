@@ -1699,3 +1699,38 @@ TEST(SpecLintVerb, Ants7921ManyOldSpecsNameTheMark) {
     ASSERT_TRUE(writeOld(5, mark + QStringLiteral("\n\n")));
     EXPECT_FALSE(callLint(root).contains(QStringLiteral("missing_section_hint")));
 }
+
+// ANTS-5017 — a spec whose own folder holds a test_* file is that test's
+// contract, so its invariants need no *Test:* clause. The reply names the file.
+TEST(SpecLintVerb, Ants5017TestBesideTheSpecIsItsSurface) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = canon(tmp.path());
+    const QString spec = QStringLiteral(
+        "# A feature\n\n## Invariants\n\n- **INV-1** — a.\n- **INV-2** — b.\n");
+    ASSERT_TRUE(writeText(root + QStringLiteral("/tests/features/with_test/spec.md"), spec));
+    ASSERT_TRUE(writeText(root + QStringLiteral("/tests/features/with_test/test_with_test.cpp"),
+                          QStringLiteral("int x;\n")));
+    ASSERT_TRUE(writeText(root + QStringLiteral("/tests/features/bare/spec.md"), spec));
+
+    const QJsonObject r = callLint(root, {{QStringLiteral("path"),
+                                           QStringLiteral("tests/features")}});
+    const auto found = findingsOfKind(r, "invariant_no_test");
+    EXPECT_EQ(found.size(), 2) << dump(r).toStdString();
+    EXPECT_EQ(dump(r).count(QStringLiteral("tests/features/with_test/test_with_test.cpp")), 1)
+        << dump(r).toStdString();
+    EXPECT_EQ(r.value(QStringLiteral("sibling_tests")).toObject(),
+              (QJsonObject{{QStringLiteral("tests/features/with_test/spec.md"),
+                            QStringLiteral("tests/features/with_test/test_with_test.cpp")}}));
+
+    // doc_lint runs the same check with the same rule.
+    ASSERT_TRUE(writeText(root + QStringLiteral("/docs/specs/pair/spec.md"), spec));
+    ASSERT_TRUE(writeText(root + QStringLiteral("/docs/specs/pair/test_pair.py"),
+                          QStringLiteral("x = 1\n")));
+    RemoteControl rc(nullptr);
+    const QJsonObject d = rc.cmdDocLint(
+        {{QStringLiteral("caller_cwd"), root},
+         {QStringLiteral("path"), QStringLiteral("docs/specs/pair/spec.md")},
+         {QStringLiteral("checks"), QJsonArray{QStringLiteral("spec_lint")}}}).object();
+    EXPECT_TRUE(findingsOfKind(d, "invariant_no_test").isEmpty()) << dump(d).toStdString();
+}

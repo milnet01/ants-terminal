@@ -329,7 +329,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     t["name"] = "spec_log";
                     t["description"] = QStringLiteral(
                         "Edit a spec's structured surface without hand-editing "
-                        "markdown. op:\"set_status\" rewrites **Status:**; "
+                        "markdown. op:\"set_status\" rewrites or adds **Status:**; "
                         "op:\"append_status\" adds `status` at its end; "
                         "op:\"append_loop\" appends a loop-log row in the section's "
                         "existing shape (a table needs `cells`); op:\"append_inv\" "
@@ -343,7 +343,10 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "Edit a spec's structured surface without "
                         "hand-editing markdown. op:\"set_status\" rewrites "
                         "the whole **Status:** field, including any "
-                        "continuation lines it wraps onto (ANTS-3785); "
+                        "continuation lines it wraps onto (ANTS-3785), in the "
+                        "plain, list-item or quoted form it has, and adds an "
+                        "absent one after the header's fields, else under the "
+                        "`# ` title, answering `inserted:true` (ANTS-5690); "
                         "op:\"append_status\" adds `status` at the field's "
                         "end, rewriting nothing (ANTS-4959); "
                         "op:\"append_loop\" appends a "
@@ -368,7 +371,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "when neither loop numbers nor, in a bullet log, "
                         "dates tell). A section holding no rows and linking "
                         "one relative .md file (the log kept in its own "
-                        "file) sends the row to that file, one hop; `path` "
+                        "file), or naming it as a backticked path whose file "
+                        "name contains \"loop\" (ANTS-5797), sends the row to that file, one hop; `path` "
                         "is then that file and `followed_from` the spec "
                         "(ANTS-5346). op:\"append_inv\" appends an INV-N "
                         "bullet at the end of the Invariants section "
@@ -1133,7 +1137,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "ctest_filter?, ctest_command?, hint?, candidate_targets?}. "
                         "found:false is an answer: a header, or a new test source not "
                         "yet in a bundle's SOURCES, where candidate_targets suggests "
-                        "bundles. Read-only. caller_cwd required.");
+                        "bundles. paths:[...] answers several files as files[]. "
+                        "Read-only. caller_cwd required.");
                     t["detail"] = QStringLiteral(
                         "Which build target owns this source file, "
                         "read statically from CMakeLists.txt — plus the "
@@ -1171,7 +1176,11 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "target. Multiple owners are possible and all are "
                         "returned. Read-only; opens the CMake file and (for "
                         "suites) the source, plus each bundle's sources when "
-                        "suggesting candidates. caller_cwd required.");
+                        "suggesting candidates. `paths` (ANTS-5421) answers "
+                        "1 to 100 files in one call: {ok, files:[<the reply "
+                        "each path gets alone>], count, files_found}, where "
+                        "ok means the call was well formed and files_found "
+                        "counts the files a target owns. caller_cwd required.");
                     t["selection_hint"] = QStringLiteral(
                         "Use right after editing or adding a test source and "
                         "before building — it answers what to build and what "
@@ -1185,8 +1194,19 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         p["type"] = "string";
                         p["description"] = QStringLiteral(
                             "Project-relative (or absolute in-root) source "
-                            "path to look up. Required.");
+                            "path to look up. This or `paths` is required.");
                         props["path"] = p;
+                    }
+                    {
+                        // ANTS-5421
+                        QJsonObject p, item;
+                        item["type"] = "string";
+                        p["type"]  = "array";
+                        p["items"] = item;
+                        p["description"] = QStringLiteral(
+                            "Several source paths in one call (at most 100); "
+                            "returns files[]. Instead of `path`.");
+                        props["paths"] = p;
                     }
                     {
                         QJsonObject p;
@@ -1217,7 +1237,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         props["suites"] = p;
                     }
                     schema["properties"] = props;
-                    setInputSchema(t, schema, {"caller_cwd", "path"});
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 
@@ -1309,7 +1329,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         p["description"] = QStringLiteral(
                             "When true, each definition carries its body "
                             "inline (`body`, `body_start_line`, "
-                            "`body_end_line`, `body_truncated?`) via "
+                            "`body_end_line`, `body_truncated?`, "
+                            "`redacted?`) via "
                             "read_region's symbol-body extractor — answers "
                             "\"where is Foo AND what does it do\" in one "
                             "call instead of a follow-up read_region. Off "
@@ -1319,6 +1340,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                             "returned without a body (ANTS-2087).");
                         props["include_body"] = p;
                     }
+                    props["max_body_bytes"] = makeBodyCapProp();   // ANTS-5234
                     {
                         // ANTS-7368 — local rows are opt-in once anything
                         // else names the symbol.
@@ -1348,7 +1370,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "and brace-family (generic) source. "
                         "Returns {ok, symbol, lang, callers:[{file, line, context, "
                         "lang}], callers_count, definition?, files_scanned, truncated, "
-                        "walk_capped}; the definition line is excluded from callers. "
+                        "walk_capped (+ walk_unreached)}; the definition line is excluded from callers. "
                         "files_only:true returns files:[{file, count, lines[]}] "
                         "instead; `lane` scopes the scan to one subdirectory. Refusals: "
                         "bad_args (symbol missing or not a valid identifier), "
@@ -1361,7 +1383,9 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "(generic) source. "
                         "Returns {ok, symbol, lang, callers:[{file, line, context, "
                         "lang}], callers_count, definition?, "
-                        "files_scanned, truncated, walk_capped}. The "
+                        "files_scanned, truncated, walk_capped}. A capped "
+                        "walk adds `walk_stopped_in`, `walk_unreached[]` and "
+                        "`walk_unreached_count` (ANTS-7003). The "
                         "symbol's own definition line is excluded from "
                         "callers; `definition` carries the best-guess "
                         "definition so you get \"where + who\" in one "
@@ -1432,13 +1456,15 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                             "When true, the `definition` (the called "
                             "symbol's own definition) carries its body "
                             "inline (`body`, `body_start_line`, "
-                            "`body_end_line`, `body_truncated?`) via "
+                            "`body_end_line`, `body_truncated?`, "
+                            "`redacted?`) via "
                             "read_region's symbol-body extractor. The "
                             "call sites in `callers[]` already carry "
                             "context lines and are unaffected. Off by "
                             "default (ANTS-2087).");
                         props["include_body"] = p;
                     }
+                    props["max_body_bytes"] = makeBodyCapProp();   // ANTS-5234
                     {
                         // ANTS-3555 — files_only: manifest mode. Drop the
                         // quoted per-call `context` windows; return the
@@ -1560,7 +1586,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                             "When true, each match also carries the FULL "
                             "enclosing definition (`symbol`, `body` lines, "
                             "`body_start_line`/`body_end_line`, "
-                            "`body_truncated`) extracted via read_region — "
+                            "`body_truncated`, `redacted?`) extracted via read_region — "
                             "so you copy the canonical in-repo idiom in ONE "
                             "call instead of opening each file. A match whose "
                             "signature doesn't resolve to an outline symbol "
@@ -1569,6 +1595,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                             "default 3).");
                         props["include_bodies"] = p;
                     }
+                    props["max_body_bytes"] = makeBodyCapProp();   // ANTS-5234
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
                     setInputSchema(t, schema, {"shape", "caller_cwd"});

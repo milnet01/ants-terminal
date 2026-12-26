@@ -68,6 +68,8 @@ That is a flake, not a test. Same precedent as
 
 ## Would break this
 
+- Taking `workspace_search`'s 5 s default budget instead of the verb's own 20 s
+  → a first call on a cold spinning disk times out (ANTS-7930).
 - Tallying matching **lines** instead of occurrences → INV-1.
 - Deriving `files_count` from the capped array → INV-8.
 - Truncating during a run rather than after the sort → INV-7, and INV-2's

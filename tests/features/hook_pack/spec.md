@@ -14,7 +14,8 @@ passes, non-zero (with FAIL lines on stderr) otherwise.
 2. **INV-3 (preamble cap).** `ants-session-preamble.sh` stdout
    ≤ 500 bytes against `{}` stdin.
 3. **INV-4 (bash-veto reason cap).** Bash veto's `reason` field
-   ≤ 200 bytes for each pattern that triggers a block.
+   ≤ 200 bytes for each pattern that triggers a block. The ROADMAP
+   reason ends by saying nothing in the command ran (ANTS-5235).
 4. **INV-7 (jq-only payload parse).** `ants-bash-veto.sh` and
    `ants-read-roadmap-veto.sh` source contain `jq -r` and do NOT
    contain raw-regex against the JSON input (no `grep -P` / `sed`

@@ -154,8 +154,13 @@ TEST(McpSpecLog, SetStatusIgnoresFencedStatusBelowHeaderBlock) {
         "```\n");
     const SpecLog::EditResult r =
         SpecLog::setStatus(doc, QStringLiteral("accepted"));
-    EXPECT_FALSE(r.ok) << "a fenced example is not this document's Status";
-    EXPECT_EQ(r.code, "unrecognised_format");
+    // ANTS-5690 — the field goes into the header block, never the example.
+    ASSERT_TRUE(r.ok) << r.error.toStdString();
+    EXPECT_TRUE(r.content.contains(
+        QStringLiteral("**Kind:** doc.\n**Status:** accepted\n\n## 3.")))
+        << r.content.toStdString();
+    EXPECT_TRUE(r.content.contains(QStringLiteral("**Status:** spec draft (YYYY-MM-DD).")))
+        << "a fenced example is not this document's Status";
 }
 
 // T1 (pure) — set_status rewrites the Status field and nothing else. (Its
@@ -201,10 +206,10 @@ TEST(McpSpecLog, SetStatusPreviousValueJoinsWrappedExtent) {
         << "the extent is space-joined, one line";
 }
 
-// T1 (refusal) — no Status line → unrecognised_format.
+// T1 (refusal) — neither a title nor a header field → unrecognised_format.
 TEST(McpSpecLog, SetStatusNoLine) {
     const SpecLog::EditResult r =
-        SpecLog::setStatus(QStringLiteral("# Title\n\nbody only.\n"),
+        SpecLog::setStatus(QStringLiteral("body only.\n"),
                            QStringLiteral("accepted"));
     EXPECT_FALSE(r.ok);
     EXPECT_EQ(r.code, "unrecognised_format");
@@ -1674,4 +1679,68 @@ TEST(McpSpecLog, Ants5412AppendInvScrubsLeakedToolMarkup) {
     EXPECT_TRUE(on.contains("third invariant."));
     EXPECT_FALSE(on.contains("<parameter"));
     EXPECT_FALSE(on.contains("</invoke>"));
+}
+
+// T28 (ANTS-5690) — a Status written as a list item or a quote is rewritten in
+// that form; an absent one is inserted and the reply says inserted:true.
+TEST(McpSpecLog, Ants5690ListQuoteAndAbsentStatus) {
+    const QString accepted = QStringLiteral("accepted (2026-12-26)");
+    const std::pair<const char *, const char *> forms[] = {
+        {"# T\n\n- **Kind:** fix.\n- **Status:** draft,\n  loop 1.\n- plain\n\n## 1. A\n",
+         "# T\n\n- **Kind:** fix.\n- **Status:** accepted (2026-12-26)\n- plain\n\n## 1. A\n"},
+        {"# T\n\n> **Status:** draft,\n> loop 1.\n>\n> Note.\n\n## 1. A\n",
+         "# T\n\n> **Status:** accepted (2026-12-26)\n>\n> Note.\n\n## 1. A\n"}};
+    for (const auto &[from, to] : forms) {
+        const SpecLog::EditResult r = SpecLog::setStatus(QString::fromUtf8(from), accepted);
+        ASSERT_TRUE(r.ok) << from << r.error.toStdString();
+        EXPECT_EQ(r.content.toStdString(), to);
+        EXPECT_EQ(r.previousValue, QStringLiteral("draft, loop 1."));
+        EXPECT_EQ(r.newValue, accepted);
+        const SpecLog::EditResult more =
+            SpecLog::appendStatus(QString::fromUtf8(from), QStringLiteral("Built."));
+        ASSERT_TRUE(more.ok) << from;
+        EXPECT_TRUE(more.content.contains(QStringLiteral("loop 1. Built.\n")))
+            << more.content.toStdString();
+    }
+    // Absent: after the header fields, else after the title.
+    EXPECT_EQ(SpecLog::setStatus(
+                  QStringLiteral("# T\n\n**Kind:** fix,\nwrapped.\n**Source:** x.\n\nProse.\n"),
+                  accepted).content,
+              QStringLiteral("# T\n\n**Kind:** fix,\nwrapped.\n**Source:** x.\n"
+                             "**Status:** accepted (2026-12-26)\n\nProse.\n"));
+    EXPECT_EQ(SpecLog::setStatus(QStringLiteral("# T\nProse.\n"), accepted).content,
+              QStringLiteral("# T\n\n**Status:** accepted (2026-12-26)\n\nProse.\n"));
+    EXPECT_EQ(SpecLog::setStatus(QStringLiteral("# T\n"), accepted).content,
+              QStringLiteral("# T\n\n**Status:** accepted (2026-12-26)\n"));
+
+    QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+    seedSpec(dir, "ANTS-9999", QStringLiteral("# T\n\nProse.\n"));
+    RemoteControl rc(nullptr);
+    QJsonObject req{{"caller_cwd", dir.path()}, {"id", "ANTS-9999"},
+                    {"op", "set_status"}, {"status", accepted}};
+    const QJsonObject first = rc.cmdSpecLog(req).object();
+    ASSERT_TRUE(first.value("ok").toBool()) << first.value("error").toString().toStdString();
+    EXPECT_TRUE(first.value("inserted").toBool());
+    EXPECT_EQ(first.value("line").toInt(), 3);
+    EXPECT_EQ(first.value("new_status").toString(), accepted);
+    EXPECT_FALSE(rc.cmdSpecLog(req).object().contains("inserted"));
+}
+
+// T29 (ANTS-5797) — a loop-log section with no rows and no link may name the
+// log as a backticked relative path. Another file named in prose is no pointer.
+TEST(McpSpecLog, Ants5797BacktickedPathIsAPointer) {
+    const auto pointer = [](const char *section) {
+        return SpecLog::loopLogPointer(
+            QStringLiteral("# T\n\n## Cold-eyes loop log\n\n") + QString::fromUtf8(section));
+    };
+    EXPECT_EQ(pointer("Rows live in `../reviews/X-loop-log.md`.\n"),
+              QStringLiteral("../reviews/X-loop-log.md"));
+    EXPECT_EQ(pointer("Rows live in `X-loop-log.md#log`.\n"), QStringLiteral("X-loop-log.md"));
+    EXPECT_EQ(pointer("[`docs/reviews/X-loop-log.md`](../reviews/X-loop-log.md)\n"),
+              QStringLiteral("../reviews/X-loop-log.md")) << "a link outranks its own label";
+    for (const char *none : {"No review ran; see `docs/standards/documentation.md`.\n",
+                             "`a-loop-log.md` or `b-loop-log.md`\n",
+                             "`/abs/X-loop-log.md`\n", "`~/X-loop-log.md`\n",
+                             "- **Loop 1** — see `X-loop-log.md`\n"})
+        EXPECT_TRUE(pointer(none).isEmpty()) << none;
 }

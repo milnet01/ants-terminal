@@ -976,7 +976,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         mb["description"] = QStringLiteral(
                             "op:\"release\" — cap on the echoed "
                             "`released_body` in bytes (default 16384, clamped "
-                            "to [2000, 1048576]; pass 0 for NO cap). The "
+                            "to [2000, 1048576], a clamped value answered as "
+                            "`max_body_bytes_effective`; pass 0 for NO cap). The "
                             "closed section is returned so a caller has its "
                             "release notes without re-reading the file, but a "
                             "project that has been skipping the promotion "
