@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # ANTS-7223 — ask the user for a secret without Claude seeing it
 
-**Status:** spec draft (2026-12-27).
+**Status:** spec draft, cold-eyes loop 1 folded (2026-12-27).
 **Kind:** feature.
 **Source:** ROADMAP ANTS-7223 (claude-code-mods secret-box review, user
 2026-12-02; the idea is that project's, no code is copied).
@@ -70,7 +70,9 @@ Replies, all with `ok:true`, `name` and `file` (relative to the root):
 - After a `waiting` reply, an answer nobody is waiting for is kept for ten
   minutes and given to the next same call, once.
 - At most three windows are open for one `ants-mcpd`; the next call refuses.
-- The windows close when `ants-mcpd` ends.
+- The windows close when the client closes `ants-mcpd`'s input, or `ants-mcpd`
+  ends. On end of input `src/mcpdmain.cpp` closes them itself and their calls are
+  answered; it otherwise waits up to a minute for an open call.
 
 Refusals (`ok:false`): `bad_args` and `bad_path` as elsewhere; and
 
@@ -78,7 +80,7 @@ Refusals (`ok:false`): `bad_args` and `bad_path` as elsewhere; and
 |---|---|
 | `file_tracked` (new) | git tracks the file |
 | `file_unusable` (new) | it is a symbolic link, not a regular file, over 1 MiB, holds a NUL byte, or § 2.4's unclosed quote |
-| `git_failed` | the root is in a repository and git did not answer |
+| `git_failed` | the file is in a repository and git did not answer |
 | `prompt_unavailable` (new) | the window's program is missing, did not start, or ended without an answer |
 | `too_many_open` (new) | three windows are open |
 
@@ -107,9 +109,12 @@ can use it.
 
 - The field is masked, with the input hints of the Settings API-key field
   (`m_aiApiKey`). A *Show* box, off at first, unmasks it.
-- **It opens without taking the keyboard**, so text the user is typing elsewhere
-  never lands in it. It stays on top where the desktop allows that and asks for
-  attention.
+- **Text typed for another window never lands in it.** It asks not to be activated
+  (`Qt::WA_ShowWithoutActivating`), but KWin on Wayland activates it anyway
+  (measured on 6.8.4, 2026-12-27). So the field does not have the focus when the
+  window opens, and no button is the default: the user clicks the field or tabs
+  to it first. The window stays on top where the desktop allows that and asks
+  for attention.
 - *Save* is off while the value is empty or unusable, and the window says why.
 - A failed save is named in the window, which stays open with the value in it.
 - The field is cleared once the value is saved.
@@ -131,13 +136,15 @@ so two windows of one project do not lose each other's line. It then runs:
 
 1. **Check**, all of it again, since minutes may have passed: the path is inside
    the project (`PathValidation::validatePath`) and usable (`file_unusable`), and
-   git does not track it. A folder with no `.git` above it skips every git step.
+   git does not track it. Where the file's folder has no `.git` in it or above it,
+   every git step is skipped.
    Git runs through `HostExec::start`, which keeps the repository's own programs
    off, from the file's folder.
 2. **Ignore.** Where `git check-ignore` does not name the file, append
    `/<file>`, with git's pattern characters escaped, to `<root>/.gitignore`, and
    ask again. Still not ignored → put `.gitignore` back and fail with
-   `gitignore_failed`.
+   `gitignore_failed`. A `.gitignore` that is a symbolic link is not written:
+   `gitignore_failed` too.
 3. **Write.** Read the file, change it, and replace it in one step
    (`QSaveFile`). A new file is mode 0600 before the value is written to it; an
    existing one keeps its mode. A failure is `write_failed`.
@@ -177,16 +184,19 @@ with a stand-in program). Each uses a temporary project.
 - **INV-2** — The value is written only once git ignores the file or no
   repository holds it. *Test:* `test_env_secret.cpp`: a fresh repository gets
   `/.env` in `.gitignore` and `git status` lists no `.env`; a tracked `.env`
-  refuses `file_tracked` and is unchanged; with a nested `.gitignore` holding
-  `!.env` and `file` in that folder, `store()` fails `gitignore_failed` and
+  refuses `file_tracked` and is unchanged, also where the project is no
+  repository and the file is in a clone below it; with a nested `.gitignore`
+  holding `!.env` and `file` in that folder, `store()` fails `gitignore_failed` and
   leaves both files as they were; with a `git` that fails, `git_failed` and no
   file. *Breaks when:* the write runs before the second `check-ignore`, or a git
   failure reads as "no repository".
-- **INV-3** — A write stays inside the project and in a `.env` file. *Test:*
-  `test_env_secret.cpp` and `test_secret_requests.cpp`: `../.env`, an absolute
-  path elsewhere and a folder link leading out refuse `bad_path`; `.env` as a
-  symbolic link refuses `file_unusable`, its target unchanged; `src/main.cpp`,
-  `.env.example` and `.env.local.sample` refuse `bad_args`. *Breaks when:* the
+- **INV-3** — Every write stays inside the project, and the value goes only into
+  a `.env` file. *Test:* `../.env`, an absolute path elsewhere and a folder
+  link leading out refuse `bad_path` in `test_env_secret.cpp` and in
+  `test_secret_requests.cpp`, where they start no program, nor do `src/main.cpp`,
+  `.env.example` and `.env.local.sample`, which refuse `bad_args`.
+  `test_env_secret.cpp`: `.env` as a symbolic link refuses `file_unusable`, and
+  `.gitignore` as one `gitignore_failed`, each target unchanged. *Breaks when:* the
   save follows a link, or the name rule tests a prefix only.
 - **INV-4** — Storing changes only the name's own lines. *Test:*
   `test_env_secret.cpp`: a file with comments, CRLF line ends, `OTHER=1`, two
@@ -203,10 +213,13 @@ with a stand-in program). Each uses a temporary project.
   *Test:* `test_env_secret.cpp`: under umask 0022 the new file is 0600, and an
   existing 0640 file stays 0640. The mode being set before the write is read from
   `store()`'s source. *Breaks when:* `QSaveFile`'s default mode is left in place.
-- **INV-7** — The window never takes the keyboard by itself and never saves
-  unasked. *Test:* `test_secret_box.cpp`: `Qt::WA_ShowWithoutActivating` is set;
+- **INV-7** — Text typed before the user picks the field never reaches it, and the
+  window never saves unasked. *Test:* `test_secret_box.cpp`:
+  `Qt::WA_ShowWithoutActivating` is set; with the window active, letters and
+  Enter sent as soon as it opens leave the field empty and save nothing;
   closing, Escape and end of standard input write nothing; *Save* is off for an
-  empty value. *Breaks when:* the window calls `activateWindow()`.
+  empty value. *Breaks when:* the field has the opening focus, or
+  *Save* is the default button.
 - **INV-8** — What Claude supplies is shown as text. *Test:*
   `test_secret_box.cpp`: a reason of `<b>x</b>` with a line break and a
   right-to-left override shows its tags, on one line, without the override.
@@ -216,7 +229,8 @@ with a stand-in program). Each uses a temporary project.
   program and both get its answer; a slow one gives `waiting`, and the next same
   call gets the answer, the one after opens a new window; a program that is
   missing, dies, or prints something else gives `prompt_unavailable`; a fourth
-  window gives `too_many_open`. *Breaks when:* the wait's timer is not stopped
+  window gives `too_many_open`; closing the windows answers the calls still
+  waiting. *Breaks when:* the wait's timer is not stopped
   by the answer, or an answer is kept after it was given.
 
 **Trust boundary.** The caller is not trusted: a page or file Claude has read can
@@ -246,10 +260,10 @@ terminal.
   `prompt_unavailable`, whose hint says to ask the user to edit the file.
 - **The desktop puts the window behind others**: the call waits, and the chat
   shows it running. After five minutes the reply is `waiting`.
-- **`ants-mcpd` ends while the window is open** (`/mcp`, the session closing): the
-  window closes and nothing is saved.
+- **The client or `ants-mcpd` goes away while the window is open** (`/mcp`, the
+  session closing): the window closes and nothing is saved.
 - **The machine stops during the write**: the old file stays whole. A temporary
-  file beside it, mode 0600, can hold the value; git does not ignore it.
+  file beside it can hold the value; git does not ignore it.
 - **The user edits the file in an editor at the same moment**: the last writer
   wins, as with any two editors.
 
@@ -288,7 +302,7 @@ terminal.
 | INV-4 | `test_env_secret.cpp` |
 | INV-5 | `test_env_secret.cpp` |
 | INV-6 | Partial: `test_env_secret.cpp` checks the final mode; the order is read from the source |
-| INV-7 | Partial: `test_secret_box.cpp` checks the attribute, not what a desktop does with it |
+| INV-7 | `test_secret_box.cpp`; how a desktop places the window is § 4's check by hand |
 | INV-8 | `test_secret_box.cpp` |
 | INV-9 | `test_secret_requests.cpp` |
 | `ants-mcpd` links no GUI library | `tests/features/standalone_mcp_server/` (ANTS-4932 INV-1) |
