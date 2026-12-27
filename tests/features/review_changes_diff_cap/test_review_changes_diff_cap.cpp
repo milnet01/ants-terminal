@@ -652,6 +652,7 @@ TEST(ReviewChangesDiffCap, Ants7956ClosingGivesTheMemoryBack) {
     GTEST_SKIP() << "only glibc has malloc_trim";
 #endif
     if (!gitOnPath()) GTEST_SKIP() << "git not in PATH";
+    ants_test::stopHeapFill();   // ANTS-6915 — over 60 s with it on openSUSE
     QTemporaryDir tmp;
     ASSERT_TRUE(makeBigDiff(tmp, 2));
 #ifdef __GLIBC__

@@ -491,7 +491,11 @@ TEST(AuditRunCompileCommandsValidation, Inv17ResponseFileContentsAreChecked) {
         << reason.toStdString();
     ASSERT_TRUE(writeFile(root, "build/flags.rsp", "-include /outside/secret\n"));
     EXPECT_FALSE(AuditRunner::internal::validateCompileCommands(root, &reason));
-    ASSERT_TRUE(writeDb(root, R"("@/etc/hostname")"));
+    // A file outside the project. It has to exist: a missing one is read by nobody.
+    QTemporaryDir outside;
+    ASSERT_TRUE(outside.isValid());
+    ASSERT_TRUE(writeFile(outside.path(), "flags.rsp", "-DX=1\n"));
+    ASSERT_TRUE(writeDb(root, "\"@" + outside.filePath("flags.rsp").toUtf8() + '"'));
     EXPECT_FALSE(AuditRunner::internal::validateCompileCommands(root, &reason));
 }
 

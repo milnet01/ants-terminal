@@ -7,6 +7,8 @@ export PYTHONDONTWRITEBYTECODE=1
 
 TOOLS="$(cd "$(dirname "$0")/../../.." && pwd)/tools"
 command -v python3 >/dev/null 2>&1 || { echo "SKIP: python3 not available"; exit 77; }
+# openSUSE's base Python leaves sqlite3 out.
+python3 -c 'import sqlite3' 2>/dev/null || { echo "SKIP: python3 has no sqlite3 module"; exit 77; }
 
 failures=0
 check() {

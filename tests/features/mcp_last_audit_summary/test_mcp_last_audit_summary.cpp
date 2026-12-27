@@ -25,6 +25,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QStandardPaths>
 
 #ifndef SRC_AUDITENGINE_H_PATH
@@ -571,17 +572,27 @@ TEST(Ants1576, HelperDeclaredInEngine) {
     EXPECT_EQ(0, expect_failures());
 }
 
-TEST(Ants1576, HelperPopulatesAgainstOwnRoot) {
+TEST(Ants1576, HelperPopulatesInARepository) {
     expect_reset();
-    // INV-2 — calling against the Ants repo itself should yield a
-    // non-empty array with a 40-hex revisionId. ANTS_SOURCE_DIR is
-    // wired by CMakeLists.txt for this bundle.
-    const QString root = QString::fromUtf8(ANTS_SOURCE_DIR);
-    const QJsonArray vcp = AuditEngine::buildVcsProvenanceBlock(root);
-    // Skip only without git: an empty result with git present is the failure.
+    // INV-2 — a repository yields a non-empty array with a 40-hex
+    // revisionId. The test makes its own: a distribution builds from a
+    // source archive, which has no .git.
     if (QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty()) {
         GTEST_SKIP() << "no git in PATH";
     }
+    QTemporaryDir repo;
+    ASSERT_TRUE(repo.isValid());
+    for (const QStringList &args :
+         {QStringList{"init", "-q"},
+          QStringList{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+                      "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "one"}}) {
+        QProcess git;
+        git.setWorkingDirectory(repo.path());
+        git.start(QStringLiteral("git"), args);
+        ASSERT_TRUE(git.waitForFinished() && git.exitCode() == 0)
+            << git.readAllStandardError().constData();
+    }
+    const QJsonArray vcp = AuditEngine::buildVcsProvenanceBlock(repo.path());
     ASSERT_EQ(1, vcp.size());
     const QJsonObject vcs = vcp.first().toObject();
     const QString head = vcs.value(QStringLiteral("revisionId")).toString();

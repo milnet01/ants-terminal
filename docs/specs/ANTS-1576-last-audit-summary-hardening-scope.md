@@ -263,10 +263,10 @@ the actual contract.
   const QString &)` is declared in `auditengine.h` and defined in
   `auditengine.cpp`. Source-grep guard on both files.
 - **INV-2** (helper behaviour — populated). When invoked against
-  the Ants repo's own root, the returned `QJsonArray` has size 1
+  a git repository, the returned `QJsonArray` has size 1
   and the first object carries non-empty `revisionId`. Asserted
-  by a runtime test that calls `buildVcsProvenanceBlock(<cmake-
-  source-dir>)` directly.
+  by a runtime test on a repository of its own, since a package
+  build has no `.git`.
 - **INV-3** (helper behaviour — empty on non-git). When invoked
   against a non-git tempdir, the helper returns an empty array
   (`size() == 0`). Asserted by a runtime test that creates a
@@ -328,8 +328,8 @@ Extend `tests/features/mcp_last_audit_summary/`:
   as the no-provenance baseline; renamed nothing.)
 - New runtime test cases (in the existing
   `test_mcp_last_audit_summary.cpp`):
-  - `Ants1576.HelperPopulatesAgainstOwnRoot` (INV-2) — calls
-    `AuditEngine::buildVcsProvenanceBlock(ANTS_SOURCE_DIR)`,
+  - `Ants1576.HelperPopulatesInARepository` (INV-2) — calls
+    `AuditEngine::buildVcsProvenanceBlock` on a new repository,
     asserts size 1, `revisionId` matches `/^[0-9a-f]{40}$/`.
   - `Ants1576.HelperEmptyOnNonGit` (INV-3) — `QTemporaryDir`,
     calls helper, asserts `.size() == 0`.
