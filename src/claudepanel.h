@@ -1,11 +1,16 @@
-// ANTS-7218, ANTS-7219 — the Claude panel: beside the tabs, pages about the
-// current tab's Claude.
+// ANTS-7218 to ANTS-7220 — the Claude panel: beside the tabs, pages about the
+// current tab's Claude, and one about all the tabs.
 
 #pragma once
 
 #include <QTimer>
 #include <QWidget>
 
+#include <utility>
+
+#include "futurecallback.h"
+
+class QLabel;
 class QTabWidget;
 
 class ClaudePanelPage : public QWidget {
@@ -15,6 +20,34 @@ public:
     // The panel's palette reaches the page's labels. A page with a scroll area
     // or a list overrides this and calls sidepanel::setColours for it.
     virtual void setThemeColors(const QColor & /*background*/, const QColor & /*text*/) {}
+
+protected:
+    // A bold line for the top of the page, which wraps.
+    QLabel *newHeading();
+
+    // For refresh() of a page that reads files: runs `read` on a worker, then
+    // `show` with its result. Called again before that ends, it drops the
+    // result, which can be another tab's by then, and refreshes once more. So
+    // what `read` uses has one worker at a time; it can outlive the page.
+    template <typename Read, typename Show>
+    void readThenShow(Read read, Show show) {
+        if (m_reading) {
+            m_askAgain = true;
+            return;
+        }
+        m_reading = true;
+        m_askAgain = false;
+        onFutureFinished(runOnGlobalPool(std::move(read)), this,
+                         [this, show = std::move(show)](const auto &done) {
+            m_reading = false;
+            if (m_askAgain) refresh();
+            else show(done.result());
+        });
+    }
+
+private:
+    bool m_reading = false;
+    bool m_askAgain = false;
 };
 
 class ClaudePanel : public QWidget {

@@ -132,7 +132,7 @@ TEST(ClaudePanel, Inv4ManyAgentsTakeALineEach) {
     QString transcript;
     ClaudeAgentsPage panel([&] { return ClaudeAgentsPage::Chat{transcript, tasks}; });
     const auto labels = [&] {
-        return panel.findChild<QWidget *>(QStringLiteral("claudePanelAgents"))->findChildren<QLabel *>();
+        return panel.findChild<QWidget *>(QStringLiteral("claudeCards"))->findChildren<QLabel *>();
     };
     const auto *heading = panel.findChild<QLabel *>(QStringLiteral("claudePanelHeading"));
     // The heading a refresh ends on: a worker reads, then the panel shows it.
@@ -160,7 +160,7 @@ TEST(ClaudePanel, Inv4ManyAgentsTakeALineEach) {
     ASSERT_TRUE(refreshed(QStringLiteral("Helper agents running: 7")));
     ASSERT_EQ(labels().size(), 7);
     EXPECT_FALSE(labels().at(0)->text().contains(QLatin1Char('\n')));
-    EXPECT_NE(labels().at(0)->objectName(), QStringLiteral("claudeAgentCard"))
+    EXPECT_NE(labels().at(0)->objectName(), QStringLiteral("claudeCard"))
         << "a card's border and padding cut off a one-line row";
     EXPECT_TRUE(labels().at(0)->toolTip().contains(QString(200, QLatin1Char('x'))));
 
@@ -183,7 +183,7 @@ TEST(ClaudePanel, Inv4ACardIsTallEnoughForItsText) {
     panel.setFontPointSize(11);
     panel.resize(200, 600);
     panel.show();
-    const QWidget *content = panel.findChild<QWidget *>(QStringLiteral("claudePanelAgents"));
+    const QWidget *content = panel.findChild<QWidget *>(QStringLiteral("claudeCards"));
     QElapsedTimer waited;
     waited.start();
     while (!content->findChild<QLabel *>() && waited.elapsed() < 30000)
@@ -259,7 +259,7 @@ TEST(ClaudePanel, Inv7SettingsRoundTripAndReachTheWindow) {
         {"void MainWindow::reapplyConfig(", "applyClaudePanelConfig();"},
         {"void MainWindow::arrangeSidePanels(", "{m_claudePanel, true, m_config.claudePanelWidth()}"},
         {"void MainWindow::saveSidePanelWidths(", "m_config.setClaudePanelWidth(widthOf(m_claudePanel))"},
-        {"void MainWindow::applyClaudePanelConfig(", "&QTabWidget::currentChanged, m_claudePanel"},
+        {"void MainWindow::makeClaudePanel(", "&QTabWidget::currentChanged, m_claudePanel"},
     };
     for (const auto &w : wiring)
         EXPECT_NE(ants_test::slurpFunctionBody(window, w.function).find(w.text), std::string::npos)

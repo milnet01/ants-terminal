@@ -1,8 +1,10 @@
 # The Claude panel and its Agents page
 
 ANTS-7218. View → Claude Panel opens a panel at the right of the tabs, off
-until switched on. It holds pages about the current tab's Claude; the Drawings
-page has its own contract, `tests/features/claude_drawings/spec.md`.
+until switched on. It holds pages about the current tab's Claude, and one about
+all the window's tabs. The Drawings and Waiting pages have their own contracts,
+`tests/features/claude_drawings/spec.md` and
+`tests/features/claude_waiting/spec.md`.
 
 The Agents page shows one card for each helper agent that Claude is running in
 the background: what the agent was started to do, its type and model, how long

@@ -110,6 +110,9 @@ a running total of what the tools have saved you this session.
 - **Look back at its drawings** — while the panel is on, its Drawings page keeps
   the diagrams Claude draws in the tab until you close it. This needs a plugin
   that draws Claude's diagrams as pictures, such as cc-intelligent-ui.
+- **See who is waiting for you** — the panel's Waiting page lists every tab
+  in the window whose Claude is waiting on you, and what for. Click one to go
+  there.
 - **See what it was allowed to do** — right-click a tab and choose Claude
   Permission History for every permission Claude asked for, and the answer.
 - **Start each session up to date** — a session you start in an Ants tab is

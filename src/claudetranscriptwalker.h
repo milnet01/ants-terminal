@@ -3,11 +3,14 @@
 
 #pragma once
 
+#include <algorithm>
+
 #include <QByteArray>
 #include <QDateTime>
 #include <QFile>
 #include <QHash>
 #include <QIODevice>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QList>
@@ -150,6 +153,34 @@ inline bool skipRestOfLine(QFile &file) {
         if (chunk.isEmpty()) return false;
     }
     return false;
+}
+
+// Whether a `user` record is a message to Claude rather than a tool's result.
+inline bool isPrompt(const QJsonObject &record) {
+    if (record.value(QStringLiteral("isMeta")).toBool()) return false;
+    const QJsonValue content =
+        record.value(QStringLiteral("message")).toObject().value(QStringLiteral("content"));
+    if (content.isString()) return true;
+    const QJsonArray blocks = content.toArray();
+    return std::any_of(blocks.cbegin(), blocks.cend(), [](const QJsonValue &b) {
+        return b.toObject().value(QStringLiteral("type")).toString() == QLatin1String("text");
+    }) && std::none_of(blocks.cbegin(), blocks.cend(), [](const QJsonValue &b) {
+        return b.toObject().value(QStringLiteral("type")).toString() == QLatin1String("tool_result");
+    });
+}
+
+// A cursor at the first whole line of the file's last `bytes`, for a caller that
+// needs only the newest events. Unprimed, so a walk from it reads all it may,
+// when the file is no longer than that.
+inline Cursor cursorNearEnd(const QString &path, qint64 bytes) {
+    QFile file(path);
+    if (path.isEmpty() || !file.open(QIODevice::ReadOnly) || file.size() <= bytes
+        || !file.seek(file.size() - bytes) || !skipRestOfLine(file))
+        return {};
+    Cursor cur;
+    cur.offset = file.pos();
+    cur.primed = true;
+    return cur;
 }
 
 template <typename Handler>

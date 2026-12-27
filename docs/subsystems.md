@@ -418,8 +418,9 @@ Listed only where behavior isn't obvious from the name.
   `.git` entry names (worktrees included) and its branch, read without
   running git. The branch chip, the visibility badge and `rcGitDirOf`
   share it (ANTS-6187).
-- `repobadge` (header only) — the one GitHub query behind the visibility badge
-  and the open pull request and issue counts, and the counts' text (ANTS-6295).
+- `repobadge` (header only) — the one GitHub query behind the visibility badge,
+  the open pull request and issue counts and the branch's latest checks, and the
+  text of the last two (ANTS-6295, ANTS-7221).
 - `utf8cut` (header only) — cuts UTF-8 bytes to a byte budget on a character
   boundary. A new byte-budget clip calls it rather than adding a copy
   (ANTS-6269, ANTS-6592).
@@ -720,8 +721,12 @@ Listed only where behavior isn't obvious from the name.
 - `claudedrawings` — the diagrams Claude drew in each terminal, picked out of
   the pictures it was sent by what the chat says. `claudedrawingspage` shows
   them (ANTS-7219).
-- `claudepanel` — the panel beside the tabs that holds those two pages. The
-  panel and its pages are in `ants_chrome_lib`.
+- `claudewaits` — what each chat is waiting on the user for: a prompt, or the
+  question that ends its last reply. `claudewaitingpage` lists the tabs
+  (ANTS-7220).
+- `claudepanel` — the panel beside the tabs that holds those pages.
+  `claudecardlist` is the list of cards two of them use. The panel, its pages
+  and the list are in `ants_chrome_lib`.
 - `claudepermissions` — every permission check a chat and its helper agents
   record, read off the GUI thread when `claudepermissionsdialog` opens
   (ANTS-7215).

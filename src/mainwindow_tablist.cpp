@@ -1,19 +1,23 @@
 // ANTS-1677 mainwindow piece 8/9 — the side panels
-// ANTS-7218, ANTS-7219 — the Claude panel. Contracts:
-// tests/features/claude_panel/spec.md, tests/features/claude_drawings/spec.md.
+// ANTS-7218 to ANTS-7220 — the Claude panel. Contracts: spec.md in
+// tests/features/claude_panel, claude_drawings and claude_waiting.
 // ANTS-5645 — the side tab list panel: a list of every open tab by its
 // full name, beside the tab widget. Contract:
 // tests/features/tab_list_panel/spec.md. Reload: applyTabListPanelConfig()
 // runs from both config-reload paths, so no setting needs a relaunch.
 
 #include "mainwindow.h"
+#include "mainwindow_internal.h"
 
 #include "claudebgtasks.h"
 #include "claudeagentspage.h"
 #include "claudedrawings.h"
 #include "claudedrawingspage.h"
 #include "claudepanel.h"
+#include "claudestateresolver.h"
 #include "claudestatuswidgets.h"
+#include "claudetabtracker.h"
+#include "claudewaitingpage.h"
 #include "coloredtabbar.h"
 #include "sidepanel.h"
 #include "tablistpanel.h"
@@ -26,6 +30,8 @@
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QTimer>
+
+using namespace mainwindowdetail;
 
 // ANTS-5659 — the one place the tab bar is shown or hidden: one tab needs
 // no bar, and the side list can stand in for it. Every site that changes
@@ -125,34 +131,62 @@ void MainWindow::saveSidePanelWidths() {
         m_config.setClaudePanelWidth(widthOf(m_claudePanel));
 }
 
+QList<ClaudeIdleTab> MainWindow::idleClaudeTabs() const {
+    QList<ClaudeIdleTab> tabs;
+    const QList<TerminalWidget *> terminals = liveTerminals();
+    for (TerminalWidget *t : terminals) {
+        QWidget *page = tabPageOf(m_tabWidget, t);
+        const claudestate::Resolved claude = claudestate::forPid(m_claudeTabTracker, t->shellPid());
+        const claudestate::Display shown = claudestate::display(claude);
+        if (!page || shown == claudestate::Display::Hidden) continue;
+        const bool prompting = shown == claudestate::Display::AwaitingInput || t->claudeQuestionActive();
+        if (!prompting && claude.base != ClaudeState::Idle) continue;
+        tabs.append({t, m_tabFullTitles.value(page, m_tabWidget->tabText(m_tabWidget->indexOf(page))),
+                     {m_claudeTabTracker->transcriptPath(t->shellPid()), prompting,
+                      m_claudeTabTracker->shellState(t->shellPid()).awaitingRule}});
+    }
+    return tabs;
+}
+
+void MainWindow::makeClaudePanel() {
+    m_claudePanel = new ClaudePanel(m_tabSplitter);
+    m_claudePanel->addPage(new ClaudeAgentsPage([this]() -> ClaudeAgentsPage::Chat {
+        ClaudeBgTaskTracker *tracker = m_claudeStatusBarController
+            ? m_claudeStatusBarController->bgTasksTracker() : nullptr;
+        if (!tracker) return {};
+        // The status timer polls it too, but rests while Ants is not the
+        // active window, when this panel can still be in view.
+        tracker->poll();
+        return {tracker->transcriptPath(), tracker->tasks()};
+    }), tr("Agents"));
+    m_claudeDrawings = new ClaudeDrawings([this](QObject *terminal) {
+        return m_claudeStatusBarController ? m_claudeStatusBarController->sessionPathOf(
+                                                 qobject_cast<TerminalWidget *>(terminal))
+                                           : QString();
+    }, this);
+    m_claudePanel->addPage(new ClaudeDrawingsPage(m_claudeDrawings, [this] { return focusedTerminal(); }),
+                           tr("Drawings"));
+    auto *waiting = new ClaudeWaitingPage([this] { return idleClaudeTabs(); });
+    m_claudePanel->addPage(waiting, tr("Waiting"));
+    connect(waiting, &ClaudeWaitingPage::chosen, this, [this](QObject *terminal) {
+        auto *t = qobject_cast<TerminalWidget *>(terminal);
+        if (QWidget *page = tabPageOf(m_tabWidget, t)) {
+            m_tabWidget->setCurrentWidget(page);
+            t->setFocus();
+        }
+    });
+    m_tabSplitter->addWidget(m_claudePanel);
+    if (m_chromeBg.isValid()) m_claudePanel->setThemeColors(m_chromeBg, m_chromeText);
+    // Queued: the status bar follows the tab change first.
+    connect(m_tabWidget, &QTabWidget::currentChanged, m_claudePanel,
+            [panel = m_claudePanel](int) { if (panel->isVisible()) panel->refresh(); },
+            Qt::QueuedConnection);
+}
+
 void MainWindow::applyClaudePanelConfig() {
     if (!m_tabSplitter) return;
     const bool show = m_config.claudePanel();
-    if (show && !m_claudePanel) {
-        m_claudePanel = new ClaudePanel(m_tabSplitter);
-        m_claudePanel->addPage(new ClaudeAgentsPage([this]() -> ClaudeAgentsPage::Chat {
-            ClaudeBgTaskTracker *tracker = m_claudeStatusBarController
-                ? m_claudeStatusBarController->bgTasksTracker() : nullptr;
-            if (!tracker) return {};
-            // The status timer polls it too, but rests while Ants is not the
-            // active window, when this panel can still be in view.
-            tracker->poll();
-            return {tracker->transcriptPath(), tracker->tasks()};
-        }), tr("Agents"));
-        m_claudeDrawings = new ClaudeDrawings([this](QObject *terminal) {
-            return m_claudeStatusBarController ? m_claudeStatusBarController->sessionPathOf(
-                                                     qobject_cast<TerminalWidget *>(terminal))
-                                               : QString();
-        }, this);
-        m_claudePanel->addPage(new ClaudeDrawingsPage(m_claudeDrawings, [this] { return focusedTerminal(); }),
-                               tr("Drawings"));
-        m_tabSplitter->addWidget(m_claudePanel);
-        if (m_chromeBg.isValid()) m_claudePanel->setThemeColors(m_chromeBg, m_chromeText);
-        // Queued: the status bar follows the tab change first.
-        connect(m_tabWidget, &QTabWidget::currentChanged, m_claudePanel,
-                [panel = m_claudePanel](int) { if (panel->isVisible()) panel->refresh(); },
-                Qt::QueuedConnection);
-    }
+    if (show && !m_claudePanel) makeClaudePanel();
     if (m_claudePanel) {
         m_claudeDrawings->setCollecting(show);
         m_claudePanel->setVisible(show);

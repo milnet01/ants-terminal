@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **One list shows every tab in the window whose Claude is waiting for you** (ANTS-7220)
+  The Claude panel's Waiting page shows each one's question, or the kind of permission it asks for, and how long it has waited. Click it to go to that tab. A reply that ends on a question counts too.
+
 - **The Claude panel keeps the diagrams Claude draws in a tab** (ANTS-7219)
   Its Drawings page shows them one at a time, with buttons for the older one, the newer one and the full size. It needs something that draws Claude's diagrams as pictures, such as the cc-intelligent-ui plugin, and keeps the ones drawn while the panel is on until the tab closes.
 

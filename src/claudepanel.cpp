@@ -1,9 +1,21 @@
 #include "claudepanel.h"
 
+#include <QLabel>
 #include <QPalette>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
+
+QLabel *ClaudePanelPage::newHeading() {
+    auto *heading = new QLabel(tr("Reading…"), this);   // until the first read ends
+    heading->setObjectName(QStringLiteral("claudePanelHeading"));
+    heading->setContentsMargins(8, 6, 8, 2);
+    heading->setWordWrap(true);
+    QFont bold;
+    bold.setBold(true);   // the size still comes from the panel
+    heading->setFont(bold);
+    return heading;
+}
 
 ClaudePanel::ClaudePanel(QWidget *parent) : QWidget(parent) {
     setObjectName(QStringLiteral("claudePanel"));

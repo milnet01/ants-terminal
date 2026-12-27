@@ -9,9 +9,8 @@
 #include "claudeagentcards.h"
 #include "claudepanel.h"
 
+class ClaudeCardList;
 class QLabel;
-class QScrollArea;
-class QVBoxLayout;
 
 class ClaudeAgentsPage : public ClaudePanelPage {
     Q_OBJECT
@@ -31,13 +30,7 @@ private:
     void showCards(const QString &transcript, const QList<ClaudeAgentCard> &cards);
 
     std::function<Chat()> m_chat;
-    // Used by one worker at a time, which can outlive the panel.
     std::shared_ptr<ClaudeAgentReader> m_reader = std::make_shared<ClaudeAgentReader>();
-    bool m_reading = false;
-    bool m_askAgain = false;   // refresh() was called while a worker read
     QLabel *m_heading = nullptr;
-    QScrollArea *m_scroll = nullptr;
-    QVBoxLayout *m_layout = nullptr;   // the labels, then a stretch
-    QList<QLabel *> m_labels;          // one per agent
-    bool m_asCards = true;             // else a line each
+    ClaudeCardList *m_list = nullptr;
 };

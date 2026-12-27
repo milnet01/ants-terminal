@@ -32,20 +32,6 @@ qint64 requestedLifetime(const QJsonObject &record) {
                ? kOneHourMs : kFiveMinutesMs;
 }
 
-// Whether a `user` record is a message to Claude rather than a tool's result.
-bool isPrompt(const QJsonObject &record) {
-    if (record.value(QStringLiteral("isMeta")).toBool()) return false;
-    const QJsonValue content =
-        record.value(QStringLiteral("message")).toObject().value(QStringLiteral("content"));
-    if (content.isString()) return true;
-    const QJsonArray blocks = content.toArray();
-    return std::any_of(blocks.cbegin(), blocks.cend(), [](const QJsonValue &b) {
-        return b.toObject().value(QStringLiteral("type")).toString() == QLatin1String("text");
-    }) && std::none_of(blocks.cbegin(), blocks.cend(), [](const QJsonValue &b) {
-        return b.toObject().value(QStringLiteral("type")).toString() == QLatin1String("tool_result");
-    });
-}
-
 // Note on `last`, the request that made the call, what a tool's result says.
 void foldToolResult(ClaudeRequest &last, const QJsonObject &record) {
     for (const QJsonValue &b : record.value(QStringLiteral("message")).toObject()
@@ -156,7 +142,7 @@ void ClaudeRequestTracker::foldEvent(ClaudeRequestAccum &acc, const QJsonObject 
     if (type == QLatin1String("user")) {
         if (acc.requests.isEmpty()) return;
         // An interrupted turn has no turn_duration, so the next prompt ends it.
-        if (isPrompt(ev)) acc.turn = acc.requests.constLast().turn + 1;
+        if (ClaudeTranscript::isPrompt(ev)) acc.turn = acc.requests.constLast().turn + 1;
         else foldToolResult(acc.requests.last(), ev);
         return;
     }

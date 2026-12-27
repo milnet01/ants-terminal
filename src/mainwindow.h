@@ -50,6 +50,7 @@ class ClaudeStatusBarController;
 class ColoredTabBar;
 class ColoredTabWidget;
 class ClaudeDrawings;
+struct ClaudeIdleTab;
 class ClaudePanel;
 class TabListPanel;
 class QSplitter;
@@ -447,6 +448,8 @@ private:
     void applyTabListPanelConfig();
     // ANTS-7218 — the Claude panel, shown or hidden as the config says.
     void applyClaudePanelConfig();
+    void makeClaudePanel();
+    QList<ClaudeIdleTab> idleClaudeTabs() const;   // ANTS-7220
     // Every side panel that shows, at its side and width; and those widths
     // back to the config after a drag.
     void arrangeSidePanels();
