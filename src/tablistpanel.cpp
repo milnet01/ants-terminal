@@ -1,5 +1,6 @@
 #include "tablistpanel.h"
 #include "naturalorder.h"
+#include "sidepanel.h"
 #include "themes.h"
 
 #include <QMouseEvent>
@@ -7,7 +8,6 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QScrollBar>
-#include <QSplitter>
 #include <QStyledItemDelegate>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
@@ -173,19 +173,6 @@ QRect TabListPanel::closeButtonRect(const QRect &row) {
     return QRect(row.right() - pad - side + 1, row.top() + (row.height() - side) / 2, side, side);
 }
 
-void TabListPanel::placeInSplitter(QSplitter *splitter, QWidget *panel, bool right, int width) {
-    // insertWidget moves a widget the splitter already holds.
-    splitter->insertWidget(right ? splitter->count() - 1 : 0, panel);
-    const int at = splitter->indexOf(panel);
-    QList<int> sizes;
-    const int rest = qMax(1, (splitter->width() - width) / qMax(1, splitter->count() - 1));
-    for (int i = 0; i < splitter->count(); ++i) {
-        splitter->setStretchFactor(i, i == at ? 0 : 1);
-        sizes << (i == at ? width : rest);
-    }
-    splitter->setSizes(sizes);
-}
-
 QTreeWidgetItem *TabListPanel::closeMarkAt(const QPoint &pos) const {
     QTreeWidgetItem *item = m_tree->itemAt(pos);
     if (!item || !item->data(0, kGlyphRole).isValid()) return nullptr;  // a header
@@ -303,15 +290,7 @@ TabListPanel::SortMode TabListPanel::sortModeFromKey(const QString &key) {
 }
 
 void TabListPanel::setThemeColors(const QColor &background, const QColor &text) {
-    QPalette pal = m_tree->palette();
-    for (auto role : {QPalette::Base, QPalette::Window, QPalette::AlternateBase})
-        pal.setColor(role, background);
-    pal.setColor(QPalette::Text, text);
-    pal.setColor(QPalette::WindowText, text);
-    m_tree->setPalette(pal);
-    m_tree->viewport()->setAutoFillBackground(true);
-    setPalette(pal);
-    setAutoFillBackground(true);
+    sidepanel::setColours(this, m_tree, background, text);
     static_cast<TabRowDelegate *>(m_tree->itemDelegate())->setBackground(background);
     m_tree->viewport()->update();
 }

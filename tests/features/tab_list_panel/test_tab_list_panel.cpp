@@ -3,6 +3,7 @@
 // XDG_CONFIG_HOME; INV-7 and the setTabLabel half of INV-1 read the
 // MainWindow sources (a MainWindow cannot be built headless here).
 
+#include "sidepanel.h"
 #include "tablistpanel.h"
 #include "config.h"
 
@@ -274,7 +275,7 @@ TEST(TabListPanel, Inv14PanelSitsLeftOrRight) {
     QCoreApplication::processEvents();
 
     for (bool right : {true, false, true}) {
-        TabListPanel::placeInSplitter(&splitter, panel, right, 300);
+        sidepanel::arrange(&splitter, terminal, {{panel, right, 300}});
         QCoreApplication::processEvents();
         ASSERT_EQ(splitter.count(), 2);
         const int at = splitter.indexOf(panel);
@@ -293,14 +294,16 @@ TEST(TabListPanel, Inv14PanelSitsLeftOrRight) {
 TEST(TabListPanel, Inv14MainWindowPlacesThePanelFromConfig) {
     const std::string src = ants_test::slurpMainWindow();
     ASSERT_FALSE(src.empty());
-    const std::string apply =
-        ants_test::slurpFunctionBody(src, "void MainWindow::applyTabListPanelConfig(");
-    ASSERT_FALSE(apply.empty());
-    EXPECT_NE(apply.find("placeInSplitter("), std::string::npos);
-    EXPECT_NE(apply.find("tabListPanelOnRight()"), std::string::npos)
+    EXPECT_NE(ants_test::slurpFunctionBody(src, "void MainWindow::applyTabListPanelConfig(")
+                  .find("arrangeSidePanels();"), std::string::npos);
+    const std::string arrange =
+        ants_test::slurpFunctionBody(src, "void MainWindow::arrangeSidePanels(");
+    EXPECT_NE(arrange.find("sidepanel::arrange("), std::string::npos);
+    EXPECT_NE(arrange.find("tabListPanelOnRight()"), std::string::npos)
         << "the side setting does not reach the splitter";
-    EXPECT_EQ(apply.find("sizes().value(0)"), std::string::npos)
-        << "the saved width assumes the panel is on the left";
+    EXPECT_NE(ants_test::slurpFunctionBody(src, "void MainWindow::saveSidePanelWidths(")
+                  .find("indexOf(panel)"), std::string::npos)
+        << "the saved width is not read from the panel's own slot";
 
     // The View menu's side and sort actions store the key and apply it.
     EXPECT_TRUE(std::regex_search(

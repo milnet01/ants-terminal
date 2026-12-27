@@ -1742,6 +1742,24 @@ void Config::setTabListPanelSort(const QString &key) {
     save();
 }
 
+bool Config::claudePanel() const {
+    return m_data.value("claude_panel").toBool(false);
+}
+
+void Config::setClaudePanel(bool shown) {
+    if (!storeIfChanged("claude_panel", shown)) return;
+    save();
+}
+
+int Config::claudePanelWidth() const {
+    return qBound(120, m_data.value("claude_panel_width").toInt(320), 1200);
+}
+
+void Config::setClaudePanelWidth(int px) {
+    if (!storeIfChanged("claude_panel_width", qBound(120, px, 1200))) return;
+    save();
+}
+
 QJsonObject Config::tabGroups() const {
     return m_data.value("tab_groups").toObject();
 }

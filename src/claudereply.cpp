@@ -4,16 +4,11 @@
 
 #include "claudecachereport.h"
 
+using claudecachereport::durationText;
+
 namespace {
 
 constexpr int kFilesNamed = 20;
-
-QString durationText(qint64 ms) {
-    const qint64 s = ms / 1000;
-    if (s < 60) return QObject::tr("%1s").arg(s);
-    if (s < 3600) return QObject::tr("%1m %2s").arg(s / 60).arg(s % 60);
-    return QObject::tr("%1h %2m").arg(s / 3600).arg(s % 3600 / 60);
-}
 
 QString costText(double usd) {
     return usd < 0.01 ? QStringLiteral("<$0.01") : QStringLiteral("$%1").arg(usd, 0, 'f', 2);
@@ -26,7 +21,8 @@ std::optional<ClaudeReply> ClaudeReply::newest(const QList<ClaudeRequest> &reque
     while (last >= 0 && requests.at(last).turnEndedMs == 0) --last;
     if (last < 0) return std::nullopt;
     ClaudeReply reply{.endedMs = requests.at(last).turnEndedMs,
-                      .tookMs = requests.at(last).turnMs, .costUsd = 0.0};
+                      .tookMs = requests.at(last).turnMs, .editedFiles = {},
+                      .costUsd = 0.0};
     // A notice from a background task counts as a prompt and starts a `turn`
     // of its own, but the time taken covers the whole stretch: so must the rest.
     const auto belongs = [&](const ClaudeRequest &r) {

@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **A side panel shows what each of Claude's helper agents is doing** (ANTS-7218)
+  Switch it on with View → Claude Panel. Each helper agent running in the background gets a card: its task, its type and model, how long it has run and what it is doing now. With more than six, each gets one line. It follows the tab you are looking at.
+
 - **A window lists every permission Claude asked for in a tab, and what happened to each** (ANTS-7215)
   Right-click a tab, or open Tools → Claude Code → Permission History. Each line gives the time, whether it was allowed or refused, the tool, the command or file, what decided it, and whether the main chat or a helper agent asked. Search it, or show only what was refused or what you were asked.
 

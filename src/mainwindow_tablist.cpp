@@ -1,4 +1,5 @@
-// ANTS-1677 mainwindow piece 8/9 — the side tab list panel
+// ANTS-1677 mainwindow piece 8/9 — the side panels
+// ANTS-7218 — the Claude panel. Contract: tests/features/claude_panel/spec.md.
 // ANTS-5645 — the side tab list panel: a list of every open tab by its
 // full name, beside the tab widget. Contract:
 // tests/features/tab_list_panel/spec.md. Reload: applyTabListPanelConfig()
@@ -6,7 +7,11 @@
 
 #include "mainwindow.h"
 
+#include "claudebgtasks.h"
+#include "claudepanel.h"
+#include "claudestatuswidgets.h"
 #include "coloredtabbar.h"
+#include "sidepanel.h"
 #include "tablistpanel.h"
 
 #include "commandpalette.h"
@@ -60,25 +65,11 @@ void MainWindow::applyTabListPanelConfig() {
         m_tabListRefreshTimer->setSingleShot(true);
         m_tabListRefreshTimer->setInterval(50);
         connect(m_tabListRefreshTimer, &QTimer::timeout, this, &MainWindow::refreshTabList);
-
-        // A drag fires splitterMoved per pixel; save once it settles.
-        auto *widthSave = new QTimer(this);
-        widthSave->setSingleShot(true);
-        widthSave->setInterval(500);
-        connect(widthSave, &QTimer::timeout, this, [this] {
-            if (m_tabListPanel && !m_tabListPanel->isHidden())
-                m_config.setTabListPanelWidth(
-                    m_tabSplitter->sizes().value(m_tabSplitter->indexOf(m_tabListPanel)));
-        });
-        connect(m_tabSplitter, &QSplitter::splitterMoved, widthSave,
-                [widthSave](int, int) { widthSave->start(); });
     }
     if (m_tabListPanel) {
         m_tabListPanel->setVisible(show);
         if (show) {
-            TabListPanel::placeInSplitter(m_tabSplitter, m_tabListPanel,
-                                          m_config.tabListPanelOnRight(),
-                                          m_config.tabListPanelWidth());
+            arrangeSidePanels();
             m_tabListPanel->setFontPointSize(m_config.fontSize());
             m_tabListPanel->setSortMode(
                 TabListPanel::sortModeFromKey(m_config.tabListPanelSort()));
@@ -108,6 +99,58 @@ void MainWindow::applyTabListPanelConfig() {
         }
     }
     refreshTabList();
+}
+
+void MainWindow::arrangeSidePanels() {
+    QList<sidepanel::Place> places;
+    if (m_tabListPanel && !m_tabListPanel->isHidden())
+        places.append({m_tabListPanel, m_config.tabListPanelOnRight(), m_config.tabListPanelWidth()});
+    if (m_claudePanel && !m_claudePanel->isHidden())
+        places.append({m_claudePanel, true, m_config.claudePanelWidth()});
+    sidepanel::arrange(m_tabSplitter, m_tabWidget, places);
+}
+
+void MainWindow::saveSidePanelWidths() {
+    const auto widthOf = [this](QWidget *panel) {
+        return m_tabSplitter->sizes().value(m_tabSplitter->indexOf(panel));
+    };
+    if (m_tabListPanel && !m_tabListPanel->isHidden())
+        m_config.setTabListPanelWidth(widthOf(m_tabListPanel));
+    if (m_claudePanel && !m_claudePanel->isHidden())
+        m_config.setClaudePanelWidth(widthOf(m_claudePanel));
+}
+
+void MainWindow::applyClaudePanelConfig() {
+    if (!m_tabSplitter) return;
+    const bool show = m_config.claudePanel();
+    if (show && !m_claudePanel) {
+        m_claudePanel = new ClaudePanel([this]() -> ClaudePanel::Chat {
+            ClaudeBgTaskTracker *tracker = m_claudeStatusBarController
+                ? m_claudeStatusBarController->bgTasksTracker() : nullptr;
+            if (!tracker) return {};
+            // The status timer polls it too, but rests while Ants is not the
+            // active window, when this panel can still be in view.
+            tracker->poll();
+            return {tracker->transcriptPath(), tracker->tasks()};
+        }, m_tabSplitter);
+        m_tabSplitter->addWidget(m_claudePanel);
+        if (m_chromeBg.isValid()) m_claudePanel->setThemeColors(m_chromeBg, m_chromeText);
+        // Queued: the status bar follows the tab change first.
+        connect(m_tabWidget, &QTabWidget::currentChanged, m_claudePanel,
+                [panel = m_claudePanel](int) { if (panel->isVisible()) panel->refresh(); },
+                Qt::QueuedConnection);
+    }
+    if (m_claudePanel) {
+        m_claudePanel->setVisible(show);
+        if (show) {
+            m_claudePanel->setFontPointSize(m_config.fontSize());
+            arrangeSidePanels();
+        }
+    }
+    if (m_claudePanelAction) {
+        const QSignalBlocker block(m_claudePanelAction);
+        m_claudePanelAction->setChecked(show);
+    }
 }
 
 void MainWindow::showTabSwitcher() {

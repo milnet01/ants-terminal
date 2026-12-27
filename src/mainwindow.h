@@ -49,6 +49,7 @@ class ClaudeBgTaskTracker;
 class ClaudeStatusBarController;
 class ColoredTabBar;
 class ColoredTabWidget;
+class ClaudePanel;
 class TabListPanel;
 class QSplitter;
 class QFrame;
@@ -443,6 +444,12 @@ private:
     void setTabLabel(int index, const QString &full);
     // ANTS-5645 — the side tab list panel: shown, hidden, refreshed.
     void applyTabListPanelConfig();
+    // ANTS-7218 — the Claude panel, shown or hidden as the config says.
+    void applyClaudePanelConfig();
+    // Every side panel that shows, at its side and width; and those widths
+    // back to the config after a drag.
+    void arrangeSidePanels();
+    void saveSidePanelWidths();
     // ANTS-5659 — show the tab bar only for two or more tabs, and not
     // while the side tab list is set to hide it.
     void updateTabBarVisibility();
@@ -835,6 +842,8 @@ private:
     QSplitter *m_tabSplitter = nullptr;
     QTimer *m_tabListRefreshTimer = nullptr;
     QAction *m_tabListPanelAction = nullptr;
+    ClaudePanel *m_claudePanel = nullptr;
+    QAction *m_claudePanelAction = nullptr;
     QAction *m_tabListHidesBarAction = nullptr;
     QAction *m_tabListRightAction = nullptr;  // ANTS-6743
     QActionGroup *m_tabListSortGroup = nullptr;  // ANTS-5656, data() = config key

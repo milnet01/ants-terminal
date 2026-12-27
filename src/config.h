@@ -592,6 +592,13 @@ public:
     QString tabListPanelSort() const;
     void setTabListPanelSort(const QString &key);
 
+    // ANTS-7218 — the Claude panel, on the right: shown or hidden, and its
+    // width in pixels.
+    bool claudePanel() const;
+    void setClaudePanel(bool shown);
+    int claudePanelWidth() const;
+    void setClaudePanelWidth(int px);
+
     // Tab groups (color labels)
     QJsonObject tabGroups() const;
     void setTabGroups(const QJsonObject &groups);

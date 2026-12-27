@@ -42,6 +42,13 @@ QString clockText(qint64 ms, qint64 nowMs) {
                : QLocale().toString(at, QLocale::ShortFormat);
 }
 
+QString durationText(qint64 ms) {
+    const qint64 s = ms / 1000;
+    if (s < 60) return QObject::tr("%1s").arg(s);
+    if (s < 3600) return QObject::tr("%1m %2s").arg(s / 60).arg(s % 60);
+    return QObject::tr("%1h %2m").arg(s / 3600).arg(s % 3600 / 60);
+}
+
 QString groupedCount(qint64 n) {
     QLocale c = QLocale::c();
     c.setNumberOptions(QLocale::DefaultNumberOptions);   // C omits separators

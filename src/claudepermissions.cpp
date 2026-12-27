@@ -11,6 +11,7 @@
 #include <algorithm>
 
 #include "claudehelperfiles.h"
+#include "claudetoolcall.h"
 #include "claudetranscriptwalker.h"
 
 namespace {
@@ -20,22 +21,6 @@ struct Call {
     QString tool;
     QString target;
 };
-
-QString oneLine(const QString &text) {
-    constexpr qsizetype kMaxChars = 300;
-    const QString line = text.left(4 * kMaxChars).simplified();
-    return line.size() > kMaxChars ? line.first(kMaxChars) + QStringLiteral("…") : line;
-}
-
-// What a call acts on: the first of these its input has, else the whole input.
-QString targetOf(const QJsonObject &input) {
-    for (const char *key : {"command", "file_path", "notebook_path", "path", "url", "query",
-                            "pattern", "skill", "to", "description"})
-        if (const QString value = oneLine(input.value(QLatin1String(key)).toString()); !value.isEmpty())
-            return value;
-    return input.isEmpty() ? QString()
-                           : oneLine(QString::fromUtf8(QJsonDocument(input).toJson(QJsonDocument::Compact)));
-}
 
 // Claude Code's own words for what decided a check, in plain ones. A word this
 // list does not know is shown as Claude Code wrote it.
@@ -99,7 +84,7 @@ void readFile(const QString &path, const QString &agent, const std::atomic_bool 
             if (type == QLatin1String("tool_use")) {
                 calls.insert(part.value(QStringLiteral("id")).toString(),
                              {atMs, part.value(QStringLiteral("name")).toString(),
-                              targetOf(part.value(QStringLiteral("input")).toObject())});
+                              claudetoolcall::targetOf(part.value(QStringLiteral("input")).toObject())});
             } else if (type == QLatin1String("tool_result") && !decision.isEmpty()) {
                 const Call call = calls.take(part.value(QStringLiteral("tool_use_id")).toString());
                 // The user's answer to a question is recorded as a permission.

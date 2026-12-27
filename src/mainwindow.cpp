@@ -35,6 +35,7 @@
 #include "claudeallowlist.h"
 #include "claudebgtasks.h"
 #include "claudebgtasksdialog.h"
+#include "claudepanel.h"
 #include "claudepermissionsdialog.h"
 #include "claudetasklist.h"
 #include "claudetasklistdialog.h"
@@ -401,6 +402,13 @@ MainWindow::MainWindow(bool quakeMode, bool e2eMode, QWidget *parent)
     m_tabSplitter = new QSplitter(Qt::Horizontal, central);
     m_tabSplitter->setChildrenCollapsible(false);
     m_tabSplitter->addWidget(m_tabWidget);
+    // A drag fires splitterMoved per pixel; save once it settles.
+    auto *widthSave = new QTimer(this);
+    widthSave->setSingleShot(true);
+    widthSave->setInterval(500);
+    connect(widthSave, &QTimer::timeout, this, &MainWindow::saveSidePanelWidths);
+    connect(m_tabSplitter, &QSplitter::splitterMoved, widthSave,
+            [widthSave](int, int) { widthSave->start(); });
     vbox->addWidget(m_tabSplitter, 1);
     setCentralWidget(central);
     connect(m_tabWidget, &QTabWidget::currentChanged, this,
@@ -545,6 +553,7 @@ MainWindow::MainWindow(bool quakeMode, bool e2eMode, QWidget *parent)
     // ANTS-5645 — the tab list panel, if the config shows it. After the
     // session restore above, so its first refresh sees every tab.
     applyTabListPanelConfig();
+    applyClaudePanelConfig();
 
     // Apply ordered tab-color sequence from the previous run. Must run
     // AFTER all tabs are in place. For session-persistence ON, the
@@ -994,6 +1003,7 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
     m_chromeBg = theme.bgSecondary;
     m_chromeText = theme.textPrimary;
     if (m_tabListPanel) m_tabListPanel->setThemeColors(m_chromeBg, m_chromeText);
+    if (m_claudePanel) m_claudePanel->setThemeColors(m_chromeBg, m_chromeText);
     if (m_tabSplitter)
         m_tabSplitter->setStyleSheet(QStringLiteral("QSplitter::handle { background-color: %1; }")
                                          .arg(theme.bgSecondary.name()));
@@ -1153,6 +1163,7 @@ void MainWindow::applyFontSizeToAll(int size) {
         t->setFontSize(size);
     }
     if (m_tabListPanel) m_tabListPanel->setFontPointSize(size);  // ANTS-5645
+    if (m_claudePanel) m_claudePanel->setFontPointSize(size);
     showStatusMessage(QString("Font size: %1pt").arg(size), 3000);
 }
 
@@ -3091,6 +3102,7 @@ void MainWindow::reapplyConfig() {
     }
 
     applyTabListPanelConfig();  // ANTS-5645
+    applyClaudePanelConfig();
     applyFixedWindowSize(false);  // ANTS-6742 — only if the size changed
 
     // ANTS-7047 — turning automatic light/dark switching on, or changing the

@@ -327,6 +327,14 @@ void MainWindow::setupViewMenu() {
         m_config.setTabListPanelSort(a->data().toString());
         applyTabListPanelConfig();
     });
+    // ANTS-7218 — what the current tab's helper agents are doing.
+    m_claudePanelAction = viewMenu->addAction("C&laude Panel");
+    m_claudePanelAction->setCheckable(true);
+    m_claudePanelAction->setChecked(m_config.claudePanel());
+    connect(m_claudePanelAction, &QAction::toggled, this, [this](bool on) {
+        m_config.setClaudePanel(on);
+        applyClaudePanelConfig();
+    });
 
     viewMenu->addSeparator();
 

@@ -82,11 +82,12 @@ item records the user's choice of a side panel over wrapping rows.
 - **INV-13 — the tab menu (ANTS-5709).** `showTabColorMenu`, shared by the
   tab bar and the panel, has a "Close Tab" item that calls `closeTab`. Its
   colour choices sit in a "Colour" sub-menu, not on the top level.
-- **INV-14 — left or right (ANTS-6743).** `placeInSplitter` puts the
+- **INV-14 — left or right (ANTS-6743).** `sidepanel::arrange` puts the
   panel in the splitter's first slot, or its last when `right` is set,
-  with the given width and no stretch. `applyTabListPanelConfig` passes
-  it `tabListPanelOnRight()`, so a change moves the panel with no
-  relaunch, and the saved width is read from the panel's own slot. The
+  with the given width and no stretch. `arrangeSidePanels`, which
+  `applyTabListPanelConfig` calls, passes it `tabListPanelOnRight()`, so a
+  change moves the panel with no relaunch, and the saved width is read from
+  the panel's own slot. The
   View menu's "Tab List on the Right" sets the key.
 
 ## Test

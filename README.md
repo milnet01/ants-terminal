@@ -105,6 +105,10 @@ a running total of what the tools have saved you this session.
 - **Know when it needs you** — each Claude tab carries a coloured dot. Red
   means Claude is waiting for your answer. View → Tab List Panel shows your
   tabs as a list down the side, coloured the same way.
+- **Watch its helpers** — View → Claude Panel shows a card for each helper
+  agent Claude is running in the background, with what it is doing right now.
+- **See what it was allowed to do** — right-click a tab and choose Claude
+  Permission History for every permission Claude asked for, and the answer.
 - **Start each session up to date** — a session you start in an Ants tab is
   named after its project, and Claude Code updates itself first. (You can
   turn the update off in Settings.)

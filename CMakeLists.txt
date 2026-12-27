@@ -1058,6 +1058,9 @@ add_library(ants_chrome_lib STATIC
     src/mainwindow_internal.h
     src/coloredtabbar.cpp
     src/tablistpanel.cpp
+    src/sidepanel.cpp
+    # ANTS-7218 — the Claude panel; its figures come from ants_claude_lib.
+    src/claudepanel.cpp
     src/commandpalette.cpp
     src/verifytrustmodal.cpp
 )
@@ -1113,6 +1116,8 @@ add_library(ants_claude_lib STATIC
     # ANTS-7215 — the permission checks a chat records, and their window.
     src/claudepermissions.cpp
     src/claudepermissionsdialog.cpp
+    # ANTS-7218 — what each helper agent is doing.
+    src/claudeagentcards.cpp
     # ANTS-1897 — MCP discoverability via SessionStart hook installer.
     src/mcporientation.cpp
 )
@@ -3970,7 +3975,8 @@ if(ANTS_TESTS)
                 # ANTS-7206 — the cache countdown: request list, chip text, wiring.
                 tests/features/cache_countdown/test_cache_countdown.cpp
                 tests/features/claude_reply_summary/test_claude_reply_summary.cpp
-                tests/features/claude_permission_history/test_claude_permission_history.cpp)
+                tests/features/claude_permission_history/test_claude_permission_history.cpp
+                tests/features/claude_panel/test_claude_panel.cpp)
     # claude_status_bar et al. use QSignalSpy (Qt6::Test); also pulls
     # Qt6::Network for ClaudeIntegration's QLocalSocket/QLocalServer
     # MCP-server hooks.

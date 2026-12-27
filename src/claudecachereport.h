@@ -19,6 +19,8 @@ struct Colours {
 
 // The time of day, with the date where that is not the day of `nowMs`.
 QString clockText(qint64 ms, qint64 nowMs);
+// "45s", "2m 14s", "1h 34m".
+QString durationText(qint64 ms);
 // "124,937", whatever the system locale.
 QString groupedCount(qint64 n);
 
