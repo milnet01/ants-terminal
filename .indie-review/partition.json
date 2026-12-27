@@ -630,7 +630,14 @@
         "src/remotecontrol_roots.cpp",
         "src/resolvedroot.h",
         "src/rootprovider.h",
+        "src/envsecret.cpp",
+        "src/envsecret.h",
+        "src/secretbox.cpp",
+        "src/secretbox.h",
+        "src/secretboxmain.cpp",
         "src/secretredact.h",
+        "src/secretrequests.cpp",
+        "src/secretrequests.h",
         "src/tokenusageengine.cpp",
         "src/tokenusageengine.h"
       ]

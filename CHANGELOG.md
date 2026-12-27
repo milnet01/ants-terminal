@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **Claude can ask you for a password or key without ever seeing it** (ANTS-7223)
+  A small window names the project, the value and why Claude wants it. You type it there, and Ants saves it in the project's `.env` file after making git ignore that file. Claude is told only the name.
+
 - **Answer Claude's closing question with one click** (ANTS-7222)
   On the Claude panel's Waiting page, a question with plain answers gets a button for each: Yes, No, As you recommend, or the options Claude listed. A click sends it to Claude in that tab. Nothing is sent if Claude has moved on, or if that tab may hold text you have typed but not sent.
 

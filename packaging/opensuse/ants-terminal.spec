@@ -389,6 +389,8 @@ cd ..
 %{_bindir}/ants-mcpd
 # ANTS-5428 — signs OSC 133 markers with the key read from a pipe.
 %{_bindir}/ants-osc133-sign
+# ANTS-7223 — the window in which a user types a value Claude asked for.
+%{_bindir}/ants-secret-box
 # ANTS-5629 — runs a long command in its own systemd --user unit.
 %{_bindir}/cc-job
 %{_datadir}/applications/za.co.antsprojectshub.AntsTerminal.desktop

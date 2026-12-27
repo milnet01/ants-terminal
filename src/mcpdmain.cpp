@@ -27,6 +27,7 @@
 #include "quitsignals.h"
 #include "remotecontrol.h"
 #include "rootprovider.h"
+#include "secretrequests.h"
 #include "secureio.h"
 #include "tokenusageengine.h"
 #include "trace/traceverb.h"
@@ -348,7 +349,9 @@ int main(int argc, char **argv) {
     traceEnv.roadmapBullets = [&rc](const QString &root, QString *error) {
         return rc.roadmapBulletsForTrace(root, error);
     };
-    mcp::registerMcpdOnlyVerbs(pipeline, host, std::move(traceEnv));
+    // ANTS-7223 — held here too, so that the end of input closes its windows.
+    const auto secrets = std::make_shared<SecretRequests>();
+    mcp::registerMcpdOnlyVerbs(pipeline, host, std::move(traceEnv), secrets);
 
     // ANTS-5506 — everything above is shared with stdio mode. `--call` builds
     // no forwarder and no usage snapshot, which is why it returns here.
@@ -452,6 +455,7 @@ int main(int argc, char **argv) {
             // (ANTS-5320); a line with no newline before EOF is not a request.
             stdinNotifier.setEnabled(false);
             stdinClosed = true;
+            secrets->closeAll();   // their calls are answered, and nobody waits
             if (inFlight == 0) QCoreApplication::quit();
             else eofGrace.start(kEofGraceMs);
             return;

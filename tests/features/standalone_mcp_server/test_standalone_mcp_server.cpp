@@ -207,8 +207,8 @@ TEST(StandaloneMcpServer, Inv3ToolsListAgreesWithTheTerminalPipeline) {
         localByName.insert(v.toObject().value(QStringLiteral("name")).toString(),
                            v.toObject());
     // The verbs only ants-mcpd registers, which the terminal's list omits
-    // by design (ANTS-5734 INV-13). INV-3 binds the shared verbs.
-    const QSet<QString> mcpdOnly{QStringLiteral("trace")};
+    // by design (ANTS-5734 INV-13, ANTS-7223). INV-3 binds the shared verbs.
+    const QSet<QString> mcpdOnly{QStringLiteral("trace"), QStringLiteral("request_secret")};
     int remoteOnly = 0;
     for (const QJsonValue &v : remote) {
         const QJsonObject t = v.toObject();

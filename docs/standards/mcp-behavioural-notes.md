@@ -278,6 +278,11 @@ call made before dispatching verbs in parallel.
   syntactic: two functions with one name share callers, and
   `precision:"syntactic"` says so. Contract:
   [`docs/specs/ANTS-5734-trace-verb.md`](../specs/ANTS-5734-trace-verb.md).
+- **`request_secret` answers when the user does** (ANTS-7223). `ants-mcpd` only,
+  like `trace`. It replies after up to five minutes, and holds no worker
+  thread while it waits. Then it replies `status:"waiting"`; the same call
+  again waits on. Do not ask again after `declined`. Contract:
+  [`docs/specs/ANTS-7223-secret-box.md`](../specs/ANTS-7223-secret-box.md).
 
 - **`function_sizes` measures only what `file_outline` calls a function**
   (ANTS-5787): its `func` symbols. A language `file_outline` does not

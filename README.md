@@ -49,8 +49,8 @@ smoother.
 
 It's built from scratch, and the only thing it needs to run is Qt6 (a
 graphics toolkit most Linux desktops already have), so it's quick and light.
-Its tools for Claude run **on your own machine** — they send nothing
-anywhere.
+Its tools for Claude run **on your own machine** and send none of your
+files anywhere unless you connect an AI service.
 
 Ants Terminal is an independent project. It is not made by, affiliated with
 or endorsed by Anthropic, the maker of Claude Code.
@@ -66,7 +66,7 @@ Ants Terminal answers a lot of those questions **itself** and hands Claude a
 short, tidy summary instead of a wall of text. Less text read means fewer
 tokens spent. Three things make that happen:
 
-- **A built-in toolkit Claude can use.** 91 ready-made tools that answer
+- **A built-in toolkit Claude can use.** 92 ready-made tools that answer
   Claude's common questions directly — often saving thousands of tokens per
   question (more below).
 - **A cheat-sheet for Claude.** When a Claude session starts in an Ants tab,
@@ -134,6 +134,10 @@ a running total of what the tools have saved you this session.
 - **Paste a screenshot** (Ctrl+Shift+V) — it's saved automatically and the
   file path is dropped into the prompt, so you can paste-and-send an image
   to Claude in one move.
+- **Give Claude a password or key it never sees** — Claude can ask for one. A
+  small window opens, you type it there, and Ants saves it in the project's
+  `.env` file and tells git to leave that file out. Claude is told only its
+  name.
 - **Follow the plan** — when a project has a to-do list in a file named
   `ROADMAP.md` ([the format](docs/standards/roadmap-format.md)), a **Roadmap**
   button in the bottom bar opens it in a searchable window. Items line up in tidy
@@ -384,13 +388,16 @@ directly (it's saved so only you can read it). Common things to change:
 
 - Your settings file, which holds any AI service key you save, is readable only
   by you.
-- The built-in tools for Claude work entirely on your computer.
+- The built-in tools for Claude work on your computer. Two of them read GitHub
+  when Claude calls them: one fetches a file, one the history of your checks.
 - **When it opens, Ants asks GitHub whether a newer version exists** (you
   can also check any time from Help → Check for Updates). If GitHub's `gh`
   command-line tool is installed and your project lives on GitHub, Ants also
   asks GitHub, every two minutes, whether that project is public or private,
   how many pull requests and issues are open and how your branch's latest
   automatic checks went, to show them in the bottom bar.
+- **When you start Claude Code in an Ants tab, Ants first runs Claude Code's own
+  updater.** You can turn this off in Settings, like the check for a newer Ants.
 - Nothing else goes online unless you set it up or ask for it: the optional
   AI features once you connect an AI service, SSH connections you open,
   updates you click, and links you follow.

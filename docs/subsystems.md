@@ -491,6 +491,12 @@ Listed only where behavior isn't obvious from the name.
   (`src/rootprovider.h`). A rebuilt `ants-mcpd` reaches a session on its
   next MCP reconnect, with no terminal relaunch. Spec:
   `docs/specs/ANTS-4932-standalone-mcp-server.md`.
+- `secret-box` (ANTS-7223) — a value the user gives without Claude seeing it.
+  `SecretRequests` (`src/secretrequests.cpp`) serves `request_secret` in
+  `ants-mcpd` and starts one `ants-secret-box` (`src/secretboxmain.cpp`) per
+  request. Its window is `src/secretbox.cpp`; `src/envsecret.cpp` makes git
+  ignore the `.env` file and writes the line. Only the window's process holds
+  the value. Spec: `docs/specs/ANTS-7223-secret-box.md`.
 - `trace` (ANTS-5734) — the engine behind the `trace` verb, in `src/trace/`
   (`ants_trace_lib`). It parses code with tree-sitter: the runtime is
   vendored in `third_party/tree-sitter/` and the grammars in

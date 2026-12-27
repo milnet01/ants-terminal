@@ -118,8 +118,8 @@ void ClaudeDrawingsPage::openFullSize() {
     dialog->setObjectName(QStringLiteral("claudeDrawingDialog"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(m_title);
-    // No size key: each window is sized to its drawing.
-    const auto chrome = DialogChrome::install(dialog, QString(), /*resizable=*/true);
+    const auto chrome = DialogChrome::install(dialog, QString(), /*resizable=*/true,
+                                              QStringLiteral("ClaudeDrawingDialog"));
     auto *picture = new QLabel;
     picture->setPixmap(m_picture);
     picture->setAccessibleName(m_title);

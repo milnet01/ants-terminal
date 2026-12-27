@@ -455,6 +455,8 @@ ClaudeIntegration::callerCwdContractFor(const QString &toolName) {
     if (toolName == QStringLiteral("session_returns"))    return C::Required;
     // ANTS-5734 — trace walks and parses the caller's project.
     if (toolName == QStringLiteral("trace"))              return C::Required;
+    // ANTS-7223 — request_secret writes the caller's project's .env file.
+    if (toolName == QStringLiteral("request_secret"))     return C::Required;
     // ANTS-1548 — changelog_log mutates CHANGELOG.md under the caller's
     // project root. Required for the same reason as roadmap_log.
     if (toolName == QStringLiteral("changelog_log"))      return C::Required;

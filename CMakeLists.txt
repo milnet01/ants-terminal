@@ -672,6 +672,8 @@ add_library(ants_mcpcore_lib STATIC
     src/filepurpose.cpp          # ANTS-4914
     src/mutationprobe.cpp        # ANTS-4398
     src/processdrain.cpp         # ANTS-6497
+    src/envsecret.cpp            # ANTS-7223
+    src/secretrequests.cpp       # ANTS-7223
     src/mutationjournal.cpp      # ANTS-5096
     src/mcploadhint.cpp          # ANTS-5736
     # ANTS-1993 — Claude permission-prompt structural gate (Qt6::Core-only).
@@ -1017,6 +1019,8 @@ add_library(ants_vt_lib STATIC
     # dialogs can take the chrome.
     src/titlebar.cpp
     src/dialogchrome.cpp
+    # ANTS-7223 — here so that ants-secret-box links no more than this.
+    src/secretbox.cpp
 )
 target_link_libraries(ants_vt_lib
     PUBLIC  ants_core_lib Qt6::OpenGL Qt6::OpenGLWidgets
@@ -1591,9 +1595,17 @@ target_link_libraries(ants-osc133-sign PRIVATE
     Qt6::Core ants_warnings ants_link_hardening)
 set_target_properties(ants-osc133-sign PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# ANTS-7223 — the window request_secret opens. A program of its own: ants-mcpd
+# links no GUI library, and no long-lived process then holds the value.
+add_executable(ants-secret-box src/secretboxmain.cpp)
+target_link_libraries(ants-secret-box PRIVATE
+    ants_vt_lib ants_core_lib ants_mcpcore_lib ants_warnings ants_link_hardening)
+set_target_properties(ants-secret-box PROPERTIES POSITION_INDEPENDENT_CODE ON)
+add_dependencies(ants-mcpd ants-secret-box)   # one build's pair, side by side
+
 include(GNUInstallDirs)
 
-install(TARGETS ants-terminal ants-mcpd ants-osc133-sign
+install(TARGETS ants-terminal ants-mcpd ants-osc133-sign ants-secret-box
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 # ---------------------------------------------------------------------------
@@ -2896,6 +2908,10 @@ if(ANTS_TESTS)
                 tests/features/lazy_tab_restore/test_tab_input_sent.cpp
                 # ANTS-7222 — a line sent for the user never joins a draft.
                 tests/features/terminal_draft/test_terminal_draft.cpp
+                # ANTS-7223 — the window for a value Claude asks for.
+                tests/features/secret_box/test_secret_box.cpp
+                tests/features/secret_box/test_env_secret.cpp
+                tests/features/secret_box/test_secret_requests.cpp
                 # ANTS-5791 — a copy right after a select reuses its text.
                 tests/features/selection_text_cache/test_selection_text_cache.cpp
                 # URL / highlight / search / quick-select spans land on the
@@ -3005,6 +3021,10 @@ if(ANTS_TESTS)
                 tests/features/dialog_show_tracer/test_dialog_show_tracer.cpp)
     # command_palette_ghost_completion uses QSignalSpy (Qt6::Test).
     target_link_libraries(test_chrome PRIVATE Qt6::Test)
+    set_property(SOURCE tests/features/secret_box/test_secret_box.cpp
+        APPEND PROPERTY COMPILE_DEFINITIONS
+        ANTS_SECRET_BOX_BIN="$<TARGET_FILE:ants-secret-box>")
+    add_dependencies(test_chrome ants-secret-box)
     target_compile_definitions(test_chrome PRIVATE
         SRC_MAIN_CPP_PATH="${CMAKE_SOURCE_DIR}/src/main.cpp"
         "${_ants_mainwindow_sources_def}"

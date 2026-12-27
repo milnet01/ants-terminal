@@ -98,11 +98,13 @@ TEST(McpToolsListLive, ReplyMatchesSourceAndDumpsWhenAsked) {
     const QString sockPath = dir.path() + QStringLiteral("/mcp.sock");
 
     ClaudeIntegration ci;
-    // The trace descriptor is listed only by a process that registered the
-    // verb; a stand-in makes it part of the reply.
-    ci.registerToolProvider(QStringLiteral("trace"), ClaudeIntegration::CallerCwdContract::Required,
-                            ClaudeIntegration::ToolHandler(
-                                [](const QJsonObject &) { return QString(); }));
+    // These descriptors are listed only by a process that registered the
+    // verb; a stand-in makes them part of the reply.
+    for (const char *name : {"trace", "request_secret"})
+        ci.registerToolProvider(QString::fromLatin1(name),
+                                ClaudeIntegration::CallerCwdContract::Required,
+                                ClaudeIntegration::ToolHandler(
+                                    [](const QJsonObject &) { return QString(); }));
     ASSERT_TRUE(ci.startMcpServer(sockPath));
 
     ASSERT_FALSE(roundTrip(sockPath, request(1, QStringLiteral("initialize"))).isEmpty());

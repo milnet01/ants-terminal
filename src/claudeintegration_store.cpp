@@ -3711,4 +3711,39 @@ void appendToolSchemasStore(QJsonArray &tools) {
                 }
 }
 
+void appendToolSchemasRequestSecret(QJsonArray &tools) {
+    const auto str = [](const char *d) {
+        return QJsonObject{{"type", "string"}, {"description", QString::fromUtf8(d)}};
+    };
+    QJsonObject t;
+    t["name"] = "request_secret";
+    t["selection_hint"] = QStringLiteral(
+        "Use when a project needs an API key, password or token the user has. "
+        "Never ask them to paste one into the chat.");
+    t["description"] = QStringLiteral(
+        "Opens a window in which the user types a secret value; it is saved as "
+        "NAME=value in the project's .env file, which git is made to ignore first. "
+        "You are told the name, never the value. Replies status saved, declined or "
+        "waiting. Refusals: bad_args, bad_path, file_tracked, file_unusable, "
+        "git_failed, prompt_unavailable, too_many_open.");
+    t["detail"] = QStringLiteral(
+        "ANTS-7223 — the call waits for the user up to five minutes, then "
+        "replies status \"waiting\": the window stays open, and the same call "
+        "again waits on for its answer. saved carries replaced and "
+        "gitignore_added; declined carries last_error, the code of a save "
+        "that failed (gitignore_failed, write_failed, or one of the refusals), "
+        "and gitignore_added if that save left its line. "
+        "Three windows at most. Load the file in the command that needs it: "
+        "set -a; . ./.env; set +a. Contract: docs/specs/ANTS-7223-secret-box.md.");
+    QJsonObject schema;
+    schema["type"] = "object";
+    schema["properties"] = QJsonObject{
+        {"caller_cwd", str("Your $PWD, in the project that needs the value. REQUIRED.")},
+        {"name", str("The variable's name, such as STRIPE_KEY: letters, digits and _.")},
+        {"reason", str("What the value is for, in 1 to 300 characters. The user reads it in the window.")},
+        {"file", str("The .env or .env.<name> file to save in, in a folder that exists. Default .env.")}};
+    setInputSchema(t, schema, {"caller_cwd", "name", "reason"});
+    tools.append(t);
+}
+
 }  // namespace claudeintegrationdetail

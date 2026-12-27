@@ -1817,6 +1817,12 @@ if [ "$have_jq" -eq 1 ] && command -v git >/dev/null 2>&1; then
             -c core.hooksPath=/dev/null "${@:2}"
     }
 
+    # ANTS-7223 — the refusal offers the way to get a value from the user.
+    case "$(eg_run "$eg" '{"tool_name":"Bash","tool_input":{"command":"cat .env"}}')" in
+        *request_secret*) pass "ANTS-7223 the .env refusal names request_secret" ;;
+        *) fail "ANTS-7223 the .env refusal does not name request_secret" ;;
+    esac
+
     # Printing the file. No .env exists here: the name alone decides.
     while IFS= read -r c; do eg_cmd "$eg" block "$c"; done <<'EOF'
 cat .env

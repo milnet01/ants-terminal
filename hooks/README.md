@@ -90,7 +90,8 @@ ending `.example`, `.sample`, `.template` or `.dist`.
   as `cut -d= -f1 .env` or `grep -c`. An ignored file, an unchanged one, a
   deletion and a file that a git filter converts (git-crypt) are fine for git.
 
-The refusal names the safer route. `# ants-bypass` lets one Bash command
+The refusal names the safer route, `request_secret` for a value the user has to
+give among them. `# ants-bypass` lets one Bash command
 through; the Read and Grep tools have no override.
 
 It stops an accident and is **not a security boundary**. It does not look

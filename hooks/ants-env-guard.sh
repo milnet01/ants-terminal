@@ -51,7 +51,7 @@ shown_name() {
 }
 
 deny_read() {
-    ants_deny "Nothing ran: this would print the secret values in $(shown_name "$1") into the conversation. To see the names only: cut -d= -f1 FILE. To use the values, load them in the command that needs them (set -a; . ./FILE; set +a) or read the variable in code. To change one, append to the file or use sed -i."
+    ants_deny "Nothing ran: this would print the secret values in $(shown_name "$1") into the conversation. To see the names only: cut -d= -f1 FILE. To use the values, load them in the command that needs them (set -a; . ./FILE; set +a) or read the variable in code. To change one, append to the file or use sed -i. For a value the user has to give, the Ants tool request_secret asks them for it and saves it, without showing it to you."
 }
 
 deny_git() {

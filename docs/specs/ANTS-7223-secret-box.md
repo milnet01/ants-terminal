@@ -32,7 +32,7 @@ neither the reply, a log, nor any process but the window's own.
 |---|---|---|
 | The verb | `ants-mcpd`: `SecretRequests`, `src/secretrequests.{h,cpp}` | never |
 | The window | a new program `ants-secret-box`: `src/secretboxmain.cpp`, `SecretBox` in `src/secretbox.{h,cpp}` | until it is saved |
-| The file | `EnvSecret`, `src/envsecret.{h,cpp}`, window-free, called by the program only | while it writes |
+| The file | `EnvSecret`, `src/envsecret.{h,cpp}`, window-free; the verb uses only its rules on names and places | while it writes |
 
 `ants-mcpd` may link no GUI library (ANTS-4932 INV-1), so the window needs a
 process of its own. That also keeps the value out of the long-lived processes.
@@ -62,7 +62,7 @@ Replies, all with `ok:true`, `name` and `file` (relative to the root):
 | `status` | Meaning | Also carries |
 |---|---|---|
 | `saved` | the file holds the new value | `replaced`, `gitignore_added` (booleans), a `hint` that shows how to load the file and says not to print it |
-| `declined` | the user closed the window or pressed *Not now* | `last_error`, the code of the last failed save, if one failed; a `hint` to ask in the chat before asking again |
+| `declined` | the user closed the window or pressed *Not now* | `last_error`, the code of the last failed save, if one failed; `gitignore_added`, if that save left the line there; a `hint` to ask in the chat before asking again |
 | `waiting` | five minutes passed and the window is still open | a `hint` that the same call waits on, and that other work can go on |
 
 - **One window per root, file and name.** The same call while its window is open
@@ -72,14 +72,15 @@ Replies, all with `ok:true`, `name` and `file` (relative to the root):
 - At most three windows are open for one `ants-mcpd`; the next call refuses.
 - The windows close when the client closes `ants-mcpd`'s input, or `ants-mcpd`
   ends. On end of input `src/mcpdmain.cpp` closes them itself and their calls are
-  answered; it otherwise waits up to a minute for an open call.
+  answered; it otherwise waits up to a minute for an open call. A window that is
+  saving gets a few seconds to finish: killed, it would leave its temporary file.
 
 Refusals (`ok:false`): `bad_args` and `bad_path` as elsewhere; and
 
 | Code | Cause |
 |---|---|
 | `file_tracked` (new) | git tracks the file |
-| `file_unusable` (new) | it is a symbolic link, not a regular file, over 1 MiB, holds a NUL byte, or § 2.4's unclosed quote |
+| `file_unusable` (new) | it is a symbolic link, not a regular file, another user's, unreadable, over 1 MiB, holds a NUL byte, or § 2.4's line rules refuse it |
 | `git_failed` | the file is in a repository and git did not answer |
 | `prompt_unavailable` (new) | the window's program is missing, did not start, or ended without an answer |
 | `too_many_open` (new) | three windows are open |
@@ -108,7 +109,7 @@ and that Claude is told the name and not the value, though commands Claude runs
 can use it.
 
 - The field is masked, with the input hints of the Settings API-key field
-  (`m_aiApiKey`). A *Show* box, off at first, unmasks it.
+  (`m_aiApiKey`), kept when a *Show* box, off at first, unmasks it.
 - **The field does not have the focus when the window opens**, because the user
   may be typing elsewhere. `Qt::WA_ShowWithoutActivating` asks the desktop not to
   hand over the keyboard; KWin on Wayland does so anyway (measured on 6.8.4,
@@ -116,7 +117,8 @@ can use it.
   auto-default: stray letters, Space and Enter do nothing. A click or Tab goes to
   the field, a Tab typed for another window included.
 - The window stays on top where the desktop allows that and asks for attention.
-- *Save* is off while the value is empty or unusable, and the window says why.
+- *Save* is off while the value is empty or unusable; the window says why once
+  something is typed.
 - A failed save is named in the window, which stays open with the value in it.
 - The field is cleared once the value is saved.
 
@@ -132,32 +134,37 @@ QString valueProblem(const QString &value);
 }
 ```
 
-`store()` holds an advisory lock on the root folder (`flock`; no file is made),
-so two windows of one project do not lose each other's line. It then runs:
+`store()` runs these steps. Steps 2 and 3 each hold an advisory lock (`flock`; no
+file is made) on the folder of the file they write, so two windows do not lose
+each other's line:
 
 1. **Check**, all of it again, since minutes may have passed: the path is inside
    the project (`PathValidation::validatePath`) and usable (`file_unusable`), and
    git does not track it. Where the file's folder has no `.git` in it or above it,
    every git step is skipped.
-   Git runs through `HostExec::start`, which keeps the repository's own programs
-   off, from the file's folder.
+   Git runs through `GitWrap::run` from the file's folder, which keeps the
+   repository's own programs off. A run that was stopped or crashed is
+   `git_failed`, whatever its exit code.
 2. **Ignore.** The `.gitignore` used is the root's, or the one at the top of the
    file's own repository where that lies below the root. Where
    `git check-ignore` does not name the file, append its path from there, with a
    leading `/` and git's pattern characters escaped, and ask again. Still not
    ignored → put `.gitignore` back and fail with `gitignore_failed`. A
    `.gitignore` that is a symbolic link is not written: `gitignore_failed` too.
-3. **Write.** Read the file, change it, and replace it in one step
-   (`QSaveFile`). A new file is mode 0600 before the value is written to it; an
-   existing one keeps its mode. A failure is `write_failed`.
+3. **Write.** Read and check the file again, since git took its time, change it,
+   and replace it in one step (`QSaveFile`). A new file is mode 0600 before the
+   value is written to it; an existing one keeps its mode and group. A failure is
+   `write_failed`.
 
 **The line.** `NAME=value`. Every existing assignment of the name takes the new
 value, keeping its `export` where it has one, so programs that take the first and
 programs that take the last agree. All other bytes stay. A name not there is
 appended on a line of its own. The file is `file_unusable` where a quote is
 still open at its end, or where the name is there and any line opens a quote it
-does not close: the new line would fall inside a value, or a line edit could cut
-one in two. A quote in a `#` comment does not count.
+does not close or ends in a backslash: the new line would fall inside a value, or
+a line edit could cut one in two. So is one that sets the name on a line with
+another name or another command. A comment after the value stays, and a quote in
+one does not count.
 
 **The value** is trimmed at both ends and then written:
 
@@ -166,7 +173,7 @@ one in two. A quote in a `#` comment does not count.
 | only `A-Z a-z 0-9 _ . / : @ % + = , -` | bare |
 | anything else, no `'` | in `'…'` |
 | a `'`, and none of `"`, `\`, `$`, `` ` `` | in `"…"` |
-| a `'` and one of those four | refused: programs disagree on how to read it |
+| a `'` and one of those four, two `\` together, or a `\` at the end | refused: programs disagree on how to read it |
 
 Also refused: a control character, and a value at the field's length limit,
 which may have been cut.
@@ -191,8 +198,8 @@ with a stand-in program). Each uses a temporary project.
   repository and the file is in a clone below it, both hold, the line going into
   the clone's `.gitignore`; with a nested `.gitignore` holding
   `!.env` and `file` in that folder, `store()` fails `gitignore_failed` and
-  leaves both files as they were; with a `git` that fails, `git_failed` and no
-  file. *Breaks when:* the write runs before the second `check-ignore`, or a git
+  leaves both files as they were; with a `git` that fails, or is killed when asked what is ignored,
+  `git_failed` and no file. *Breaks when:* the write runs before the second `check-ignore`, or a git
   failure reads as "no repository".
 - **INV-3** — Every write stays inside the project, and the value goes only into
   a `.env` file. *Test:* `../.env`, an absolute path elsewhere and a folder
@@ -200,14 +207,17 @@ with a stand-in program). Each uses a temporary project.
   `test_secret_requests.cpp`, where they start no program, nor do `src/main.cpp`,
   `.env.example` and `.env.local.sample`, which refuse `bad_args`.
   `test_env_secret.cpp`: `.env` as a symbolic link refuses `file_unusable`, and
-  `.gitignore` as one `gitignore_failed`, each target unchanged. *Breaks when:* the
+  `.gitignore` as one `gitignore_failed`, each target unchanged, also where `.env`
+  becomes a link while git runs. *Breaks when:* the
   save follows a link, or the name rule tests a prefix only.
 - **INV-4** — Storing changes only the name's own lines. *Test:*
-  `test_env_secret.cpp`: a file with comments (one holding `don't`), CRLF line
+  `test_env_secret.cpp`: a file another program writes while git runs keeps that
+  text; a file with comments (one holding `don't`), CRLF line
   ends, `OTHER=1`, two assignments of the name (one with `export`), `MY_NAME=x`
-  and no last line end keeps every other byte; one with the name and an unclosed quote, and one
-  without it that ends in an open quote, are refused unchanged. *Breaks when:*
-  the file is rebuilt from parsed pairs, or `NAME` matches inside `MY_NAME`.
+  and no last line end keeps every other byte; one with the name and an unclosed
+  quote, a line that ends in a backslash or a second name on its line, and one
+  without it that ends in an open quote, are refused unchanged. *Breaks when:* the file is rebuilt from parsed pairs or from a copy read before
+  git ran, or `NAME` matches inside `MY_NAME`.
 - **INV-5** — From a file with LF line ends, the shell reads back exactly what was
   typed, trimmed. *Test:*
   `test_env_secret.cpp`: for values with spaces, `#`, `$HOME`, `"`, `'` and
@@ -216,13 +226,14 @@ with a stand-in program). Each uses a temporary project.
   quotes, or a `#` is written bare.
 - **INV-6** — A new file is readable by its owner only, from its first byte.
   *Test:* `test_env_secret.cpp`: under umask 0022 the new file is 0600, and an
-  existing 0640 file stays 0640. The mode being set before the write is read from
+  existing 0640 file stays 0640 and keeps its group. The mode being set before the write is read from
   `store()`'s source. *Breaks when:* `QSaveFile`'s default mode is left in place.
 - **INV-7** — Until a click or Tab goes to the field, typing neither reaches it nor
   presses a button, and the window never saves unasked. *Test:*
   `test_secret_box.cpp`: `Qt::WA_ShowWithoutActivating` is set; with the window
   active, letters, Space and Enter sent as soon as it opens leave the field empty,
-  *Show* off and the window open; closing, Escape and end of standard input write nothing; *Save* is off for an
+  *Show* off and the window open; closing, Escape and destroying the window with a
+  value typed write nothing, and end of standard input ends the program; *Save* is off for an
   empty value. *Breaks when:* the field or a button has the opening
   focus, or a button is default or auto-default.
 - **INV-8** — What Claude supplies is shown as text. *Test:*
@@ -233,7 +244,8 @@ with a stand-in program). Each uses a temporary project.
   `test_secret_requests.cpp`, with the wait shortened: two same calls start one
   program and both get its answer; a slow one gives `waiting`, and the next same
   call gets the answer, the one after opens a new window; a program that is
-  missing, dies, or prints something else gives `prompt_unavailable`; a fourth
+  missing, dies, or prints something else gives `prompt_unavailable`; a program
+  still working when the server ends is let finish; a fourth
   window gives `too_many_open`; closing the windows answers the calls still
   waiting. *Breaks when:* the wait's timer is not stopped
   by the answer, or an answer is kept after it was given.
@@ -267,10 +279,12 @@ terminal.
   shows it running. After five minutes the reply is `waiting`.
 - **The client or `ants-mcpd` goes away while the window is open** (`/mcp`, the
   session closing): the window closes and nothing is saved.
+- **The user cancels the call, then saves**: the value is stored and nothing tells
+  Claude. The next same call opens a window that says the name is already there.
 - **The machine stops during the write**: the old file stays whole. A temporary
   file beside it can hold the value; git does not ignore it.
-- **The user edits the file in an editor at the same moment**: the last writer
-  wins, as with any two editors.
+- **The user saves the file in an editor in the moment between step 3's read and
+  its write**: the last writer wins, as with any two editors.
 
 ## 7. Decisions
 
