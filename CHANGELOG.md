@@ -12,6 +12,14 @@ for security-relevant changes.
 
 ## [Unreleased]
 
+**Theme:** A File Map window shows every file in a project and what it is
+for. The status bar counts open pull requests and issues, and shows how long
+Claude's memory of a chat stays warm. A hook keeps `.env` secrets out of
+chats, and Settings can add a workflow pack to Claude Code. Colours are
+readable in every built-in theme, saved tabs open without freezing the
+window, and text, links and pictures stay in place when the window changes
+size. Many security hardenings and fixes.
+
 ### Added
 
 - **The status bar counts down how long Claude's memory of the chat stays warm** (ANTS-7206)
@@ -190,6 +198,13 @@ for security-relevant changes.
 
 ### Changed
 
+- **`dependency_inventory` lists minimum language versions for Rust, Python and Go as minimums, not as the version in use** (ANTS-7963)
+  These are `rust-version`, `requires-python` and the `go` line in `go.mod`.
+
+- **Each new Claude Code session is told about two more Ants tools at its start** (ANTS-5739)
+  One replaces text across several files, and one lists the headings of many
+  documents. It comes with the Ants hook pack.
+
 - **A dismissed audit warning comes back when the code it was about changes** (ANTS-7976)
   Moving or re-indenting the code keeps it hidden. A dismissal covers the places you dismissed, not every copy of the same warning in the file. Dismissals made before this stay hidden until you revoke them. `audit_dismiss` says which kind you have in `lapses_on_change`.
 
@@ -345,6 +360,13 @@ for security-relevant changes.
 - **The audit's line-count, long-file and encoding checks read the same source file types as its other checks, and duplicate-file detection outside a git checkout reads the same types as inside one.** (ANTS-7412)
 
 ### Fixed
+
+- **The AI window counts characters when it says how much text it cut or filtered out** (ANTS-6014)
+
+- **`ants-helper drift-check` says when `--repo-root` is missing its path** (ANTS-6036)
+
+- **The roadmap backup script says when `flock` is not installed, and two backups into different folders can run at once** (ANTS-6067)
+  Also ANTS-6070.
 
 - **An example id written in a sub-point of a roadmap entry no longer makes the file look newer than the database** (ANTS-4747)
   The scan for the highest id used now skips a sub-bullet inside an entry unless it opens with an id, as a nested entry does.

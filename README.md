@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  Version <strong>0.7.117</strong> ·
+  Version <strong>0.7.118</strong> ·
   <a href="CHANGELOG.md">What's new</a> ·
   <a href="ROADMAP.md">What's planned</a>
 </p>
@@ -134,7 +134,7 @@ a running total of what the tools have saved you this session.
   that block. The drawing is Ants' copy of
   [Intelligent UI](https://github.com/razorback16/cc-intelligent-ui) by
   razorback16; see [its folder](claude-plugins/ants-intelligent-ui/).
-- **Add a ready-made way of working** (coming in the next release) — turn on
+- **Add a ready-made way of working** — turn on
   *Add the Claude Code workflow pack* in Settings → Preferences → General. It gives Claude
   Code skills that write, test, document and check code with a check at each
   step, plus standards and a starter layout for new projects. It makes tasks

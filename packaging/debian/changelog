@@ -1,3 +1,29 @@
+ants-terminal (0.7.118-1) unstable; urgency=medium
+
+  * A File Map window shows every file in a project and what it is for;
+    the status bar counts open pull requests and issues and how long
+    Claude's chat memory stays warm; a hook keeps .env secrets out of
+    chats and git; Settings can add a workflow pack to Claude Code;
+    Ctrl+click opens commits and roadmap items.
+    (ANTS-7900, 4914, 6295, 7206, 7224, 5570, 7882)
+  * Smoother and clearer: restored tabs load without freezing the
+    window; other alphabets use far less memory; every built-in theme is
+    readable; plugins run on Lua 5.5 where available, and ants.send no
+    longer adds a line ending.
+    (ANTS-7934, 7935, 7885, 5625, 6300)
+  * Fixes: text, links and pictures stay put through resizes; restored
+    tabs show their old screen; tabs close with their shell; a second
+    copy keeps the first one's saved tabs; colours follow the theme;
+    splitting panes keeps tabs.
+    (ANTS-8067, 5729, 8070, 8089, 8013, 5642)
+  * Security: a folder's git settings can no longer run programs through
+    Ants; Re-run uses the command as typed; more secrets hidden from AI;
+    private files never opened through planted links; plugins and
+    audited projects are contained; the debug log omits typed text.
+    (ANTS-8008, 6107, 8037, 8065, 8053, 8075, 8085, 8079)
+
+ -- Anthony Schemel <aant.schemel@gmail.com>  Sun, 27 Dec 2026 00:00:00 +0200
+
 ants-terminal (0.7.117-1) unstable; urgency=medium
 
   * Claude Code sessions started in an Ants tab are named after their
