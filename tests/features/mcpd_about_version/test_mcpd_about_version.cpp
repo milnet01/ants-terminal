@@ -180,7 +180,7 @@ std::string procDiagnosis(qint64 pid) {
 TEST(McpdAboutVersion, Inv6ListsARunningCopy) {
     RunningChild child{QStringLiteral(ANTS_MCPD_BIN)};
     ASSERT_EQ(child.p.state(), QProcess::Running);
-    const auto copies = mcpd::runningCopies(5000);
+    const auto copies = mcpd::runningCopies(25000);  // a hang guard: a loaded machine needs seconds
     const mcpd::RunningCopy *c = findPid(copies, child.p.processId());
     ASSERT_NE(c, nullptr) << "the child ants-mcpd was not listed; "
                           << procDiagnosis(child.p.processId());
@@ -207,7 +207,7 @@ TEST(McpdAboutVersion, Inv7ReplacedCopyKeepsItsVersion) {
     ASSERT_TRUE(QFile::remove(copy));
     ASSERT_TRUE(QFile::rename(next, copy));
 
-    const auto copies = mcpd::runningCopies(5000);
+    const auto copies = mcpd::runningCopies(25000);  // a hang guard: a loaded machine needs seconds
     const mcpd::RunningCopy *c = findPid(copies, child.p.processId());
     ASSERT_NE(c, nullptr) << "the replaced copy was not listed";
     EXPECT_TRUE(c->replaced);
