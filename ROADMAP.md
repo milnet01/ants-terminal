@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8130 -->
+<!-- ants-roadmap-id-high-water: ANTS=8131 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -91408,6 +91408,20 @@ project. Reported causes are claims until checked in source.
   **Layman:** Two programs changing the same project setting at once no longer undo each other.
   Kind: enhancement.
   Source: peer-hearth-2026-12-26.
+  Lanes: mcp.
+
+- 📋 [ANTS-8131] **source_scrapes misses a Python test that reads a file by a path relative to the project root, and does not count the miss.**
+  `src = Path("src/a.py").read_text()` in a test gives readers_total 0
+  and unresolved_reads 0; `ROOT / "src" / "a.py"` is found. So
+  lost_since says nothing for that test, and an edit that breaks it
+  looks safe. The same form inside a shell script's Python is already
+  read (`pythonOpen` in src/sourcescrapes.cpp).
+  Fix: resolve the literal against the project root when the file
+  exists; otherwise count it in unresolved_reads. Check open("...") too.
+  Reload: a reconnect to ants-mcpd.
+  **Layman:** A check that warns when an edit breaks a test now sees one more common way tests read files.
+  Kind: fix.
+  Source: claude-config-feedback-2026-12-27.
   Lanes: mcp.
 
 ### Ants MCP feedback from CC sessions — 2026-09-26 triage
