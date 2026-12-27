@@ -38,6 +38,7 @@ using namespace mainwindowdetail;
 void MainWindow::hideRepoBadges() {
     if (m_repoVisibilityLabel) m_repoVisibilityLabel->hide();
     if (m_repoOpenWorkLabel) m_repoOpenWorkLabel->hide();
+    if (m_repoChecksLabel) m_repoChecksLabel->hide();
 }
 
 void MainWindow::showRepoBadges(const RepoBadge::Stats &stats, const QString &slug) {
@@ -63,15 +64,31 @@ void MainWindow::showRepoBadges(const RepoBadge::Stats &stats, const QString &sl
     // colours beside it already mean something.
     const QColor ink = Themes::readable(th.textPrimary, th.bgSecondary, 4.5);
     const QString open = RepoBadge::openWorkHtml(stats, slug, ink.name());
-    if (open.isEmpty()) { m_repoOpenWorkLabel->hide(); return; }
-    paint(m_repoOpenWorkLabel, ink, open);
-    m_repoOpenWorkLabel->setToolTip(
-        tr("Open on %1. Click a count to see the list on GitHub.\n"
-           "Checked every 10 minutes.").arg(slug));
+    m_repoOpenWorkLabel->setVisible(!open.isEmpty());
+    if (!open.isEmpty()) {
+        paint(m_repoOpenWorkLabel, ink, open);
+        m_repoOpenWorkLabel->setToolTip(
+            tr("Open on %1. Click a count to see the list on GitHub.\n"
+               "Asked every 2 minutes.").arg(slug));
+    }
+
+    // Only a failure is coloured: it is the one that needs the user.
+    const RepoBadge::Checks &checks = stats.checks;
+    const QColor checksInk = checks.state == RepoBadge::Checks::State::Failed
+        ? Themes::readable(th.ansi[1], th.bgSecondary, 4.5) : ink;
+    const QString checksText = RepoBadge::checksHtml(checks, slug, checksInk.name());
+    m_repoChecksLabel->setVisible(!checksText.isEmpty());
+    if (checksText.isEmpty()) return;
+    paint(m_repoChecksLabel, checksInk, checksText);
+    QString tip = tr("The latest checks on GitHub for this branch, on commit %1.").arg(checks.commit.left(7));
+    if (!checks.failed.isEmpty()) tip += QLatin1Char(' ') + tr("Failed: %1.").arg(checks.failed);
+    // The check's name is GitHub's text, so it is escaped.
+    m_repoChecksLabel->setToolTip(QStringLiteral("<qt>%1<br>%2</qt>")
+        .arg(tip.toHtmlEscaped(), tr("Click to open them. Asked every 2 minutes.")));
 }
 
 void MainWindow::refreshRepoVisibility() {
-    if (!m_repoVisibilityLabel || !m_repoOpenWorkLabel) return;
+    if (!m_repoVisibilityLabel || !m_repoOpenWorkLabel || !m_repoChecksLabel) return;
 
     // Probe `gh` once per session — caching the result avoids a
     // shell-out on every tab switch when the binary is missing.
@@ -92,37 +109,34 @@ void MainWindow::refreshRepoVisibility() {
     const QString slug = GitOrigin::githubRepo(repoRoot);
     if (slug.isEmpty()) { hideRepoBadges(); return; }
 
+    // The last answer for this repo stays up while a new one is fetched, so
+    // the chips do not blink; only the checks are of one branch. Without an
+    // answer they hide: they may still show the tab just left.
+    const QString branch = GitRepo::branchOf(repoRoot);
+    const auto it = m_repoVisibilityCache.constFind(repoRoot);
+    const bool known = it != m_repoVisibilityCache.constEnd() && it->branch == branch;
+    RepoBadge::Stats last = it != m_repoVisibilityCache.constEnd() ? it->stats : RepoBadge::Stats();
+    if (!known) last.checks = {};
+    showRepoBadges(last, slug);
+
+    // Checks run for minutes, and each question is one cheap request.
+    constexpr qint64 kCacheTtlMs = qint64(2 * 60 * 1000);
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (known && (nowMs - it->fetchedAt) < kCacheTtlMs) return;
+
     // ANTS-1137 — in-flight guard mirroring m_reviewProbeInFlight.
     // Without this, a fast tab-switch could race two `gh`
     // QProcesses against the same repoRoot, both writing into the
-    // same cache slot — winner is order-dependent. Drop redundant
-    // probes, and hide: the chips may still show the tab just left.
-    if (m_repoVisibilityProbeInFlight.value(repoRoot, false)) {
-        hideRepoBadges();
-        return;
-    }
-
-    // Cache hit (10 min TTL) → render immediately, skip the shell-out.
-    constexpr qint64 kCacheTtlMs = qint64(10 * 60 * 1000);
-    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-    auto it = m_repoVisibilityCache.find(repoRoot);
-    if (it != m_repoVisibilityCache.end() &&
-            (nowMs - it->fetchedAt) < kCacheTtlMs) {
-        showRepoBadges(it->stats, slug);
-        return;
-    }
-
-    // Miss → hide until the async query lands. Avoids flashing a
-    // stale value from a different repo (the previous tab's).
-    hideRepoBadges();
+    // same cache slot — winner is order-dependent.
+    if (m_repoVisibilityProbeInFlight.value(repoRoot, false)) return;
 
     // ANTS-6495 — both maps gain an entry per repo visited, and the TTL is
     // checked only on read: drop what has expired or finished before adding
     // another, and clear the cache at a named cap.
     constexpr qsizetype kRepoVisibilityCacheCap = 64;
     m_repoVisibilityCache.removeIf(
-        [nowMs](QHash<QString, RepoVisibilityCache>::iterator e) {
-            return nowMs - e.value().fetchedAt >= kCacheTtlMs;
+        [nowMs, &repoRoot](QHash<QString, RepoVisibilityCache>::iterator e) {
+            return e.key() != repoRoot && nowMs - e.value().fetchedAt >= kCacheTtlMs;
         });
     if (m_repoVisibilityCache.size() >= kRepoVisibilityCacheCap)
         m_repoVisibilityCache.clear();
@@ -131,25 +145,27 @@ void MainWindow::refreshRepoVisibility() {
 
     auto *proc = new QProcess(this);
     proc->setProgram(QStringLiteral("gh"));
-    proc->setArguments(RepoBadge::queryArgs(slug));
+    proc->setArguments(RepoBadge::queryArgs(slug, branch));
     QPointer<MainWindow> self(this);
     connect(proc,
             QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-            this, [self, proc, repoRoot](
-                int exitCode, QProcess::ExitStatus status) {
+            this, [self, proc, repoRoot, branch](
+                int, QProcess::ExitStatus status) {
                 proc->deleteLater();
                 if (!self) return;
+                // gh fails, yet prints the rest, when the login may not
+                // read one of the answers, such as the checks.
                 RepoBadge::Stats stats;
-                if (status == QProcess::NormalExit && exitCode == 0)
+                if (status == QProcess::NormalExit)
                     stats = RepoBadge::parse(proc->readAllStandardOutput());
                 // Cache both hits and negative results, so an
                 // unauthenticated `gh` is not re-run on every tab
                 // switch. Both share kCacheTtlMs; we encode "negative"
                 // by storing an empty visibility with the same fetchedAt
                 // so the hit-branch sees an empty string and hides.
-                self->m_repoVisibilityCache[repoRoot] = {
-                    stats,
-                    QDateTime::currentMSecsSinceEpoch()};
+                self->m_repoVisibilityCache.insert(repoRoot, {
+                    stats, branch,
+                    QDateTime::currentMSecsSinceEpoch()});
                 // ANTS-1137 — clear in-flight on completion regardless
                 // of success/failure path. ANTS-1554: tightly-scoped
                 // pragma suppresses a GCC -Wnull-dereference false
@@ -179,12 +195,12 @@ void MainWindow::refreshRepoVisibility() {
     // remove(): the remove() above sits in ANTS-1554's pragma block) and
     // cache the negative result like any other failure.
     connect(proc, &QProcess::errorOccurred, this,
-            [self, proc, repoRoot](QProcess::ProcessError error) {
+            [self, proc, repoRoot, branch](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart) return;  // finished follows otherwise
         proc->deleteLater();
         if (!self) return;
-        self->m_repoVisibilityCache[repoRoot] = {
-            RepoBadge::Stats(), QDateTime::currentMSecsSinceEpoch()};
+        self->m_repoVisibilityCache.insert(repoRoot, {
+            RepoBadge::Stats(), branch, QDateTime::currentMSecsSinceEpoch()});
         self->m_repoVisibilityProbeInFlight[repoRoot] = false;
     });
     // ANTS-1137 — mark in-flight before start so a re-entry within

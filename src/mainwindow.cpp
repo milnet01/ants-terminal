@@ -1567,6 +1567,16 @@ void MainWindow::setupStatusWidgets() {
     m_repoOpenWorkLabel->hide();
     statusBar()->addWidget(m_repoOpenWorkLabel);
 
+    // ANTS-7221 — how the branch's latest checks on GitHub went.
+    m_repoChecksLabel = new QLabel(this);
+    m_repoChecksLabel->setObjectName(QStringLiteral("repoChecksLabel"));
+    m_repoChecksLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    m_repoChecksLabel->setAccessibleName(tr("Latest checks on GitHub"));
+    m_repoChecksLabel->setTextFormat(Qt::RichText);
+    m_repoChecksLabel->setOpenExternalLinks(true);
+    m_repoChecksLabel->hide();
+    statusBar()->addWidget(m_repoChecksLabel);
+
     // ANTS-5223 — red chip while broadcast input is on, so a mode that copies
     // typing into other panes is never invisible. refreshBroadcastChip()
     // styles and shows it.

@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **The bottom bar shows how your branch's latest checks on GitHub went** (ANTS-7221)
+  It says whether they are running, passed or failed, with a failure in red, and a click opens the check that failed. It needs GitHub's gh tool, and Ants now asks GitHub every 2 minutes instead of every 10.
+
 - **One list shows every tab in the window whose Claude is waiting for you** (ANTS-7220)
   The Claude panel's Waiting page shows each one's question, or the kind of permission it asks for, and how long it has waited. Click it to go to that tab. A reply that ends on a question counts too.
 

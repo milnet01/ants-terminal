@@ -127,6 +127,9 @@ a running total of what the tools have saved you this session.
 - **See what changed before you keep it** — when your project uses git, a
   **Review Changes** button in the bottom bar shows what's changed in its
   files, in one coloured view.
+- **Notice a failed check** — for a project on GitHub, the bottom bar says how
+  the branch's latest automatic checks went, in red when they failed. Click it
+  to see why. This uses GitHub's `gh` command-line tool.
 - **Paste a screenshot** (Ctrl+Shift+V) — it's saved automatically and the
   file path is dropped into the prompt, so you can paste-and-send an image
   to Claude in one move.
@@ -384,8 +387,9 @@ directly (it's saved so only you can read it). Common things to change:
 - **When it opens, Ants asks GitHub whether a newer version exists** (you
   can also check any time from Help → Check for Updates). If GitHub's `gh`
   command-line tool is installed and your project lives on GitHub, Ants also
-  asks GitHub whether that project is public or private and how many pull
-  requests and issues are open, to show them in the bottom bar.
+  asks GitHub, every two minutes, whether that project is public or private,
+  how many pull requests and issues are open and how your branch's latest
+  automatic checks went, to show them in the bottom bar.
 - Nothing else goes online unless you set it up or ask for it: the optional
   AI features once you connect an AI service, SSH connections you open,
   updates you click, and links you follow.

@@ -12,7 +12,7 @@
 // INV-4        — GitOrigin::githubRepo parses through githubSlugOf.
 // INV-5        — refreshStatusBarForActiveTab calls refreshRepoVisibility.
 // INV-6        — refreshRepoVisibility hides on every failure branch.
-// INV-7        — repo-visibility cache has a 10-minute TTL.
+// INV-7        — repo-visibility cache has a 2-minute TTL.
 // INV-8        — one gh query, built by RepoBadge::queryArgs (ANTS-6295).
 // INV-9        — update timer is hourly + a 5 s singleShot first run.
 // INV-10       — checkForUpdates requests releases/latest with UA.
@@ -174,10 +174,19 @@ TEST(GithubStatusBar, Main) {    const std::string h = ants_test::slurpFile(SRC_
                 "(gh missing / no cwd / no .git / non-GitHub origin)");
     }
 
-    // INV-7: 10-minute TTL on the repo-visibility cache.
-    if (!contains(s, "10 * 60 * 1000"))
+    // INV-7: 2-minute TTL on the repo-visibility cache.
+    if (!contains(s, "kCacheTtlMs = qint64(2 * 60 * 1000)"))
         fail("INV-7",
-            "10-minute TTL constant missing from refreshRepoVisibility");
+            "2-minute TTL constant missing from refreshRepoVisibility");
+
+    // The last answer is shown before its age is looked at, so the chips do
+    // not blink while a new one is fetched.
+    {
+        const std::string body = functionBody(s, "void MainWindow::refreshRepoVisibility");
+        const auto shown = body.find("showRepoBadges(last, slug);");
+        if (shown == std::string::npos || shown > body.find("fetchedAt"))
+            fail("INV-7", "a stale answer must stay up while a new one is fetched");
+    }
 
     // INV-18 (ANTS-6495): the cache and the in-flight map do not grow with
     // every repo visited.
@@ -194,7 +203,7 @@ TEST(GithubStatusBar, Main) {    const std::string h = ants_test::slurpFile(SRC_
 
     // INV-8: one query, built and read by RepoBadge (its values:
     // tests/features/repo_open_work).
-    if (!contains(s, "setArguments(RepoBadge::queryArgs(slug))"))
+    if (!contains(s, "setArguments(RepoBadge::queryArgs(slug, branch))"))
         fail("INV-8", "the gh arguments must come from RepoBadge::queryArgs");
 
     // INV-9 (revised in 0.7.47): startup-only update check via 5 s

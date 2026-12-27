@@ -638,8 +638,10 @@ private:
     // ANTS-6295 — its open pull requests and issues, each a link to the list
     // on GitHub. Hidden with the badge above, and when nothing is open.
     QLabel *m_repoOpenWorkLabel = nullptr;
+    QLabel *m_repoChecksLabel = nullptr;   // ANTS-7221
     struct RepoVisibilityCache {
         RepoBadge::Stats stats;  // empty visibility = the query failed
+        QString branch;          // the one its checks are of
         qint64 fetchedAt = 0;  // ms since epoch
     };
     QHash<QString /*repoRoot*/, RepoVisibilityCache> m_repoVisibilityCache;
@@ -746,10 +748,11 @@ private:
     // 0.7.45 — Probe the active tab's cwd for a `.git` ancestor,
     // parse `[remote "origin"]` from `.git/config` to extract
     // owner/repo, and show a "Public" / "Private" badge resolved via
-    // `gh`. Result cached by repoRoot for 10 minutes;
+    // `gh`. Result cached by repoRoot for 2 minutes;
     // failures (no .git, non-GitHub origin, gh missing, gh
     // unauthenticated, network) all hide the label.
-    // ANTS-6295 — the same query counts the open pull requests and issues.
+    // The same query counts the open pull requests and issues (ANTS-6295)
+    // and reads how the branch's latest checks went (ANTS-7221).
     void refreshRepoVisibility();
     void showRepoBadges(const RepoBadge::Stats &stats, const QString &slug);
     void hideRepoBadges();
