@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8131 -->
+<!-- ants-roadmap-id-high-water: ANTS=8133 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -71230,7 +71230,7 @@ minor tag (next: pre-0.8.0).
   Kind: fix.
   Source: ANTS-7205 investigation, 2026-12-02.
 
-- 📋 [ANTS-7215] **Keep a per-tab history of Claude Code permission checks: allowed, asked or denied, and which agent asked.**
+- ✅ [ANTS-7215] **Keep a per-tab history of Claude Code permission checks: allowed, asked or denied, and which agent asked.**
   Today the status bar shows only the prompt waiting now. Record each check (tool, target, outcome, time,
   main chat or helper agent) for the tab's session, and open the list from the tab's Claude indicator.
   Idea from claude-flightdeck (MIT, scasella), written as Ants code; no code copied. Data: the Claude Code hooks Ants installs and the session transcript, not a Claude Code mod.
@@ -71239,7 +71239,7 @@ minor tag (next: pre-0.8.0).
   Kind: feature.
   Source: claude-flightdeck review, user 2026-12-02.
 
-- 📋 [ANTS-7216] **Show a one-line summary of Claude's last reply: time taken, files edited, errors and cost.**
+- ✅ [ANTS-7216] **Show a one-line summary of Claude's last reply: time taken, files edited, errors and cost.**
   Built from the turn's transcript entries when the reply ends; shown on the status bar with a popup for detail.
   Reuses the turn duration and session cost Ants already reads.
   Idea from claude-flightdeck (MIT, scasella), written as Ants code; no code copied. Data: the Claude Code hooks Ants installs and the session transcript, not a Claude Code mod.
@@ -71248,7 +71248,7 @@ minor tag (next: pre-0.8.0).
   Kind: feature.
   Source: claude-flightdeck review, user 2026-12-02.
 
-- 📋 [ANTS-7217] **Show how many times the chat has been compacted beside the context gauge.**
+- ✅ [ANTS-7217] **Show how many times the chat has been compacted beside the context gauge.**
   Count compaction boundaries in the transcript (session_cost already reads them) and show the count on the gauge
   and in its tooltip.
   Idea from claude-flightdeck (MIT, scasella), written as Ants code; no code copied. Data: the Claude Code hooks Ants installs and the session transcript, not a Claude Code mod.
@@ -71257,7 +71257,7 @@ minor tag (next: pre-0.8.0).
   Kind: feature.
   Source: claude-flightdeck review, user 2026-12-02.
 
-- 📋 [ANTS-7218] **Add a helper-agent panel: one card per running agent with what it is doing.**
+- ✅ [ANTS-7218] **Add a helper-agent panel: one card per running agent with what it is doing.**
   Builds on the background-task tracking (claudebgtasks). Cards show agent type, current tool and run time;
   many agents fold into compact rows.
   Idea from claude-flightdeck (MIT, scasella), written as Ants code; no code copied. Data: the Claude Code hooks Ants installs and the session transcript, not a Claude Code mod.
@@ -71266,7 +71266,7 @@ minor tag (next: pre-0.8.0).
   Kind: feature.
   Source: claude-flightdeck review, user 2026-12-02.
 
-- 📋 [ANTS-7219] **Pin every diagram Claude draws in a tab to a side panel the user can page back through.**
+- ✅ [ANTS-7219] **Pin every diagram Claude draws in a tab to a side panel the user can page back through.**
   The mods' diagram-pane does this inside Claude Code. Ants already renders the diagram images (ANTS-7203,
   Kitty placeholders); keep each one per tab with its time and show them in a dockable panel.
   Idea from ray-amjad/claude-code-mods (MIT), written as Ants code; no code copied.
@@ -71275,7 +71275,7 @@ minor tag (next: pre-0.8.0).
   Kind: feature.
   Source: claude-code-mods review, user 2026-12-02.
 
-- 📋 [ANTS-7220] **Show one board of everything any Claude session is waiting on the user for, across all tabs.**
+- ✅ [ANTS-7220] **Show one board of everything any Claude session is waiting on the user for, across all tabs.**
   The mods' chief-of-staff-board draws this for one coordinator session. Ants already knows each tab's
   awaiting-input state and the session_message inbox; gather them in one panel. Part of Colony.
   Idea from ray-amjad/claude-code-mods (MIT), written as Ants code; no code copied.
@@ -71284,7 +71284,7 @@ minor tag (next: pre-0.8.0).
   Kind: feature.
   Source: claude-code-mods review, user 2026-12-02.
 
-- 📋 [ANTS-7221] **Show the current project's latest CI or deploy run on the status bar and flag a failure.**
+- ✅ [ANTS-7221] **Show the current project's latest CI or deploy run on the status bar and flag a failure.**
   The mods' vercel-deploy-status pins Vercel's queue. Ants's take: the GitHub Actions run for the branch
   (the ci_report verb reads it), with a failure badge and a click through to the run.
   Idea from ray-amjad/claude-code-mods (MIT), written as Ants code; no code copied.
@@ -71293,7 +71293,7 @@ minor tag (next: pre-0.8.0).
   Kind: feature.
   Source: claude-code-mods review, user 2026-12-02.
 
-- 📋 [ANTS-7222] **Offer the choices in Claude's closing question as buttons the user can click to answer.**
+- ✅ [ANTS-7222] **Offer the choices in Claude's closing question as buttons the user can click to answer.**
   The mods' decision-tree turns the question at the end of a reply into options. Ants's take: detect a
   closing question with listed choices in the tab's transcript and show them as buttons that type the answer.
   Idea from ray-amjad/claude-code-mods (MIT), written as Ants code; no code copied.
@@ -71302,7 +71302,7 @@ minor tag (next: pre-0.8.0).
   Kind: feature.
   Source: claude-code-mods review, user 2026-12-02.
 
-- 📋 [ANTS-7223] **Let Claude ask for an API key through Ants: a masked box saves it to the project's .env, and Claude gets only its name.**
+- ✅ [ANTS-7223] **Let Claude ask for an API key through Ants: a masked box saves it to the project's .env, and Claude gets only its name.**
   A new MCP verb (request_secret: name, reason, optional file) opens a masked dialog naming the project and the
   reason. The value goes to <root>/.env (or the named file) as NAME=value; the file is added to .gitignore first,
   and a file git already tracks is refused. The reply carries the variable name and path, never the value.
@@ -71312,6 +71312,8 @@ minor tag (next: pre-0.8.0).
   When this ships, name request_secret in the refusal text of
   hooks/ants-env-guard.sh (deny_read), as the way to get a value from
   the user.
+  Spec reviewed 2026-12-27: 2 loops, 11 findings fixed, 1 dismissed,
+  accepted; log in docs/reviews/ANTS-7223-secret-box-loop-log.md.
   **Layman:** Give Claude an API key without Claude ever seeing it: you type it into a hidden box and Ants stores it safely.
   Kind: feature.
   Source: claude-code-mods secret-box review, user 2026-12-02.
@@ -71357,7 +71359,7 @@ minor tag (next: pre-0.8.0).
   Source: claude-code-mods secret-box review, user 2026-12-02.
   Blocked-by: ANTS-7208.
 
-- 📋 [ANTS-7226] **Name why a Claude request missed the prompt cache: the model changed, the cache had lapsed, or the prompt's start changed.**
+- ✅ [ANTS-7226] **Name why a Claude request missed the prompt cache: the model changed, the cache had lapsed, or the prompt's start changed.**
   Compare consecutive requests in the transcript: model, time since the last read against the lifetime, and whether
   the prompt shrank. Show the cause beside the cache countdown (ANTS-7206) when a request writes instead of reads.
   Idea from claude-code-templates' prompt-cache-control mod (MIT), written as Ants code.
@@ -71366,7 +71368,7 @@ minor tag (next: pre-0.8.0).
   Kind: feature.
   Source: claude-code-templates prompt-cache-control mod (MIT, davila7) review, user 2026-12-02.
 
-- 📋 [ANTS-7227] **Add a per-turn prompt-cache table to the cache countdown's popup: read, written, new and hit rate for each turn.**
+- ✅ [ANTS-7227] **Add a per-turn prompt-cache table to the cache countdown's popup: read, written, new and hit rate for each turn.**
   Built from the transcript's usage fields per request, summed per turn, colour-coded by hit rate. Opens from the
   cache countdown (ANTS-7206).
   Idea from claude-code-templates' prompt-cache-control mod (MIT), written as Ants code.
@@ -71375,7 +71377,7 @@ minor tag (next: pre-0.8.0).
   Kind: feature.
   Source: claude-code-templates prompt-cache-control mod (MIT, davila7) review, user 2026-12-02.
 
-- 📋 [ANTS-7228] **Show when Claude Code will compact an idle chat by itself, and say so after it has.**
+- ✅ [ANTS-7228] **Show when Claude Code will compact an idle chat by itself, and say so after it has.**
   Claude Code can compact a large chat shortly before its one-hour cache lapses. Show that countdown beside the
   cache timer when it applies (one-hour cache, auto-compact on, prompt over the threshold), and a note after it fires.
   The mod reads the conditions from Claude Code 2.1.299 internals; check them on the installed version before building.
@@ -71443,6 +71445,26 @@ minor tag (next: pre-0.8.0).
   Kind: fix.
   Source: ANTS-4906 sibling review 2026-12-14.
   Lanes: build.
+
+- 📋 [ANTS-8132] **A cancelled request_secret call loses the answer the user then gives in its window.**
+  ants-mcpd does not read notifications/cancelled, so SecretRequests
+  still counts the cancelled call as waiting: the answer goes to a call
+  nobody reads and is not kept for the next same call. Drop a cancelled
+  call from the window's list, or keep the answer. See ANTS-7223's spec,
+  its Failure modes section. Measure first what the client sends on Esc.
+  **Layman:** If you cancel Claude's request and then save the value anyway, Claude is not told and may ask again.
+  Kind: fix.
+  Source: code-review-2026-12-27.
+  Lanes: mcp-infra.
+
+- 📋 [ANTS-8133] **source_scrapes gives no anchors for a Python test that reads a file with `with open(...) as f`.**
+  Found while building ANTS-8131, which follows reads by path. A test
+  that binds the open file and searches f.read() is counted in
+  not_covered, but its searched text is not listed.
+  **Layman:** One tool that warns when an edit will break a test misses a common way Python tests read files.
+  Kind: enhancement.
+  Source: in-session-2026-12-27.
+  Lanes: mcp-infra.
 
 ### 🐛 Regressions + UX gaps reported post-0.7.55 (user, 2026-04-28)
 
@@ -91410,7 +91432,7 @@ project. Reported causes are claims until checked in source.
   Source: peer-hearth-2026-12-26.
   Lanes: mcp.
 
-- 📋 [ANTS-8131] **source_scrapes misses a Python test that reads a file by a path relative to the project root, and does not count the miss.**
+- ✅ [ANTS-8131] **source_scrapes misses a Python test that reads a file by a path relative to the project root, and does not count the miss.**
   `src = Path("src/a.py").read_text()` in a test gives readers_total 0
   and unresolved_reads 0; `ROOT / "src" / "a.py"` is found. So
   lost_since says nothing for that test, and an edit that breaks it
