@@ -163,6 +163,8 @@ public:
     // ANTS-7206 — how long the focused session's prompt cache stays warm.
     // Called on the status tick, on a tab switch, and when a request lands.
     void refreshCacheChip();
+    // ANTS-7217 — the compaction count on the gauge, and the gauge's hover text.
+    void refreshContextText();
     // ANTS-7346 — the peer snapshots moved: the next refreshTokensSavedChip
     // reads them again. MainWindow calls it when their directory changes and
     // after a fold releases snapshots. Without a call, the cached totals are
@@ -437,6 +439,10 @@ private:
     // Fires as the minute on the pill changes. MainWindow stops its status
     // timer while the window is inactive, and the cache cools regardless.
     QTimer              *m_cacheTick = nullptr;
+    // ANTS-7228 — whether Claude Code's settings allow idle compaction, read
+    // once per request: the files change rarely and the pill refreshes often.
+    QString              m_idleCompactionAskedFor;     // that request's id
+    bool                 m_idleCompactionOn = false;
     // ANTS-5620 — the unread-mail chip and its own store connection, opened
     // and used on the GUI thread only (ANTS-5141's cross-thread hazard).
     // m_mailSig is the last cwd + store-file signature queried, so the 2 s

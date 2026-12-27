@@ -1107,6 +1107,8 @@ add_library(ants_claude_lib STATIC
     src/claudetranscripttracker.cpp
     # ANTS-7206 — the requests a transcript records, for the cache countdown.
     src/clauderequests.cpp
+    # ANTS-7217, 7226 to 7228 — what the bar and its window say about them.
+    src/claudecachereport.cpp
     # ANTS-1897 — MCP discoverability via SessionStart hook installer.
     src/mcporientation.cpp
 )

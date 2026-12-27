@@ -42,10 +42,6 @@ namespace {
 Outcome fail(const QString &message) { return {false, message}; }
 
 QString claudeSettingsPath() { return ConfigPaths::claudeSettingsJson(); }
-QString claudeJsonPath() {
-    const QString config = qEnvironmentVariable("CLAUDE_CONFIG_DIR");
-    return (config.isEmpty() ? QDir::homePath() : config) + QStringLiteral("/.claude.json");
-}
 
 // ANTS-2205 — single source of truth for the hook events installStatusHooks()
 // writes, so statusHooksStatus() cannot drift to verifying a subset.
@@ -462,7 +458,7 @@ QString claudeInstallCommand() {
 bool claudeCodeDetected() {
     // Not ~/.claude: Ants' own SessionStart hook creates it at startup, and
     // Anthropic's installer creates it before downloading anything (INV-15).
-    return !claudeProgram().isEmpty() || QFileInfo(claudeJsonPath()).isFile();
+    return !claudeProgram().isEmpty() || QFileInfo(ConfigPaths::claudeJson()).isFile();
 }
 
 // --- status-bar hooks -----------------------------------------------------
@@ -1190,7 +1186,7 @@ Status mcpStatus() {
     if (launch.isEmpty())
         return {State::Unavailable,
                 QStringLiteral("no ants-mcpd was found beside Ants Terminal or on PATH")};
-    const QJsonObject claudeJson = mcpd::readClaudeJson(claudeJsonPath());   // ANTS-7335 — once
+    const QJsonObject claudeJson = mcpd::readClaudeJson(ConfigPaths::claudeJson());   // ANTS-7335 — once
     const mcpd::Launch reg = mcpd::registeredLaunch(claudeJson);
     const int perProject = mcpd::projectRegistrationCount(claudeJson);
     const QString projectNote = perProject > 0
@@ -1266,12 +1262,12 @@ void registerMcp(QObject *owner, const std::function<void(const Outcome &)> &don
     const QStringList launch = thisBuildLaunch();
     if (launch.isEmpty())
         return done(fail(QStringLiteral("no ants-mcpd was found beside Ants Terminal or on PATH")));
-    const mcpd::Launch old = mcpd::registeredLaunch(claudeJsonPath());
+    const mcpd::Launch old = mcpd::registeredLaunch(ConfigPaths::claudeJson());
     // A failure after the `remove` would leave no registration: add the old
     // one again.
     const McpDone restoring = [owner, claude, old, done](const Outcome &failed) {
         if (failed.ok || old.program.isEmpty()
-            || !mcpd::registeredLaunch(claudeJsonPath()).program.isEmpty())
+            || !mcpd::registeredLaunch(ConfigPaths::claudeJson()).program.isEmpty())
             return done(failed);
         const QStringList before = QStringList{old.program} + old.args;
         runMcpCommand(owner, claude, mcpRegistrationCommands(before, false), 0,

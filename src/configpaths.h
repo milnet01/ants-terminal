@@ -22,6 +22,13 @@ inline QString claudeHome() {
                             : QDir::cleanPath(config);
 }
 
+// ~/.claude.json — Claude Code's own state and user-level MCP servers. It
+// sits beside ~/.claude, but inside a $CLAUDE_CONFIG_DIR.
+inline QString claudeJson() {
+    const QString config = qEnvironmentVariable("CLAUDE_CONFIG_DIR");
+    return (config.isEmpty() ? QDir::homePath() : config) + QStringLiteral("/.claude.json");
+}
+
 // ~/.claude/projects — per-project transcript subtree (ANTS-7269;
 // session_cost and the load hint read it too).
 inline QString claudeProjectsDir() {

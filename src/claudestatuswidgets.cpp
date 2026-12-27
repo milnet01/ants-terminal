@@ -10,7 +10,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
-#include <QLocale>
 #include <QObject>
 #include <QPushButton>
 #include <QSizePolicy>
@@ -25,6 +24,7 @@
 
 #include "claudeallowlist.h"
 #include "claudebgtasks.h"
+#include "claudecachereport.h"     // ANTS-7227
 #include "clauderequests.h"        // ANTS-7206
 #include "claudestateresolver.h"   // ANTS-1873
 #include "config.h"                // ANTS-1735 §2.7 — claudeAutoModel()
@@ -602,12 +602,7 @@ void ClaudeStatusBarController::attach(ClaudeIntegration *integration,
             chunkColor = th.ansi[1].name();  // red
         else if (percent > 60) chunkColor = th.ansi[3].name();  // yellow
         statusbarslot::setStyleSheet(m_contextBar, contextMeterStyle(th, chunkColor));
-        const QString tip = contextMeterTooltip(
-            m_integration->contextTokens(),
-            m_integration->contextWindowTokens(), percent,
-            m_integration->contextEstimated());
-        m_contextBar->setToolTip(tip);
-        m_contextBar->setAccessibleDescription(tip);
+        refreshContextText();
     });
 
     // ANTS-3572 — tokens-saved pill. Face = live session (humanized); tooltip
@@ -1067,7 +1062,7 @@ void ClaudeStatusBarController::pinSlots() {
 
     statusbarslot::pin(m_statusLabel, states);
     statusbarslot::pin(m_cacheChip, {tr("Cache %1 min").arg(88), tr("Cache <1 min"),
-                                     tr("Cache cold")});
+                                     tr("Cache cold"), tr("Compacted")});
     statusbarslot::pin(m_tokensSavedChip,
                        {QStringLiteral("↓ 888.8M saved"),
                         QStringLiteral("↓ 888.8B saved")});
@@ -1597,22 +1592,67 @@ void ClaudeStatusBarController::refreshCacheChip()
     if (path != m_requests->transcriptPath()) m_requests->setTranscriptPath(path);
     m_requests->poll();
 
-    const std::optional<ClaudeRequest> last =
-        ClaudeRequestTracker::newestCached(m_requests->requests());
+    refreshContextText();
+
+    const QList<ClaudeRequest> &requests = m_requests->requests();
+    const std::optional<ClaudeRequest> last = ClaudeRequestTracker::newestCached(requests);
     m_cacheTick->stop();
-    if (!last) { m_cacheChip->hide(); return; }
+    const bool compactedIdle = !requests.isEmpty() && requests.constLast().compactedIdle;
+    if (!last && !compactedIdle) {
+        m_cacheChip->hide();
+        m_cacheChip->setToolTip(QString());   // closes an open window
+        statusinfo::setDetail(m_cacheChip, QString());
+        return;
+    }
 
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-    if (const qint64 leftMs = cacheEndsMs(*last) - nowMs; leftMs > 0)
-        m_cacheTick->start(static_cast<int>(leftMs % kMinuteMs) + 1);
-    m_cacheChip->setText(cacheCountdownText(*last, nowMs));
+    QString tip;
+    if (compactedIdle) {   // ANTS-7228
+        m_cacheChip->setText(tr("Compacted"));
+        tip = claudecachereport::compactedIdleNote(requests.constLast(), nowMs);
+    } else {
+        if (const qint64 leftMs = cacheEndsMs(*last) - nowMs; leftMs > 0)
+            m_cacheTick->start(static_cast<int>(leftMs % kMinuteMs) + 1);
+        m_cacheChip->setText(cacheCountdownText(*last, nowMs));
+        tip = cacheCountdownTooltip(*last, nowMs);
+        if (const QString why = claudecachereport::missNote(requests); !why.isEmpty())
+            tip += QLatin1String("\n\n") + why;
+        if (const QString id = requests.constLast().id;
+            m_idleCompactionAskedFor != id && ClaudeRequestTracker::idleCompactionMs(requests)) {
+            m_idleCompactionAskedFor = id;
+            m_idleCompactionOn = claudecachereport::idleCompactionEnabled(focused->shellCwd());
+        }
+        const QString idle = claudecachereport::idleCompactionNote(requests, nowMs);
+        if (m_idleCompactionOn && !idle.isEmpty()) tip += QLatin1String("\n\n") + idle;
+    }
+    const Theme &th = Themes::byName(m_currentThemeName);
+    statusinfo::setDetail(m_cacheChip, claudecachereport::turnTable(
+        requests, nowMs, {.good = th.ansi[2], .middling = th.ansi[3], .poor = th.ansi[1]}));
     // Set only when it changed: an open info window refits itself on every set.
-    const QString tip = cacheCountdownTooltip(*last, nowMs);
     if (tip != m_cacheChip->toolTip()) {
         m_cacheChip->setToolTip(tip);
         m_cacheChip->setAccessibleDescription(tip);
     }
     m_cacheChip->show();
+}
+
+void ClaudeStatusBarController::refreshContextText()
+{
+    const int count = ClaudeRequestTracker::compactions(m_requests->requests());
+    m_contextBar->setFormat(count > 0 ? QStringLiteral("Context %p% · ") + QString::number(count)
+                                            + QStringLiteral("×")
+                                      : QStringLiteral("Context %p%"));
+    if (!m_integration || m_integration->contextTokens() <= 0) return;
+    QString tip = contextMeterTooltip(m_integration->contextTokens(),
+                                      m_integration->contextWindowTokens(),
+                                      m_integration->contextPercent(),
+                                      m_integration->contextEstimated());
+    const bool cut = QFileInfo(m_requests->transcriptPath()).size() > ClaudeTranscript::kMaxWalkBytes;
+    if (const QString note = claudecachereport::compactionsNote(count, cut); !note.isEmpty())
+        tip += QLatin1String("\n\n") + note;
+    if (tip == m_contextBar->toolTip()) return;
+    m_contextBar->setToolTip(tip);
+    m_contextBar->setAccessibleDescription(tip);
 }
 
 void ClaudeStatusBarController::refreshTokensSavedChip()
@@ -2004,38 +2044,32 @@ QString cacheCountdownText(const ClaudeRequest &last, qint64 nowMs) {
 }
 
 QString cacheCountdownTooltip(const ClaudeRequest &last, qint64 nowMs) {
-    const QDateTime ends = QDateTime::fromMSecsSinceEpoch(cacheEndsMs(last));
-    const bool today = ends.date() == QDateTime::fromMSecsSinceEpoch(nowMs).date();
-    const QString when = today ? QLocale().toString(ends.time(), QLocale::ShortFormat)
-                               : QLocale().toString(ends, QLocale::ShortFormat);
-    QLocale c = QLocale::c();   // "124,937" whatever the system locale
-    c.setNumberOptions(QLocale::DefaultNumberOptions);   // C omits separators
+    using claudecachereport::groupedCount;
     const QString state = cacheEndsMs(last) > nowMs
         ? QObject::tr("Claude's memory of this chat stays warm until %1.\n"
                       "A message sent before then costs less: Claude reads the "
                       "chat back from its cache.")
         : QObject::tr("Claude's memory of this chat went cold at %1.\n"
                       "The next message rereads the whole chat at full price.");
-    return state.arg(when)
+    return state.arg(claudecachereport::clockText(cacheEndsMs(last), nowMs))
         + QObject::tr("\n\nThe last request that used the cache got %1% of its input from it.\n"
                       "Read from the cache: %2 tokens\n"
                       "Written to the cache: %3 tokens\n"
                       "Not cached: %4 tokens")
               .arg(last.hitPercent())
-              .arg(c.toString(last.cacheReadTokens), c.toString(last.cacheWrittenTokens),
-                   c.toString(last.newTokens));
+              .arg(groupedCount(last.cacheReadTokens), groupedCount(last.cacheWrittenTokens),
+                   groupedCount(last.newTokens));
 }
 
 QString contextMeterTooltip(qint64 tokens, qint64 window, int percent,
                             bool estimated) {
-    QLocale c = QLocale::c();   // "456,789" whatever the system locale
-    c.setNumberOptions(QLocale::DefaultNumberOptions);   // C omits separators
+    using claudecachereport::groupedCount;
     QString tip = QObject::tr(
         "Claude Code's context is %1% full.\n"
         "%2 of %3 tokens used.\n"
         "Change the size in Settings → General if your model differs.")
         .arg(percent)
-        .arg(c.toString(tokens), c.toString(window));
+        .arg(groupedCount(tokens), groupedCount(window));
     if (estimated)
         tip += QObject::tr("\nEstimated: includes tool output since Claude's "
                            "last reply. The next reply gives the exact count.");

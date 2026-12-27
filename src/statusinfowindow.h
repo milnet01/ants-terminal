@@ -5,7 +5,8 @@
 // magnifier cannot take in a tooltip. The window follows the tooltip while
 // it is open and sizes itself so all of the text is visible, up to the
 // screen; past that the text scrolls. A pill whose tooltip is empty opens
-// nothing.
+// nothing. A pill can add rich text under its tooltip, for the window only,
+// such as a table (ANTS-7227): setDetail().
 //
 // Header-only, like elidedlabel.h: both MainWindow and the Claude status
 // bar attach it, and neither library should own it.
@@ -27,6 +28,14 @@
 #include <QWidget>
 
 namespace statusinfo {
+
+inline constexpr char kDetailProperty[] = "statusInfoDetail";
+
+// Rich text the window shows under the tooltip's; "" for none.
+inline void setDetail(QWidget *pill, const QString &html) {
+    if (pill && pill->property(kDetailProperty).toString() != html)
+        pill->setProperty(kDetailProperty, html);
+}
 
 class InfoWindow : public QDialog {
 public:
@@ -57,7 +66,13 @@ public:
     // Shows the source's current tooltip, then grows or shrinks to fit it.
     void refresh() {
         if (!m_source) return;
-        m_text->setText(m_source->toolTip());
+        const QString detail = m_source->property(kDetailProperty).toString();
+        QString text = m_source->toolTip();
+        if (!detail.isEmpty())
+            text = QStringLiteral("<div>%1</div><br>").arg(
+                       text.toHtmlEscaped().replace(QLatin1Char('\n'), QLatin1String("<br>")))
+                   + detail;
+        m_text->setText(text);
         m_text->adjustSize();
         const QSize textSize = m_text->sizeHint();
         const QSize chromeExtra = sizeHint() - m_scroll->sizeHint();
@@ -89,7 +104,7 @@ public:
 
     bool eventFilter(QObject *obj, QEvent *ev) override {
         if (obj != m_pill) return false;
-        if (ev->type() == QEvent::ToolTipChange) {
+        if (ev->type() == QEvent::ToolTipChange || ev->type() == QEvent::DynamicPropertyChange) {
             if (InfoWindow *const window = m_window.data()) {
                 if (m_pill->toolTip().isEmpty()) window->close();
                 else window->refresh();

@@ -7,6 +7,7 @@ pill's tooltip text, with an OK button. `src/statusinfowindow.h` holds it.
 | Case | Asserts |
 |---|---|
 | `ClickShowsTheTooltipAndFollowsIt` | A pill shows the pointing-hand cursor. A left click opens one window titled as attached and showing the tooltip; a second click opens no second window. A tooltip change updates the open window, and an emptied tooltip closes it. |
+| `DetailIsShownUnderTheTooltip` | Rich text set with `setDetail` appears under the tooltip's text, which stays plain. A change to it updates the open window. |
 | `EmptyTooltipAndRightClickOpenNothing` | A pill with no tooltip opens nothing on a click, and a right click opens nothing. |
 | `WindowFitsTheText` | For a twelve-line tooltip, the window's text area is at least as large as the text, so none of it is hidden. |
 

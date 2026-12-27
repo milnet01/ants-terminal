@@ -3,21 +3,26 @@
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
 
+#include "claudecachereport.h"
 #include "claudeintegration.h"
 #include "clauderequests.h"
 #include "claudestatuswidgets.h"
 #include "claudetabtracker.h"
+#include "statusinfowindow.h"
 #include "terminalwidget.h"
 
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLocale>
+#include <QProgressBar>
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QThread>
@@ -54,6 +59,32 @@ QJsonObject reply(const QString &id, const Usage &u, const QString &requested = 
 }
 
 const QJsonObject kSent{{"type", "api-request"}};
+const QJsonObject kTurnOver{{"type", "system"}, {"subtype", "turn_duration"}};
+const QJsonObject kCompacted{{"type", "system"}, {"subtype", "compact_boundary"}};
+const QJsonObject kCompactedIdle{
+    {"type", "system"}, {"subtype", "informational"}, {"tag", "compacted_while_away"}};
+
+const QJsonObject kToolResult{
+    {"type", "user"}, {"message", QJsonObject{{"content", QJsonArray{QJsonObject{{"type", "tool_result"}}}}}}};
+
+QJsonObject prompt(const QJsonValue &content) {
+    return {{"type", "user"}, {"message", QJsonObject{{"content", content}}}};
+}
+
+QJsonObject withModel(QJsonObject ev, const QString &model) {
+    QJsonObject message = ev.value("message").toObject();
+    message.insert("model", model);
+    ev.insert("message", message);
+    return ev;
+}
+
+// The requests of `events`, each paired with its minute.
+QList<ClaudeRequest> fold(const QList<std::pair<int, QJsonObject>> &events) {
+    ClaudeRequestAccum acc;
+    for (const auto &[minute, ev] : events)
+        ClaudeRequestTracker::foldEvent(acc, ev, kT0 + minute * kMinute);
+    return acc.requests;
+}
 
 ClaudeRequest endingAt(qint64 endsMs) {
     ClaudeRequest r;
@@ -174,6 +205,137 @@ TEST(CacheCountdown, Inv6TooltipNamesTheSplit) {
     EXPECT_EQ(ClaudeRequest{}.hitPercent(), 0);
 }
 
+// INV-10
+TEST(CacheCountdown, Inv10NamesWhyARequestMissed) {
+    using Miss = ClaudeCacheMiss;
+    const auto missAfter = [](const QList<std::pair<int, QJsonObject>> &events) {
+        const QList<ClaudeRequest> r = fold(events);
+        return ClaudeRequestTracker::missAt(r, r.size() - 1);
+    };
+    const QJsonObject big = withModel(reply("a", {.written1h = 100'000}), "opus");
+    const auto then = [](int read, const char *model = "opus") {
+        return withModel(reply("b", {.read = read, .written1h = 50'000}), model);
+    };
+    EXPECT_EQ(missAfter({{0, big}}), Miss::None) << "nothing came before it";
+    EXPECT_EQ(missAfter({{0, big}, {1, then(100'000)}}), Miss::None);
+    EXPECT_EQ(missAfter({{0, big}, {1, then(50'000)}}), Miss::None) << "half is still a read";
+    EXPECT_EQ(missAfter({{0, big}, {1, then(49'999)}}), Miss::PromptChanged);
+    EXPECT_EQ(missAfter({{0, big}, {59, then(0)}}), Miss::PromptChanged);
+    EXPECT_EQ(missAfter({{0, big}, {60, then(0)}}), Miss::Lapsed);
+    EXPECT_EQ(missAfter({{0, big}, {61, then(0, "sonnet")}}), Miss::ModelChanged)
+        << "each model has a cache of its own, cold or not";
+    EXPECT_EQ(missAfter({{0, big}, {1, kCompacted}, {61, then(0, "sonnet")}}), Miss::Compacted);
+    EXPECT_EQ(missAfter({{0, reply("a", {.written1h = 9'999})}, {61, reply("b", {.fresh = 9})}}),
+              Miss::None) << "too little to miss";
+
+    EXPECT_TRUE(claudecachereport::missNote(fold({{0, big}, {1, then(100'000)}})).isEmpty());
+    EXPECT_TRUE(claudecachereport::missNote(fold({{0, big}, {60, then(0)}}))
+                    .contains("the cache had gone cold"));
+    EXPECT_TRUE(claudecachereport::missNote(fold({{0, big}, {1, kCompacted}, {2, then(0)}}))
+                    .contains("read its summary")) << "not the whole chat";
+}
+
+// INV-11
+TEST(CacheCountdown, Inv11AddsUpEachTurn) {
+    const QList<ClaudeRequest> requests =
+        fold({{0, reply("a", {.written1h = 40'000, .fresh = 10})},
+              {1, reply("b", {.read = 40'000, .written1h = 1'000, .fresh = 5})},
+              {2, kTurnOver},
+              {90, reply("c", {.written1h = 60'000})}});
+    const QList<ClaudeCacheTurn> turns = ClaudeRequestTracker::turns(requests);
+    ASSERT_EQ(turns.size(), 2);
+    EXPECT_EQ(turns.at(0).requests, 2);
+    EXPECT_EQ(turns.at(0).startedMs, kT0);
+    EXPECT_EQ(turns.at(0).cacheReadTokens, 40'000);
+    EXPECT_EQ(turns.at(0).cacheWrittenTokens, 41'000);
+    EXPECT_EQ(turns.at(0).newTokens, 15);
+    EXPECT_EQ(turns.at(0).hitPercent(), 49);
+    EXPECT_EQ(turns.at(0).miss, ClaudeCacheMiss::None);
+    EXPECT_EQ(turns.at(1).requests, 1);
+    EXPECT_EQ(turns.at(1).miss, ClaudeCacheMiss::Lapsed);
+
+    const claudecachereport::Colours colours{.good = "#010101", .middling = "#020202", .poor = "#030303"};
+    const QString table = claudecachereport::turnTable(requests, kT0, colours);
+    EXPECT_LT(table.indexOf("60,000"), table.indexOf("41,000")) << "the newest turn first";
+    EXPECT_TRUE(table.contains("<font color='#020202'>49%")) << table.toStdString();
+    EXPECT_TRUE(table.contains("<font color='#030303'>0%")) << table.toStdString();
+    EXPECT_TRUE(table.contains("the cache had gone cold")) << table.toStdString();
+    EXPECT_TRUE(claudecachereport::turnTable({}, kT0, colours).isEmpty());
+
+    QList<std::pair<int, QJsonObject>> many;
+    for (int i = 0; i < 25; ++i)
+        many << std::pair{i, reply(QString::number(i), {.fresh = 1})} << std::pair{i, kTurnOver};
+    EXPECT_EQ(claudecachereport::turnTable(fold(many), kT0, colours).count("<tr>"), 21)
+        << "a heading and the newest twenty";
+}
+
+// INV-11: an interrupted turn has no turn_duration record.
+TEST(CacheCountdown, Inv11APromptStartsATurn) {
+    const auto turnsWith = [](const QJsonObject &between) {
+        return ClaudeRequestTracker::turns(fold({{0, reply("a", {.written1h = 9})},
+                                                 {1, between},
+                                                 {2, reply("b", {.read = 9})}})).size();
+    };
+    EXPECT_EQ(turnsWith(prompt("go on")), 2);
+    EXPECT_EQ(turnsWith(prompt(QJsonArray{QJsonObject{{"type", "text"}, {"text", "go on"}}})), 2);
+    EXPECT_EQ(turnsWith(kToolResult), 1);
+    QJsonObject meta = prompt("added by a hook");
+    meta.insert("isMeta", true);
+    EXPECT_EQ(turnsWith(meta), 1);
+    EXPECT_EQ(ClaudeRequestTracker::turns(fold({{0, reply("a", {.written1h = 9})}, {1, kTurnOver},
+                                                {2, prompt("go on")}, {3, reply("b", {.read = 9})}}))
+                  .size(), 2);
+}
+
+// A time on another day carries its date.
+TEST(CacheCountdown, Inv11TimesOnAnotherDayCarryTheDate) {
+    const QDateTime at = QDateTime::fromMSecsSinceEpoch(kT0);
+    EXPECT_EQ(claudecachereport::clockText(kT0, kT0),
+              QLocale().toString(at.time(), QLocale::ShortFormat));
+    EXPECT_EQ(claudecachereport::clockText(kT0, kT0 + 24 * 60 * kMinute),
+              QLocale().toString(at, QLocale::ShortFormat));
+}
+
+// INV-12
+TEST(CacheCountdown, Inv12CountsCompactions) {
+    const QJsonObject r = reply("a", {.read = 9});
+    EXPECT_EQ(ClaudeRequestTracker::compactions(fold({{0, r}, {1, reply("b", {.read = 9})}})), 0);
+    EXPECT_EQ(ClaudeRequestTracker::compactions(
+                  fold({{0, r}, {1, kCompacted}, {2, reply("b", {.read = 9})}, {3, kCompacted}})), 2);
+    EXPECT_EQ(ClaudeRequestTracker::compactions(fold({{0, r}, {1, kCompacted}, {2, kCompacted}})), 2)
+        << "with no request between them";
+    EXPECT_TRUE(claudecachereport::compactionsNote(0, true).isEmpty());
+    EXPECT_TRUE(claudecachereport::compactionsNote(1, false).contains("compacted once"));
+    EXPECT_TRUE(claudecachereport::compactionsNote(3, true).contains("at least 3 times"));
+}
+
+// INV-13
+TEST(CacheCountdown, Inv13SaysWhenAnIdleChatMayBeCompacted) {
+    const auto due = [](const QList<std::pair<int, QJsonObject>> &events) {
+        return ClaudeRequestTracker::idleCompactionMs(fold(events));
+    };
+    const QJsonObject large = reply("a", {.read = 150'000, .written1h = 50'000});
+    ASSERT_TRUE(due({{0, large}, {1, kTurnOver}}).has_value());
+    EXPECT_EQ(*due({{0, large}, {1, kTurnOver}}), kT0 + 54 * kMinute);
+    EXPECT_FALSE(due({{0, large}}).has_value()) << "Claude is still working";
+    EXPECT_FALSE(due({{0, reply("a", {.written1h = 199'999})}, {1, kTurnOver}}).has_value());
+    EXPECT_FALSE(due({{0, reply("a", {.written5m = 200'000})}, {1, kTurnOver}}).has_value());
+    EXPECT_FALSE(due({{0, large}, {1, kTurnOver}, {2, kCompacted}}).has_value());
+
+    const QList<ClaudeRequest> idle = fold({{0, large}, {1, kTurnOver}});
+    using claudecachereport::idleCompactionNote;
+    EXPECT_TRUE(idleCompactionNote(idle, kT0 + 44 * kMinute).contains("in about 10 min"));
+    EXPECT_TRUE(idleCompactionNote(idle, kT0 + 54 * kMinute).contains("within a minute"));
+    EXPECT_TRUE(idleCompactionNote(idle, kT0 + 56 * kMinute).isEmpty()) << "it did not happen";
+
+    EXPECT_FALSE(fold({{0, large}, {54, kCompacted}}).constLast().compactedIdle);
+    const ClaudeRequest done = fold({{0, large}, {54, kCompacted}, {54, kCompactedIdle}}).constLast();
+    EXPECT_TRUE(done.compactedIdle);
+    EXPECT_EQ(done.compactedAtMs, kT0 + 54 * kMinute);
+    EXPECT_FALSE(fold({{0, large}, {54, kCompacted}, {54, kCompactedIdle}, {99, kCompacted}})
+                     .constLast().compactedIdle) << "the newest was the user's own";
+}
+
 namespace {
 
 // One transcript line, its request started `agoMs` before now.
@@ -191,6 +353,27 @@ void writeFile(const QString &path, const QByteArray &bytes) {
 
 }  // namespace
 
+// INV-13
+TEST(CacheCountdown, Inv13FollowsClaudeCodesSettings) {
+    QTemporaryDir home;
+    ASSERT_TRUE(home.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("HOME", home.path().toUtf8());
+    guard.setEnv("CLAUDE_CONFIG_DIR", "");
+    ASSERT_TRUE(QDir(home.path()).mkpath(".claude") && QDir(home.path()).mkpath("p/.claude"));
+    const QString project = home.filePath("p");
+    using claudecachereport::idleCompactionEnabled;
+    EXPECT_TRUE(idleCompactionEnabled(project)) << "on unless a file turns it off";
+    writeFile(home.filePath(".claude.json"), R"({"autoCompactEnabled": false})");
+    EXPECT_FALSE(idleCompactionEnabled(project));
+    writeFile(home.filePath(".claude.json"), "{}");
+    writeFile(home.filePath(".claude/settings.json"), R"({"idleCompaction": false})");
+    EXPECT_FALSE(idleCompactionEnabled(project));
+    writeFile(home.filePath("p/.claude/settings.local.json"), R"({"idleCompaction": true})");
+    EXPECT_TRUE(idleCompactionEnabled(project)) << "the project's own file wins";
+    EXPECT_FALSE(idleCompactionEnabled(QString()));
+}
+
 // INV-7, INV-9
 TEST(CacheCountdown, Inv7ShownForTheFocusedClaude) {
     QTemporaryDir home;
@@ -198,8 +381,8 @@ TEST(CacheCountdown, Inv7ShownForTheFocusedClaude) {
     ants_test::XdgGuard guard;
     guard.setEnv("HOME", home.path().toUtf8());
     guard.setEnv("XDG_CONFIG_HOME", home.filePath("config").toUtf8());
-    TerminalWidget plain, claude, other;
-    for (TerminalWidget *t : {&plain, &claude, &other}) {
+    TerminalWidget plain, claude, other, away;
+    for (TerminalWidget *t : {&plain, &claude, &other, &away}) {
         ASSERT_TRUE(t->startShell(home.path(), "/bin/sh"));
         for (int i = 0; i < 1000 && t->shellPid() <= 0; ++i) {
             QCoreApplication::processEvents();
@@ -214,6 +397,13 @@ TEST(CacheCountdown, Inv7ShownForTheFocusedClaude) {
     writeFile(home.filePath("o.jsonl"),
               startedAgo(reply("b", {.written1h = 19}), 60 * kMinute - 3000));
 
+    // INV-12, INV-13: compacted twice, the second time by Claude Code itself.
+    writeFile(home.filePath("w.jsonl"),
+              startedAgo(reply("c", {.written1h = 19}), 90 * kMinute)
+                  + startedAgo(kCompacted, 80 * kMinute)
+                  + startedAgo(reply("d", {.written1h = 19}), 70 * kMinute)
+                  + startedAgo(kCompacted, 16 * kMinute) + startedAgo(kCompactedIdle, 16 * kMinute));
+
     ClaudeIntegration integration;
     ClaudeTabTracker tracker;
     QStatusBar bar;
@@ -224,6 +414,7 @@ TEST(CacheCountdown, Inv7ShownForTheFocusedClaude) {
     controller.applyTheme("Dark");
     tracker.forceRefreshForTest(claude.shellPid(), home.filePath("s.jsonl"));
     tracker.forceRefreshForTest(other.shellPid(), home.filePath("o.jsonl"));
+    tracker.forceRefreshForTest(away.shellPid(), home.filePath("w.jsonl"));
     const auto *chip = bar.findChild<QLabel *>("claudeCacheChip");
     ASSERT_NE(chip, nullptr);
     const auto tick = [&] {   // the order MainWindow connects them in (INV-8)
@@ -237,6 +428,17 @@ TEST(CacheCountdown, Inv7ShownForTheFocusedClaude) {
     EXPECT_FALSE(chip->isHidden());
     EXPECT_EQ(chip->text(), "Cache 52 min");
     EXPECT_TRUE(chip->toolTip().contains("81%")) << chip->toolTip().toStdString();
+    EXPECT_TRUE(chip->property(statusinfo::kDetailProperty).toString().contains("81%"))
+        << "a click on the pill shows the turns (INV-11)";
+    const auto *gauge = bar.findChild<QProgressBar *>();
+    ASSERT_NE(gauge, nullptr);
+    EXPECT_EQ(gauge->format(), "Context %p%");
+    pane = &away;
+    tick();
+    EXPECT_FALSE(chip->isHidden());
+    EXPECT_EQ(chip->text(), "Compacted");
+    EXPECT_TRUE(chip->toolTip().contains("by itself")) << chip->toolTip().toStdString();
+    EXPECT_EQ(gauge->format(), QStringLiteral("Context %p% · 2×"));
     pane = &other;
     tick();
     EXPECT_EQ(chip->text(), "Cache <1 min") << "each Claude pane shows its own";
@@ -249,6 +451,8 @@ TEST(CacheCountdown, Inv7ShownForTheFocusedClaude) {
     pane = &plain;
     tick();
     EXPECT_TRUE(chip->isHidden()) << "the other pane's countdown stayed";
+    EXPECT_TRUE(chip->toolTip().isEmpty()) << "closes a window open on the other pane's figures";
+    EXPECT_TRUE(chip->property(statusinfo::kDetailProperty).toString().isEmpty());
 }
 
 // INV-8

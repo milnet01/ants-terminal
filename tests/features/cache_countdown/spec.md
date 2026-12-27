@@ -6,7 +6,9 @@ rereads the whole chat at full price. A pill on the status bar shows how long
 the focused session's cache stays warm (ANTS-7206).
 
 `ClaudeRequestTracker` (`src/clauderequests.h`) reads the requests from the
-session's transcript; the pill only does the arithmetic.
+session's transcript; the pill only does the arithmetic. The same requests
+give the pill's table of turns and the compaction count on the context gauge,
+worded by `src/claudecachereport.h`.
 
 ## Invariants
 
@@ -41,6 +43,35 @@ session's transcript; the pill only does the arithmetic.
   which stops its status timer while the window is inactive. *Test:*
   `Inv7ShownForTheFocusedClaude`, whose second Claude pane goes cold with no
   refresh call.
+- **INV-10** (ANTS-7226) — a request missed the cache when it read back less
+  than half of what the request before it had read and written, and that was
+  at least 10,000 tokens. The cause is the first that applies: the chat had
+  been compacted, the model changed, the cache had gone cold, or the start of
+  the chat changed. The hover text names the cause for the newest turn.
+  *Test:* `Inv10NamesWhyARequestMissed`.
+- **INV-11** (ANTS-7227) — a turn is every request up to a `turn_duration`
+  record or the next prompt: an interrupted turn has no such record. A click on the pill shows a table of the newest twenty, newest
+  first: requests, tokens read, written and not cached, the share from the
+  cache (coloured at 80% and 40%), and the cause of a miss. A time on another day
+  carries its date. *Test:* `Inv11AddsUpEachTurn`, `Inv11APromptStartsATurn`,
+  `Inv11TimesOnAnotherDayCarryTheDate`; `Inv7ShownForTheFocusedClaude` for the pill.
+- **INV-12** (ANTS-7217) — the context gauge shows the number of
+  `compact_boundary` records as `Context 43% · 2×`, and nothing extra for
+  none. Its hover text says it in words, with "at least" where the transcript
+  is longer than the part read. *Test:* `Inv12CountsCompactions`;
+  `Inv7ShownForTheFocusedClaude` for the gauge.
+- **INV-13** (ANTS-7228) — Claude Code may compact an idle chat by itself. The
+  hover text says when for a finished turn whose last request was 200,000
+  tokens or more with a one-hour cache: 54 minutes after the request. It says
+  nothing where Claude Code's settings turn compaction off, or a minute after
+  that time.
+  Once it has happened, the pill reads `Compacted` until the next request.
+  *Test:* `Inv13SaysWhenAnIdleChatMayBeCompacted`,
+  `Inv13FollowsClaudeCodesSettings`; `Inv7ShownForTheFocusedClaude` for the
+  pill.
+
+INV-13's figures are measured, not documented by Claude Code; the header says
+how. "May" stays in the text because some chats that fit are left alone.
 
 Its place in the bar and its fixed width are
 `tests/features/status_bar_fixed_slots/` INV-3, INV-6 and INV-9. Sharing the
@@ -49,5 +80,6 @@ INV-12.
 
 ## Reload
 
-The terminal draws the pill, so it first appears after a relaunch. It has no
-process or thread of its own, so it has no stop or start control.
+The terminal draws the pill and the gauge, so a change to either needs a
+relaunch. Neither has a process or thread of its own, so there is no stop or
+start control.

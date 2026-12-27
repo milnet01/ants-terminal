@@ -78,6 +78,27 @@ TEST(StatusInfoWindow, ClickShowsTheTooltipAndFollowsIt) {
     EXPECT_TRUE(windowsOf(&mw).isEmpty());
 }
 
+// Text added for the window only is shown under the tooltip, which is still
+// read as plain text, and an open window follows it.
+TEST(StatusInfoWindow, DetailIsShownUnderTheTooltip) {
+    QMainWindow mw;
+    auto *pill = new QLabel(QStringLiteral("cache"), &mw);
+    pill->setToolTip(QStringLiteral("under <1 min\nline two"));
+    statusinfo::setDetail(pill, QStringLiteral("<table><tr><td>first</td></tr></table>"));
+    mw.statusBar()->addPermanentWidget(pill);
+    statusinfo::attach(pill, QStringLiteral("Chat cache"));
+    mw.show();
+    QApplication::processEvents();
+    click(pill);
+    ASSERT_EQ(windowsOf(&mw).size(), 1);
+    EXPECT_EQ(shownText(windowsOf(&mw).first()),
+              QStringLiteral("<div>under &lt;1 min<br>line two</div><br>"
+                             "<table><tr><td>first</td></tr></table>"));
+    statusinfo::setDetail(pill, QStringLiteral("<table><tr><td>second</td></tr></table>"));
+    QApplication::processEvents();
+    EXPECT_TRUE(shownText(windowsOf(&mw).first()).contains(QStringLiteral("second")));
+}
+
 // A pill with no tooltip opens nothing; a right click opens nothing.
 TEST(StatusInfoWindow, EmptyTooltipAndRightClickOpenNothing) {
     QMainWindow mw;

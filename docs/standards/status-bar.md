@@ -53,7 +53,8 @@ Not every State widget reads `shellCwd()`. Some report a fact about the
 `ClaudeIntegration` signal instead of the timer/startup/tab trio:
 
 - **Context-% bar** — driven by `ClaudeIntegration::contextUpdated(int)`;
-  hides on `<= 0`.
+  hides on `<= 0`. `refreshContextText()` writes its compaction count and
+  hover text, from there and from `refreshCacheChip()` (ANTS-7217).
 - **Tokens-saved pill** (`m_tokensSavedChip`, ANTS-3572 / ANTS-3579) —
   rendered by `refreshTokensSavedChip()` for the focused tab's project.
   `ClaudeIntegration::tokensSavedUpdated(qint64)` starts the
@@ -67,7 +68,8 @@ Not every State widget reads `shellCwd()`. Some report a fact about the
 - **Cache countdown** (`m_cacheChip`, ANTS-7206) — `refreshCacheChip()` runs
   on the status timer, because it moves with the clock, on a tab switch, and
   when `ClaudeRequestTracker` sees a new request. It hides when the focused
-  pane runs no Claude. `tests/features/cache_countdown/` locks it.
+  pane runs no Claude. A click shows the table of turns, through
+  `statusinfo::setDetail`. `tests/features/cache_countdown/` locks it.
 
 - **Broadcast chip** (`m_broadcastChip`, ANTS-5223) — driven by the Broadcast
   Input toggle rather than a signal; `refreshBroadcastChip()` shows it while

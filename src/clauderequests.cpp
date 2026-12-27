@@ -1,11 +1,18 @@
 #include "clauderequests.h"
 
+#include <QJsonArray>
 #include <QJsonObject>
+
+#include <algorithm>
+#include <numeric>
 
 namespace {
 
 constexpr qint64 kFiveMinutesMs = 5 * 60 * 1000;
 constexpr qint64 kOneHourMs = 60 * 60 * 1000;
+constexpr qint64 kIdleCompactionLeadMs = 6 * 60 * 1000;   // before the cache lapses
+constexpr qint64 kIdleCompactionTokens = 200'000;
+constexpr qint64 kSmallCacheTokens = 10'000;   // too little to miss
 
 // The lifetime of the cache entries `usage` says were written, 0 for none.
 qint64 writtenLifetime(const QJsonObject &usage) {
@@ -24,11 +31,33 @@ qint64 requestedLifetime(const QJsonObject &record) {
                ? kOneHourMs : kFiveMinutesMs;
 }
 
+// Whether a `user` record is a message to Claude rather than a tool's result.
+bool isPrompt(const QJsonObject &record) {
+    if (record.value(QStringLiteral("isMeta")).toBool()) return false;
+    const QJsonValue content =
+        record.value(QStringLiteral("message")).toObject().value(QStringLiteral("content"));
+    if (content.isString()) return true;
+    const QJsonArray blocks = content.toArray();
+    return std::any_of(blocks.cbegin(), blocks.cend(), [](const QJsonValue &b) {
+        return b.toObject().value(QStringLiteral("type")).toString() == QLatin1String("text");
+    }) && std::none_of(blocks.cbegin(), blocks.cend(), [](const QJsonValue &b) {
+        return b.toObject().value(QStringLiteral("type")).toString() == QLatin1String("tool_result");
+    });
+}
+
+int percentRead(qint64 read, qint64 written, qint64 fresh) {
+    const qint64 input = read + written + fresh;
+    return input > 0 ? static_cast<int>(read * 100 / input) : 0;
+}
+
 }  // namespace
 
 int ClaudeRequest::hitPercent() const {
-    const qint64 input = cacheReadTokens + cacheWrittenTokens + newTokens;
-    return input > 0 ? static_cast<int>(cacheReadTokens * 100 / input) : 0;
+    return percentRead(cacheReadTokens, cacheWrittenTokens, newTokens);
+}
+
+int ClaudeCacheTurn::hitPercent() const {
+    return percentRead(cacheReadTokens, cacheWrittenTokens, newTokens);
 }
 
 ClaudeRequestTracker::ClaudeRequestTracker(QObject *parent)
@@ -36,9 +65,52 @@ ClaudeRequestTracker::ClaudeRequestTracker(QObject *parent)
 
 std::optional<ClaudeRequest> ClaudeRequestTracker::newestCached(
         const QList<ClaudeRequest> &requests) {
-    for (auto it = requests.crbegin(); it != requests.crend() && !it->compactedAfter; ++it)
+    for (auto it = requests.crbegin(); it != requests.crend() && it->compactionsAfter == 0; ++it)
         if (it->usedCache()) return *it;
     return std::nullopt;
+}
+
+int ClaudeRequestTracker::compactions(const QList<ClaudeRequest> &requests) {
+    return std::accumulate(requests.cbegin(), requests.cend(), 0,
+        [](int sum, const ClaudeRequest &r) { return sum + r.compactionsAfter; });
+}
+
+ClaudeCacheMiss ClaudeRequestTracker::missAt(const QList<ClaudeRequest> &requests, qsizetype i) {
+    if (i <= 0 || i >= requests.size()) return ClaudeCacheMiss::None;
+    const ClaudeRequest &before = requests.at(i - 1);
+    const ClaudeRequest &now = requests.at(i);
+    const qint64 cached = before.cacheReadTokens + before.cacheWrittenTokens;
+    if (cached < kSmallCacheTokens || now.cacheReadTokens * 2 >= cached)
+        return ClaudeCacheMiss::None;
+    if (before.compactionsAfter > 0) return ClaudeCacheMiss::Compacted;
+    if (now.model != before.model) return ClaudeCacheMiss::ModelChanged;
+    if (now.startedMs >= before.startedMs + before.cacheLifetimeMs) return ClaudeCacheMiss::Lapsed;
+    return ClaudeCacheMiss::PromptChanged;
+}
+
+QList<ClaudeCacheTurn> ClaudeRequestTracker::turns(const QList<ClaudeRequest> &requests) {
+    QList<ClaudeCacheTurn> out;
+    for (qsizetype i = 0; i < requests.size(); ++i) {
+        const ClaudeRequest &r = requests.at(i);
+        if (i == 0 || r.turn != requests.at(i - 1).turn) out.append({.startedMs = r.startedMs});
+        ClaudeCacheTurn &t = out.last();
+        ++t.requests;
+        t.cacheReadTokens += r.cacheReadTokens;
+        t.cacheWrittenTokens += r.cacheWrittenTokens;
+        t.newTokens += r.newTokens;
+        if (const ClaudeCacheMiss miss = missAt(requests, i); miss != ClaudeCacheMiss::None)
+            t.miss = miss;
+    }
+    return out;
+}
+
+std::optional<qint64> ClaudeRequestTracker::idleCompactionMs(const QList<ClaudeRequest> &requests) {
+    if (requests.isEmpty()) return std::nullopt;
+    const ClaudeRequest &r = requests.constLast();
+    if (!r.turnEnded || r.compactionsAfter > 0 || r.cacheLifetimeMs != kOneHourMs
+        || r.cacheReadTokens + r.cacheWrittenTokens + r.newTokens < kIdleCompactionTokens)
+        return std::nullopt;
+    return r.startedMs + r.cacheLifetimeMs - kIdleCompactionLeadMs;
 }
 
 void ClaudeRequestTracker::foldEvent(ClaudeRequestAccum &acc, const QJsonObject &ev,
@@ -49,9 +121,25 @@ void ClaudeRequestTracker::foldEvent(ClaudeRequestAccum &acc, const QJsonObject 
         return;
     }
     if (type == QLatin1String("system")) {
-        if (!acc.requests.isEmpty()
-            && ev.value(QStringLiteral("subtype")).toString() == QLatin1String("compact_boundary"))
-            acc.requests.last().compactedAfter = true;
+        if (acc.requests.isEmpty()) return;
+        ClaudeRequest &last = acc.requests.last();
+        const QString subtype = ev.value(QStringLiteral("subtype")).toString();
+        if (subtype == QLatin1String("compact_boundary")) {
+            ++last.compactionsAfter;
+            last.compactedIdle = false;
+            last.compactedAtMs = evMs;
+        } else if (subtype == QLatin1String("turn_duration")) {
+            last.turnEnded = true;
+            acc.turn = last.turn + 1;
+        } else if (ev.value(QStringLiteral("tag")).toString()
+                   == QLatin1String("compacted_while_away")) {
+            last.compactedIdle = last.compactionsAfter > 0;
+        }
+        return;
+    }
+    if (type == QLatin1String("user")) {
+        // An interrupted turn has no turn_duration, so the next prompt ends it.
+        if (!acc.requests.isEmpty() && isPrompt(ev)) acc.turn = acc.requests.constLast().turn + 1;
         return;
     }
     if (type != QLatin1String("assistant")) return;
@@ -60,6 +148,8 @@ void ClaudeRequestTracker::foldEvent(ClaudeRequestAccum &acc, const QJsonObject 
     const QJsonObject usage = message.value(QStringLiteral("usage")).toObject();
     ClaudeRequest next;
     next.id = message.value(QStringLiteral("id")).toString();
+    next.model = message.value(QStringLiteral("model")).toString();
+    next.turn = acc.turn;
     next.cacheReadTokens =
         usage.value(QStringLiteral("cache_read_input_tokens")).toInteger();
     next.cacheWrittenTokens =
