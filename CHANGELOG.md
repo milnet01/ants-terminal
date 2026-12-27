@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **The status bar counts down how long Claude's memory of the chat stays warm** (ANTS-7206)
+  Claude Code keeps a chat cached for an hour on a subscription, or five minutes on an API key; after that the next message rereads the whole chat at full price. The new pill reads `Cache 52 min`, then `Cache cold`. Click it to see when the cache goes cold and how much of the last request came from it.
+
 - **The Ants hook pack keeps `.env` files out of the conversation and out of git.** (ANTS-7224)
   When Claude Code is about to print a `.env` file, or to stage or commit one, the new hook refuses and names a safer way, such as listing only the names. It works in every project once the hook pack is installed or updated from Settings. `hooks/README.md` lists what it covers.
 

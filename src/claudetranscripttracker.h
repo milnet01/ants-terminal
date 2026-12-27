@@ -1,5 +1,5 @@
-// What the background-task and task-list trackers share: following a transcript
-// file as it grows.
+// What the background-task, task-list and request trackers share: following a
+// transcript file as it grows.
 
 #pragma once
 
@@ -13,7 +13,8 @@
 
 #include "claudetranscriptwalker.h"
 
-// ANTS-6228 — what ClaudeBgTaskTracker and ClaudeTaskListTracker share:
+// ANTS-6228 — what ClaudeBgTaskTracker, ClaudeTaskListTracker and
+// ClaudeRequestTracker share:
 // binding a transcript path, watching it through the shared
 // ClaudeTranscriptWatch, the debounced rescan, and poll()'s rescue for a
 // dropped watch. A tracker supplies only its per-event fold, through
@@ -29,11 +30,11 @@ public:
     void setTranscriptPath(const QString &path);
     const QString &transcriptPath() const { return m_transcriptPath; }
 
-    // ANTS-7317 — when neither kind of tracker has read `path` yet, walk it
-    // cold once and fold it into both kinds' shared walk states, so the
-    // second kind to bind it resumes instead of walking it again. It lives on
-    // the base because no single kind knows the other.
-    // ANTS-7961 — true when both states are primed and a caller may parse.
+    // ANTS-7317 — when some kind of tracker has not read `path` yet, walk it
+    // cold once and fold it into every kind's shared walk state that waits
+    // for one, so the next kind to bind it resumes instead of walking it
+    // again. It lives on the base because no single kind knows the others.
+    // ANTS-7961 — true when every state is primed and a caller may parse.
     // A cold walk over kInlinePrimeBytes runs on a worker: false until it
     // lands, then ClaudeTranscriptWatch::coldWalkLanded(path) fires.
     static bool primeColdWalk(const QString &path);

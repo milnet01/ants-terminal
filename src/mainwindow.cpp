@@ -1664,6 +1664,11 @@ void MainWindow::setupStatusWidgets() {
     connect(m_statusTimer, &QTimer::timeout,
             m_claudeStatusBarController,
             &ClaudeStatusBarController::followFocusedPane);
+    // ANTS-7206 — the cache countdown, same tick. After followFocusedPane,
+    // which says whether the focused pane runs Claude.
+    connect(m_statusTimer, &QTimer::timeout,
+            m_claudeStatusBarController,
+            &ClaudeStatusBarController::refreshCacheChip);
     // ANTS-1888 — passive per-tab model + thinking-level chip, same tick.
     // mtime short-circuit inside the method makes the per-tick cost zero
     // when the focused tab's transcript hasn't changed.
@@ -2558,6 +2563,7 @@ void MainWindow::refreshStatusBarForActiveTab() {
         if (m_claudeStatusBarController) {  // ANTS-3579 — no tab → hide the pill
             m_claudeStatusBarController->refreshTokensSavedChip();
             m_claudeStatusBarController->refreshMailChip();   // ANTS-5620
+            m_claudeStatusBarController->refreshCacheChip();  // ANTS-7206
         }
         return;
     }
@@ -2607,6 +2613,8 @@ void MainWindow::refreshStatusBarForActiveTab() {
         m_claudeStatusBarController->refreshTokensSavedChip();
         // ANTS-5620 — and the unread-mail chip for the new tab's project.
         m_claudeStatusBarController->refreshMailChip();
+        // ANTS-7206 — and the cache countdown for the new tab's session.
+        m_claudeStatusBarController->refreshCacheChip();
     }
 
     // ANTS-1851 — if the tab we just switched TO owns a still-pending

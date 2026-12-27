@@ -8,6 +8,7 @@
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
 #include "claudebgtasks.h"
+#include "clauderequests.h"
 #include "claudetasklist.h"
 #include "claudetranscriptwalker.h"
 
@@ -508,25 +509,31 @@ TEST(TranscriptIncremental, Ants7317HeldStateIsSharedPastEviction) {
     EXPECT_EQ(again->acc, 7);
 }
 
-// ANTS-7317 — the first tracker to bind a transcript walks it once for both
-// kinds; the other kind resumes from that walk with the same result.
-TEST(TranscriptIncremental, Ants7317OneColdWalkFeedsBothKinds) {
+// ANTS-7317 — the first tracker to bind a transcript walks it once for every
+// kind; the others resume from that walk with the same result.
+TEST(TranscriptIncremental, Ants7317OneColdWalkFeedsEveryKind) {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
     const QString p = dir.filePath("both.jsonl");
-    writeAll(p, todoWrite("pending", "one") + bgLaunch("1"));
+    writeAll(p, todoWrite("pending", "one") + bgLaunch("1")
+        + "{\"type\":\"assistant\",\"timestamp\":\"2026-09-12T10:00:09.000Z\",\"message\":"
+          "{\"id\":\"m\",\"usage\":{\"cache_read_input_tokens\":7}}}\n");
 
     const int before = ClaudeTranscript::coldWalks.load();
     ClaudeBgTaskTracker bg;
     bg.setTranscriptPath(p);
     ClaudeTaskListTracker tasks;
     tasks.setTranscriptPath(p);
+    ClaudeRequestTracker requests;
+    requests.setTranscriptPath(p);
     EXPECT_EQ(ClaudeTranscript::coldWalks.load() - before, 1)
-        << "the second kind of tracker walked the transcript again";
+        << "a later kind of tracker walked the transcript again";
 
     EXPECT_EQ(bg.tasks().size(), ClaudeBgTaskTracker::parseTranscript(p).size());
     EXPECT_EQ(tasks.tasks().size(), ClaudeTaskListTracker::parseTranscript(p).size());
     EXPECT_EQ(tasks.tasks().size(), 1);
+    ASSERT_EQ(requests.requests().size(), 1);
+    EXPECT_EQ(requests.requests().constFirst().cacheReadTokens, 7);
 }
 
 // --- ANTS-5416 — a line past the walk window is skipped whole ---------

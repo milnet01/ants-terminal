@@ -90280,7 +90280,7 @@ names the sign it claims (SIGN-1 to SIGN-5).
   Source: user-decision-2026-10-15.
   Lanes: tools.
 
-- 📋 [ANTS-5713] **Build a third token bench whose job loads write-code: a small multi-file edit in a repo with a gate.**
+- 🚫 [ANTS-5713] **Build a third token bench whose job loads write-code: a small multi-file edit in a repo with a gate.**
   claude-config (B3) is trimming the write-code skill with a run card
   and wants the saving confirmed in tokens. Neither tools/token-bench
   job loads write-code (16 runs, none did). The new job must: touch
@@ -90295,6 +90295,8 @@ names the sign it claims (SIGN-1 to SIGN-5).
   claude-config (2026-10-15): write-code run card merged. Before =
   ~/.claude c19b5e4, after = 8f9dae1; SKILL.md 82,179 to 47,276 bytes,
   detail loads on demand from references/.
+  2026-12-27: dropped. claude-config, which asked for it, no longer
+  needs the bench.
   **Layman:** A practice job that makes Claude use the code-editing checklist, so trimming that checklist can be measured.
   Kind: test.
   Source: claude-config request 2026-10-15.
@@ -131593,7 +131595,7 @@ TypeSafe judge (sends prompts to a third party), and helper effort
 
 (global rule 15 already sets it).
 
-- 📋 [ANTS-7206] **Show on the status bar how long the chat's prompt cache stays warm, read from the transcript.**
+- ✅ [ANTS-7206] **Show on the status bar how long the chat's prompt cache stays warm, read from the transcript.**
   Claude Code keeps the main chat's prompt cache 1 hour on a
   subscription (5 minutes on an API key or past plan limits). After
   that the next message rereads the whole chat at full price. Ants
@@ -131611,6 +131613,10 @@ TypeSafe judge (sends prompts to a third party), and helper effort
   ephemeral_1h_input_tokens (the mod must infer it), refresh the
   countdown on every cache read, count from each request's start, and
   show the last request's read / wrote / new split as a hit percentage.
+  Built 2026-12-27. The requests are read by `ClaudeRequestTracker`
+  (src/clauderequests.h), a third tracker on the shared transcript walk.
+  ANTS-7216, 7217, 7226, 7227 and 7228 read the same list; a request
+  holds `compactedAfter` when a compaction followed it.
   **Layman:** A small timer on the status bar shows how long until Claude's memory of the chat goes cold and the next message costs more.
   Kind: feature.
   Source: user-request-2026-12-02 (effortless mod review).

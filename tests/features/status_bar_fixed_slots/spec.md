@@ -31,7 +31,7 @@ Each pill keeps a fixed slot wide enough for its longest text.
 - **INV-6** (ANTS-5762, user 2026-10-19) — the controller adds its pills in
   this order: mail, Background Tasks, task list, Undo, exit code, Claude
   status, model suggestion, current model, thinking level (ANTS-6749),
-  context, tokens saved, Review Changes. The first five are pinned with `retainWhenHidden=false`, so a
+  context, cache countdown (ANTS-7206), tokens saved, Review Changes. The first five are pinned with `retainWhenHidden=false`, so a
   hidden one holds no gap; the group is right-aligned, so their showing and
   hiding moves none of the pills after them. The current-model and
   thinking-level pills are not pinned: each fits its text. Breaks when: a pill is added out of order, an
@@ -51,8 +51,8 @@ Each pill keeps a fixed slot wide enough for its longest text.
   sets its sheet directly.
 
 - **INV-9** (ANTS-6848, user 2026-12-23) — the steady pills (Claude status,
-  model suggestion, current model, thinking level, context, tokens saved,
-  Review Changes) keep a hidden slot only while the focused tab runs Claude.
+  model suggestion, current model, thinking level, context, cache countdown,
+  tokens saved, Review Changes) keep a hidden slot only while the focused tab runs Claude.
   In any other tab the space goes to the message at the left of the bar.
   `holdSlots()` sets this. `apply()` calls it when the answer changes, and
   `followFocusedPane()` runs `apply()` within 2 s of a move to another pane.

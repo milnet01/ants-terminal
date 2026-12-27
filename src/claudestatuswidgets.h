@@ -39,6 +39,8 @@ class ClaudeTabTracker;
 class ColoredTabBar;
 class ClaudeBgTaskTracker;
 class ClaudeTaskListTracker;
+class ClaudeRequestTracker;
+struct ClaudeRequest;
 class TerminalWidget;
 class RoadmapStore;
 struct Theme;
@@ -57,6 +59,11 @@ struct Theme;
 // the count includes records Claude has not yet reported on (ANTS-5682).
 QString contextMeterTooltip(qint64 tokens, qint64 window, int percent,
                             bool estimated = false);
+
+// ANTS-7206 — the cache countdown's face and hover text. `last` is the request
+// the countdown runs from (ClaudeRequestTracker::newestCached).
+QString cacheCountdownText(const ClaudeRequest &last, qint64 nowMs);
+QString cacheCountdownTooltip(const ClaudeRequest &last, qint64 nowMs);
 
 class QWidget;
 
@@ -153,6 +160,9 @@ public:
     // Called from the tokensSavedUpdated nudge AND MainWindow::
     // refreshStatusBarForActiveTab() on a tab switch (INV-7).
     void refreshTokensSavedChip();
+    // ANTS-7206 — how long the focused session's prompt cache stays warm.
+    // Called on the status tick, on a tab switch, and when a request lands.
+    void refreshCacheChip();
     // ANTS-7346 — the peer snapshots moved: the next refreshTokensSavedChip
     // reads them again. MainWindow calls it when their directory changes and
     // after a fold releases snapshots. Without a call, the cached totals are
@@ -422,6 +432,11 @@ private:
     QLabel              *m_statusLabel = nullptr;
     QProgressBar        *m_contextBar = nullptr;
     QLabel              *m_tokensSavedChip = nullptr;  // ANTS-3572
+    QLabel              *m_cacheChip = nullptr;        // ANTS-7206
+    ClaudeRequestTracker *m_requests = nullptr;        // what it counts from
+    // Fires as the minute on the pill changes. MainWindow stops its status
+    // timer while the window is inactive, and the cache cools regardless.
+    QTimer              *m_cacheTick = nullptr;
     // ANTS-5620 — the unread-mail chip and its own store connection, opened
     // and used on the GUI thread only (ANTS-5141's cross-thread hazard).
     // m_mailSig is the last cwd + store-file signature queried, so the 2 s

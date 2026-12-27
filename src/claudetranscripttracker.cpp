@@ -1,5 +1,6 @@
 #include "claudetranscripttracker.h"
 #include "claudebgtasks.h"
+#include "clauderequests.h"
 #include "claudetasklist.h"
 #include "claudetranscriptwatch.h"
 #include "workerthread.h"
@@ -20,11 +21,12 @@ QSet<QString> &primesInFlight() {
     return inFlight;
 }
 
-// One cold walk, folded into both kinds at once (ANTS-7317).
+// One cold walk, folded into every kind at once (ANTS-7317).
 struct ColdWalk {
     ClaudeTranscript::Cursor cursor;
     ClaudeBgTaskAccum bg;
     ClaudeTaskAccum tasks;
+    ClaudeRequestAccum requests;
 };
 
 ColdWalk walkCold(const QString &path) {
@@ -33,6 +35,7 @@ ColdWalk walkCold(const QString &path) {
         [&w](const QJsonObject &ev, qint64 evMs) {
             ClaudeBgTaskTracker::foldEvent(w.bg, ev);
             ClaudeTaskListTracker::foldEvent(w.tasks, ev, evMs);
+            ClaudeRequestTracker::foldEvent(w.requests, ev, evMs);
         });
     return w;
 }
@@ -41,6 +44,7 @@ ColdWalk walkCold(const QString &path) {
 void install(const QString &path, ColdWalk &&w) {
     const auto bg = ClaudeTranscript::walkCache<ClaudeBgTaskAccum>().acquire(path);
     const auto tasks = ClaudeTranscript::walkCache<ClaudeTaskAccum>().acquire(path);
+    const auto requests = ClaudeTranscript::walkCache<ClaudeRequestAccum>().acquire(path);
     if (!bg->cursor.primed) {
         bg->cursor = w.cursor;
         bg->acc = std::move(w.bg);
@@ -48,6 +52,10 @@ void install(const QString &path, ColdWalk &&w) {
     if (!tasks->cursor.primed) {
         tasks->cursor = w.cursor;
         tasks->acc = std::move(w.tasks);
+    }
+    if (!requests->cursor.primed) {
+        requests->cursor = w.cursor;
+        requests->acc = std::move(w.requests);
     }
 }
 
@@ -94,7 +102,8 @@ bool ClaudeTranscriptTracker::primeColdWalk(const QString &path) {
     const auto bg = ClaudeTranscript::walkCache<ClaudeBgTaskAccum>().acquire(path);
     if (!bg) return true;
     const auto tasks = ClaudeTranscript::walkCache<ClaudeTaskAccum>().acquire(path);
-    if (bg->cursor.primed && tasks->cursor.primed) return true;
+    const auto requests = ClaudeTranscript::walkCache<ClaudeRequestAccum>().acquire(path);
+    if (bg->cursor.primed && tasks->cursor.primed && requests->cursor.primed) return true;
     if (primesInFlight().contains(path)) return false;
     const qint64 walkBytes = std::min(QFileInfo(path).size(), ClaudeTranscript::kMaxWalkBytes);
     if (walkBytes <= kInlinePrimeBytes) {

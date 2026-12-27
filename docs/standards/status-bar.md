@@ -64,6 +64,11 @@ Not every State widget reads `shellCwd()`. Some report a fact about the
   styles from the active theme in the slot AND in `applyTheme()` so a live
   theme switch repaints it.
 
+- **Cache countdown** (`m_cacheChip`, ANTS-7206) — `refreshCacheChip()` runs
+  on the status timer, because it moves with the clock, on a tab switch, and
+  when `ClaudeRequestTracker` sees a new request. It hides when the focused
+  pane runs no Claude. `tests/features/cache_countdown/` locks it.
+
 - **Broadcast chip** (`m_broadcastChip`, ANTS-5223) — driven by the Broadcast
   Input toggle rather than a signal; `refreshBroadcastChip()` shows it while
   broadcast is on and runs from the toggle AND from `applyTheme()`.

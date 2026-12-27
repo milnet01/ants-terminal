@@ -25,6 +25,7 @@
 
 #include "claudeallowlist.h"
 #include "claudebgtasks.h"
+#include "clauderequests.h"        // ANTS-7206
 #include "claudestateresolver.h"   // ANTS-1873
 #include "config.h"                // ANTS-1735 §2.7 — claudeAutoModel()
 #include "projectsettings.h"       // ANTS-5667 — repoRootOf
@@ -84,9 +85,8 @@ QString contextMeterStyle(const Theme &th, const QString &chunkColor) {
         .arg(th.border.name(), th.bgSecondary.name(), chunkColor);
 }
 
-// The tokens-saved pill's sheet. applyTheme and refreshTokensSavedChip both
-// set it; statusbarslot::setStyleSheet skips a sheet equal to the widget's.
-QString tokensSavedChipStyle(const Theme &th) {
+// The sheet of the tokens-saved pill and the cache countdown.
+QString sessionPillStyle(const Theme &th) {
     return QStringLiteral("QLabel { border: 1px solid %1; border-radius: 3px; "
                           "background: %2; color: %3; padding: 0px 4px; "
                           "font-size: 10px; }")
@@ -316,6 +316,21 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     m_tokensSavedChip->setAccessibleName(tr("MCP tokens saved this session"));
     m_tokensSavedChip->hide();
 
+    // ANTS-7206 — how long Claude's prompt cache of this chat stays warm.
+    // Hidden until the focused session has made a request that used it.
+    m_cacheChip = new QLabel(m_statusBar);
+    m_cacheChip->setObjectName(QStringLiteral("claudeCacheChip"));
+    m_cacheChip->setTextFormat(Qt::PlainText);
+    m_cacheChip->setAccessibleName(tr("Time left on Claude's memory of this chat"));
+    m_cacheChip->hide();
+    m_requests = new ClaudeRequestTracker(this);
+    connect(m_requests, &ClaudeRequestTracker::tasksChanged,
+            this, &ClaudeStatusBarController::refreshCacheChip);
+    m_cacheTick = new QTimer(this);
+    m_cacheTick->setSingleShot(true);
+    connect(m_cacheTick, &QTimer::timeout,
+            this, &ClaudeStatusBarController::refreshCacheChip);
+
     // ANTS-5620 — unread session_message mail for the focused tab's project.
     // Hidden until mail waits.
     m_mailChip = new QLabel(m_statusBar);
@@ -441,6 +456,7 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     m_statusBar->addPermanentWidget(m_modelStateBtn);
     m_statusBar->addPermanentWidget(m_thinkingBtn);
     m_statusBar->addPermanentWidget(m_contextBar);
+    m_statusBar->addPermanentWidget(m_cacheChip);
     m_statusBar->addPermanentWidget(m_tokensSavedChip);
     m_statusBar->addPermanentWidget(m_reviewBtn);
 
@@ -448,6 +464,7 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     // window on a click; the others keep their action.
     statusinfo::attach(m_statusLabel,     tr("Claude status"));
     statusinfo::attach(m_contextBar,      tr("Context"));
+    statusinfo::attach(m_cacheChip,       tr("Chat cache"));
     statusinfo::attach(m_tokensSavedChip, tr("Tokens saved"));
     statusinfo::attach(m_mailChip,        tr("Mail"));
     statusinfo::attach(m_modelStateBtn,   tr("Model"));
@@ -937,6 +954,7 @@ void ClaudeStatusBarController::resetForTabSwitch() {
     // entry. Widget hides + bg-tasks/tasks/model-chip resets remain.
     if (m_reviewBtn)   m_reviewBtn->hide();
     if (m_contextBar)  m_contextBar->hide();
+    if (m_cacheChip)   m_cacheChip->hide();
     if (m_bgTasksBtn)  m_bgTasksBtn->hide();
     // ANTS-1053 — per-PID trackers retain their transcript paths across
     // tab switches; only the button visibility is reset here. The next
@@ -1023,7 +1041,9 @@ void ClaudeStatusBarController::applyTheme(const QString &themeName) {
     // ANTS-3572 — keep the tokens-saved pill themed across live theme switches
     // (its update slot styles it on show; this covers a switch while shown).
     if (m_tokensSavedChip)
-        m_tokensSavedChip->setStyleSheet(tokensSavedChipStyle(th));
+        m_tokensSavedChip->setStyleSheet(sessionPillStyle(th));
+    if (m_cacheChip)
+        m_cacheChip->setStyleSheet(sessionPillStyle(th));
     if (m_mailChip)   // ANTS-5620
         m_mailChip->setStyleSheet(mailChipStyle(th));
     pinSlots();   // ANTS-5753 — after the stylesheets the measure counts
@@ -1046,6 +1066,8 @@ void ClaudeStatusBarController::pinSlots() {
     for (const QString &t : tiers) undo << tr("Undo: back to %1").arg(t);
 
     statusbarslot::pin(m_statusLabel, states);
+    statusbarslot::pin(m_cacheChip, {tr("Cache %1 min").arg(88), tr("Cache <1 min"),
+                                     tr("Cache cold")});
     statusbarslot::pin(m_tokensSavedChip,
                        {QStringLiteral("↓ 888.8M saved"),
                         QStringLiteral("↓ 888.8B saved")});
@@ -1077,7 +1099,7 @@ void ClaudeStatusBarController::holdSlots(bool claudeHere) {
     m_claudeHere = claudeHere;
     const Config &cfg = cachedConfig();
     for (QWidget *w : std::initializer_list<QWidget *>{
-             m_statusLabel, m_contextBar, m_reviewBtn, m_modelStateBtn, m_thinkingBtn})
+             m_statusLabel, m_contextBar, m_cacheChip, m_reviewBtn, m_modelStateBtn, m_thinkingBtn})
         statusbarslot::setRetain(w, claudeHere);
     // A pill switched off in Settings holds no slot in any tab.
     statusbarslot::setRetain(m_tokensSavedChip,
@@ -1419,6 +1441,7 @@ void ClaudeStatusBarController::apply() {
     if (d == claudestate::Display::Hidden) {
         m_statusLabel->hide();
         if (m_contextBar) m_contextBar->hide();
+        if (m_cacheChip) m_cacheChip->hide();
         return;
     }
 
@@ -1557,6 +1580,41 @@ void ClaudeStatusBarController::refreshMailChip()
 // ANTS-3579 — render the tokens-saved pill for the FOCUSED tab's project.
 // Called from the tokensSavedUpdated nudge AND MainWindow::
 // refreshStatusBarForActiveTab() (tab switch, INV-7). See docs/specs/ANTS-3579-scope-tokens-saved-status-bar.md.
+namespace {
+
+constexpr qint64 kMinuteMs = 60 * 1000;
+
+qint64 cacheEndsMs(const ClaudeRequest &last) {
+    return last.startedMs + last.cacheLifetimeMs;
+}
+
+}  // namespace
+
+void ClaudeStatusBarController::refreshCacheChip()
+{
+    TerminalWidget *focused = m_focusedTerminalProvider ? m_focusedTerminalProvider() : nullptr;
+    const QString path = m_claudeHere ? focusedSessionPath(focused) : QString();
+    if (path != m_requests->transcriptPath()) m_requests->setTranscriptPath(path);
+    m_requests->poll();
+
+    const std::optional<ClaudeRequest> last =
+        ClaudeRequestTracker::newestCached(m_requests->requests());
+    m_cacheTick->stop();
+    if (!last) { m_cacheChip->hide(); return; }
+
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (const qint64 leftMs = cacheEndsMs(*last) - nowMs; leftMs > 0)
+        m_cacheTick->start(static_cast<int>(leftMs % kMinuteMs) + 1);
+    m_cacheChip->setText(cacheCountdownText(*last, nowMs));
+    // Set only when it changed: an open info window refits itself on every set.
+    const QString tip = cacheCountdownTooltip(*last, nowMs);
+    if (tip != m_cacheChip->toolTip()) {
+        m_cacheChip->setToolTip(tip);
+        m_cacheChip->setAccessibleDescription(tip);
+    }
+    m_cacheChip->show();
+}
+
 void ClaudeStatusBarController::refreshTokensSavedChip()
 {
     const Config &cfg = cachedConfig();
@@ -1655,7 +1713,7 @@ void ClaudeStatusBarController::refreshTokensSavedChip()
     m_tokensSavedChip->setAccessibleName(tr("MCP tokens saved — current project"));
     m_tokensSavedChip->setAccessibleDescription(tip);
     const Theme &th = Themes::byName(m_currentThemeName);
-    statusbarslot::setStyleSheet(m_tokensSavedChip, tokensSavedChipStyle(th));
+    statusbarslot::setStyleSheet(m_tokensSavedChip, sessionPillStyle(th));
     m_tokensSavedChip->show();
 }
 
@@ -1936,6 +1994,37 @@ void setStyleSheet(QWidget *w, const QString &qss) {
 }
 
 }  // namespace statusbarslot
+
+QString cacheCountdownText(const ClaudeRequest &last, qint64 nowMs) {
+    const qint64 leftMs = cacheEndsMs(last) - nowMs;
+    if (leftMs <= 0) return QObject::tr("Cache cold");
+    const qint64 minutes = leftMs / kMinuteMs;
+    return minutes == 0 ? QObject::tr("Cache <1 min")
+                        : QObject::tr("Cache %1 min").arg(minutes);
+}
+
+QString cacheCountdownTooltip(const ClaudeRequest &last, qint64 nowMs) {
+    const QDateTime ends = QDateTime::fromMSecsSinceEpoch(cacheEndsMs(last));
+    const bool today = ends.date() == QDateTime::fromMSecsSinceEpoch(nowMs).date();
+    const QString when = today ? QLocale().toString(ends.time(), QLocale::ShortFormat)
+                               : QLocale().toString(ends, QLocale::ShortFormat);
+    QLocale c = QLocale::c();   // "124,937" whatever the system locale
+    c.setNumberOptions(QLocale::DefaultNumberOptions);   // C omits separators
+    const QString state = cacheEndsMs(last) > nowMs
+        ? QObject::tr("Claude's memory of this chat stays warm until %1.\n"
+                      "A message sent before then costs less: Claude reads the "
+                      "chat back from its cache.")
+        : QObject::tr("Claude's memory of this chat went cold at %1.\n"
+                      "The next message rereads the whole chat at full price.");
+    return state.arg(when)
+        + QObject::tr("\n\nThe last request that used the cache got %1% of its input from it.\n"
+                      "Read from the cache: %2 tokens\n"
+                      "Written to the cache: %3 tokens\n"
+                      "Not cached: %4 tokens")
+              .arg(last.hitPercent())
+              .arg(c.toString(last.cacheReadTokens), c.toString(last.cacheWrittenTokens),
+                   c.toString(last.newTokens));
+}
 
 QString contextMeterTooltip(qint64 tokens, qint64 window, int percent,
                             bool estimated) {

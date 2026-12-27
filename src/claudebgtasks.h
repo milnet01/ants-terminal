@@ -117,7 +117,7 @@ public:
     // transcript is silent, so the 2 s polls call this too.
     static bool walkHelperTranscripts(const QString &path, ClaudeBgTaskAccum &acc);
     // ANTS-7317 — fold one transcript event into `acc`, as parseIncremental's
-    // walk does, so one cold walk can feed both kinds of tracker
+    // walk does, so one cold walk can feed every kind of tracker
     // (ClaudeTranscriptTracker::primeColdWalk).
     static void foldEvent(ClaudeBgTaskAccum &acc, const QJsonObject &ev);
     // The end-of-parse filters over an accumulator, re-runnable without a

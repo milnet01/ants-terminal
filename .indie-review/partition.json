@@ -298,6 +298,8 @@
         "src/claudestatuswidgets_modelswitch.cpp",
         "src/claudetabtracker.cpp",
         "src/claudetabtracker.h",
+        "src/clauderequests.cpp",
+        "src/clauderequests.h",
         "src/claudetasklist.cpp",
         "src/claudetasklist.h",
         "src/claudetasklistdialog.cpp",

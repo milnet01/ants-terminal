@@ -51,7 +51,7 @@ handler, so the full-parse contract is unchanged by construction.
 | INV-9 | Every tracker of a kind bound to one transcript path holds the same walk state, a cursor and its accumulator, from `ClaudeTranscript::walkCache`. The tab tracker's background walk is the background-task kind's (ANTS-7317). A tracker binding a path resumes from that state: a tab switch back, a second pane, or the tab tracker beside the status bar. `rescan`'s `canResume` check still walks cold when the state's cursor no longer holds. |
 | INV-10 | Besides every state a tracker holds, the cache keeps at most `WalkCache::kMaxPaths` paths, most recent first. A state is shared, never copied. |
 | INV-11 | (ANTS-5416) No walk reads one line past `kMaxWalkBytes`, the cold walk's window. A longer line, which a cold walk could never parse, is skipped whole in bounded reads; one still unterminated at end of file holds the cursor at its first byte (INV-1). |
-| INV-12 | (ANTS-7317) When neither kind has read a transcript, its first cold walk folds each event into both kinds' states (`primeColdWalk`). A newly bound transcript is walked cold once, whichever trackers bind it. |
+| INV-12 | (ANTS-7317) When a kind of tracker has not read a transcript yet, the cold walk folds each event into every kind's state (`primeColdWalk`). A newly bound transcript is walked cold once, whichever trackers bind it. |
 | INV-13 | (ANTS-7317) A tracker sharing a walk sees a helper transcript that another tracker folded in, through the accumulator's `helperStamp`. |
 | INV-14 | (ANTS-7317) An append updates the tab tracker's state at once. Its background fold runs `kBgFoldDebounceMs` after the first append, at most once per interval, so a steady stream still folds. |
 | INV-15 | (ANTS-7926) An append rescans the status bar's trackers `kRescanDebounceMs` after the first append, at most once per interval, so a steady stream still rescans without waiting for `poll()`. |
@@ -72,7 +72,7 @@ handler, so the full-parse contract is unchanged by construction.
 | INV-9 | `RebindResumesTaskListFromKeptState`, `RebindResumesBgTasksFromKeptState`, `SiblingTrackerResumesFromKeptState` |
 | INV-10 | `WalkCacheKeepsOnlyTheMostRecentPaths`, `Ants7317HeldStateIsSharedPastEviction` |
 | INV-11 | `Ants5416OverlongLineIsSkippedOnResume`, `Ants5416UnterminatedOverlongLineHoldsTheCursor` |
-| INV-12 | `Ants7317OneColdWalkFeedsBothKinds`; `ClaudeStatusBarPerTab.Ants7317TabAndStatusBarWalkTheTranscriptOnce` |
+| INV-12 | `Ants7317OneColdWalkFeedsEveryKind`; `ClaudeStatusBarPerTab.Ants7317TabAndStatusBarWalkTheTranscriptOnce` |
 | INV-13 | `ClaudeBgTasksButton.Ants7317HelperReadBySiblingReachesTracker` |
 | INV-14 | `ClaudeStatusBarPerTab.Ants7317AppendFoldsBackgroundAfterThePause`, `ClaudeStatusBarPerTab.Ants7317SteadyStreamStillFoldsBackground` |
 | INV-15 | `ClaudeStatusBarPerTab.Ants7926SteadyStreamStillRescansStatusBarTracker` |

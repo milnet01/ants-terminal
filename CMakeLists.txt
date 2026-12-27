@@ -1105,6 +1105,8 @@ add_library(ants_claude_lib STATIC
     src/claudetranscriptwatch.cpp
     # ANTS-6228 — the binding, watch and polling both trackers share.
     src/claudetranscripttracker.cpp
+    # ANTS-7206 — the requests a transcript records, for the cache countdown.
+    src/clauderequests.cpp
     # ANTS-1897 — MCP discoverability via SessionStart hook installer.
     src/mcporientation.cpp
 )
@@ -3959,7 +3961,9 @@ if(ANTS_TESTS)
                 tests/features/qt62_guard_interrupt/test_qt62_guard_interrupt.cpp
                 # ANTS-5753 — fixed status-bar slots: the pin helper on real
                 # widgets, and which pills are pinned (source scrape).
-                tests/features/status_bar_fixed_slots/test_status_bar_fixed_slots.cpp)
+                tests/features/status_bar_fixed_slots/test_status_bar_fixed_slots.cpp
+                # ANTS-7206 — the cache countdown: request list, chip text, wiring.
+                tests/features/cache_countdown/test_cache_countdown.cpp)
     # claude_status_bar et al. use QSignalSpy (Qt6::Test); also pulls
     # Qt6::Network for ClaudeIntegration's QLocalSocket/QLocalServer
     # MCP-server hooks.

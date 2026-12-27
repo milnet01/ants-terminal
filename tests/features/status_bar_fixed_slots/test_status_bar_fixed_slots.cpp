@@ -92,7 +92,7 @@ TEST(StatusBarFixedSlots, Inv3EveryPillIsPinned) {
     const std::string body = between(
         src, "void ClaudeStatusBarController::pinSlots()", "\n}\n");
     ASSERT_FALSE(body.empty()) << "pinSlots() not found";
-    for (const char *m : {"m_statusLabel", "m_tokensSavedChip", "m_mailChip",
+    for (const char *m : {"m_statusLabel", "m_cacheChip", "m_tokensSavedChip", "m_mailChip",
                           "m_reviewBtn", "m_bgTasksBtn", "m_tasksBtn",
                           "m_modelBtn", "m_undoSwitchBtn", "m_errorLabel"}) {
         EXPECT_NE(body.find(std::string("statusbarslot::pin(") + m),
@@ -152,7 +152,7 @@ TEST(StatusBarFixedSlots, Inv6OccasionalLeftSteadyInOrder) {
     for (const char *m : {"m_mailChip", "m_bgTasksBtn", "m_tasksBtn",
                           "m_undoSwitchBtn", "m_errorLabel", "m_statusLabel",
                           "m_modelBtn", "m_modelStateBtn", "m_thinkingBtn",
-                          "m_contextBar",
+                          "m_contextBar", "m_cacheChip",
                           "m_tokensSavedChip", "m_reviewBtn"}) {
         const std::string call = std::string("addPermanentWidget(") + m + ")";
         const auto pos = src.find(call);
@@ -200,10 +200,13 @@ TEST(StatusBarFixedSlots, Ants6848SlotsAreHeldOnlyWhereClaudeRuns) {
     EXPECT_EQ(held(), 0) << "a new tab has no Claude, so nothing holds space";
 
     controller.holdSlots(true);
-    // Status, model, thinking, context, tokens saved and Review Changes; the
+    // Status, model, thinking, context, cache, tokens saved and Review Changes; the
     // model suggestion follows its own setting.
     const int withClaude = held();
-    EXPECT_GE(withClaude, 6);
+    EXPECT_GE(withClaude, 7);
+    const auto *cache = bar.findChild<QLabel *>(QStringLiteral("claudeCacheChip"));
+    ASSERT_NE(cache, nullptr);
+    EXPECT_TRUE(cache->sizePolicy().retainSizeWhenHidden());
     controller.applyTheme(QStringLiteral("Nord"));
     EXPECT_EQ(held(), withClaude) << "a theme change keeps the slots";
 
@@ -257,7 +260,7 @@ TEST(StatusBarFixedSlots, Ants6848SlotsFollowTheFocusedPane) {
     };
     EXPECT_EQ(held(), 0);
     pane = &claude;
-    EXPECT_GE(held(), 6);
+    EXPECT_GE(held(), 7);
     pane = &plain;
     EXPECT_EQ(held(), 0);
 }

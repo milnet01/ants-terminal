@@ -707,6 +707,10 @@ Listed only where behavior isn't obvious from the name.
   the call and releases it before returning — never the process-owned
   `Interactive` one, which `load()` refuses. `dry_run` previews the counts and
   rolls back, but does open (and may create) the store. Spec ANTS-3855.
+- `clauderequests` — the requests a transcript records (tokens read from and
+  written to the prompt cache, when each was sent, how long the cache lasts),
+  a third tracker on the base below. The status bar's cache countdown reads it
+  (ANTS-7206).
 - `claudetasklist` / `claudebgtasks` — per-tab JSONL trackers on one
   base, `claudetranscripttracker` (ANTS-6228): path binding, one shared
   watch per transcript (`claudetranscriptwatch`, ANTS-1285), debounced
