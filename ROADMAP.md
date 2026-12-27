@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8106 -->
+<!-- ants-roadmap-id-high-water: ANTS=8130 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -134574,6 +134574,81 @@ zero-click, purely suggestive. Proposed in two scopes:
   **Layman:** Put the commands you use most at the top of the suggestion list, instead of sorting them alphabetically.
   Kind: implement.
 
+### 💡 Ideas from other terminals and AI coding apps (user request 2026-12-27) — 0.8.0
+
+From a survey of 29 products on 2026-12-27. Ideas Ants already has, or already
+plans,
+
+are left out.
+
+- 📋 [ANTS-8107] **Show in the tab when any program reports it is working, finished, failed or waiting (Program Status Protocol, OSC 7501).**
+  Programs send OSC 7501 to report their own state; kitty 0.50, iTerm2,
+  Rio and Termius already read it. Today the tab dot knows only Claude
+  Code. Feed the report into the same dot and the ANTS-7220 board.
+  Escape-sequence input is untrusted: bound the text and rate-limit
+  changes, as OSC 9;4 does.
+  Read first: https://sw.kovidgoyal.net/kitty/changelog/ (0.50.0) and
+  its protocol page.
+  **Layman:** Any program, not only Claude, can show on its tab that it is busy, done or waiting for you.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8108] **Let a program write to the clipboard (OSC 52) only while its pane has the focus.**
+  Windows Terminal 1.25 made this its rule. Ants limits OSC 52 by size
+  and rate, but a program in a background tab can still replace what the
+  user copied. Offer a setting for people who rely on background writes.
+  **Layman:** A program running in another tab can no longer swap what you copied.
+  Kind: security.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8109] **Answer a Claude permission question from the desktop notification.**
+  cmux and Warp do this. Ants shows a tray message with no buttons. Send
+  it through org.freedesktop.Notifications with Allow, Deny and Open
+  tab, and route the answer to the tab that asked. Show the full command
+  in the message, and offer no Allow when it does not fit. Builds on
+  ANTS-5181.
+  **Layman:** Approve or refuse what Claude wants to do from the pop-up, without finding the tab first.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8110] **Comment on a line in Review Changes and send the comments to the Claude session that made the edit.**
+  Claude desktop, Codex, Conductor, Warp, Superset and Antigravity all
+  have it. Type the collected comments into the tab as one message with
+  file and line; the user presses Enter. Pairs with ANTS-5170 (changes
+  grouped by turn).
+  **Layman:** Point at a changed line, write what is wrong, and Claude gets it with the exact place.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8111] **Keep or undo each block of changes in Review Changes.**
+  Zed and Codex accept, stage or revert per hunk. Copy the file aside
+  before a revert, because it throws away work that git may not hold.
+  **Layman:** Keep the good part of a change and throw away the rest with one click.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8112] **Open a new Claude session in its own git worktree from the New Tab menu, and look after the worktree.**
+  Every AI coding app surveyed offers this. Name the branch, show it on
+  the tab, and offer to merge or remove it at the end. Codex snapshots a
+  worktree before deleting it; do the same, and never delete one with
+  uncommitted work.
+  **Layman:** Run two Claude sessions on one project without them overwriting each other.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8129] **Keep every tab and its programs running while Ants itself restarts or updates.**
+  A relaunch ends every program in every tab, Claude sessions included.
+  Today each fix the terminal serves waits for one. iTerm2 avoids it by
+  running jobs in long-lived servers.
+  Smallest version: a keeper process holds each tab's PTY, and a new
+  Ants window takes them over with the scrollback session restore already
+  saves. It is a first step towards ANTS-1065, which adds remote attach
+  and its own protocol. Needs a spec: a wrong hand-over loses the
+  user's sessions.
+  **Layman:** Update or restart Ants without closing your Claude sessions.
+  Kind: feature.
+  Source: own suggestion, asked for by the user 2026-12-27.
+
 ### 📦 Distribution readiness (H5–H7, H13)
 
 Mid-term packaging work — this is where Ants moves from
@@ -147032,6 +147107,106 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Kind: implement.
   Source: spec-ANTS-1078-deferred-2026-06-29.
 
+### 💡 Ideas from other terminals and AI coding apps (user request 2026-12-27) — 0.9.0
+
+From a survey of 29 products on 2026-12-27. Ideas Ants already has, or already
+plans,
+
+are left out.
+
+- 📋 [ANTS-8113] **Search every open tab at once.**
+  iTerm2 has Global Search. Ants searches one pane. Show results grouped
+  by tab with a line of context, and jump to the match on click.
+  **Layman:** Find text you saw earlier without remembering which tab it was in.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8114] **Search the Settings window.**
+  Windows Terminal 1.25 added it. Type a word, see the matching
+  settings, and jump to one.
+  **Layman:** Find any setting by typing a word.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8115] **Ask before the desktop logs out while programs are still running in a tab.**
+  Ptyxis 50 does this. Use the session manager or the inhibit portal,
+  and only while a tab runs something other than its shell. ANTS-5655
+  already saves the session at logout; this is the warning before it.
+  **Layman:** Logging out no longer ends a running job without telling you.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8116] **Tell the user when a tab goes quiet, or when output appears in it.**
+  Konsole has silence and activity monitors per tab. Useful for builds
+  and servers with no shell integration. Off by default, switched on per
+  tab.
+  **Layman:** Get told when a long job stops printing, or when a quiet one speaks up.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8117] **Show when each line was printed.**
+  iTerm2 keeps a time per line. Show it in the margin on demand. Measure
+  the memory cost first (ANTS-5789).
+  **Layman:** See at what time something happened in the output.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8118] **Move around, select and copy in the scrollback with the keyboard alone.**
+  Alacritty has vi mode and tmux and Zellij have copy mode. Plain arrow,
+  page and Shift keys should work, with vi keys as a choice.
+  **Layman:** Read back and copy text without a mouse.
+  Kind: accessibility.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8119] **Read Claude's last reply aloud.**
+  Our own idea. Use the desktop speech service, started by a key or a
+  button, stopped by the same one. It reads the prose and skips code
+  blocks. A new dependency, so optional at build time. None of the pages
+  surveyed mention it, and they say little about accessibility at all.
+  **Layman:** Listen to what Claude said instead of reading it through a magnifier.
+  Kind: accessibility.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8120] **Open Claude's plan in its own readable window, comment on a passage, and approve it there.**
+  Cursor, Devin and Antigravity treat the plan as a document with an
+  explicit Implement step. Draw it as Markdown at a large size, send the
+  comments back as one message, and leave the approval to Claude Code's
+  own question.
+  **Layman:** Read a plan at a comfortable size and mark what you want changed.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8121] **Write a long prompt to Claude in a proper editor pane.**
+  Warp calls it rich input. A resizable box with the mouse, spell check
+  and its own font size; it pastes into the tab. Claude Code redraws its
+  own prompt line, so the box must not depend on it.
+  **Layman:** Write and edit long messages in a large, normal text box.
+  Kind: accessibility.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8122] **Show what happened in a tab since the user last looked at it.**
+  Our own idea, close to Warp’s unread dot. Mark the place, put a dot on
+  the tab, and give a short list on return: replies, files edited,
+  failures. ANTS-3593 is the version for after a relaunch.
+  **Layman:** Come back to a tab and see at once what you missed.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8123] **Show when a tab is inside a container, and open a new tab in the same one.**
+  Konsole and Ptyxis recognise Distrobox, Toolbox and Podman. Show the
+  name on the tab.
+  **Layman:** Always know whether you are typing on your computer or inside a container.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8130] **One Low vision switch in Settings turns on larger text, a bolder cursor, stronger contrast and bigger buttons together.**
+  Each setting exists or is planned on its own (ANTS-1079 has the
+  high-contrast themes). The switch sets them as a group and puts the
+  old values back when turned off. Offer it on the welcome screen.
+  **Layman:** One switch makes the whole app easier to see.
+  Kind: accessibility.
+  Source: own suggestion, asked for by the user 2026-12-27.
+
 ### 🌍 Internationalization
 
 - 📋 [ANTS-1080] **H10 — i18n scaffolding.**
@@ -147846,6 +148021,54 @@ contributors don't duplicate research.
   **Layman:** The part of Ants that could change Claude's model by itself goes away, since it never saves anything.
   Kind: refactor.
   Source: user-request-2026-12-26.
+
+### 💡 Ideas from other terminals and AI coding apps (user request 2026-12-27) — Beyond 1.0
+
+From a survey of 29 products on 2026-12-27. Ideas Ants already has, or already
+plans,
+
+are left out.
+
+- 📋 [ANTS-8124] **Continue Claude by itself when the plan's usage limit resets.**
+  Conductor 0.99 does this for Claude Code and Codex. Needs the reset
+  time from ANTS-5182. The user switches it on for one session at a
+  time, because it spends usage while nobody watches.
+  **Layman:** A session that hits the limit overnight picks up again when it can.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8125] **Keep a remote shell and its programs running when the SSH connection drops, and reattach.**
+  Wave (durable sessions), Zellij and WezTerm do this. Depends on the
+  headless server, ANTS-1065. Take shell integration to the remote host
+  too, as kitty’s SSH helper does.
+  **Layman:** A lost connection no longer loses the work on the other machine.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8126] **Float a pane above the split layout.**
+  tmux 3.7 and Zellij have floating panes. Good for a quick side command
+  that should not reflow the panes below. Take it with the pane work in
+  ANTS-1067.
+  **Layman:** Open a small terminal on top without disturbing the others.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8127] **Let scripts wait for a command to finish in a tab, or follow its output.**
+  Zellij 0.44 (block until exit) and tmux 3.8 (wait for an event) have
+  this. Add it to the Ants remote control with the same access rules as
+  its other verbs.
+  **Layman:** A script can start a job in a tab and carry on when it is done.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
+
+- 📋 [ANTS-8128] **Watch and answer Claude sessions from a phone.**
+  Seven of the apps surveyed have it, and Claude Code has its own remote
+  control. Look first at what Ants adds beyond that: one view of every
+  tab. Nothing leaves the machine without a paired device and an
+  explicit switch. Needs a spec and a security review.
+  **Layman:** See from your phone which session is waiting for you.
+  Kind: feature.
+  Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
 
 ### Opt-in usage telemetry and crash reports (user request 2026-09-27)
 
