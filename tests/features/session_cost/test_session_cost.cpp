@@ -674,8 +674,8 @@ TEST(SessionCost, Inv17ShippedPriceFileLoads) {
     const SessionCost::Prices p = SessionCost::loadPrices(
         QStringLiteral(ANTS_SRC_DIR "/../share/ants-terminal/model-prices.json"));
     ASSERT_TRUE(p.error.isEmpty()) << p.error.toStdString();
-    for (const char *m : {"claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5",
-                          "claude-haiku-5-5"})
+    for (const char *m : {"claude-fable-5-2", "claude-opus-5-6", "claude-opus-5-5",
+                          "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"})
         EXPECT_TRUE(p.models.contains(QLatin1String(m))) << m;
 }
 

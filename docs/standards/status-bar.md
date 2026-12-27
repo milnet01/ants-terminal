@@ -71,6 +71,10 @@ Not every State widget reads `shellCwd()`. Some report a fact about the
   pane runs no Claude. A click shows the table of turns, through
   `statusinfo::setDetail`. `tests/features/cache_countdown/` locks it.
 
+- **Last reply** (`m_replyChip`, ANTS-7216) — `refreshReplyChip()` runs from
+  `refreshCacheChip()`, on the same requests. It is the first pill, so its
+  width can follow its text. `tests/features/claude_reply_summary/` locks it.
+
 - **Broadcast chip** (`m_broadcastChip`, ANTS-5223) — driven by the Broadcast
   Input toggle rather than a signal; `refreshBroadcastChip()` shows it while
   broadcast is on and runs from the toggle AND from `applyTheme()`.

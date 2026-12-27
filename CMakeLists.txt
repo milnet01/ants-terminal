@@ -1109,6 +1109,7 @@ add_library(ants_claude_lib STATIC
     src/clauderequests.cpp
     # ANTS-7217, 7226 to 7228 — what the bar and its window say about them.
     src/claudecachereport.cpp
+    src/claudereply.cpp
     # ANTS-1897 — MCP discoverability via SessionStart hook installer.
     src/mcporientation.cpp
 )
@@ -3965,7 +3966,8 @@ if(ANTS_TESTS)
                 # widgets, and which pills are pinned (source scrape).
                 tests/features/status_bar_fixed_slots/test_status_bar_fixed_slots.cpp
                 # ANTS-7206 — the cache countdown: request list, chip text, wiring.
-                tests/features/cache_countdown/test_cache_countdown.cpp)
+                tests/features/cache_countdown/test_cache_countdown.cpp
+                tests/features/claude_reply_summary/test_claude_reply_summary.cpp)
     # claude_status_bar et al. use QSignalSpy (Qt6::Test); also pulls
     # Qt6::Network for ClaudeIntegration's QLocalSocket/QLocalServer
     # MCP-server hooks.

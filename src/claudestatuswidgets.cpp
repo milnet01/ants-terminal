@@ -25,6 +25,7 @@
 #include "claudeallowlist.h"
 #include "claudebgtasks.h"
 #include "claudecachereport.h"     // ANTS-7227
+#include "claudereply.h"           // ANTS-7216
 #include "clauderequests.h"        // ANTS-7206
 #include "claudestateresolver.h"   // ANTS-1873
 #include "config.h"                // ANTS-1735 §2.7 — claudeAutoModel()
@@ -323,6 +324,11 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     m_cacheChip->setTextFormat(Qt::PlainText);
     m_cacheChip->setAccessibleName(tr("Time left on Claude's memory of this chat"));
     m_cacheChip->hide();
+    m_replyChip = new QLabel(m_statusBar);
+    m_replyChip->setObjectName(QStringLiteral("claudeReplyChip"));
+    m_replyChip->setTextFormat(Qt::PlainText);
+    m_replyChip->setAccessibleName(tr("Claude's last reply"));
+    m_replyChip->hide();
     m_requests = new ClaudeRequestTracker(this);
     connect(m_requests, &ClaudeRequestTracker::tasksChanged,
             this, &ClaudeStatusBarController::refreshCacheChip);
@@ -445,7 +451,9 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     // ANTS-5762 — the bar order (user, 2026-10-19). The group is right-aligned,
     // so the occasional pills go first: they hold no slot when hidden
     // (pinSlots), and their coming and going moves none of the steady pills
-    // after them.
+    // after them. The last-reply pill fits its text, so it goes first: a change
+    // of its width moves no other pill (ANTS-7216).
+    m_statusBar->addPermanentWidget(m_replyChip);
     m_statusBar->addPermanentWidget(m_mailChip);
     m_statusBar->addPermanentWidget(m_bgTasksBtn);
     m_statusBar->addPermanentWidget(m_tasksBtn);
@@ -465,6 +473,7 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     statusinfo::attach(m_statusLabel,     tr("Claude status"));
     statusinfo::attach(m_contextBar,      tr("Context"));
     statusinfo::attach(m_cacheChip,       tr("Chat cache"));
+    statusinfo::attach(m_replyChip,       tr("Last reply"));
     statusinfo::attach(m_tokensSavedChip, tr("Tokens saved"));
     statusinfo::attach(m_mailChip,        tr("Mail"));
     statusinfo::attach(m_modelStateBtn,   tr("Model"));
@@ -950,6 +959,7 @@ void ClaudeStatusBarController::resetForTabSwitch() {
     if (m_reviewBtn)   m_reviewBtn->hide();
     if (m_contextBar)  m_contextBar->hide();
     if (m_cacheChip)   m_cacheChip->hide();
+    if (m_replyChip)   m_replyChip->hide();
     if (m_bgTasksBtn)  m_bgTasksBtn->hide();
     // ANTS-1053 — per-PID trackers retain their transcript paths across
     // tab switches; only the button visibility is reset here. The next
@@ -1039,6 +1049,8 @@ void ClaudeStatusBarController::applyTheme(const QString &themeName) {
         m_tokensSavedChip->setStyleSheet(sessionPillStyle(th));
     if (m_cacheChip)
         m_cacheChip->setStyleSheet(sessionPillStyle(th));
+    if (m_replyChip)
+        m_replyChip->setStyleSheet(sessionPillStyle(th));
     if (m_mailChip)   // ANTS-5620
         m_mailChip->setStyleSheet(mailChipStyle(th));
     pinSlots();   // ANTS-5753 — after the stylesheets the measure counts
@@ -1437,6 +1449,7 @@ void ClaudeStatusBarController::apply() {
         m_statusLabel->hide();
         if (m_contextBar) m_contextBar->hide();
         if (m_cacheChip) m_cacheChip->hide();
+        if (m_replyChip) m_replyChip->hide();
         return;
     }
 
@@ -1593,6 +1606,7 @@ void ClaudeStatusBarController::refreshCacheChip()
     m_requests->poll();
 
     refreshContextText();
+    refreshReplyChip();
 
     const QList<ClaudeRequest> &requests = m_requests->requests();
     const std::optional<ClaudeRequest> last = ClaudeRequestTracker::newestCached(requests);
@@ -1636,6 +1650,28 @@ void ClaudeStatusBarController::refreshCacheChip()
     m_cacheChip->show();
 }
 
+bool ClaudeStatusBarController::transcriptCut() const
+{
+    return QFileInfo(m_requests->transcriptPath()).size() > ClaudeTranscript::kMaxWalkBytes;
+}
+
+void ClaudeStatusBarController::refreshReplyChip()
+{
+    const std::optional<ClaudeReply> reply = ClaudeReply::newest(m_requests->requests());
+    const QString face = reply ? reply->face() : QString();
+    const TerminalWidget *focused = m_focusedTerminalProvider ? m_focusedTerminalProvider() : nullptr;
+    const QString tip = face.isEmpty() ? QString()
+        : reply->tooltip(focused ? focused->shellCwd() : QString(),
+                         QDateTime::currentMSecsSinceEpoch(), transcriptCut());
+    // Set only when it changed: an open info window refits itself on every set.
+    if (tip != m_replyChip->toolTip()) {
+        m_replyChip->setText(face);
+        m_replyChip->setToolTip(tip);
+        m_replyChip->setAccessibleDescription(tip);
+    }
+    m_replyChip->setVisible(!face.isEmpty());
+}
+
 void ClaudeStatusBarController::refreshContextText()
 {
     const int count = ClaudeRequestTracker::compactions(m_requests->requests());
@@ -1647,8 +1683,7 @@ void ClaudeStatusBarController::refreshContextText()
                                       m_integration->contextWindowTokens(),
                                       m_integration->contextPercent(),
                                       m_integration->contextEstimated());
-    const bool cut = QFileInfo(m_requests->transcriptPath()).size() > ClaudeTranscript::kMaxWalkBytes;
-    if (const QString note = claudecachereport::compactionsNote(count, cut); !note.isEmpty())
+    if (const QString note = claudecachereport::compactionsNote(count, transcriptCut()); !note.isEmpty())
         tip += QLatin1String("\n\n") + note;
     if (tip == m_contextBar->toolTip()) return;
     m_contextBar->setToolTip(tip);

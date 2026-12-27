@@ -89,6 +89,13 @@ Prices loadPrices(const QString &path);
 // test passes its own; the handler loads it on every call (hot reload).
 QString pricesFile();
 
+// INV-17, INV-18 — one request's cost in USD, from its `usage` object. A
+// request with no tokens costs nothing whatever its model (the harness writes
+// `<synthetic>` lines so). Otherwise a request the price file cannot price adds
+// its label to `unpriced` and returns 0.
+double requestCost(const QJsonObject &us, const QString &model, const Prices &prices,
+                   QSet<QString> *unpriced);
+
 // The whole report for one transcript (INV-1 to INV-3, INV-10 to INV-15),
 // with its estimated cost at `prices` (INV-17, INV-18). `top` caps each list.
 QJsonObject analyse(const QString &transcriptPath, int top, const Prices &prices = {});

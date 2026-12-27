@@ -713,6 +713,8 @@ Listed only where behavior isn't obvious from the name.
   (ANTS-7206).
 - `claudecachereport` — the wording for those requests: the table of turns, why
   a request missed the cache, and idle compaction (ANTS-7226 to 7228).
+- `claudereply` — the newest finished turn of those requests as the status bar's
+  last-reply pill: time, files edited, failures, cost (ANTS-7216).
 - `claudetasklist` / `claudebgtasks` — per-tab JSONL trackers on one
   base, `claudetranscripttracker` (ANTS-6228): path binding, one shared
   watch per transcript (`claudetranscriptwatch`, ANTS-1285), debounced

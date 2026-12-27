@@ -391,8 +391,11 @@ TEST(CacheCountdown, Inv7ShownForTheFocusedClaude) {
         ASSERT_GT(t->shellPid(), 0);
     }
     // 52 and a half minutes left, so the test has 30 s to read "52".
+    QJsonObject turnOver = kTurnOver;
+    turnOver.insert("durationMs", 5000);
     writeFile(home.filePath("s.jsonl"),
-              startedAgo(reply("a", {.read = 81, .written1h = 19}), 7 * kMinute + kMinute / 2));
+              startedAgo(reply("a", {.read = 81, .written1h = 19}), 7 * kMinute + kMinute / 2)
+                  + startedAgo(turnOver, 7 * kMinute));
     // Three seconds left: this one goes cold while the test watches.
     writeFile(home.filePath("o.jsonl"),
               startedAgo(reply("b", {.written1h = 19}), 60 * kMinute - 3000));
@@ -433,8 +436,13 @@ TEST(CacheCountdown, Inv7ShownForTheFocusedClaude) {
     const auto *gauge = bar.findChild<QProgressBar *>();
     ASSERT_NE(gauge, nullptr);
     EXPECT_EQ(gauge->format(), "Context %p%");
+    const auto *lastReply = bar.findChild<QLabel *>("claudeReplyChip");   // claude_reply_summary INV-6
+    ASSERT_NE(lastReply, nullptr);
+    EXPECT_FALSE(lastReply->isHidden());
+    EXPECT_EQ(lastReply->text(), "5s");
     pane = &away;
     tick();
+    EXPECT_TRUE(lastReply->isHidden()) << "no turn of this chat has ended";
     EXPECT_FALSE(chip->isHidden());
     EXPECT_EQ(chip->text(), "Compacted");
     EXPECT_TRUE(chip->toolTip().contains("by itself")) << chip->toolTip().toStdString();
@@ -448,11 +456,15 @@ TEST(CacheCountdown, Inv7ShownForTheFocusedClaude) {
         QThread::msleep(10);
     }
     EXPECT_EQ(chip->text(), "Cache cold") << "the pill must follow the clock by itself";
+    pane = &claude;
+    tick();
+    EXPECT_FALSE(lastReply->isHidden());
     pane = &plain;
     tick();
     EXPECT_TRUE(chip->isHidden()) << "the other pane's countdown stayed";
     EXPECT_TRUE(chip->toolTip().isEmpty()) << "closes a window open on the other pane's figures";
     EXPECT_TRUE(chip->property(statusinfo::kDetailProperty).toString().isEmpty());
+    EXPECT_TRUE(lastReply->isHidden());
 }
 
 // INV-8

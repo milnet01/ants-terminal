@@ -175,52 +175,6 @@ bool completePrice(const QJsonObject &p) {
     return true;
 }
 
-// INV-17, INV-18 — one request's cost in USD. A request with no tokens costs
-// nothing whatever its model (the harness writes `<synthetic>` lines so).
-// Otherwise a request the price file cannot price adds its label to
-// `unpriced` and returns 0.
-double requestCost(const QJsonObject &us, const QString &model, const Prices &prices,
-                   QSet<QString> *unpriced) {
-    const auto n = [](const QJsonObject &o, const char *k) {
-        return o.value(QLatin1String(k)).toDouble();
-    };
-    const double in = n(us, "input_tokens"), read = n(us, "cache_read_input_tokens"),
-                 write = n(us, "cache_creation_input_tokens"), out = n(us, "output_tokens");
-    if (in + read + write + out == 0)
-        return 0;
-    // Without the split, every cache write is a five-minute one.
-    const QJsonObject split = us.value(QStringLiteral("cache_creation")).toObject();
-    const double write1h = n(split, "ephemeral_1h_input_tokens");
-    const double write5m = split.contains(QStringLiteral("ephemeral_5m_input_tokens"))
-                               ? n(split, "ephemeral_5m_input_tokens") : write - write1h;
-
-    const QString label = model.isEmpty() ? QStringLiteral("(no model)") : model;
-    const QString speed = us.value(QStringLiteral("speed")).toString();
-    if (!speed.isEmpty() && speed != QLatin1String("standard")) {
-        unpriced->insert(QStringLiteral("%1 (speed %2)").arg(label, speed));
-        return 0;
-    }
-    const QString geo = us.value(QStringLiteral("inference_geo")).toString();
-    if (!geo.isEmpty() && !prices.geo.value(geo).isDouble()) {
-        unpriced->insert(QStringLiteral("%1 (inference_geo %2)").arg(label, geo));
-        return 0;
-    }
-    QJsonObject p = prices.models.value(model).toObject();
-    const QJsonValue over = p.value(QStringLiteral("over_prompt_tokens"));
-    if (over.isDouble() && in + read + write > over.toDouble())
-        p = p.value(QStringLiteral("over")).toObject();
-    if (!completePrice(p)) {
-        unpriced->insert(label);
-        return 0;
-    }
-    const double multiplier = geo.isEmpty() ? 1.0 : prices.geo.value(geo).toDouble();
-    return multiplier
-           * (in * n(p, "input") + write5m * n(p, "cache_write_5m")
-              + write1h * n(p, "cache_write_1h") + read * n(p, "cache_read")
-              + out * n(p, "output"))
-           / 1e6;
-}
-
 // A sorted QSet<QString> as a JSON array.
 QJsonArray sortedArray(const QSet<QString> &set) {
     QStringList list(set.cbegin(), set.cend());
@@ -395,6 +349,48 @@ QString pricesFile() {
         if (QFileInfo(c).isFile())
             return c;
     return candidates.first();
+}
+
+double requestCost(const QJsonObject &us, const QString &model, const Prices &prices,
+                   QSet<QString> *unpriced) {
+    const auto n = [](const QJsonObject &o, const char *k) {
+        return o.value(QLatin1String(k)).toDouble();
+    };
+    const double in = n(us, "input_tokens"), read = n(us, "cache_read_input_tokens"),
+                 write = n(us, "cache_creation_input_tokens"), out = n(us, "output_tokens");
+    if (in + read + write + out == 0)
+        return 0;
+    // Without the split, every cache write is a five-minute one.
+    const QJsonObject split = us.value(QStringLiteral("cache_creation")).toObject();
+    const double write1h = n(split, "ephemeral_1h_input_tokens");
+    const double write5m = split.contains(QStringLiteral("ephemeral_5m_input_tokens"))
+                               ? n(split, "ephemeral_5m_input_tokens") : write - write1h;
+
+    const QString label = model.isEmpty() ? QStringLiteral("(no model)") : model;
+    const QString speed = us.value(QStringLiteral("speed")).toString();
+    if (!speed.isEmpty() && speed != QLatin1String("standard")) {
+        unpriced->insert(QStringLiteral("%1 (speed %2)").arg(label, speed));
+        return 0;
+    }
+    const QString geo = us.value(QStringLiteral("inference_geo")).toString();
+    if (!geo.isEmpty() && !prices.geo.value(geo).isDouble()) {
+        unpriced->insert(QStringLiteral("%1 (inference_geo %2)").arg(label, geo));
+        return 0;
+    }
+    QJsonObject p = prices.models.value(model).toObject();
+    const QJsonValue over = p.value(QStringLiteral("over_prompt_tokens"));
+    if (over.isDouble() && in + read + write > over.toDouble())
+        p = p.value(QStringLiteral("over")).toObject();
+    if (!completePrice(p)) {
+        unpriced->insert(label);
+        return 0;
+    }
+    const double multiplier = geo.isEmpty() ? 1.0 : prices.geo.value(geo).toDouble();
+    return multiplier
+           * (in * n(p, "input") + write5m * n(p, "cache_write_5m")
+              + write1h * n(p, "cache_write_1h") + read * n(p, "cache_read")
+              + out * n(p, "output"))
+           / 1e6;
 }
 
 QJsonObject analyse(const QString &transcriptPath, int top, const Prices &prices) {

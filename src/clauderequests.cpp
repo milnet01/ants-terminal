@@ -1,4 +1,5 @@
 #include "clauderequests.h"
+#include "sessioncostverb.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -43,6 +44,19 @@ bool isPrompt(const QJsonObject &record) {
     }) && std::none_of(blocks.cbegin(), blocks.cend(), [](const QJsonValue &b) {
         return b.toObject().value(QStringLiteral("type")).toString() == QLatin1String("tool_result");
     });
+}
+
+// Note on `last`, the request that made the call, what a tool's result says.
+void foldToolResult(ClaudeRequest &last, const QJsonObject &record) {
+    for (const QJsonValue &b : record.value(QStringLiteral("message")).toObject()
+                                   .value(QStringLiteral("content")).toArray())
+        if (b.toObject().value(QStringLiteral("is_error")).toBool()) ++last.failedCalls;
+    // Edit and Write answer with the file and its changes; Read has no patch.
+    const QJsonObject result = record.value(QStringLiteral("toolUseResult")).toObject();
+    const QString path = result.value(QStringLiteral("filePath")).toString();
+    if (!path.isEmpty() && result.contains(QStringLiteral("structuredPatch"))
+        && !last.editedFiles.contains(path))
+        last.editedFiles.append(path);
 }
 
 int percentRead(qint64 read, qint64 written, qint64 fresh) {
@@ -107,7 +121,7 @@ QList<ClaudeCacheTurn> ClaudeRequestTracker::turns(const QList<ClaudeRequest> &r
 std::optional<qint64> ClaudeRequestTracker::idleCompactionMs(const QList<ClaudeRequest> &requests) {
     if (requests.isEmpty()) return std::nullopt;
     const ClaudeRequest &r = requests.constLast();
-    if (!r.turnEnded || r.compactionsAfter > 0 || r.cacheLifetimeMs != kOneHourMs
+    if (r.turnEndedMs == 0 || r.compactionsAfter > 0 || r.cacheLifetimeMs != kOneHourMs
         || r.cacheReadTokens + r.cacheWrittenTokens + r.newTokens < kIdleCompactionTokens)
         return std::nullopt;
     return r.startedMs + r.cacheLifetimeMs - kIdleCompactionLeadMs;
@@ -129,7 +143,9 @@ void ClaudeRequestTracker::foldEvent(ClaudeRequestAccum &acc, const QJsonObject 
             last.compactedIdle = false;
             last.compactedAtMs = evMs;
         } else if (subtype == QLatin1String("turn_duration")) {
-            last.turnEnded = true;
+            if (last.turn != acc.turn) return;   // of a turn that made no request
+            last.turnEndedMs = evMs;
+            last.turnMs = ev.value(QStringLiteral("durationMs")).toInteger();
             acc.turn = last.turn + 1;
         } else if (ev.value(QStringLiteral("tag")).toString()
                    == QLatin1String("compacted_while_away")) {
@@ -138,18 +154,22 @@ void ClaudeRequestTracker::foldEvent(ClaudeRequestAccum &acc, const QJsonObject 
         return;
     }
     if (type == QLatin1String("user")) {
+        if (acc.requests.isEmpty()) return;
         // An interrupted turn has no turn_duration, so the next prompt ends it.
-        if (!acc.requests.isEmpty() && isPrompt(ev)) acc.turn = acc.requests.constLast().turn + 1;
+        if (isPrompt(ev)) acc.turn = acc.requests.constLast().turn + 1;
+        else foldToolResult(acc.requests.last(), ev);
         return;
     }
     if (type != QLatin1String("assistant")) return;
 
     const QJsonObject message = ev.value(QStringLiteral("message")).toObject();
     const QJsonObject usage = message.value(QStringLiteral("usage")).toObject();
-    ClaudeRequest next;
-    next.id = message.value(QStringLiteral("id")).toString();
+    const QString id = message.value(QStringLiteral("id")).toString();
+    const bool sameReply = !acc.requests.isEmpty() && !id.isEmpty()
+                           && acc.requests.constLast().id == id;
+    ClaudeRequest next = sameReply ? acc.requests.constLast() : ClaudeRequest{.turn = acc.turn};
+    next.id = id;
     next.model = message.value(QStringLiteral("model")).toString();
-    next.turn = acc.turn;
     next.cacheReadTokens =
         usage.value(QStringLiteral("cache_read_input_tokens")).toInteger();
     next.cacheWrittenTokens =
@@ -164,10 +184,14 @@ void ClaudeRequestTracker::foldEvent(ClaudeRequestAccum &acc, const QJsonObject 
     next.cacheLifetimeMs =
         acc.writtenLifetimeMs > 0 ? acc.writtenLifetimeMs : requestedLifetime(ev);
 
-    const bool sameReply = !acc.requests.isEmpty() && !next.id.isEmpty()
-                           && acc.requests.constLast().id == next.id;
+    if (!acc.prices || acc.requests.isEmpty() || acc.requests.constLast().turn != next.turn)
+        acc.prices = std::make_shared<const SessionCost::Prices>(
+            SessionCost::loadPrices(SessionCost::pricesFile()));
+    QSet<QString> unpriced;
+    const double usd = SessionCost::requestCost(usage, next.model, *acc.prices, &unpriced);
+    next.costUsd = unpriced.isEmpty() ? std::optional(usd) : std::nullopt;
+
     if (sameReply) {
-        next.startedMs = acc.requests.constLast().startedMs;
         acc.requests.last() = next;
         return;
     }

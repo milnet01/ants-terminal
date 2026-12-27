@@ -300,6 +300,8 @@
         "src/claudetabtracker.h",
         "src/claudecachereport.cpp",
         "src/claudecachereport.h",
+        "src/claudereply.cpp",
+        "src/claudereply.h",
         "src/clauderequests.cpp",
         "src/clauderequests.h",
         "src/claudetasklist.cpp",

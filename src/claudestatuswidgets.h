@@ -163,6 +163,8 @@ public:
     // ANTS-7206 — how long the focused session's prompt cache stays warm.
     // Called on the status tick, on a tab switch, and when a request lands.
     void refreshCacheChip();
+    // ANTS-7216 — what Claude's last finished reply took, changed and cost.
+    void refreshReplyChip();
     // ANTS-7217 — the compaction count on the gauge, and the gauge's hover text.
     void refreshContextText();
     // ANTS-7346 — the peer snapshots moved: the next refreshTokensSavedChip
@@ -435,7 +437,9 @@ private:
     QProgressBar        *m_contextBar = nullptr;
     QLabel              *m_tokensSavedChip = nullptr;  // ANTS-3572
     QLabel              *m_cacheChip = nullptr;        // ANTS-7206
+    QLabel              *m_replyChip = nullptr;        // ANTS-7216
     ClaudeRequestTracker *m_requests = nullptr;        // what it counts from
+    bool transcriptCut() const;   // it may have read only the transcript's tail
     // Fires as the minute on the pill changes. MainWindow stops its status
     // timer while the window is inactive, and the cache cools regardless.
     QTimer              *m_cacheTick = nullptr;

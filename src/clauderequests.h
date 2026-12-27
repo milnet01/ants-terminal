@@ -1,18 +1,23 @@
 // The API requests a Claude Code session made, read from its transcript, and
 // how long the prompt cache they left behind stays warm (ANTS-7206). From the
 // same list: how often the chat was compacted (ANTS-7217), why a request missed
-// the cache (ANTS-7226), the figures per turn (ANTS-7227), and when Claude Code
-// may compact an idle chat by itself (ANTS-7228).
+// the cache (ANTS-7226), the figures per turn (ANTS-7227), when Claude Code
+// may compact an idle chat by itself (ANTS-7228), and what each request edited,
+// failed at and cost (ANTS-7216).
 
 #pragma once
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 
+#include <memory>
 #include <optional>
 
 #include "claudetranscripttracker.h"
 #include "claudetranscriptwalker.h"
+
+namespace SessionCost { struct Prices; }
 
 // One request of the main conversation. Claude Code writes a reply as several
 // transcript records that share a message id; they make one ClaudeRequest.
@@ -27,7 +32,11 @@ struct ClaudeRequest {
     qint64  cacheLifetimeMs = 0; // how long the cache lasts after this request
     QString model;               // message.model
     int     turn = 0;            // requests answering one prompt share it
-    bool    turnEnded = false;   // Claude finished its turn with this request
+    qint64  turnEndedMs = 0;     // when Claude finished its turn with this request, 0: it did not
+    qint64  turnMs = 0;          // how long that turn took, 0 for unknown
+    QStringList editedFiles;     // what the Edit and Write calls after it changed
+    int     failedCalls = 0;     // the tool calls after it that failed
+    std::optional<double> costUsd;   // at the price file's prices; none where it has none
     int     compactionsAfter = 0;   // times the chat was compacted before the next one
     bool    compactedIdle = false;  // Claude Code did the newest by itself, while idle
     qint64  compactedAtMs = 0;      // when the newest was
@@ -59,6 +68,7 @@ struct ClaudeRequestAccum {
     qint64 sentMs = 0;               // a request sent, its reply not seen yet
     qint64 writtenLifetimeMs = 0;    // the lifetime the newest cache write asked for
     int turn = 0;                    // the turn the next request belongs to
+    std::shared_ptr<const SessionCost::Prices> prices;   // read again for each turn
 };
 
 // The focused transcript's requests, oldest first, from its last
