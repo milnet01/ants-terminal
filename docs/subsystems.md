@@ -722,8 +722,9 @@ Listed only where behavior isn't obvious from the name.
   the pictures it was sent by what the chat says. `claudedrawingspage` shows
   them (ANTS-7219).
 - `claudewaits` — what each chat is waiting on the user for: a prompt, or the
-  question that ends its last reply. `claudewaitingpage` lists the tabs
-  (ANTS-7220).
+  question that ends its last reply, with the answers to offer.
+  `claudewaitingpage` lists the tabs, with the answers as buttons (ANTS-7220,
+  ANTS-7222).
 - `claudepanel` — the panel beside the tabs that holds those pages.
   `claudecardlist` is the list of cards two of them use. The panel, its pages
   and the list are in `ants_chrome_lib`.

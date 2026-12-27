@@ -112,7 +112,8 @@ a running total of what the tools have saved you this session.
   that draws Claude's diagrams as pictures, such as cc-intelligent-ui.
 - **See who is waiting for you** — the panel's Waiting page lists every tab
   in the window whose Claude is waiting on you, and what for. Click one to go
-  there.
+  there, or click an answer such as **Yes** or **As you recommend** to reply
+  without leaving your tab.
 - **See what it was allowed to do** — right-click a tab and choose Claude
   Permission History for every permission Claude asked for, and the answer.
 - **Start each session up to date** — a session you start in an Ants tab is

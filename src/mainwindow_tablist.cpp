@@ -18,6 +18,7 @@
 #include "claudestatuswidgets.h"
 #include "claudetabtracker.h"
 #include "claudewaitingpage.h"
+#include "configpaths.h"
 #include "coloredtabbar.h"
 #include "sidepanel.h"
 #include "tablistpanel.h"
@@ -148,6 +149,34 @@ QList<ClaudeIdleTab> MainWindow::idleClaudeTabs() const {
     return tabs;
 }
 
+void MainWindow::goToTerminal(QObject *terminal) {
+    auto *t = qobject_cast<TerminalWidget *>(terminal);
+    if (QWidget *page = tabPageOf(m_tabWidget, t)) {
+        m_tabWidget->setCurrentWidget(page);
+        t->setFocus();
+    }
+}
+
+void MainWindow::answerClaude(ClaudeWaitingPage *page, QObject *terminal, const QString &answer) {
+    auto *t = qobject_cast<TerminalWidget *>(terminal);
+    const pid_t claude = t ? m_claudeTabTracker->claudePid(t->shellPid()) : 0;
+    // From Claude Code's own record: the tracker can be seconds behind, and
+    // where Claude has ended, the shell would run the answer.
+    if (!ClaudeIntegration::recordedSession(claude, ConfigPaths::claudeSessionsDir()).idle) {
+        emit page->lapsed();
+        return;
+    }
+    if (t->mayHoldDraft()) {
+        goToTerminal(t);
+        showStatusMessage(tr("The answer was not sent: this tab may hold text you have typed but not sent"), 8000);
+        return;
+    }
+    t->pasteToTerminal(answer.toUtf8(), /*submitAfter=*/true,
+                       [page = QPointer<ClaudeWaitingPage>(page), terminal] {
+        if (page) page->noteSent(terminal);
+    });
+}
+
 void MainWindow::makeClaudePanel() {
     m_claudePanel = new ClaudePanel(m_tabSplitter);
     m_claudePanel->addPage(new ClaudeAgentsPage([this]() -> ClaudeAgentsPage::Chat {
@@ -168,12 +197,12 @@ void MainWindow::makeClaudePanel() {
                            tr("Drawings"));
     auto *waiting = new ClaudeWaitingPage([this] { return idleClaudeTabs(); });
     m_claudePanel->addPage(waiting, tr("Waiting"));
-    connect(waiting, &ClaudeWaitingPage::chosen, this, [this](QObject *terminal) {
-        auto *t = qobject_cast<TerminalWidget *>(terminal);
-        if (QWidget *page = tabPageOf(m_tabWidget, t)) {
-            m_tabWidget->setCurrentWidget(page);
-            t->setFocus();
-        }
+    connect(waiting, &ClaudeWaitingPage::chosen, this, &MainWindow::goToTerminal);
+    connect(waiting, &ClaudeWaitingPage::answered, this, [this, waiting](QObject *terminal, const QString &answer) {
+        answerClaude(waiting, terminal, answer);
+    });
+    connect(waiting, &ClaudeWaitingPage::lapsed, this, [this] {
+        showStatusMessage(tr("The answer was not sent: Claude is no longer waiting for it"), 8000);
     });
     m_tabSplitter->addWidget(m_claudePanel);
     if (m_chromeBg.isValid()) m_claudePanel->setThemeColors(m_chromeBg, m_chromeText);

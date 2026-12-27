@@ -51,6 +51,7 @@ class ColoredTabBar;
 class ColoredTabWidget;
 class ClaudeDrawings;
 struct ClaudeIdleTab;
+class ClaudeWaitingPage;
 class ClaudePanel;
 class TabListPanel;
 class QSplitter;
@@ -450,6 +451,8 @@ private:
     void applyClaudePanelConfig();
     void makeClaudePanel();
     QList<ClaudeIdleTab> idleClaudeTabs() const;   // ANTS-7220
+    void goToTerminal(QObject *terminal);
+    void answerClaude(ClaudeWaitingPage *page, QObject *terminal, const QString &answer);   // ANTS-7222
     // Every side panel that shows, at its side and width; and those widths
     // back to the config after a drag.
     void arrangeSidePanels();

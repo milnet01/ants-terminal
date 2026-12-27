@@ -7,6 +7,7 @@
 #include <QList>
 #include <QScrollArea>
 #include <QString>
+#include <QStringList>
 
 class QLabel;
 class QVBoxLayout;
@@ -15,8 +16,10 @@ class ClaudeCardList : public QScrollArea {
     Q_OBJECT
 public:
     struct Card {
-        QString text;
-        QString toolTip = {};
+        QString     text;
+        QString     toolTip = {};
+        QStringList answers = {};   // a button each
+        QString     asker = {};     // whose they are: another asker gets new buttons
     };
     enum class Form { Cards, Lines };   // Lines: one each, cut to the width
 
@@ -29,13 +32,25 @@ public:
 
 signals:
     void chosen(int index);
+    void answered(int index, const QString &answer);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    struct Shown {
+        QWidget    *card = nullptr;      // what a click or Enter chooses
+        QLabel     *text = nullptr;      // in Lines, the card itself
+        QWidget    *answers = nullptr;   // their buttons; null for none
+        QStringList offered = {};
+        QString     asker = {};
+    };
+    Shown newCard(Form form);
+    void offer(qsizetype index, const Card &card);
+
     bool m_clickable;
     Form m_form = Form::Cards;
-    QVBoxLayout *m_layout = nullptr;   // the labels, then a stretch
-    QList<QLabel *> m_labels;          // one per card
+    QObject *m_pressed = nullptr;      // the card a click began on
+    QVBoxLayout *m_layout = nullptr;   // the cards, then a stretch
+    QList<Shown> m_shown;
 };

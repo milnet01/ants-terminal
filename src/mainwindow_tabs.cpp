@@ -1434,9 +1434,9 @@ void MainWindow::offerFreshClaudeStart(TerminalWidget *terminal, QMenu *menu) {
     QString label = QStringLiteral("Start Fresh Claude Session With Selection");
     // /clear typed after a draft would be sent as part of it.
     const bool busy = state.state != ClaudeState::Idle || state.awaitingInput;
-    const bool draft = terminal->lastUserKeystrokeMs() >= state.idleSinceMs;
+    const bool draft = terminal->mayHoldDraft();
     if (busy) label += QStringLiteral(" (Claude is busy)");
-    else if (draft) label += QStringLiteral(" (you have typed since Claude's last reply)");
+    else if (draft) label += QStringLiteral(" (you have typed something it would be sent with)");
     QAction *action = menu->addAction(label);
     action->setEnabled(!busy && !draft);
 

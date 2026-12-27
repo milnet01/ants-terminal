@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **Answer Claude's closing question with one click** (ANTS-7222)
+  On the Claude panel's Waiting page, a question with plain answers gets a button for each: Yes, No, As you recommend, or the options Claude listed. A click sends it to Claude in that tab. Nothing is sent if Claude has moved on, or if that tab may hold text you have typed but not sent.
+
 - **The bottom bar shows how your branch's latest checks on GitHub went** (ANTS-7221)
   It says whether they are running, passed or failed, with a failure in red, and a click opens the check that failed. It needs GitHub's gh tool, and Ants now asks GitHub every 2 minutes instead of every 10.
 

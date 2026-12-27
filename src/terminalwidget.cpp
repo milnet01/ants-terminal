@@ -774,6 +774,7 @@ void TerminalWidget::sendKeyData(const QByteArray &data, const QKeyEvent *event)
     if (m_hasSelection) clearSelection();
     ptyWrite(data);
     if (event) noteModelCommandKey(*event);
+    noteDraftKey(event);
     if (m_broadcastCallback) m_broadcastCallback(this, event, data);
     // ANTS-4272 — watch-only: the key is already written. Withheld while the
     // PTY is at a password prompt, or before the first read says it is not.
@@ -789,6 +790,18 @@ void TerminalWidget::goToBottom() {
     m_scrollOffset = 0;
     m_newOutputMarkerLine = -1;
     updateScrollBar();
+}
+
+// `event` is null for text from an input method.
+void TerminalWidget::noteDraftKey(const QKeyEvent *event) {
+    if (m_claudeQuestionActive || !m_lastDetectedRule.isEmpty()) return;   // the prompt takes it
+    const int key = event ? event->key() : 0;
+    const Qt::KeyboardModifiers mods = event ? event->modifiers() & ~Qt::KeypadModifier : Qt::NoModifier;
+    if (((key == Qt::Key_Return || key == Qt::Key_Enter) && mods == Qt::NoModifier)
+        || (key == Qt::Key_C && mods == Qt::ControlModifier))
+        m_mayHoldDraft = false;
+    else if (key != Qt::Key_Escape && key != Qt::Key_Backtab)   // Shift+Tab switches Claude's mode
+        m_mayHoldDraft = true;
 }
 
 // ANTS-6437 — see lastModelCommandMs(). Sorts the key for the tracker; only
@@ -3238,7 +3251,7 @@ void TerminalWidget::pasteToTerminal(const QByteArray &data,
     const QStringList reasons = m_confirmDangerousPaste ? pasteRiskReasons(data) : QStringList();
     if (reasons.isEmpty()) {
         performPaste(data);
-        if (submitAfter) ptyWrite("\r");
+        if (submitAfter) submitPaste();
         if (onSent) onSent();
         return;
     }
@@ -3259,7 +3272,7 @@ void TerminalWidget::pasteToTerminal(const QByteArray &data,
             self->performPaste(payload);
             // The Enter belongs to the accepted paste. Sending it from the
             // caller fired it on Cancel too (ANTS-4456).
-            if (submitAfter) self->ptyWrite("\r");
+            if (submitAfter) self->submitPaste();
             if (sent) sent();
         });
 }
@@ -3401,6 +3414,11 @@ QStringList TerminalWidget::pasteRiskReasons(const QByteArray &data) {
     return reasons;
 }
 
+void TerminalWidget::submitPaste() {
+    ptyWrite("\r");
+    m_mayHoldDraft = false;
+}
+
 void TerminalWidget::performPaste(const QByteArray &data) {
     if (!hasPty() || data.isEmpty()) return;
 
@@ -3415,6 +3433,7 @@ void TerminalWidget::performPaste(const QByteArray &data) {
     // PTY in slices as its write queue drains, so no tail and no end marker is
     // dropped.
     m_inputSent = true;
+    m_mayHoldDraft = true;
     if (m_ptyCaptureForTest) m_ptyCaptureForTest(payload);
     if (m_vtStream)
         QMetaObject::invokeMethod(m_vtStream, "writePaste", Qt::QueuedConnection,

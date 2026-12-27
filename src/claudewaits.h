@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 #include <utility>
@@ -12,12 +13,17 @@
 #include "claudetranscriptwalker.h"
 
 // The question a reply leaves the user with: the last one in its last three
-// paragraphs, code blocks left out. Empty when it asks none.
-QString claudeClosingQuestion(const QString &reply);
+// paragraphs, code blocks left out.
+struct ClaudeQuestion {
+    QString     text;      // empty when it asks none
+    QStringList answers;   // replies that fit it, to offer as buttons (ANTS-7222)
+};
+ClaudeQuestion claudeClosingQuestion(const QString &reply);
 
 struct ClaudeWait {
-    QString what;          // "Asks: Ship it?"
-    qint64  sinceMs = 0;   // the chat's newest event, 0 for unknown
+    QString     what;          // "Asks: Ship it?"
+    qint64      sinceMs = 0;   // the chat's newest event, 0 for unknown
+    QStringList answers = {};  // as ClaudeQuestion's
 };
 
 // Reads the ends of the chats, each on from where it stopped before. Use it off

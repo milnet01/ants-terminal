@@ -1,12 +1,16 @@
 # The Claude panel's Waiting page
 
-ANTS-7220. The Waiting page lists every tab of the window whose Claude is
+ANTS-7220, ANTS-7222. The Waiting page lists every tab of the window whose Claude is
 waiting on the user: the tab's name, how long ago the chat last moved, and what
-it waits for. A click on a card goes to that tab.
+it waits for. A click on a card goes to that tab. Where the question has plain
+answers, the card has a button for each, and a click sends that answer to Claude.
 
 The other pages of the Claude panel are about the current tab; this one is about
 all of them. A message in the `session_message` inbox waits for a session, not
 for the user, so it is not listed.
+
+The answers offered follow how Claude's questions read in real chats: nearly all
+take a yes or a no, or come with Claude's own recommendation. Few list options.
 
 ## Invariants
 
@@ -27,3 +31,17 @@ for the user, so it is not listed.
   chosen.
 - **INV-6** — the window offers each terminal whose Claude shows a prompt or is
   idle, and shows the chosen one, with the keyboard in it.
+- **INV-7** — "As you recommend" is offered where the reply's end recommends
+  something. Where the reply's end holds one question, it also gets "Yes" and
+  "No" if it opens as a yes-or-no question and has no "or"; else two to six
+  options from the list under it, or the letters of an "A, B or C". Options are
+  not offered where Claude Code would take one for a command (`/`, `!`, `#`,
+  `exit`, `quit`).
+- **INV-8** — a prompt gets no buttons: it takes keys, not text. A click reads
+  the chat again, and the answer goes on only if the same question is still what
+  the chat ends on. Once it is sent, that question has no buttons. A button is
+  not replaced while its question stands, and never passes to another tab's.
+- **INV-9** — the window sends the answer only when Claude Code records itself as
+  idle and the terminal holds no draft
+  (`tests/features/terminal_draft/spec.md`). Else it says that it was not sent,
+  and why.

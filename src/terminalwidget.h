@@ -174,6 +174,11 @@ public:
     // fresh post-turn composer read empty.
     qint64 lastUserKeystrokeMs() const { return m_lastUserKeystrokeMs; }
 
+    // ANTS-7222 — the user has typed or pasted since their last Enter, so a
+    // line sent now can go out as the end of their draft. Keys pressed at a
+    // prompt Claude shows are no draft, nor is what Ants types itself.
+    bool mayHoldDraft() const { return m_mayHoldDraft; }
+
     // ANTS-6437 — epoch-ms when the user last pressed Enter on a typed line
     // starting with "/mo" (ModelAutoSwitch::feedModelCommandKey); -1 for
     // never. The user-typed "Switch model?" auto-confirm keys on it.
@@ -535,6 +540,8 @@ private:
 
     // ANTS-1735 §2.4 — see lastUserKeystrokeMs() getter above.
     qint64 m_lastUserKeystrokeMs = -1;
+    bool m_mayHoldDraft = false;
+    void noteDraftKey(const QKeyEvent *event);
     // ANTS-6437 — see lastModelCommandMs(). Fed from sendKeyData.
     ModelAutoSwitch::ModelCommandTracker m_modelCommandTracker;
     qint64 m_lastModelCommandMs = -1;
@@ -826,6 +833,7 @@ private:
     // Unconditional paste — pasteToTerminal() funnels into this after the
     // (possibly-async) confirmation step.
     void performPaste(const QByteArray &data);
+    void submitPaste();   // its Enter
     // ANTS-5029 — the non-modal confirm-before-send dialog shared by a risky
     // paste and an unsigned re-run. Shows `preview` as plain text under
     // `headlineHtml`; `onAccept` runs only on the accept button, never on

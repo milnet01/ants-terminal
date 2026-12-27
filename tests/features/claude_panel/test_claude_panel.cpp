@@ -160,7 +160,7 @@ TEST(ClaudePanel, Inv4ManyAgentsTakeALineEach) {
     ASSERT_TRUE(refreshed(QStringLiteral("Helper agents running: 7")));
     ASSERT_EQ(labels().size(), 7);
     EXPECT_FALSE(labels().at(0)->text().contains(QLatin1Char('\n')));
-    EXPECT_NE(labels().at(0)->objectName(), QStringLiteral("claudeCard"))
+    EXPECT_FALSE(panel.findChild<QWidget *>(QStringLiteral("claudeCard")))
         << "a card's border and padding cut off a one-line row";
     EXPECT_TRUE(labels().at(0)->toolTip().contains(QString(200, QLatin1Char('x'))));
 
