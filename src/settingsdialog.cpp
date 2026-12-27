@@ -347,7 +347,7 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
     m_installHookPackBtn = new QPushButton("Install the Ants hook pack", tab);
     m_installHookPackBtn->setToolTip(
         "Copies the Ants hook scripts (session orientation, inbox notices, "
-        "tool routing) into ~/.claude/hooks/ and adds them to "
+        "tool routing, .env guard) into ~/.claude/hooks/ and adds them to "
         "~/.claude/settings.json.");
     m_hookPackStatus = new QLabel(tab);
     m_hookPackStatus->setWordWrap(true);

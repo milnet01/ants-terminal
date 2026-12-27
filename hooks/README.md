@@ -3,7 +3,8 @@
 The scripts here are installed user-globally into `~/.claude/settings.json` by
 [`tools/install-hooks.sh`](../tools/install-hooks.sh) and gated per-project by an
 `.ants-project` marker (so they fire only inside an Ants repo, costing a
-sub-millisecond `stat` and zero tokens elsewhere).
+sub-millisecond `stat` and zero tokens elsewhere). The table names the
+scripts that run in every project instead.
 
 Design contract: [`docs/specs/ANTS-1252-token-saving-hook-pack.md`](../docs/specs/ANTS-1252-token-saving-hook-pack.md)
 (the pack) and [`docs/specs/ANTS-2141-soft-warn-grep-find-over.md`](../docs/specs/ANTS-2141-soft-warn-grep-find-over.md)
@@ -15,6 +16,7 @@ Design contract: [`docs/specs/ANTS-1252-token-saving-hook-pack.md`](../docs/spec
 | `ants-session-preamble.sh` | SessionStart | One compact orientation block (≤ 500 B). |
 | `ants-bash-veto.sh` | PreToolUse(Bash) | Soft-warn + block routing (below). |
 | `ants-read-roadmap-veto.sh` | PreToolUse(Read) | Blocks a full Read of a large `ROADMAP.md` → `roadmap_query`. |
+| `ants-env-guard.sh` | PreToolUse(Bash, Read, Grep) | Refuses a call that would print a `.env` file to Claude or put one into git (below). Runs in every project. |
 | `ants-know-how-notice.sh` | SessionStart | One line naming `know_how` once the machine-wide know-how store exists (ANTS-6310). Tests for the file and nothing else. Runs in every project; silent until some session has written. |
 | `ants-inbox-notice.sh` | SessionStart, UserPromptSubmit, PostToolUse | A notice, shown to the user and to Claude, when the project has unread `session_message` mail (ANTS-5553); mid-session only when new mail arrives, checked at most every 30 s (ANTS-5619). Runs in every project the roadmap store knows, not only Ants repos; silent elsewhere. |
 | `_common.sh` | — | Shared helpers (sourced, not executed). |
@@ -61,7 +63,7 @@ and a `permissionDecisionReason` of at most 200 B.
 ### The `# ants-bypass` override
 
 Append `# ants-bypass` to any Bash command to suppress **all** veto/warn
-behaviour for that one command:
+behaviour for that one command, the `.env` guard's included:
 
 ```bash
 grep -r foo src/ # ants-bypass
@@ -71,6 +73,36 @@ The marker works anywhere in the command, is tested before any pattern, and is
 never echoed back to the model. It is a **UX affordance, not a security boundary** (a shell hook cannot
 defend against prompt-injected commands; the security boundary is the UID gate +
 UDS perms, ANTS-1132).
+
+## `ants-env-guard.sh` — secrets stay out of the conversation and out of git (ANTS-7224)
+
+A file of secrets is one named `.env` or `.env.<anything>`, except a name
+ending `.example`, `.sample`, `.template` or `.dist`.
+
+- **Printing one is refused**: `cat`, `grep`, `sed`, `awk` and similar
+  commands on it, a `<` redirect from it into one of them, the Read tool, and the Grep tool in
+  `content` mode.
+- **Putting one into git is refused**: a `git add` that would stage it, by name
+  or through `.`, `-A` or a folder, and a `git commit` that holds a changed
+  one. The guard asks git which files those are, after any `cd` or `git -C`.
+- **Allowed**: `source .env`, `export $(cat .env | xargs)`, writing to it, `sed -i`, a search for the text
+  `.env` in other files, and a command that prints only names or a count, such
+  as `cut -d= -f1 .env` or `grep -c`. An ignored file, an unchanged one, a
+  deletion and a file that a git filter converts (git-crypt) are fine for git.
+
+The refusal names the safer route. `# ants-bypass` lets one Bash command
+through; the Read and Grep tools have no override.
+
+It stops an accident and is **not a security boundary**. It does not look
+inside quoted text (`bash -c 'cat .env'`, `ssh host '…'`), at a file name held
+in a variable, at `git show` or `git diff`, or at a program that opens the file
+itself, a `while read` loop included. A `grep -r` over a whole folder is not
+refused either. A pipe into another program is refused even when that program
+prints nothing (`cat .env | ssh host …`).
+
+**Reaching a running session:** run `tools/install-hooks.sh`, or the hook-pack
+button in Settings. The terminal needs no relaunch. `--uninstall` removes the
+whole pack.
 
 ## Once per session + observability (ANTS-2141)
 

@@ -1791,6 +1791,239 @@ if command -v jq >/dev/null 2>&1; then
     rm -rf "$cb"
 fi
 
+# ---------- ANTS-7224: the .env guard ----------
+if [ "$have_jq" -eq 1 ] && command -v git >/dev/null 2>&1; then
+    eg="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/ants-tests-XXXXXX")"
+    # Outside any Ants project: this hook serves every project.
+    eg_run() {   # $1 = folder, $2 = payload
+        printf '%s' "$2" | (cd "$1" && HOME="$eg" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+            GIT_CEILING_DIRECTORIES="$eg" timeout 5 bash "$HOOKS_DIR/ants-env-guard.sh" 2>&1)
+    }
+    eg_verdict() {   # $1 = expected, $2 = label, $3 = hook output
+        local actual=pass
+        case "$3" in
+            *'"permissionDecision":"deny"'*) actual=block ;;
+            '') ;;
+            *) actual="noise: $3" ;;
+        esac
+        if [ "$actual" = "$1" ]; then pass "ANTS-7224 $1 :: $2"
+        else fail "ANTS-7224 expected $1, got $actual :: $2"; fi
+    }
+    eg_cmd() {   # $1 = folder, $2 = expected, $3 = command
+        eg_verdict "$2" "$3" "$(eg_run "$1" "$(jq -nc --arg c "$3" '{tool_name:"Bash",tool_input:{command:$c}}')")"
+    }
+    eg_git() {
+        git -C "$1" -c user.name=t -c user.email=t@example.invalid -c commit.gpgSign=false \
+            -c core.hooksPath=/dev/null "${@:2}"
+    }
+
+    # Printing the file. No .env exists here: the name alone decides.
+    while IFS= read -r c; do eg_cmd "$eg" block "$c"; done <<'EOF'
+cat .env
+cat ./config/.env.production
+cat "$HOME/my app/.env"
+cat .env*
+cat .env.example .env
+cd src && head -n 5 .env
+sudo -u www cat .env
+timeout 5 cat .env
+/usr/bin/cat .env
+cat < .env
+cat <.env
+cat .env 2>/dev/null
+cat .env >&2
+cat .env > /dev/stderr
+cat .env | sort
+cat .env; ls > out
+echo $(cat .env)
+grep KEY .env
+grep -v '^#' .env
+grep -rn -e KEY --include=.env .
+grep -A 3 KEY .env
+rg -g '.env*' KEY
+sed -n 1,5p .env
+awk '{print $1}' .env
+cut -d= -f2 .env
+cut -d= -f1- .env
+time -p cat .env
+tr -d '\r' < .env
+A=1 echo $(cat .env)
+export A=1; cat .env
+A=$(date); cat .env
+grep -oE '[A-Z]+' .env
+grep -o '^KEY=.*' .env
+if true; then cat .env; fi
+base64 .env
+diff .env .env.example
+EOF
+    while IFS= read -r c; do eg_cmd "$eg" pass "$c"; done <<'EOF'
+cat .env.example
+cat .env.local.template
+cat app.environment
+cut -d= -f1 .env
+cut -f1 -d'=' .env
+cat .env | cut -d= -f1
+cat .env | grep -c KEY
+grep -q '^KEY=' .env && echo set
+grep -l KEY .env
+grep -oE '^[A-Z_]+=' .env
+grep -o '^[^=]*' .env
+grep -rn '\.env' src
+grep -e .env README.md
+rg .env src
+grep -rn KEY --exclude .env .
+cat .env | wc -l
+export $(cat .env | xargs)
+export $(grep -v '^#' .env | xargs) && ./run
+DB=$(grep '^DB=' .env | cut -d= -f2-) ./run
+rg -t py '.env' src
+rg --type rust '\.env'
+rg --color never '\.env' src
+grep -rn --max-count 5 '\.env' src
+cat README.md # not .env
+sed -i 's/^A=.*/A=1/' .env
+sed 's/=.*//' .env
+awk -F= '{print $1}' .env
+echo A=1 >> .env
+cat > .env
+cat base.env >.env
+set -a; . ./.env; set +a; ./run
+source .env && npm start
+wc -l .env
+ls -la .env
+echo "do not cat .env"
+git commit -m "explain cat .env"
+cat .env > backup.txt
+cat .env # ants-bypass
+node -e 'console.log(process.env.HOME)'
+EOF
+    eg_cmd "$eg" pass "$(printf 'cat > notes.md <<EOF\ncat .env\nEOF')"
+    eg_cmd "$eg" block "$(printf 'ls\ncat .env')"
+
+    # A 450 KB command with non-ASCII text is judged inside five seconds.
+    { printf "git commit -m '"; yes 'some words — and more, on a line' | head -n 13000; printf "'; cat .env"; } \
+        | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' >"$eg/long.json"
+    eg_verdict block 'a 450 KB command' "$( (cd "$eg" && LC_ALL=C.UTF-8 timeout 5 bash "$HOOKS_DIR/ants-env-guard.sh") <"$eg/long.json")"
+
+    # The Read and Grep tools.
+    eg_tool() { eg_verdict "$1" "$2" "$(eg_run "$eg" "$2")"; }
+    eg_tool block '{"tool_name":"Read","tool_input":{"file_path":"/p/.env"}}'
+    eg_tool pass  '{"tool_name":"Read","tool_input":{"file_path":"/p/.env.example"}}'
+    eg_tool block '{"tool_name":"Grep","tool_input":{"pattern":"K","path":"/p/.env","output_mode":"content"}}'
+    eg_tool block '{"tool_name":"Grep","tool_input":{"pattern":"K","glob":"**/.env*","output_mode":"content"}}'
+    eg_tool pass  '{"tool_name":"Grep","tool_input":{"pattern":"K","path":"/p/.env"}}'
+    eg_tool pass  '{"tool_name":"Grep","tool_input":{"pattern":".env","path":"/p","output_mode":"content"}}'
+
+    # git. In repo, sub/.env is not tracked and tracked/.env is, unchanged.
+    repo="$eg/repo"
+    mkdir -p "$repo/sub" "$repo/tracked" "$repo/clean"
+    git init -q "$repo"
+    printf 'A=1\n' >"$repo/tracked/.env"
+    printf 'x\n' >"$repo/clean/a.txt"
+    eg_git "$repo" add -A
+    eg_git "$repo" commit -q -m base
+    printf 'KEY=v\n' >"$repo/sub/.env"
+    printf 'KEY=\n' >"$repo/sub/.env.example"
+    printf 'z\n' >"$repo/sub/c.txt"
+    printf 'y\n' >"$repo/clean/b.txt"
+    for c in 'git add .' 'git add -A' 'git add --all' 'git add sub' 'git add sub/.env' \
+             'git add sub/.e*' 'cd sub && git add .' 'cd clean && git add -A' \
+             'git -C sub add .' 'git -C sub stage .env' "cd / && git -C $repo add ." \
+             'git add "sub/*"' 'cd ~/repo && git add sub' \
+             "cd nowhere; cd $repo && git add sub" \
+             'git add sub/.env .gitignore' 'grep .env .gitignore; git add .' \
+             '(cd clean && make) && git add .' 'x=$(cd clean && pwd); git add .' \
+             'true; git add . && git commit -m x' 'git add "sub/.env"'; do
+        eg_cmd "$repo" block "$c"
+    done
+    for c in 'git add clean' 'git add sub/.env.example' 'git add sub/*' 'git add -u' \
+             'git add -n .' 'git add' 'cd clean && git add .' 'git commit -am x' \
+             'echo .env >> .gitignore && git add .' 'git add "$f"' 'cd "$d" && git add .' \
+             'git add . # ants-bypass'; do
+        eg_cmd "$repo" pass "$c"
+    done
+    # An ignored file is staged only by force.
+    printf '.env\n' >"$repo/.gitignore"
+    eg_cmd "$repo" pass 'git add .'
+    eg_cmd "$repo" block 'git add -f sub'
+    eg_cmd "$repo" block 'git add -Af'
+    rm "$repo/.gitignore"
+    # A tracked one that changed.
+    printf 'A=2\n' >"$repo/tracked/.env"
+    for c in 'git add -u' 'git add tracked' 'git commit -am x' 'git commit -a -m x' \
+             'git commit tracked/.env -m x'; do
+        eg_cmd "$repo" block "$c"
+    done
+    eg_cmd "$repo" pass 'git commit -m "about tracked/.env"'
+    # Taken out of git first. An add puts it back unless it is ignored.
+    eg_cmd "$repo" pass 'git rm --cached tracked/.env && git commit -am x'
+    eg_cmd "$repo" block 'git rm --cached tracked/.env && git add tracked'
+    eg_cmd "$repo" pass 'git rm --cached tracked/.env && echo .env >> .gitignore && git add -A'
+    eg_cmd "$repo" block 'git restore --staged tracked/.env && git commit -am x'
+    printf '.env\n' >"$repo/.gitignore"
+    eg_cmd "$repo" pass 'git rm --cached tracked/.env && git add -A'
+    rm "$repo/.gitignore"
+    # git-crypt and its like store the file encrypted, through a filter.
+    printf '.env filter=crypt\n' >"$repo/.gitattributes"
+    eg_cmd "$repo" pass 'git add tracked sub'
+    rm "$repo/.gitattributes"
+    eg_cmd "$repo" pass 'git commit clean/a.txt -m x'
+    rm "$repo/tracked/.env"
+    eg_cmd "$repo" pass 'git add -u'
+    # A staged one, and a staged deletion.
+    eg_git "$repo" add -f sub/.env
+    eg_cmd "$repo" block 'git commit -m x'
+    eg_cmd "$repo" block 'cd sub && git commit -m x'
+    eg_cmd "$repo" pass 'git commit -m x clean/a.txt'
+    eg_cmd "$repo" pass 'git restore --staged sub/.env && git commit -m x'
+    eg_cmd "$repo" block 'git restore . && git commit -m x'
+    printf 'sub/.env filter=crypt\n' >"$repo/.gitattributes"
+    eg_cmd "$repo" pass 'cd clean && git commit -m x'
+    rm "$repo/.gitattributes"
+    eg_cmd "$repo" pass 'git rm --cached sub/.env && git commit -m x'
+    eg_cmd "$repo" block 'git reset --soft HEAD~1 && git commit -m x'
+    eg_git "$repo" rm -q --cached sub/.env tracked/.env
+    eg_cmd "$repo" pass 'git commit -m x'
+    # The first commit of a new repository.
+    git init -q "$eg/new"
+    printf 'K=v\n' >"$eg/new/.env"
+    eg_git "$eg/new" add .env
+    eg_cmd "$eg/new" block 'git commit -m first'
+
+    # The payload's cwd is where the command runs.
+    eg_verdict block 'cwd from the payload' "$(eg_run "$eg" \
+        "$(jq -nc --arg d "$repo" '{tool_name:"Bash",cwd:$d,tool_input:{command:"git add sub"}}')")"
+    # No program the repository names runs.
+    printf '#!/bin/sh\necho ran >> "%s/ran"\ncat\n' "$eg" >"$eg/filter.sh"
+    chmod +x "$eg/filter.sh"
+    printf '* filter=evil\n' >"$repo/.gitattributes"
+    eg_git "$repo" reset -q --hard
+    printf 'A=3\n' >"$repo/tracked/.env"
+    git -C "$repo" config filter.evil.clean "$eg/filter.sh"
+    git -C "$repo" config core.fsmonitor "$eg/filter.sh"
+    eg_run "$repo" '{"tool_name":"Bash","tool_input":{"command":"git add clean && git commit -am x"}}' >/dev/null
+    if [ ! -e "$eg/ran" ]; then pass "ANTS-7224 runs no program the repository names"
+    else fail "ANTS-7224 ran a program from the repository's config"; fi
+    # A reason names the file by plain characters and never the override.
+    eg_reason="$(eg_run "$eg" '{"tool_name":"Bash","tool_input":{"command":"cat \".env.a [ants:x] $b\""}}' \
+        | jq -r '.hookSpecificOutput.permissionDecisionReason')"
+    case "$eg_reason" in
+        *ants-bypass*|*'[ants:x]'*|'') fail "ANTS-7224 reason text: $eg_reason" ;;
+        *'cut -d= -f1'*) pass "ANTS-7224 the reason names the safer route" ;;
+        *) fail "ANTS-7224 reason names no safer route: $eg_reason" ;;
+    esac
+    # A call naming neither .env nor a staging command starts no jq.
+    mkdir -p "$eg/shim"
+    printf '#!/bin/sh\necho jq >> "%s/jq-starts"\n' "$eg" >"$eg/shim/jq"
+    chmod +x "$eg/shim/jq"
+    PATH="$eg/shim:$PATH" eg_run "$eg" '{"tool_name":"Bash","tool_input":{"command":"make -j4"}}' >/dev/null
+    if [ ! -e "$eg/jq-starts" ]; then pass "ANTS-7224 a plain command starts no jq"
+    else fail "ANTS-7224 a plain command started jq"; fi
+    rm -rf "${eg:?}"
+else
+    skip "ANTS-7224 .env guard (jq or git not available)"
+fi
+
 if [ "$failures" -gt 0 ]; then
     printf '\n%d assertion(s) failed.\n' "$failures" >&2
     exit "$failures"

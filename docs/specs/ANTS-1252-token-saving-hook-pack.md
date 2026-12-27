@@ -55,11 +55,12 @@ UserPromptSubmit injections.
 | 5 | **PreCompact** | none: the snapshot is removed (§ 1.5) | — |
 | 6 | **SessionStart**, **UserPromptSubmit**, **PostToolUse** | `ants-inbox-notice.sh` (ANTS-5553, ANTS-5619) | a notice while session_message mail is unread; on PostToolUse only when new mail arrived |
 | 7 | **SessionStart** | `ants-know-how-notice.sh` (ANTS-6310) | one `[ants:know-how]` line, only while the know-how store file exists |
+| 8 | **PreToolUse** (Bash, Read, Grep) | `ants-env-guard.sh` (ANTS-7224) | per-refusal |
 
 Scripts live in `hooks/` at repo root. Install via
 `tools/install-hooks.sh`.
 
-**Per-project gate (INV-9 names two exceptions).** Every other hook ascends
+**Per-project gate (INV-9 names the exceptions).** Every other hook ascends
 from `$PWD` looking for a `.ants-project` marker file (committed to
 repo root), bailing at the user's home directory. **No `git
 rev-parse` fork** — a sentinel-only ascent is one `stat` per
@@ -158,6 +159,14 @@ copy and its settings entry, as for § 1.4. Tests:
 `HookPackInstall.RetiredHookIsRemoved`, and
 `tests/features/hook_pack/test_hooks.sh`'s ANTS-7309 case.
 
+### 1.6 `ants-env-guard.sh` — PreToolUse(Bash, Read, Grep)
+
+Refuses a call that would print a `.env` file into the conversation or put one
+into git (ANTS-7224). `hooks/README.md` says what it covers and what it does
+not. It splits a command with `_common.sh`'s `ants_command_segments`, as
+`ants-bash-veto.sh` does. Tests: `tests/features/hook_pack/test_hooks.sh`'s
+ANTS-7224 case.
+
 ## 2. Install path
 
 `tools/install-hooks.sh`:
@@ -214,24 +223,26 @@ re-serialisation).
   (`ants_hooks_pack_v1` JSON key), not text-fence comments. Marker
   surface is `jq`-stable.
 - **INV-7.** Hooks parse payloads via `jq -r '<path>'` only, never
-  regex on raw JSON. Test fixture asserts the bash-veto script
+  regex on raw JSON. `ants-env-guard.sh` tests the raw payload once, only to
+  leave before starting `jq`; no refusal rests on that test. Test fixture asserts the bash-veto script
   uses `jq` (source-grep). (Closes S1252-4.)
 - **INV-8.** Install script checks that both the existing
   `settings.json` and the tmpfile hold a JSON object **before** any
   rename; failure leaves `settings.json` untouched (ANTS-6488).
   (Closes S1252-5.)
-- **INV-9.** Per-project gate: every hook script but the two below
+- **INV-9.** Per-project gate: every hook script but the ones below
   aborts (exit 0 silent) unless the sentinel ascent from `$PWD` (§ 1, no `git
   rev-parse` fork) finds a `.ants-project` marker file. The marker
   is never accepted at `/`, `/home`, `/root`, `/tmp` or `$HOME`:
   the ascent stops there. (Closes S1252-3
-  and S1252-7.) **Two exceptions.** `ants-inbox-notice.sh` (ANTS-5553)
+  and S1252-7.) **Exceptions.** `ants-inbox-notice.sh` (ANTS-5553)
   gates on registration in the roadmap store instead, because the
   mailbox serves every registered project. `ants-mcpd` refuses an
   unregistered cwd and the hook then prints nothing.
   `ants-know-how-notice.sh` (ANTS-6310) has no project gate, because
   the know-how store serves every project: it prints its one line only
-  while the store file exists.
+  while the store file exists. `ants-env-guard.sh` (ANTS-7224) has none
+  either, because any project can hold a `.env`.
 - **INV-10.** Withdrawn with the PreCompact snapshot hook (§ 1.5, ANTS-8009).
 - **INV-11.** Withdrawn with the drift-check hook (§ 1.4, ANTS-7309).
 - **INV-12.** Bash-veto block-reason text MUST NOT contain the

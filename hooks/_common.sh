@@ -56,6 +56,81 @@ ants_validate_session_id() {
     printf '%s' "$sid"
 }
 
+# Refuses the tool call, giving $1 as the reason, and ends the hook. A top-level
+# decision:"block" is deprecated for PreToolUse.
+ants_deny() {
+    jq -nc --arg r "$1" \
+        '{hookSpecificOutput:{hookEventName:"PreToolUse", permissionDecision:"deny", permissionDecisionReason:$r}}'
+    exit 0
+}
+
+# ANTS-7224 — the simple commands in the shell command $1, one per line, for a
+# hook that must know what sits at a command position. A space inside quotes is
+# written as \001, so a quoted phrase stays one word. Three marks each stand on
+# a line of their own: \002 where a pipeline ends, \004 and \005 where a
+# parenthesis opens and closes.
+#
+# ANTS-7069 — a separator or new line inside quotes is text, so it starts no
+# segment: `git commit -m "x; git status"` is one commit. A backslash escapes
+# the next character, except inside single quotes.
+#
+# ANTS-7302 — a heredoc's body is text too: its lines become empty segments
+# up to the closing delimiter (tab-stripped for `<<-`). Only a delimiter
+# that is a plain word counts, so `$((1<<2))` opens no heredoc.
+ants_command_segments() {
+    printf '%s\n' "$1" | LC_ALL=C awk -v sq="'" '
+function heredoc(s,   strip, w) {
+    strip = 0
+    if (substr(s, 1, 1) == "-") { strip = 1; s = substr(s, 2) }
+    sub(/^[ \t]+/, "", s)
+    match(s, /^[^ \t|;&()<>]+/)
+    w = substr(s, 1, RLENGTH)
+    gsub("[\"" sq "\\\\]", "", w)
+    if (w !~ /^[A-Za-z_][A-Za-z0-9_]*$/) return
+    nhd++; hd[nhd] = w; hstrip[nhd] = strip
+}
+{
+    if (nhd) {
+        line = $0
+        if (hstrip[1]) sub(/^\t+/, "", line)
+        if (line == hd[1]) {
+            for (k = 1; k < nhd; k++) { hd[k] = hd[k + 1]; hstrip[k] = hstrip[k + 1] }
+            nhd--
+        }
+        printf "\n"
+        next
+    }
+    piped = 0
+    # Inside (( )), << is a shift. Counted per line.
+    arith = 0
+    for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        nx = substr($0, i + 1, 1)
+        pv = substr($0, i - 1, 1)
+        if (c != " " && c != "\t") piped = 0
+        if (esc) { esc = 0; if (c == " " || c == "\t") c = "\001" }
+        else if (c == "\\" && q != sq) esc = 1
+        else if (q != "") { if (c == q) q = ""; else if (c == " " || c == "\t") c = "\001" }
+        else if (c == "\"" || c == sq) q = c
+        else if (substr($0, i, 2) == "((") { arith++; c = "\n\n"; i++ }
+        else if (arith && substr($0, i, 2) == "))") { arith--; c = "\n\n"; i++ }
+        else if (!arith && substr($0, i, 3) ~ /^<<[^<]/ && pv != "<") heredoc(substr($0, i + 2))
+        else if (c == "|" && nx == "|") { c = "\n\002\n"; i++ }
+        else if (c == "|") { c = "\n"; piped = 1; if (nx == "&") i++ }
+        else if (c == "&" && (pv == ">" || pv == "<" || nx == ">")) { }
+        else if (c == ";" || c == "&") c = "\n\002\n"
+        else if (c == "(") c = "\n\004\n"
+        else if (c == ")") c = "\n\005\n"
+        printf "%s", c
+    }
+    if (q != "") printf "\001"
+    else if (esc) printf " "
+    else if (piped) printf "\n"
+    else printf "\n\002\n"
+    esc = 0
+}'
+}
+
 # ANTS-2141 — soft-warn search-routing helpers. All filesystem ops are
 # best-effort / guarded so the veto stays FAIL-OPEN: a broken cache must never
 # silence the nudge or change the exit code (the veto runs `set -u` only).

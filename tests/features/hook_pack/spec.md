@@ -299,6 +299,27 @@ prints the `tools/install-hooks.sh` remedy. A branch with no upstream reads
 not silence the mid-session mail check. In the bash veto, `<<` inside
 `(( ))` opens no heredoc (case V43).
 
+## ANTS-7224 — the `.env` guard
+
+`ants-env-guard.sh`, run from folders holding no `.ants-project`. What it
+refuses and allows: `hooks/README.md`. Each refused command is paired with an
+allowed one of the same shape, since refusals alone pass against a hook that
+refuses everything.
+
+- **Printing.** Refused by name, with no such file present. Allowed: names or
+  counts only, writes, `source`, a search for the text `.env`, quoted text and
+  heredoc bodies, and `# ants-bypass`.
+- **Read and Grep tools.** Refused by path or glob; Grep only in `content` mode.
+- **git.** Fixture repositories hold an untracked, an ignored, a tracked, a
+  changed, a staged, a deleted and a filtered `.env`, and one has no commit yet.
+  The guard follows `cd`, `git -C`, a subshell's end and the payload's `cwd`,
+  and runs no filter or file
+  monitor the repository names.
+- **Reason.** It names `cut -d= -f1`, never the override, and shows a file name
+  by plain characters only.
+- **Cost.** A command naming neither `.env` nor a staging command starts no
+  `jq`. A 450 KB command is judged inside five seconds.
+
 ## Why shell, not C++
 
 The hooks are bash scripts; the install path is bash + jq; no

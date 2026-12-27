@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **The Ants hook pack keeps `.env` files out of the conversation and out of git.** (ANTS-7224)
+  When Claude Code is about to print a `.env` file, or to stage or commit one, the new hook refuses and names a safer way, such as listing only the names. It works in every project once the hook pack is installed or updated from Settings. `hooks/README.md` lists what it covers.
+
 - **`session_message` can put a message aside for some days, and mail can be sent with an end date** (ANTS-6758)
   `op:"snooze"` with `message_id` and `days` hides a message until then; `days:0` brings it back. `days` on a send makes unread copies leave the inbox after that long, which suits a notice sent to `"*"`. `dry_run` now also previews an `ack` without writing it.
 

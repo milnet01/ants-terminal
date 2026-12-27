@@ -118,7 +118,7 @@ WelcomeDialog::WelcomeDialog(const QString &themeName, const Options &opts,
                           runNow(&cs::installGitContextHook)));
     // ANTS-6708 — the ants-*.sh pack tools/install-hooks.sh installs from a
     // checkout; an AppImage or package carries its own copy.
-    rows.push_back(addRow(cv, claude, tr("Ants hook pack (session orientation, inbox notices)"),
+    rows.push_back(addRow(cv, claude, tr("Ants hook pack (session orientation, inbox notices, .env guard)"),
                           QStringLiteral("welcomeHookPackButton"),
                           [] { return cs::hookPackStatus(cs::defaultHookPackDirs()); },
                           runNow([] { return cs::installHookPack(cs::defaultHookPackDirs()); })));

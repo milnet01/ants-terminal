@@ -71309,11 +71309,14 @@ minor tag (next: pre-0.8.0).
   secret-box's limits to design around: Claude can still print the file or use the key in a command.
   Idea from ray-amjad/claude-code-mods secret-box (MIT), written as Ants code; no code copied.
   Hot reload: the design states how it reaches a running terminal.
+  When this ships, name request_secret in the refusal text of
+  hooks/ants-env-guard.sh (deny_read), as the way to get a value from
+  the user.
   **Layman:** Give Claude an API key without Claude ever seeing it: you type it into a hidden box and Ants stores it safely.
   Kind: feature.
   Source: claude-code-mods secret-box review, user 2026-12-02.
 
-- 📋 [ANTS-7224] **Block Claude Code commands that would commit .env files or print them to Claude, through the hooks Ants installs.**
+- ✅ [ANTS-7224] **Block Claude Code commands that would commit .env files or print them to Claude, through the hooks Ants installs.**
   A PreToolUse hook refuses git add / git commit that would stage a .env file (following cd and git -C),
   and cat / source / grep of .env files, with a reason naming the safer route (read the variable in code).
   Pairs with the request_secret verb.
@@ -71337,6 +71340,8 @@ minor tag (next: pre-0.8.0).
   staged files (with -a, the changed tracked ones) hold one; a deletion
   is fine. ants_safe_git first. Keep the # ants-bypass override.
   Check too: whether the Read and Grep tools need the same guard.
+  Shipped 2026-12-27. It also guards the Read and Grep tools, which leak
+  a .env the same way.
   **Layman:** Stops Claude from accidentally putting your secret keys into git or reading them out.
   Kind: feature.
   Source: claude-code-mods secret-box review, user 2026-12-02.

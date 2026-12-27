@@ -96,6 +96,7 @@ hook_entries() {
     ],
     "PreToolUse": [
       {"matcher": "Bash", "hooks": [{"type": "command", "command": "ants-bash-veto.sh"}]},
+      {"matcher": "Bash|Read|Grep", "hooks": [{"type": "command", "command": "ants-env-guard.sh", "timeout": 10}]},
       {"matcher": "Read", "hooks": [{"type": "command", "command": "ants-read-roadmap-veto.sh"}]}
     ],
     "PostToolUse": [

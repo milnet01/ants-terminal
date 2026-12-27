@@ -117,71 +117,15 @@ roadmap_cat=0
 # and test each segment's head. The status/log patterns are tested the same
 # way, so `cd x && git status` is vetoed as `git status` is.
 #
-# ANTS-7069 — a separator or new line inside quotes is text, so it starts no
-# segment: `git commit -m "x; git status"` is one commit. A backslash escapes
-# the next character, except inside single quotes.
-#
-# ANTS-7302 — a heredoc's body is text too: its lines become empty segments
-# up to the closing delimiter (tab-stripped for `<<-`). Only a delimiter
-# that is a plain word counts, so `$((1<<2))` opens no heredoc.
+# ants_command_segments does the splitting; text inside quotes or a heredoc
+# starts no segment.
 git_diff_stat=0
 git_status_log=0
-# A space inside quotes is written as \001, so a quoted phrase stays one word.
-# Where a pipeline ends, a segment holding only \002 is written.
 # ANTS-7380 — every check below needs "git" or "ROADMAP.md" in a segment,
 # so a command naming neither skips the scan.
 _scan=""
 case "$cmd" in *git*|*ROADMAP.md*)
-_scan=$(printf '%s\n' "$cmd" | LC_ALL=C awk -v sq="'" '
-function heredoc(s,   strip, w) {
-    strip = 0
-    if (substr(s, 1, 1) == "-") { strip = 1; s = substr(s, 2) }
-    sub(/^[ \t]+/, "", s)
-    match(s, /^[^ \t|;&()<>]+/)
-    w = substr(s, 1, RLENGTH)
-    gsub("[\"" sq "\\\\]", "", w)
-    if (w !~ /^[A-Za-z_][A-Za-z0-9_]*$/) return
-    nhd++; hd[nhd] = w; hstrip[nhd] = strip
-}
-{
-    if (nhd) {
-        line = $0
-        if (hstrip[1]) sub(/^\t+/, "", line)
-        if (line == hd[1]) {
-            for (k = 1; k < nhd; k++) { hd[k] = hd[k + 1]; hstrip[k] = hstrip[k + 1] }
-            nhd--
-        }
-        printf "\n"
-        next
-    }
-    piped = 0
-    # Inside (( )), << is a shift. Counted per line.
-    arith = 0
-    for (i = 1; i <= length($0); i++) {
-        c = substr($0, i, 1)
-        nx = substr($0, i + 1, 1)
-        pv = substr($0, i - 1, 1)
-        if (c != " " && c != "\t") piped = 0
-        if (esc) { esc = 0; if (c == " " || c == "\t") c = "\001" }
-        else if (c == "\\" && q != sq) esc = 1
-        else if (q != "") { if (c == q) q = ""; else if (c == " " || c == "\t") c = "\001" }
-        else if (c == "\"" || c == sq) q = c
-        else if (substr($0, i, 2) == "((") { arith++; c = "\n\n"; i++ }
-        else if (arith && substr($0, i, 2) == "))") { arith--; c = "\n\n"; i++ }
-        else if (!arith && substr($0, i, 3) ~ /^<<[^<]/ && pv != "<") heredoc(substr($0, i + 2))
-        else if (c == "|" && nx == "|") { c = "\n\002\n"; i++ }
-        else if (c == "|") { c = "\n"; piped = 1; if (nx == "&") i++ }
-        else if (c == "&" && (pv == ">" || pv == "<" || nx == ">")) { }
-        else if (c == ";" || c == "&") c = "\n\002\n"
-        else if (c == "(" || c == ")") c = "\n"
-        printf "%s", c
-    }
-    if (q != "") printf "\001"
-    else if (esc) printf " "
-    else if (piped) printf "\n"
-    else printf "\n\002\n"
-    esc = 0
-}') ;;
+_scan=$(ants_command_segments "$cmd") ;;
 esac
 # A relative ROADMAP.md is this project's own until a `cd` leaves the project.
 _rel=ROADMAP.md
@@ -285,10 +229,4 @@ fi
 # Cap to 200 B (ANTS-1252 INV-4). printf truncation via `cut -c` is locale-safe.
 reason="$(printf '%s' "$reason" | LC_ALL=C cut -c1-200)"
 
-# Emit a deny. Top-level decision:"block" is deprecated for PreToolUse.
-# jq -nc keeps the payload compact and escapes the reason properly without
-# us hand-rolling JSON.
-jq -nc --arg r "$reason" \
-    '{hookSpecificOutput:{hookEventName:"PreToolUse", permissionDecision:"deny", permissionDecisionReason:$r}}'
-
-exit 0
+ants_deny "$reason"
