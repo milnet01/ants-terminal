@@ -107,6 +107,9 @@ a running total of what the tools have saved you this session.
   tabs as a list down the side, coloured the same way.
 - **Watch its helpers** — View → Claude Panel shows a card for each helper
   agent Claude is running in the background, with what it is doing right now.
+- **Look back at its drawings** — while the panel is on, its Drawings page keeps
+  the diagrams Claude draws in the tab until you close it. This needs a plugin
+  that draws Claude's diagrams as pictures, such as cc-intelligent-ui.
 - **See what it was allowed to do** — right-click a tab and choose Claude
   Permission History for every permission Claude asked for, and the answer.
 - **Start each session up to date** — a session you start in an Ants tab is

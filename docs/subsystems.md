@@ -716,8 +716,12 @@ Listed only where behavior isn't obvious from the name.
 - `claudereply` — the newest finished turn of those requests as the status bar's
   last-reply pill: time, files edited, failures, cost (ANTS-7216).
 - `claudeagentcards` — what each running helper agent is doing, from its
-  transcript. `claudepanel` (`ants_chrome_lib`) shows it beside the tabs
-  (ANTS-7218).
+  transcript. `claudeagentspage` shows it (ANTS-7218).
+- `claudedrawings` — the diagrams Claude drew in each terminal, picked out of
+  the pictures it was sent by what the chat says. `claudedrawingspage` shows
+  them (ANTS-7219).
+- `claudepanel` — the panel beside the tabs that holds those two pages. The
+  panel and its pages are in `ants_chrome_lib`.
 - `claudepermissions` — every permission check a chat and its helper agents
   record, read off the GUI thread when `claudepermissionsdialog` opens
   (ANTS-7215).

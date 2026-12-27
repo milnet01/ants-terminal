@@ -4,6 +4,7 @@
 #include "../../_support/testfiles.h"
 #include "../../_support/xdg_guard.h"
 #include "claudeagentcards.h"
+#include "claudeagentspage.h"
 #include "claudepanel.h"
 #include "config.h"
 #include "sidepanel.h"
@@ -18,6 +19,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QSplitter>
+#include <QTabWidget>
 #include <QTemporaryDir>
 
 namespace {
@@ -128,7 +130,7 @@ TEST(ClaudePanel, Inv4ManyAgentsTakeALineEach) {
     const Session s;
     QList<ClaudeBackgroundTask> tasks;
     QString transcript;
-    ClaudePanel panel([&] { return ClaudePanel::Chat{transcript, tasks}; });
+    ClaudeAgentsPage panel([&] { return ClaudeAgentsPage::Chat{transcript, tasks}; });
     const auto labels = [&] {
         return panel.findChild<QWidget *>(QStringLiteral("claudePanelAgents"))->findChildren<QLabel *>();
     };
@@ -175,7 +177,8 @@ TEST(ClaudePanel, Inv4ACardIsTallEnoughForItsText) {
     ClaudeBackgroundTask t = agent("a");
     t.description = QStringLiteral("Check every one of the documents for stale links and dates");
     ASSERT_TRUE(s.write("a", call("1", "Bash", {{"command", QString(20, QLatin1Char('x')) + " and more words here"}})));
-    ClaudePanel panel([&] { return ClaudePanel::Chat{s.path, {t}}; });
+    ClaudePanel panel;
+    panel.addPage(new ClaudeAgentsPage([&] { return ClaudeAgentsPage::Chat{s.path, {t}}; }), "Agents");
     panel.setThemeColors(Qt::black, Qt::white);
     panel.setFontPointSize(11);
     panel.resize(200, 600);
@@ -193,15 +196,27 @@ TEST(ClaudePanel, Inv4ACardIsTallEnoughForItsText) {
     EXPECT_GT(label->height(), 4 * QFontMetrics(label->font()).height()) << "it did not wrap";
 }
 
-TEST(ClaudePanel, Inv5AsksOnlyWhileShown) {
-    int asked = 0;
-    ClaudePanel panel([&] { ++asked; return ClaudePanel::Chat{}; });
-    EXPECT_FALSE(panel.asking());
+TEST(ClaudePanel, Inv5RefreshesThePageInFrontWhileShown) {
+    struct Page : ClaudePanelPage {
+        int asked = 0;
+        void refresh() override { ++asked; }
+    };
+    ClaudePanel panel;
+    auto *front = new Page, *back = new Page;
+    panel.addPage(front, "Front");
+    panel.addPage(back, "Back");
+    EXPECT_FALSE(panel.refreshing());
+    EXPECT_EQ(front->asked, 0);
     panel.show();
-    EXPECT_EQ(asked, 1);
-    EXPECT_TRUE(panel.asking());
+    EXPECT_EQ(front->asked, 1);
+    EXPECT_TRUE(panel.refreshing());
+    panel.findChild<QTabWidget *>()->setCurrentIndex(1);
+    EXPECT_EQ(front->asked, 1);
+    EXPECT_EQ(back->asked, 1) << "a page is brought up to date as it comes to the front";
+    for (const QWidget *w : panel.findChildren<QWidget *>())
+        EXPECT_EQ(w->focusPolicy() & Qt::ClickFocus, 0) << "a click would take the keyboard from the shell";
     panel.hide();
-    EXPECT_FALSE(panel.asking());
+    EXPECT_FALSE(panel.refreshing());
 }
 
 TEST(ClaudePanel, Inv6EachPanelKeepsItsWidth) {

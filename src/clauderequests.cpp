@@ -167,7 +167,9 @@ void ClaudeRequestTracker::foldEvent(ClaudeRequestAccum &acc, const QJsonObject 
     const QString id = message.value(QStringLiteral("id")).toString();
     const bool sameReply = !acc.requests.isEmpty() && !id.isEmpty()
                            && acc.requests.constLast().id == id;
-    ClaudeRequest next = sameReply ? acc.requests.constLast() : ClaudeRequest{.turn = acc.turn};
+    ClaudeRequest next;
+    if (sameReply) next = acc.requests.constLast();
+    else next.turn = acc.turn;
     next.id = id;
     next.model = message.value(QStringLiteral("model")).toString();
     next.cacheReadTokens =

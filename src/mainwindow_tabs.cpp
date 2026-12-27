@@ -11,6 +11,7 @@
 #include "resolvedroot.h"      // ANTS-1401 — terminalForCaller helper
 #include "rootprovider.h"      // ANTS-4932 § 2.4
 #include "claudeallowlist.h"
+#include "claudedrawings.h"
 #include "claudefreshstart.h"
 #include "claudeintegration.h"
 #include "claudestateresolver.h"
@@ -372,6 +373,12 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
         pp.drawEllipse(1, 1, 10, 10);
         pp.end();
         m_tabWidget->setTabIcon(tabIdx, QIcon(pm));
+    });
+
+    // ANTS-7219 — m_claudeDrawings exists once the Claude panel was opened.
+    connect(terminal, &TerminalWidget::pictureReceived, this,
+            [this, terminal](quint32 id, const QImage &picture) {
+        if (m_claudeDrawings) m_claudeDrawings->offer(terminal, id, picture);
     });
 
     // Desktop notifications (OSC 9/777)

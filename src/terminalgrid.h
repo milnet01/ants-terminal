@@ -586,6 +586,11 @@ public:
     using BellCallback = std::function<void()>;
     void setBellCallback(BellCallback cb) { m_bellCallback = std::move(cb); }
 
+    // ANTS-7219 — each picture sent over the Kitty protocol, with the sender's
+    // id for it, or 0.
+    using KittyPictureCallback = std::function<void(uint32_t id, const QImage &picture)>;
+    void setKittyPictureCallback(KittyPictureCallback cb) { m_kittyPictureCallback = std::move(cb); }
+
     // Combining character access per line (bounds-checked)
     const std::unordered_map<int, std::vector<uint32_t>> &screenCombining(int row) const {
         static const std::unordered_map<int, std::vector<uint32_t>> s_empty;
@@ -1206,6 +1211,7 @@ private:
 
     // Bell callback
     BellCallback m_bellCallback;
+    KittyPictureCallback m_kittyPictureCallback;
 
     // True while the user is scrolled up: the post-full-clear doubling guard
     // is off (see setDoublingGuardSuspended). False = normal terminal

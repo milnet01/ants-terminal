@@ -265,6 +265,8 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
 
     // Bell callback from grid
     m_grid->setBellCallback([this]() { triggerVisualBell(); });
+    m_grid->setKittyPictureCallback(
+        [this](uint32_t id, const QImage &picture) { emit pictureReceived(id, picture); });
 
     // Desktop notification callback (OSC 9/777)
     m_grid->setNotifyCallback([this](const QString &title, const QString &body) {

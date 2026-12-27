@@ -49,6 +49,7 @@ class ClaudeBgTaskTracker;
 class ClaudeStatusBarController;
 class ColoredTabBar;
 class ColoredTabWidget;
+class ClaudeDrawings;
 class ClaudePanel;
 class TabListPanel;
 class QSplitter;
@@ -843,6 +844,7 @@ private:
     QTimer *m_tabListRefreshTimer = nullptr;
     QAction *m_tabListPanelAction = nullptr;
     ClaudePanel *m_claudePanel = nullptr;
+    ClaudeDrawings *m_claudeDrawings = nullptr;   // ANTS-7219 — made with the panel
     QAction *m_claudePanelAction = nullptr;
     QAction *m_tabListHidesBarAction = nullptr;
     QAction *m_tabListRightAction = nullptr;  // ANTS-6743

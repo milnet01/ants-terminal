@@ -1,55 +1,41 @@
-// ANTS-7218 — the Claude panel: beside the tabs, one card per helper agent the
-// current tab's Claude is running, with what each is doing.
+// ANTS-7218, ANTS-7219 — the Claude panel: beside the tabs, pages about the
+// current tab's Claude.
 
 #pragma once
 
 #include <QTimer>
 #include <QWidget>
 
-#include <functional>
-#include <memory>
+class QTabWidget;
 
-#include "claudeagentcards.h"
-
-class QColor;
-class QLabel;
-class QScrollArea;
-class QVBoxLayout;
+class ClaudePanelPage : public QWidget {
+public:
+    using QWidget::QWidget;
+    virtual void refresh() = 0;   // show what is so now
+    // The panel's palette reaches the page's labels. A page with a scroll area
+    // or a list overrides this and calls sidepanel::setColours for it.
+    virtual void setThemeColors(const QColor & /*background*/, const QColor & /*text*/) {}
+};
 
 class ClaudePanel : public QWidget {
     Q_OBJECT
-
 public:
-    // The current tab's Claude chat; an empty transcript means it has none.
-    struct Chat {
-        QString transcript;
-        QList<ClaudeBackgroundTask> tasks;
-    };
+    explicit ClaudePanel(QWidget *parent = nullptr);
 
-    // Asks `chat` every two seconds while the panel shows, never while hidden.
-    explicit ClaudePanel(std::function<Chat()> chat, QWidget *parent = nullptr);
-
+    void addPage(ClaudePanelPage *page, const QString &title);
     void setThemeColors(const QColor &background, const QColor &text);
     void setFontPointSize(int points);   // the terminal's, as the tab list has
-    void refresh();     // the cards follow once a worker has read them
-    bool asking() const { return m_timer.isActive(); }
+
+    // Refreshes the page in front. The panel does so itself every two seconds
+    // while it shows, and never while hidden.
+    void refresh();
+    bool refreshing() const { return m_timer.isActive(); }
 
 protected:
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
 
 private:
-    void showCards(const QString &transcript, const QList<ClaudeAgentCard> &cards);
-
-    std::function<Chat()> m_chat;
-    // Used by one worker at a time, which can outlive the panel.
-    std::shared_ptr<ClaudeAgentReader> m_reader = std::make_shared<ClaudeAgentReader>();
-    bool m_reading = false;
-    bool m_askAgain = false;   // refresh() was called while a worker read
-    QLabel *m_heading = nullptr;
-    QScrollArea *m_scroll = nullptr;
-    QVBoxLayout *m_layout = nullptr;   // the labels, then a stretch
-    QList<QLabel *> m_labels;          // one per agent
-    bool m_asCards = true;             // else a line each
+    QTabWidget *m_pages = nullptr;   // holds ClaudePanelPages only
     QTimer m_timer;
 };

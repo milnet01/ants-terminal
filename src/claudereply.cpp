@@ -21,8 +21,7 @@ std::optional<ClaudeReply> ClaudeReply::newest(const QList<ClaudeRequest> &reque
     while (last >= 0 && requests.at(last).turnEndedMs == 0) --last;
     if (last < 0) return std::nullopt;
     ClaudeReply reply{.endedMs = requests.at(last).turnEndedMs,
-                      .tookMs = requests.at(last).turnMs, .editedFiles = {},
-                      .costUsd = 0.0};
+                      .tookMs = requests.at(last).turnMs, .costUsd = 0.0};
     // A notice from a background task counts as a prompt and starts a `turn`
     // of its own, but the time taken covers the whole stretch: so must the rest.
     const auto belongs = [&](const ClaudeRequest &r) {

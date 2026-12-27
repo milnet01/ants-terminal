@@ -429,6 +429,8 @@ signals:
     void pluginKey(const QString &name);
     void shellExited(int code);
     void imagePasted(const QImage &image);
+    // ANTS-7219 — a program sent a Kitty picture, with its id for it, or 0.
+    void pictureReceived(quint32 id, const QImage &picture);
     void claudePermissionDetected(const QString &rule);
     // Fires when a previously-detected Claude Code permission prompt is no
     // longer on screen (user responded, or prompt scrolled off). Used by

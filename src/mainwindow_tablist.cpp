@@ -1,5 +1,6 @@
 // ANTS-1677 mainwindow piece 8/9 — the side panels
-// ANTS-7218 — the Claude panel. Contract: tests/features/claude_panel/spec.md.
+// ANTS-7218, ANTS-7219 — the Claude panel. Contracts:
+// tests/features/claude_panel/spec.md, tests/features/claude_drawings/spec.md.
 // ANTS-5645 — the side tab list panel: a list of every open tab by its
 // full name, beside the tab widget. Contract:
 // tests/features/tab_list_panel/spec.md. Reload: applyTabListPanelConfig()
@@ -8,6 +9,9 @@
 #include "mainwindow.h"
 
 #include "claudebgtasks.h"
+#include "claudeagentspage.h"
+#include "claudedrawings.h"
+#include "claudedrawingspage.h"
 #include "claudepanel.h"
 #include "claudestatuswidgets.h"
 #include "coloredtabbar.h"
@@ -15,6 +19,7 @@
 #include "tablistpanel.h"
 
 #include "commandpalette.h"
+#include "terminalwidget.h"
 
 #include <QAction>
 #include <QPointer>
@@ -124,7 +129,8 @@ void MainWindow::applyClaudePanelConfig() {
     if (!m_tabSplitter) return;
     const bool show = m_config.claudePanel();
     if (show && !m_claudePanel) {
-        m_claudePanel = new ClaudePanel([this]() -> ClaudePanel::Chat {
+        m_claudePanel = new ClaudePanel(m_tabSplitter);
+        m_claudePanel->addPage(new ClaudeAgentsPage([this]() -> ClaudeAgentsPage::Chat {
             ClaudeBgTaskTracker *tracker = m_claudeStatusBarController
                 ? m_claudeStatusBarController->bgTasksTracker() : nullptr;
             if (!tracker) return {};
@@ -132,7 +138,14 @@ void MainWindow::applyClaudePanelConfig() {
             // active window, when this panel can still be in view.
             tracker->poll();
             return {tracker->transcriptPath(), tracker->tasks()};
-        }, m_tabSplitter);
+        }), tr("Agents"));
+        m_claudeDrawings = new ClaudeDrawings([this](QObject *terminal) {
+            return m_claudeStatusBarController ? m_claudeStatusBarController->sessionPathOf(
+                                                     qobject_cast<TerminalWidget *>(terminal))
+                                               : QString();
+        }, this);
+        m_claudePanel->addPage(new ClaudeDrawingsPage(m_claudeDrawings, [this] { return focusedTerminal(); }),
+                               tr("Drawings"));
         m_tabSplitter->addWidget(m_claudePanel);
         if (m_chromeBg.isValid()) m_claudePanel->setThemeColors(m_chromeBg, m_chromeText);
         // Queued: the status bar follows the tab change first.
@@ -141,6 +154,7 @@ void MainWindow::applyClaudePanelConfig() {
                 Qt::QueuedConnection);
     }
     if (m_claudePanel) {
+        m_claudeDrawings->setCollecting(show);
         m_claudePanel->setVisible(show);
         if (show) {
             m_claudePanel->setFontPointSize(m_config.fontSize());

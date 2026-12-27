@@ -611,6 +611,7 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
         reply("OK");
         return;
     }
+    if (!image.isNull() && m_kittyPictureCallback) m_kittyPictureCallback(imageId, image);
 
     // Store image if it has an ID. Evict the oldest single entry on overflow
     // rather than clearing the whole cache (avoids thrashing warm images).

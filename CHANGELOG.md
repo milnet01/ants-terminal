@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **The Claude panel keeps the diagrams Claude draws in a tab** (ANTS-7219)
+  Its Drawings page shows them one at a time, with buttons for the older one, the newer one and the full size. It needs something that draws Claude's diagrams as pictures, such as the cc-intelligent-ui plugin, and keeps the ones drawn while the panel is on until the tab closes.
+
 - **A side panel shows what each of Claude's helper agents is doing** (ANTS-7218)
   Switch it on with View → Claude Panel. Each helper agent running in the background gets a card: its task, its type and model, how long it has run and what it is doing now. With more than six, each gets one line. It follows the tab you are looking at.
 

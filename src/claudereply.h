@@ -14,9 +14,9 @@
 struct ClaudeReply {
     qint64      endedMs = 0;
     qint64      tookMs = 0;          // 0 for unknown
-    QStringList editedFiles;         // each once, in the order first edited
+    QStringList editedFiles = {};         // each once, in the order first edited
     int         failedCalls = 0;
-    std::optional<double> costUsd;   // none where a request could not be priced
+    std::optional<double> costUsd = {};   // none where a request could not be priced
     bool        fromOldest = false;  // it begins at the oldest request that was read
 
     // The newest turn Claude finished; an interrupted one does not count.
