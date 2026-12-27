@@ -1599,7 +1599,8 @@ set_target_properties(ants-osc133-sign PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # links no GUI library, and no long-lived process then holds the value.
 add_executable(ants-secret-box src/secretboxmain.cpp)
 target_link_libraries(ants-secret-box PRIVATE
-    ants_vt_lib ants_core_lib ants_mcpcore_lib ants_warnings ants_link_hardening)
+    -Wl,--start-group ants_vt_lib ants_core_lib ants_mcpcore_lib -Wl,--end-group
+    ants_warnings ants_link_hardening)
 set_target_properties(ants-secret-box PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_dependencies(ants-mcpd ants-secret-box)   # one build's pair, side by side
 

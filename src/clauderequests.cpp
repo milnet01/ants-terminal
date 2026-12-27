@@ -92,7 +92,7 @@ QList<ClaudeCacheTurn> ClaudeRequestTracker::turns(const QList<ClaudeRequest> &r
     QList<ClaudeCacheTurn> out;
     for (qsizetype i = 0; i < requests.size(); ++i) {
         const ClaudeRequest &r = requests.at(i);
-        if (i == 0 || r.turn != requests.at(i - 1).turn) out.append({.startedMs = r.startedMs});
+        if (i == 0 || r.turn != requests.at(i - 1).turn) out.append(ClaudeCacheTurn{.startedMs = r.startedMs});
         ClaudeCacheTurn &t = out.last();
         ++t.requests;
         t.cacheReadTokens += r.cacheReadTokens;
