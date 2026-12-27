@@ -33,6 +33,9 @@ agreed with claude-config (CFG-0830, 2026-10-19). The seam is
   reads the module `x` was imported from, under `source_roots` or the root. A
   join from `Path(__file__)`, or from a variable holding a repository path,
   reads the existing file it names. So a test that runs a script shows too.
+  `Path("src/a.py").read_text()`, `open("src/a.py")` and a join from
+  `Path("src")` read from the root, where the test runner starts, unless
+  `open` is given a mode that writes (ANTS-8131).
   Beside a name holding a directory other than the root, a string literal that
   names an existing file under it reads that file (ANTS-7837), unless it follows
   `/` or `,` as a piece of a join.
@@ -80,11 +83,12 @@ agreed with claude-config (CFG-0830, 2026-10-19). The seam is
 | 22 | (ANTS-7834) A Python `replace` literal on a read file's text is an anchor, the read made through a name holding the file, the literal on the same line or opening the next. | `SourceScrapes.Ants7834ReplacedTextIsAnAnchor` |
 | 23 | (ANTS-7837) A checker under `scripts/` is read, a literal beside a directory name reads its file, and a C++ directory scan over a definition copied by `file(TO_CMAKE_PATH)` reads the files its filter matches and anchors on their text. | `SourceScrapes.Ants7837CheckerScriptsAndDirectoryScans` |
 | 24 | (ANTS-7013, ANTS-6938) An argument filled through `&name` and a range-`for` name read as § How a test reaches a file says. A `../` literal naming a file, in a test using `__FILE__`, reads that file from the test's own folder. The literals after the first argument holding a read are anchors, that argument being a bare name where it is not the first. | `SourceScrapes.Ants7013CppReadsThroughHelpersLoopsAndFile` |
-| 25 | (ANTS-6777) `scanned.unresolved_reads` counts the C++ reads that may be of a requested path and could not be placed: a literal naming several files, or, in a test, a directory definition joined to a variable. `unresolved_read_example` names the first. | `SourceScrapes.Ants6777AmbiguousLiteralIsCounted`, `SourceScrapes.Ants7013CppReadsThroughHelpersLoopsAndFile` |
+| 25 | (ANTS-6777) `scanned.unresolved_reads` counts the reads that may be of a requested path and could not be placed. In C++: a literal naming several files, or, in a test, a directory definition joined to a variable. In Python: a path invariant 30 covers that the root does not have, where a file elsewhere ends with it. `unresolved_read_example` names the first. | `SourceScrapes.Ants6777AmbiguousLiteralIsCounted`, `SourceScrapes.Ants7013CppReadsThroughHelpersLoopsAndFile` |
 | 26 | (ANTS-7818, ANTS-7872) A reader row carries `walk: true` where the read lists files, and `scrapes`, the anchors its test has in that path. In Python, `b = f(a, …)` and `"x" in f(a, …)` read `a`'s text where `a` holds one. | `SourceScrapes.Ants7872ReadersSayWalkAndAnchorsAndPythonHelpersCarryText` |
 | 27 | (ANTS-7859) A root `*.sh` file is read, bare names included as "A shell test" says. | `SourceScrapes.Ants7859RootGateScriptIsRead` |
 | 28 | (ANTS-6280) An anchor whose test reads several files is a row only for those holding it, matched as written or with its C escapes decoded; `scanned.held_elsewhere` counts the requested files passed over. Held by none, it is a row for each. A reader's `scrapes` still counts every anchor its test searches that path for. | `SourceScrapes.Ants6280ListAnchorIsChargedToItsHolder` |
 | 29 | (ANTS-6280) `lost_since: <revision>` returns a row only for an anchor a tracked file held at that revision, where the file has changed or gone and no longer holds it. Where another file its test reads holds it now, the row is given only if that file held it then too, and names it as `still_in`: a test that looks in each file fails, one that looks in them together does not. `readers` is left out, the reply's `lost_since` is the commit's full id, and `scanned` gives `changed_files` and `undecided_anchors` (a regex that does not compile here, or a file not read whole). A malformed or unknown revision refuses `bad_args`, a root outside a repository `not_a_git_repo`, and a failed git `git_failed`. | `SourceScrapes.Ants6280LostSinceNamesRemovedAnchors` |
+| 30 | (ANTS-8131) In a Python test, `Path("…")` read, opened, joined to or given to a name, and `open("…")`, read the file from the root as "A Python test" says. A Path joined after `/` and a mode that writes read nothing. | `SourceScrapes.Ants8131PythonReadsFromTheRoot` |
 
 ## Not covered
 

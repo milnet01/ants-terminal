@@ -1254,6 +1254,63 @@ TEST(SourceScrapes, Ants7872ReadersSayWalkAndAnchorsAndPythonHelpersCarryText) {
     EXPECT_EQ(readers.at(1).value(QStringLiteral("scrapes")).toInt(-1), 0);
 }
 
+// ANTS-8131 — a path written from the root, where the test runner starts, reads
+// its file; one that is not there but names a file elsewhere is counted.
+TEST(SourceScrapes, Ants8131PythonReadsFromTheRoot) {
+    QTemporaryDir dir;
+    for (const char *f : {"src/a.py", "src/b.py", "hooks/c.py"})
+        writeFile(dir.filePath(QLatin1String(f)), "x = 1\n");
+    writeFile(dir.filePath("tests/test_a.py"),
+              "import pathlib\n"
+              "from pathlib import Path\n"
+              "def test_path():\n"
+              "    src = Path(\"src/a.py\").read_text()\n"
+              "    assert \"one\" in src\n"
+              "def test_open():\n"
+              "    assert \"two\" in open('src/a.py', encoding=\"utf-8\").read()\n"
+              "def test_held():\n"
+              "    p = pathlib.Path(\"src/a.py\")\n"
+              "    assert \"three\" in p.read_text()\n"
+              "def test_join():\n"
+              "    assert \"four\" in (Path(\"src\") / \"a.py\").read_text()\n"
+              "def test_with():\n"
+              "    with Path(\"src/a.py\").open() as f:\n"
+              "        f.read()\n"
+              "def test_none(tmp_path):\n"
+              "    open(\"src/a.py\", \"w\").write(\"x\")\n"
+              "    Path(\"src/a.py\").open(mode=\"a\")\n"
+              "    (tmp_path / Path(\"src/a.py\")).read_text()\n"
+              "    (tmp_path / pathlib.Path(\"src\") / \"a.py\").read_text()\n"
+              "    assert made == Path(\"src/a.py\")\n");
+    writeFile(dir.filePath("tests/test_b.py"),
+              "def test_elsewhere():\n"
+              "    open(\"b.py\").read()\n"
+              "    Path(\"../hooks/c.py\").read_text()\n"
+              "    open(\"out.txt\").read()\n"
+              "    open(\"/b.py\").read()\n");
+    const QJsonObject r = forPath(dir, "src/a.py");
+    QStringList anchors, tests;
+    for (const QJsonValue v : r.value(QStringLiteral("scrapes")).toArray())
+        anchors << v[QStringLiteral("anchor")].toString();
+    for (const QJsonObject &o : readersFrom(r, QStringLiteral("tests/test_a.py")))
+        tests << o.value(QStringLiteral("test")).toString();
+    EXPECT_EQ(anchors, (QStringList{QStringLiteral("one"), QStringLiteral("two"), QStringLiteral("three"),
+                                    QStringLiteral("four")}))
+        << QJsonDocument(r).toJson().constData();
+    EXPECT_EQ(tests, (QStringList{QStringLiteral("test_path"), QStringLiteral("test_open"),
+                                  QStringLiteral("test_held"), QStringLiteral("test_join"),
+                                  QStringLiteral("test_with")}));
+    const auto scanned = [&dir](const char *path) {
+        return forPath(dir, path).value(QStringLiteral("scanned")).toObject();
+    };
+    EXPECT_EQ(scanned("src/a.py").value(QStringLiteral("unresolved_reads")).toInt(-1), 0);
+    EXPECT_EQ(scanned("src/b.py").value(QStringLiteral("unresolved_reads")).toInt(-1), 1);
+    EXPECT_EQ(scanned("src/b.py").value(QStringLiteral("unresolved_read_example")).toString(),
+              QStringLiteral("tests/test_b.py:2 open(\"b.py\")"));
+    EXPECT_EQ(scanned("hooks/c.py").value(QStringLiteral("unresolved_reads")).toInt(-1), 1)
+        << "a file outside the source roots";
+}
+
 // ANTS-7859 — a gate script at the root, which goes to its own folder and then
 // names files bare, on a grep, sed or awk command or in Python it carries.
 TEST(SourceScrapes, Ants7859RootGateScriptIsRead) {

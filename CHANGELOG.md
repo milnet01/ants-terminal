@@ -12,6 +12,28 @@ for security-relevant changes.
 
 ## [Unreleased]
 
+### Added
+
+- **The status bar sums up Claude's last reply in one line** (ANTS-7216)
+  Once a reply ends, a pill reads, for example, `2m 14s · 3 files · 1 error · $0.42`: how long it took, how many files it edited, how many tool calls failed and what it would cost at API prices. Click it to see the file names.
+
+- **The chat-cache pill opens a table of how each turn used the cache** (ANTS-7227)
+  Click the `Cache` pill to see the newest twenty turns: how much Claude read from its cache, how much it wrote, how much was new, and the share that came from the cache.
+
+- **Ants says why Claude could not reuse its memory of a chat** (ANTS-7226)
+  When the last turn had to be read again at full price, the `Cache` pill's text gives the reason: the chat was compacted, the model changed, the cache went cold, or the start of the chat changed.
+
+- **The chat-cache pill warns before Claude Code compacts an idle chat, and says so afterwards** (ANTS-7228)
+  For a large chat with a one-hour cache it gives the time Claude Code may shorten the chat by itself. Once that has happened, the pill reads `Compacted`.
+
+- **The context gauge shows how many times the chat has been compacted** (ANTS-7217)
+  For example `Context 43% · 2×`.
+
+### Changed
+
+- **`source_scrapes` also follows Python tests that read a file by its path from the project folder** (ANTS-8131)
+  `Path("src/a.py").read_text()`, `open("src/a.py")` and joins from `Path("src")` now count. A path it cannot place is counted in `unresolved_reads` instead of being passed over.
+
 ## [0.7.118] - 2026-12-27
 
 **Theme:** A File Map window shows every file in a project and what it is

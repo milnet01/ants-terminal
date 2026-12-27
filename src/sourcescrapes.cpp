@@ -931,29 +931,34 @@ void pythonAnchors(const QString &line, const QString &next, int lineNo, const Q
 }
 
 // The patterns scanPython's path forms match, built once. A base is
-// `Path(__file__)` or `Path(module.__file__)`, or a name holding a repository
-// path, each climbing up; `tmp_path / "src"` has neither, so a fixture tree
+// `Path(__file__)` or `Path(module.__file__)`, a `Path("src")` from the
+// root (ANTS-8131), or a name holding a repository path, each climbing up;
+// `tmp_path / "src"` and `tmp_path / Path("src")` have none, so a fixture tree
 // reads nothing. `base` is group 1 wherever it is used: the head and its
 // climbs, which applyTail walks. Then: join and whole, 2 = the run of
 // `/ "piece"` joins (whole allows none, for a value that is only a base);
 // walkCall, 2 = the joins, 3 = glob or rglob, 4 = its pattern; osJoin,
 // 1 = the dirname(__file__) chain or a name, 2 = the joined string
 // arguments; source, 1 = getsource's argument, 2 = the module in
-// Path(module.__file__).read_text.
+// Path(module.__file__).read_text; rootRead, 1 = the literal of a Path that is
+// read or is all a name is given, 2 = the literal `open` reads.
 struct PythonPathPatterns {
     QRegularExpression join, whole, assign, def, source, climb, piece;
     // ANTS-6338 — os.path's forms of the same joins.
     QRegularExpression osHereOnly, osJoin;
-    QRegularExpression walkCall, osWalk, moduleBase, forIn, readTail;
+    QRegularExpression walkCall, osWalk, moduleBase, forIn, readTail, rootRead;
 };
 
 const PythonPathPatterns &pythonPathPatterns() {
     static const PythonPathPatterns p = [] {
         const QString upward = QStringLiteral(
             "(?:\\.parent\\b|\\.parents\\[\\d+\\]|\\.resolve\\(\\)|\\.absolute\\(\\))*");
+        const QString quoted = QStringLiteral("(?:\"[^\"]*\"|'[^']*')");
+        const QString pathCall = QStringLiteral("(?<![\\w./])(?<!/ )(?:\\w+\\.)?Path\\(\\s*");
         const QString base = QStringLiteral("((?:pathlib\\.)?Path\\(\\s*(?:[\\w.]+\\.)?__file__\\s*\\)") + upward
+                             + QLatin1Char('|') + pathCall + quoted + QStringLiteral("\\s*\\)") + upward
                              + QStringLiteral("|(?<![\\w.])[A-Za-z_]\\w*") + upward + QStringLiteral(")");
-        const QString part = QStringLiteral("\\s*/\\s*(?:\"[^\"]*\"|'[^']*')");
+        const QString part = QStringLiteral("\\s*/\\s*") + quoted;
         const QString osHere = QStringLiteral(
             "(?:os\\.path\\.dirname\\(\\s*)+(?:os\\.path\\.(?:abspath|realpath)\\(\\s*)?__file__\\s*\\)+");
         PythonPathPatterns r;
@@ -978,6 +983,12 @@ const PythonPathPatterns &pythonPathPatterns() {
         r.moduleBase = QRegularExpression(QStringLiteral("Path\\(\\s*([\\w.]+)\\.__file__"));
         r.forIn = QRegularExpression(QStringLiteral("\\bfor\\s+(\\w+)\\s+in\\s+(\\w+)\\b"));
         r.readTail = QRegularExpression(QStringLiteral("^\\s*\\)*\\s*\\.read(?:_text|_bytes)?\\("));
+        // An `open` whose mode writes, appends or creates reads nothing.
+        const QString writes = QStringLiteral("(?:mode\\s*=\\s*)?[\"'][^\"']*[wax][^\"']*[\"']");
+        r.rootRead = QRegularExpression(
+            pathCall + QStringLiteral("(") + quoted + QStringLiteral(")\\s*\\)(?:\\s*$|\\.read_(?:text|bytes)\\(|\\.open\\((?!\\s*")
+            + writes + QStringLiteral("))|(?<![\\w.])open\\(\\s*(") + quoted + QStringLiteral(")(?!\\s*,\\s*")
+            + writes + QStringLiteral(")"));
         return r;
     }();
     return p;
@@ -991,9 +1002,9 @@ class PythonScan {
 public:
     PythonScan(const QString &rel, const QHash<QString, QString> &imports,
                const QStringList &moduleRoots, const std::function<bool(const QString &)> &existing,
-               const ListFiles &listFiles, FileResult *out)
+               const ByName &byName, const ListFiles &listFiles, FileResult *out)
         : m_rel(rel), m_imports(imports), m_moduleRoots(moduleRoots), m_existing(existing),
-          m_listFiles(listFiles), m_out(out) {}
+          m_byName(byName), m_listFiles(listFiles), m_out(out) {}
 
     void run(const QStringList &lines) {
         for (int i = 0; i < lines.size(); ++i) {
@@ -1004,6 +1015,7 @@ public:
             collectLoopRoots(line);
             scanJoins(line, i + 1, lineText);
             scanOsJoins(line, i + 1, lineText);
+            scanRootReads(line, i + 1, lineText);
             scanWalks(line, i + 1);
             scanOsWalks(line, i + 1);
             scanSources(line, i + 1, lineText);
@@ -1058,6 +1070,37 @@ private:
         for (auto it = m_re.osJoin.globalMatch(line); it.hasNext();) {
             const auto m = it.next();
             recordJoin(line, lineNo, m, evaluateOs(m), lineText);
+        }
+    }
+
+    // ANTS-8131 — `Path("src/a.py").read_text()`, `open("src/a.py")`, or a name
+    // given such a Path: the file from the root, where the test runner starts.
+    // One the root does not have may be read from another folder, so a file
+    // elsewhere it could name is counted as unresolved.
+    void scanRootReads(const QString &line, int lineNo, QSet<QString> &lineText) {
+        static const QRegularExpression readsOpened(QStringLiteral("^[^()]*\\)\\s*\\.read\\("));
+        for (auto it = m_re.rootRead.globalMatch(line); it.hasNext();) {
+            const auto m = it.next();
+            const bool isPath = took(m, 1);
+            // A bare Path is a read only where a name is given it.
+            if (!m.captured(0).endsWith(QLatin1Char('(')) && isPath && !m_re.assign.match(line).hasMatch()) continue;
+            const QString quoted = m.captured(isPath ? 1 : 2);
+            const QString literal = QDir::cleanPath(quoted.mid(1, quoted.size() - 2));
+            const QString via = (isPath ? QStringLiteral("Path(") : QStringLiteral("open(")) + quoted + QLatin1Char(')');
+            const std::optional<QString> p = under(QString(), literal);
+            if (p && m_existing(*p)) {
+                m_out->reads.append({m_test, lineNo, via, {*p}});
+                if (isPath ? m.captured(0).contains(QLatin1String(").read_"))
+                           : readsOpened.match(line.mid(m.capturedEnd(0))).hasMatch())
+                    lineText.insert(*p);
+                continue;
+            }
+            QString tail = literal;
+            while (tail.startsWith(QLatin1String("../"))) tail.remove(0, 3);
+            if (tail.startsWith(QLatin1Char('/'))) continue;
+            const QStringList hits = m_byName(tail);
+            if (!hits.isEmpty())
+                m_out->unresolvedReads.append({lineNo, via, QSet<QString>(hits.cbegin(), hits.cend())});
         }
     }
 
@@ -1200,6 +1243,8 @@ private:
     }
 
     std::optional<QString> startOf(const QString &head) const {
+        if (const auto lit = m_re.piece.match(head); lit.hasMatch())
+            return under(QString(), took(lit, 1) ? lit.captured(1) : lit.captured(2));
         if (!head.contains(QLatin1String("__file__"))) return pathHeldBy(head.section(QLatin1Char('.'), 0, 0));
         const auto module = m_re.moduleBase.match(head);
         if (!module.hasMatch()) return m_rel;
@@ -1246,6 +1291,7 @@ private:
     const QHash<QString, QString> m_imports;
     const QStringList &m_moduleRoots;
     const std::function<bool(const QString &)> &m_existing;
+    const ByName &m_byName;
     const ListFiles &m_listFiles;
     FileResult *m_out;
     QString m_test;
@@ -1257,9 +1303,9 @@ private:
 
 void scanPython(const QString &rel, const QString &text, const QStringList &moduleRoots,
                 const std::function<bool(const QString &)> &existing,
-                const ListFiles &listFiles, FileResult *out) {
+                const ByName &byName, const ListFiles &listFiles, FileResult *out) {
     const QStringList lines = pythonCodeLines(text);
-    PythonScan(rel, pythonImports(lines.join(QLatin1Char('\n'))), moduleRoots, existing, listFiles, out)
+    PythonScan(rel, pythonImports(lines.join(QLatin1Char('\n'))), moduleRoots, existing, byName, listFiles, out)
         .run(lines);
 }
 
@@ -1670,9 +1716,9 @@ private:
 // `readers` still names each one and not_covered says what is not seen.
 FileResult analyseScript(const QString &rel, const QString &text, const QStringList &moduleRoots,
                          const std::function<bool(const QString &)> &existing,
-                         const ListFiles &listFiles) {
+                         const ByName &byName, const ListFiles &listFiles) {
     FileResult out;
-    if (isPython(rel)) scanPython(rel, text, moduleRoots, existing, listFiles, &out);
+    if (isPython(rel)) scanPython(rel, text, moduleRoots, existing, byName, listFiles, &out);
     else if (isJavaScript(rel)) JsScan(rel, existing, &out).run(jsLines(text));
     else scanShell(rel, text, existing, &out);
     return out;
@@ -1867,6 +1913,14 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         return out;
     };
 
+    // ANTS-8131 — a requested file outside the source roots can be meant too.
+    const ByName byNameOrAsked = [&byName, &wanted](const QString &literal) {
+        QStringList out = byName(literal);
+        for (const QString &w : std::as_const(wanted))
+            if ((w == literal || w.endsWith(QLatin1Char('/') + literal)) && !out.contains(w)) out.append(w);
+        return out;
+    };
+
     // ANTS-6501 — the headers' helpers first; below, each file is read,
     // analysed and dropped, so no call holds every file's text at once.
     for (const QString &abs : std::as_const(files))
@@ -1983,7 +2037,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         const FileResult fr = isCppSource(abs)
                                   ? analyse(text, readers, existing,
                                             fileRelativeDirs(rel, text, root), byName, listFiles)
-                                  : analyseScript(rel, text, moduleRoots, existing, listFiles);
+                                  : analyseScript(rel, text, moduleRoots, existing, byNameOrAsked, listFiles);
         if (fr.cutShort) ++filesCutShort;
         for (const Anchor &a : fr.anchors) {
             const QStringList searched = matching(a.paths);
