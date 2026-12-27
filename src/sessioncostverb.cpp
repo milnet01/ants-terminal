@@ -1,6 +1,7 @@
 // ANTS-5698 — session_cost seam. Contract: tests/features/session_cost/spec.md.
 
 #include "sessioncostverb.h"
+#include "claudehelperfiles.h"
 #include "mcprefusal.h"
 
 #include <QCoreApplication>
@@ -688,25 +689,13 @@ QJsonObject analyse(const QString &transcriptPath, int top, const Prices &prices
 
 namespace {
 
-QFileInfoList helpersIn(const QString &subagents) {
-    return QDir(subagents).entryInfoList({QStringLiteral("agent-*.jsonl")}, QDir::Files);
-}
-
-// What the harness records beside a helper's transcript when it starts one.
-QJsonObject helperMeta(const QFileInfo &transcript) {
-    QFile f(transcript.path() + QLatin1Char('/') + transcript.completeBaseName()
-            + QStringLiteral(".meta.json"));
-    return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object()
-                                       : QJsonObject();
-}
-
 // The helpers beside `helper`'s transcript that it started, or that one of
 // those started.
 QFileInfoList startedBy(const QString &helper) {
     QMultiHash<QString, QFileInfo> byParent;
-    const QFileInfoList all = helpersIn(QFileInfo(helper).path());
+    const QFileInfoList all = claudehelperfiles::transcriptsIn(QFileInfo(helper).path());
     for (const QFileInfo &h : all) {
-        const QString parent = helperMeta(h).value(QStringLiteral("parentAgentId")).toString();
+        const QString parent = claudehelperfiles::metaOf(h).value(QStringLiteral("parentAgentId")).toString();
         if (!parent.isEmpty())
             byParent.insert(QStringLiteral("agent-") + parent, h);
     }
@@ -756,7 +745,7 @@ QJsonObject sumHelpers(const QFileInfoList &helpers, const Prices &prices,
         if (each)
             each->append(QJsonObject{
                 {QStringLiteral("id"), h.completeBaseName()},
-                {QStringLiteral("description"), helperMeta(h).value(QStringLiteral("description"))},
+                {QStringLiteral("description"), claudehelperfiles::metaOf(h).value(QStringLiteral("description"))},
                 {QStringLiteral("requests"), a.value(QStringLiteral("requests"))},
                 {QStringLiteral("totals"), t},
                 {QStringLiteral("cost_usd"), helperUsd}});
@@ -834,14 +823,14 @@ QJsonObject run(const QStringList &projectsDirs, const QString &cwd,
     const bool helper = r.contains(QStringLiteral("parent_session_id"));
     const QString subagents = helper
         ? QFileInfo(path).path()
-        : QDir(folder).filePath(QFileInfo(path).completeBaseName() + QStringLiteral("/subagents"));
+        : claudehelperfiles::folderOf(QFileInfo(path));
     // INV-16 — a session's helper agents, summed.
     if (args.value(QStringLiteral("include_agents")).toBool() && !helper)
-        r[QStringLiteral("agents")] = sumHelpers(helpersIn(subagents), prices);
+        r[QStringLiteral("agents")] = sumHelpers(claudehelperfiles::transcriptsIn(subagents), prices);
     // INV-20 — the helpers the asked-for agent started, however indirectly.
     if (args.value(QStringLiteral("include_descendants")).toBool()) {
         QList<QJsonObject> each;
-        QJsonObject sums = sumHelpers(helper ? startedBy(path) : helpersIn(subagents),
+        QJsonObject sums = sumHelpers(helper ? startedBy(path) : claudehelperfiles::transcriptsIn(subagents),
                                       prices, &each);
         std::stable_sort(each.begin(), each.end(), [](const QJsonObject &a, const QJsonObject &b) {
             return a.value(QStringLiteral("requests")).toInt()

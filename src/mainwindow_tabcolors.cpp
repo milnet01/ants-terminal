@@ -1,6 +1,7 @@
 // ANTS-1677 mainwindow piece 7/9 — tab colours
 #include "mainwindow.h"
 #include "mainwindow_internal.h"
+#include "claudestatuswidgets.h"
 #include "coloredtabbar.h"
 #include "sessionmanager.h"
 #include "tablistpanel.h"
@@ -223,6 +224,18 @@ void MainWindow::showTabColorMenu(int tabIndex, bool fromPanel) {
         QPixmap px(12, 12);
         px.fill(currentColor);
         colourMenu->setIcon(QIcon(px));
+    }
+
+    // ANTS-7215 — only on a tab with a Claude chat.
+    if (TerminalWidget *terminal = terminalAtTab(tabIndex);
+        m_claudeStatusBarController
+        && !m_claudeStatusBarController->sessionPathOf(terminal).isEmpty()) {
+        menu.addSeparator();
+        QAction *permissions = menu.addAction(QStringLiteral("Claude Permission History..."));
+        connect(permissions, &QAction::triggered, this,
+                [this, terminal = QPointer<TerminalWidget>(terminal)] {
+            if (terminal) showClaudePermissions(terminal);
+        });
     }
 
     // ANTS-5709 — Close, through the tab bar's x path (closeTab), so

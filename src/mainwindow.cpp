@@ -35,6 +35,7 @@
 #include "claudeallowlist.h"
 #include "claudebgtasks.h"
 #include "claudebgtasksdialog.h"
+#include "claudepermissionsdialog.h"
 #include "claudetasklist.h"
 #include "claudetasklistdialog.h"
 #include "roadmapdialog.h"
@@ -2892,6 +2893,20 @@ void MainWindow::showBgTasksDialog() {
     // active tab's session, not whatever the tracker last saw.
     m_claudeStatusBarController->refreshBgTasksButton();
     auto *dlg = new ClaudeBgTasksDialog(tracker, m_currentTheme, this);
+    dlg->show();
+    dlg->raise();
+    dlg->activateWindow();
+}
+
+void MainWindow::showClaudePermissions(TerminalWidget *terminal) {
+    const QString transcript = m_claudeStatusBarController
+        ? m_claudeStatusBarController->sessionPathOf(terminal) : QString();
+    if (transcript.isEmpty()) {
+        showStatusMessage(QStringLiteral("There is no Claude chat in this tab"), 4000);
+        return;
+    }
+    auto *dlg = new ClaudePermissionsDialog(transcript, m_currentTheme, this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
     dlg->show();
     dlg->raise();
     dlg->activateWindow();

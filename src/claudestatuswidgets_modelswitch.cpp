@@ -88,7 +88,7 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
         || s.state == ClaudeState::Compacting) return;
 
     // Score the focused transcript.
-    const QString transcriptPath = focusedSessionPath(focused);
+    const QString transcriptPath = sessionPathOf(focused);
     if (transcriptPath.isEmpty()) return;
     const ModelRecommender::Result rec =
         ModelRecommender::score(transcriptPath, homeTierFromConfig());

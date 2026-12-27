@@ -326,6 +326,12 @@ public:
     QPushButton *tasksButton() const;
     ClaudeTaskListTracker *tasksTracker() const;
 
+    // ANTS-6227 — `terminal`'s Claude transcript, or empty. The tab
+    // tracker's per-shell path comes first; the cwd walk is the fallback,
+    // used only while the tracker does not report the tab NotRunning. That
+    // walk can find the session of another tab in the same project.
+    QString sessionPathOf(TerminalWidget *terminal) const;
+
 signals:
     void reviewClicked();
     void bgTasksClicked();
@@ -373,11 +379,6 @@ private slots:
 private:
     void apply();   // private status-label renderer (formerly
                     // MainWindow::applyClaudeStatusLabel)
-
-    // ANTS-6227 — the focused tab's Claude transcript, or empty. The tab
-    // tracker's per-shell path comes first; the cwd walk is the fallback,
-    // used only while the tracker does not report the tab NotRunning.
-    QString focusedSessionPath(TerminalWidget *focused) const;
 
     // Every model-switch path (chip, deferred chip, auto, undo) switches
     // through this: it types `/model <tier>\r` into `term` and starts

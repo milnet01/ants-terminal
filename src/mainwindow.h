@@ -719,6 +719,8 @@ private:
     // ANTS-1158 — open the task-list dialog against the focused tab's
     // ClaudeTaskListTracker. Non-modal, mirrors showBgTasksDialog.
     void showTaskListDialog();
+    // ANTS-7215 — opens the list of permission checks in `terminal`'s chat.
+    void showClaudePermissions(TerminalWidget *terminal);
     // Ask RemoteControl::roadmapFileFor for the active tab's roadmap
     // and show/hide the Roadmap button. Called by the 2 s status timer,
     // refreshStatusBarForActiveTab, showRoadmapDialog and at start-up.

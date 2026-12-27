@@ -1116,21 +1116,21 @@ void ClaudeStatusBarController::holdSlots(bool claudeHere) {
                                  && !cfg.claudeAutoModelSwitchEnabled());
 }
 
-QString ClaudeStatusBarController::focusedSessionPath(TerminalWidget *focused) const {
-    if (!focused) return {};
+QString ClaudeStatusBarController::sessionPathOf(TerminalWidget *terminal) const {
+    if (!terminal) return {};
     // The tracker binds each shell to the transcript of the Claude process
     // running in it, and follows /clear to the new one (ANTS-6747).
     if (m_tracker) {
-        QString own = m_tracker->transcriptPath(focused->shellPid());
+        QString own = m_tracker->transcriptPath(terminal->shellPid());
         if (!own.isEmpty()) return own;
         // ANTS-6627 — no Claude in this tab: the walk below would show
         // another tab's session, so the chips show nothing.
-        if (m_tracker->shellState(focused->shellPid()).state == ClaudeState::NotRunning)
+        if (m_tracker->shellState(terminal->shellPid()).state == ClaudeState::NotRunning)
             return {};
     }
     // Not bound yet: the newest session under the shell's project tree
     // (INV-11), which can be another tab's in the same tree (ANTS-5773).
-    return m_integration ? m_integration->activeSessionPath(focused->shellCwd())
+    return m_integration ? m_integration->activeSessionPath(terminal->shellCwd())
                          : QString();
 }
 
@@ -1165,11 +1165,11 @@ void ClaudeStatusBarController::refreshBgTasksButton() {
     // into the bg-tasks surface (the user-reported 2026-04-27 bug, INV-11).
     QString cwd;
     if (focused) cwd = focused->shellCwd();
-    const QString path = focusedSessionPath(focused);
+    const QString path = sessionPathOf(focused);
     const QString prevPath = tracker->transcriptPath();
     // ANTS-5773 § 2.3 — the focused tab's Claude start time retires tasks an
     // earlier process left, but only on that tab's own transcript: a path
-    // from focusedSessionPath's fallback can be another tab's session,
+    // from sessionPathOf's fallback can be another tab's session,
     // whose tasks it would wrongly retire.
     // Set before the path, so a re-bind's rescan already uses it.
     tracker->setProcessStartMs(
@@ -1256,7 +1256,7 @@ void ClaudeStatusBarController::refreshTasksButton() {
     // live Claude / freshness floor rejected all candidates) is
     // pushed through identically and clears the tracker, satisfying
     // ANTS-1219-INV-3.
-    const QString path = focusedSessionPath(focused);
+    const QString path = sessionPathOf(focused);
     const QString prevPath = m_tasks->transcriptPath();
     if (path != prevPath)
         m_tasks->setTranscriptPath(path);
@@ -1601,7 +1601,7 @@ qint64 cacheEndsMs(const ClaudeRequest &last) {
 void ClaudeStatusBarController::refreshCacheChip()
 {
     TerminalWidget *focused = m_focusedTerminalProvider ? m_focusedTerminalProvider() : nullptr;
-    const QString path = m_claudeHere ? focusedSessionPath(focused) : QString();
+    const QString path = m_claudeHere ? sessionPathOf(focused) : QString();
     if (path != m_requests->transcriptPath()) m_requests->setTranscriptPath(path);
     m_requests->poll();
 
@@ -1824,7 +1824,7 @@ void ClaudeStatusBarController::refreshModelChip()
         return;
     }
 
-    const QString transcriptPath = focusedSessionPath(
+    const QString transcriptPath = sessionPathOf(
         m_focusedTerminalProvider ? m_focusedTerminalProvider() : nullptr);
 
     if (transcriptPath.isEmpty()) {
@@ -1941,7 +1941,7 @@ void ClaudeStatusBarController::refreshModelStateChip()
 {
     if (!m_modelStateBtn) return;
 
-    const QString transcriptPath = focusedSessionPath(
+    const QString transcriptPath = sessionPathOf(
         m_focusedTerminalProvider ? m_focusedTerminalProvider() : nullptr);
 
     if (transcriptPath.isEmpty()) {

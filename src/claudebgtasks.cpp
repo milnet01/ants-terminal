@@ -1,4 +1,5 @@
 #include "claudebgtasks.h"
+#include "claudehelperfiles.h"
 #include "claudecontent.h"   // ANTS-2002 — content-as-array text extraction
 #include "claudetranscriptwalker.h"  // ANTS-1261 — shared JSONL walk + gating
 
@@ -510,10 +511,8 @@ QList<ClaudeBackgroundTask> ClaudeBgTaskTracker::parseIncremental(
 // recorded in either transcript, and before its start is read (ANTS-6307).
 bool ClaudeBgTaskTracker::walkHelperTranscripts(const QString &path, ClaudeBgTaskAccum &acc) {
     if (path.isEmpty()) return false;
-    const QFileInfo session(path);
-    const QDir folder(session.dir().filePath(session.completeBaseName() + QStringLiteral("/subagents")));
-    const QFileInfoList helpers =
-        folder.entryInfoList({QStringLiteral("agent-*.jsonl")}, QDir::Files);
+    const QString folder = claudehelperfiles::folderOf(QFileInfo(path));
+    const QFileInfoList helpers = claudehelperfiles::transcriptsIn(folder);
     bool read = false;
     for (const QFileInfo &helper : helpers) {
         ClaudeTranscript::Cursor &cursor = acc.helperCursors[helper.filePath()];
@@ -533,10 +532,9 @@ bool ClaudeBgTaskTracker::walkHelperTranscripts(const QString &path, ClaudeBgTas
     // finalize decides what it means. Running helpers only: this runs every 2 s.
     for (ClaudeBackgroundTask &t : acc.raw) {
         if (t.finished || t.kind != ClaudeBackgroundTask::Kind::Agent || t.id.isEmpty()) continue;
-        QFile meta(folder.filePath(QStringLiteral("agent-%1.meta.json").arg(t.id)));
-        const bool stopped = meta.open(QIODevice::ReadOnly)
-            && QJsonDocument::fromJson(meta.readAll()).object()
-                   .value(QStringLiteral("finished")).toBool();
+        const bool stopped =
+            claudehelperfiles::metaOf(QFileInfo(folder + QStringLiteral("/agent-%1.jsonl").arg(t.id)))
+                .value(QStringLiteral("finished")).toBool();
         if (stopped != t.helperStopped) {
             t.helperStopped = stopped;
             read = true;

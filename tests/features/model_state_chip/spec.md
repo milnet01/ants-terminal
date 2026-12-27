@@ -26,7 +26,7 @@ user is never blind to what model is in use.
   chip occupies the same visual slot.
 - `refreshModelStateChip()` exists, is exposed in the public method
   list (called from the status timer), and resolves the focused tab's
-  transcript with `focusedSessionPath()`, as `refreshModelChip` does.
+  transcript with `sessionPathOf()`, as `refreshModelChip` does.
 - `mainwindow.cpp` connects the 2-second status timer's `timeout`
   signal to `ClaudeStatusBarController::refreshModelStateChip`.
 - `resetForTabSwitch()` hides the chip and clears its mtime cache so

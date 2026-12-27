@@ -571,6 +571,10 @@ void MainWindow::setupToolsMenu() {
         m_claudeTranscript->raise();
     });
 
+    QAction *permissions = claudeMenu->addAction("Permission &History...");
+    connect(permissions, &QAction::triggered, this,
+            [this] { showClaudePermissions(focusedTerminal()); });
+
     claudeMenu->addSeparator();
 
     // Slash command shortcuts

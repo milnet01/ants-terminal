@@ -86,7 +86,7 @@ TEST(ModelStateChip, RefreshResolvesTheFocusedTranscriptAndHidesWithoutOne) {
             ants_test::stripComments(ants_test::slurpClaudeStatusWidgets()),
             "void ClaudeStatusBarController::refreshModelStateChip()"));
     ASSERT_FALSE(body.empty());
-    EXPECT_TRUE(ants_test::contains(body, "transcriptPath = focusedSessionPath("));
+    EXPECT_TRUE(ants_test::contains(body, "transcriptPath = sessionPathOf("));
     for (const char *gate : {"if (transcriptPath.isEmpty()) {",
                              "if (currentTitle.isEmpty()) {"}) {
         EXPECT_TRUE(ants_test::contains(body, (std::string(gate) +

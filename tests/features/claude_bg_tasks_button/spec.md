@@ -143,7 +143,7 @@ the wire-up that, if reverted, breaks the user-visible behavior.
   `encodeProjectPath` to Claude Code's `<dashed-cwd>` directory
   name, and returns the newest `*.jsonl` from the deepest matching
   `~/.claude/projects/<encoded>/`. `ClaudeStatusBarController::refreshBgTasksButton`
-  resolves its transcript with `focusedSessionPath()` (ANTS-6227).
+  resolves its transcript with `sessionPathOf()` (ANTS-6227).
   That helper returns the tab tracker's transcript for the focused
   shell first, and falls back to `activeSessionPath` on the focused
   terminal's `shellCwd()`, except for a tab the tracker reports

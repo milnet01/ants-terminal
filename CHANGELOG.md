@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **A window lists every permission Claude asked for in a tab, and what happened to each** (ANTS-7215)
+  Right-click a tab, or open Tools → Claude Code → Permission History. Each line gives the time, whether it was allowed or refused, the tool, the command or file, what decided it, and whether the main chat or a helper agent asked. Search it, or show only what was refused or what you were asked.
+
 - **The status bar sums up Claude's last reply in one line** (ANTS-7216)
   Once a reply ends, a pill reads, for example, `2m 14s · 3 files · 1 error · $0.42`: how long it took, how many files it edited, how many tool calls failed and what it would cost at API prices. Click it to see the file names.
 

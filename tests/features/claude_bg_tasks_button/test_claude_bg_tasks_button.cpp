@@ -325,18 +325,18 @@ TEST(ClaudeBgTasksButton, Main) {
                  "launched from a parent of the shell's current cwd");
         }
         // (c) ANTS-6227 — every focused-tab lookup goes through
-        // focusedSessionPath(). It asks the tab tracker for the focused
+        // sessionPathOf(). It asks the tab tracker for the focused
         // shell's own transcript first; only when the tracker has none
         // does it walk the shell's cwd with activeSessionPath, which can
         // return another tab's session in the same tree (ANTS-5773).
         const std::string helper = ants_test::stripComments(
             ants_test::slurpFunctionBody(csw,
-                "QString ClaudeStatusBarController::focusedSessionPath("));
+                "QString ClaudeStatusBarController::sessionPathOf("));
         const auto own = helper.find("m_tracker->transcriptPath(");
         const auto walk = helper.find("activeSessionPath(");
         if (own == std::string::npos || walk == std::string::npos ||
                 own > walk || helper.find("shellCwd()") == std::string::npos) {
-            fail("INV-11(c): focusedSessionPath() must ask "
+            fail("INV-11(c): sessionPathOf() must ask "
                  "m_tracker->transcriptPath() for the focused shell "
                  "first, then fall back to activeSessionPath() on its "
                  "shellCwd()");
@@ -345,21 +345,21 @@ TEST(ClaudeBgTasksButton, Main) {
         // the walk would then show another tab's session.
         const auto notRunning = helper.find("ClaudeState::NotRunning");
         if (notRunning == std::string::npos || notRunning > walk) {
-            fail("INV-11(c): focusedSessionPath() must return empty for a "
+            fail("INV-11(c): sessionPathOf() must return empty for a "
                  "tab the tracker reports NotRunning, before the "
                  "activeSessionPath() fallback");
         }
         if (ants_test::countOccurrences(ants_test::stripComments(csw),
                                         "activeSessionPath(") != 1) {
             fail("INV-11(c): claudestatuswidgets.cpp must call "
-                 "activeSessionPath() only inside focusedSessionPath() — "
+                 "activeSessionPath() only inside sessionPathOf() — "
                  "a direct call skips the tab tracker's own transcript");
         }
         const std::string refreshBody = functionBody(csw,
             "void ClaudeStatusBarController::refreshBgTasksButton()");
-        if (refreshBody.find("focusedSessionPath(") == std::string::npos) {
+        if (refreshBody.find("sessionPathOf(") == std::string::npos) {
             fail("INV-11(c): refreshBgTasksButton must resolve its "
-                 "transcript with focusedSessionPath() — without it the "
+                 "transcript with sessionPathOf() — without it the "
                  "dialog can show another tab's or project's bg-tasks");
         }
     }
