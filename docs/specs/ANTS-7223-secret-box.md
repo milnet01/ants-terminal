@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # ANTS-7223 — ask the user for a secret without Claude seeing it
 
-**Status:** spec draft, cold-eyes loop 1 folded (2026-12-27).
+**Status:** accepted, cold-eyes loops 1 + 2 folded (2026-12-27).
 **Kind:** feature.
 **Source:** ROADMAP ANTS-7223 (claude-code-mods secret-box review, user
 2026-12-02; the idea is that project's, no code is copied).
@@ -109,12 +109,13 @@ can use it.
 
 - The field is masked, with the input hints of the Settings API-key field
   (`m_aiApiKey`). A *Show* box, off at first, unmasks it.
-- **Text typed for another window never lands in it.** It asks not to be activated
-  (`Qt::WA_ShowWithoutActivating`), but KWin on Wayland activates it anyway
-  (measured on 6.8.4, 2026-12-27). So the field does not have the focus when the
-  window opens, and no button is the default: the user clicks the field or tabs
-  to it first. The window stays on top where the desktop allows that and asks
-  for attention.
+- **The field does not have the focus when the window opens**, because the user
+  may be typing elsewhere. `Qt::WA_ShowWithoutActivating` asks the desktop not to
+  hand over the keyboard; KWin on Wayland does so anyway (measured on 6.8.4,
+  2026-12-27). So the dialog itself has the focus, and no button is default or
+  auto-default: stray letters, Space and Enter do nothing. A click or Tab goes to
+  the field, a Tab typed for another window included.
+- The window stays on top where the desktop allows that and asks for attention.
 - *Save* is off while the value is empty or unusable, and the window says why.
 - A failed save is named in the window, which stays open with the value in it.
 - The field is cleared once the value is saved.
@@ -140,21 +141,23 @@ so two windows of one project do not lose each other's line. It then runs:
    every git step is skipped.
    Git runs through `HostExec::start`, which keeps the repository's own programs
    off, from the file's folder.
-2. **Ignore.** Where `git check-ignore` does not name the file, append
-   `/<file>`, with git's pattern characters escaped, to `<root>/.gitignore`, and
-   ask again. Still not ignored → put `.gitignore` back and fail with
-   `gitignore_failed`. A `.gitignore` that is a symbolic link is not written:
-   `gitignore_failed` too.
+2. **Ignore.** The `.gitignore` used is the root's, or the one at the top of the
+   file's own repository where that lies below the root. Where
+   `git check-ignore` does not name the file, append its path from there, with a
+   leading `/` and git's pattern characters escaped, and ask again. Still not
+   ignored → put `.gitignore` back and fail with `gitignore_failed`. A
+   `.gitignore` that is a symbolic link is not written: `gitignore_failed` too.
 3. **Write.** Read the file, change it, and replace it in one step
    (`QSaveFile`). A new file is mode 0600 before the value is written to it; an
    existing one keeps its mode. A failure is `write_failed`.
 
-**The line.** `NAME=value`. Every existing assignment of the name, with or
-without `export`, becomes the new one, so programs that take the first and
+**The line.** `NAME=value`. Every existing assignment of the name takes the new
+value, keeping its `export` where it has one, so programs that take the first and
 programs that take the last agree. All other bytes stay. A name not there is
-appended on a line of its own. Where the name is there and any line opens a
-quote it does not close, the file is `file_unusable`: a line edit could cut a
-value in two.
+appended on a line of its own. The file is `file_unusable` where a quote is
+still open at its end, or where the name is there and any line opens a quote it
+does not close: the new line would fall inside a value, or a line edit could cut
+one in two. A quote in a `#` comment does not count.
 
 **The value** is trimmed at both ends and then written:
 
@@ -184,9 +187,10 @@ with a stand-in program). Each uses a temporary project.
 - **INV-2** — The value is written only once git ignores the file or no
   repository holds it. *Test:* `test_env_secret.cpp`: a fresh repository gets
   `/.env` in `.gitignore` and `git status` lists no `.env`; a tracked `.env`
-  refuses `file_tracked` and is unchanged, also where the project is no
-  repository and the file is in a clone below it; with a nested `.gitignore`
-  holding `!.env` and `file` in that folder, `store()` fails `gitignore_failed` and
+  refuses `file_tracked` and is unchanged; where the project is no
+  repository and the file is in a clone below it, both hold, the line going into
+  the clone's `.gitignore`; with a nested `.gitignore` holding
+  `!.env` and `file` in that folder, `store()` fails `gitignore_failed` and
   leaves both files as they were; with a `git` that fails, `git_failed` and no
   file. *Breaks when:* the write runs before the second `check-ignore`, or a git
   failure reads as "no repository".
@@ -199,12 +203,13 @@ with a stand-in program). Each uses a temporary project.
   `.gitignore` as one `gitignore_failed`, each target unchanged. *Breaks when:* the
   save follows a link, or the name rule tests a prefix only.
 - **INV-4** — Storing changes only the name's own lines. *Test:*
-  `test_env_secret.cpp`: a file with comments, CRLF line ends, `OTHER=1`, two
-  assignments of the name (one with `export`), `MY_NAME=x` and no last line end
-  keeps every other byte; one with the name and an unclosed quote is refused
-  unchanged. *Breaks when:* the file is rebuilt from parsed pairs, or `NAME`
-  matches inside `MY_NAME`.
-- **INV-5** — The shell reads back exactly what was typed, trimmed. *Test:*
+  `test_env_secret.cpp`: a file with comments (one holding `don't`), CRLF line
+  ends, `OTHER=1`, two assignments of the name (one with `export`), `MY_NAME=x`
+  and no last line end keeps every other byte; one with the name and an unclosed quote, and one
+  without it that ends in an open quote, are refused unchanged. *Breaks when:*
+  the file is rebuilt from parsed pairs, or `NAME` matches inside `MY_NAME`.
+- **INV-5** — From a file with LF line ends, the shell reads back exactly what was
+  typed, trimmed. *Test:*
   `test_env_secret.cpp`: for values with spaces, `#`, `$HOME`, `"`, `'` and
   non-ASCII letters, `set -a; . ./.env` gives the value; the refused forms of
   § 2.4 write nothing. *Breaks when:* a value with `$` is written in double
@@ -213,13 +218,13 @@ with a stand-in program). Each uses a temporary project.
   *Test:* `test_env_secret.cpp`: under umask 0022 the new file is 0600, and an
   existing 0640 file stays 0640. The mode being set before the write is read from
   `store()`'s source. *Breaks when:* `QSaveFile`'s default mode is left in place.
-- **INV-7** — Text typed before the user picks the field never reaches it, and the
-  window never saves unasked. *Test:* `test_secret_box.cpp`:
-  `Qt::WA_ShowWithoutActivating` is set; with the window active, letters and
-  Enter sent as soon as it opens leave the field empty and save nothing;
-  closing, Escape and end of standard input write nothing; *Save* is off for an
-  empty value. *Breaks when:* the field has the opening focus, or
-  *Save* is the default button.
+- **INV-7** — Until a click or Tab goes to the field, typing neither reaches it nor
+  presses a button, and the window never saves unasked. *Test:*
+  `test_secret_box.cpp`: `Qt::WA_ShowWithoutActivating` is set; with the window
+  active, letters, Space and Enter sent as soon as it opens leave the field empty,
+  *Show* off and the window open; closing, Escape and end of standard input write nothing; *Save* is off for an
+  empty value. *Breaks when:* the field or a button has the opening
+  focus, or a button is default or auto-default.
 - **INV-8** — What Claude supplies is shown as text. *Test:*
   `test_secret_box.cpp`: a reason of `<b>x</b>` with a line break and a
   right-to-left override shows its tags, on one line, without the override.
