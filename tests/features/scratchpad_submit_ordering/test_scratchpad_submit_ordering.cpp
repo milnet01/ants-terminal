@@ -59,11 +59,17 @@ TEST(ScratchpadSubmitOrdering, Main) {
         FAIL();
     }
 
+    // Both arms send the Enter through submitPaste().
+    const std::string submit = ants_test::slurpFunctionBody(src, "void TerminalWidget::submitPaste()");
+    if (!std::regex_search(ants_test::stripComments(submit), std::regex(R"(ptyWrite\s*\("\\r"\))"))) {
+        fail("submitPaste() does not send the Enter — neither arm submits");
+    }
+
     // INV-3: the accept handler sends the Enter. Because this is the only
     // write, Cancel cannot submit anything. ANTS-5029: the dialog lives in
     // showSendConfirmation(); pasteToTerminal hands it the accept action.
     std::regex acceptSubmits(
-        R"(showSendConfirmation\s*\([\s\S]{0,700}?submitAfter[\s\S]{0,200}?ptyWrite)");
+        R"(showSendConfirmation\s*\([\s\S]{0,700}?submitAfter[\s\S]{0,200}?submitPaste)");
     if (!std::regex_search(paste, acceptSubmits)) {
         fail("INV-3: the paste-confirmation accept handler does not send the "
              "Enter — a confirmed scratchpad send would paste without "
@@ -72,7 +78,7 @@ TEST(ScratchpadSubmitOrdering, Main) {
 
     // INV-4: the synchronous (no-risk) arm sends it too.
     std::regex syncSubmits(
-        R"(reasons\.isEmpty\s*\(\)[\s\S]{0,220}?submitAfter[\s\S]{0,80}?ptyWrite)");
+        R"(reasons\.isEmpty\s*\(\)[\s\S]{0,220}?submitAfter[\s\S]{0,80}?submitPaste)");
     if (!std::regex_search(paste, syncSubmits)) {
         fail("INV-4: the no-risk arm does not send the Enter — an unrisky "
              "scratchpad send would paste without submitting");
