@@ -183,6 +183,8 @@ TEST(ShapedRunCache, Inv7RetainedTextIsBounded) {
 // width, every character of a run sits at the same place in its cell.
 TEST(ShapedRunCache, Inv8EachCharacterSitsOnItsCell) {
     const QFont font = monoFont();
+    if (const QFontMetricsF fm(font); fm.horizontalAdvance('H') != fm.horizontalAdvance('M'))
+        GTEST_SKIP() << "no fixed-width font is installed (Fedora's package builder)";
     const int cell =
         static_cast<int>(std::floor(QFontMetricsF(font).horizontalAdvance(QLatin1Char('M')))) + 1;
     constexpr int kChars = 40, kHeight = 32;

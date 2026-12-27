@@ -64,4 +64,5 @@ the codepoint count, so it bounds at least as tightly as a codepoint budget.
 `test_shaped_run_cache.cpp` (in the `test_vt` GUI bundle — shaping needs the
 offscreen font database). One `TEST(ShapedRunCache, ...)` per invariant.
 `test_text_on_cells.cpp` (`test_chrome`) checks INV-8 on a real
-`TerminalWidget` at font sizes 9 to 16.
+`TerminalWidget` at font sizes 9 to 16. Both INV-8 drawing tests skip where no
+fixed-width font is installed.

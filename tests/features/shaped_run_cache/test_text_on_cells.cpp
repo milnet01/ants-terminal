@@ -2,10 +2,15 @@
 
 #include "../../_support/widgetfeed.h"
 
+#include <QFontMetricsF>
 #include <QImage>
 
 // A row of one repeated character: each cell must look the same.
 TEST(ShapedRunCacheWidget, Inv8ARowOfTextStaysOnItsCells) {
+    QFont mono(QStringLiteral("monospace"));
+    mono.setStyleHint(QFont::Monospace);
+    if (const QFontMetricsF fm(mono); fm.horizontalAdvance('H') != fm.horizontalAdvance('M'))
+        GTEST_SKIP() << "no fixed-width font is installed (Fedora's package builder)";
     for (int size = 9; size <= 16; ++size) {
         ants_test::FedWidget h;
         h.w.setFontSize(size);

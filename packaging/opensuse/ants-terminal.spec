@@ -90,9 +90,9 @@ BuildRequires:  ripgrep
 # that exposed is fixed in the code from 0.7.107; this is the other half — a Qt
 # GUI suite should not be measuring text under a degenerate fallback.
 #
-# Fedora is deliberately NOT given an arm. It already resolves a monospace font
-# in its chroot and builds green, and an unverified package name there would
-# turn a working target UNRESOLVABLE, which produces no build log to read at
+# Fedora is deliberately NOT given an arm. Its chroot has only Noto Sans, so the
+# tests that need a fixed-width font skip there, and an unverified package name
+# would turn a working target UNRESOLVABLE, which produces no build log to read at
 # all. Names below are checked, not guessed: liberation-fonts is installed here,
 # and Mageia's fonts-$type-$name convention gives fonts-ttf-liberation.
 %if 0%{?mageia}

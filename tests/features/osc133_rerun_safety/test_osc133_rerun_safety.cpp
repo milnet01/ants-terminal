@@ -448,7 +448,8 @@ TEST(Osc133RerunSafety, Inv12TheShellGetsTheTabsId) {
     clock.start();
     while (!seen.hasMatch() && clock.elapsed() < 5000) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-        seen = kId.match(QString::fromStdString(tab.viewport()));
+        // Where no fixed-width font is installed the tab is narrow and the id wraps.
+        seen = kId.match(QString::fromStdString(tab.viewport()).remove(QLatin1Char('\n')));
     }
     ASSERT_TRUE(seen.hasMatch()) << tab.viewport();
     EXPECT_EQ(seen.captured(1).size(), 32);
