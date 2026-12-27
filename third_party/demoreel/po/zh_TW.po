@@ -1,0 +1,1815 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: demoreel\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: zh_TW\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Demoreel-Review: reviewed 7ac06c17f4f41318\n"
+
+msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
+msgstr "{where}：文字 {words} 與 {first} 同時顯示在同一位置，但一個有底色帶，另一個沒有。疊在一起的文字要嘛都有底色帶，要嘛都沒有。"
+
+msgid "{where}: the text {words} does not fit: with the texts stacked above it, on screen at the same time, it is taller than the frame. Give them a smaller size, or show them at different times."
+msgstr "{where}：文字 {words} 放不下：加上同時疊在它上方的文字，它比畫面還高。請把它們調小，或在不同時間顯示。"
+
+msgid "ended by {signal} before it finished, so there is nothing to hand back."
+msgstr "在完成前被 {signal} 結束，所以沒有可交回的檔案。"
+
+#. argparse formats this text with %
+msgid "usage: "
+msgstr "用法： "
+
+#. argparse formats this text with %
+msgid "options"
+msgstr "選項"
+
+#. argparse formats this text with %
+msgid "positional arguments"
+msgstr "位置引數"
+
+#. argparse formats this text with %
+msgid "show this help message and exit"
+msgstr "顯示這則說明訊息後離開"
+
+#. argparse formats this text with %
+msgid "show program's version number and exit"
+msgstr "顯示程式的版本號碼後離開"
+
+#. argparse formats this text with %
+msgid "the following arguments are required: %s"
+msgstr "缺少下列必要的引數：%s"
+
+#. argparse formats this text with %
+msgid "unrecognized arguments: %s"
+msgstr "無法辨識的引數：%s"
+
+#. argparse formats this text with %
+msgid "invalid choice: %(value)r (choose from %(choices)s)"
+msgstr "無效的選擇：%(value)r（請從 %(choices)s 中選擇）"
+
+#. argparse formats this text with %
+msgid "%(prog)s: error: %(message)s\n"
+msgstr "%(prog)s: 錯誤：%(message)s\n"
+
+#. argparse formats this text with %
+msgid "This translation is a draft and has not yet been checked by a native speaker."
+msgstr "這份翻譯是草稿，尚未經過以中文為母語的人士校對。"
+
+msgid ""
+"could not use {path}: {reason}.\n"
+"  demoreel keeps its run files there. Point XDG_RUNTIME_DIR at a directory you can write to."
+msgstr ""
+"無法使用 {path}：{reason}。\n"
+"  demoreel 會把執行時的檔案存放在那裡。請將 XDG_RUNTIME_DIR 指向您可以寫入的目錄。"
+
+msgid ""
+"{path} is not a directory you own, so demoreel will not use it.\n"
+"  On a shared machine another user can create that name first.\n"
+"  Remove it, or point XDG_RUNTIME_DIR at a directory you own."
+msgstr ""
+"{path} 不是您擁有的目錄，所以 demoreel 不會使用它。\n"
+"  在共用的電腦上，其他使用者可能會先建立同名的項目。\n"
+"  請移除它，或將 XDG_RUNTIME_DIR 指向您擁有的目錄。"
+
+msgid ""
+"a recording named {name} is already running.\n"
+"  Use --name to tell this run apart from it."
+msgstr ""
+"名為 {name} 的錄影已經在執行。\n"
+"  請用 --name 讓這次執行與它區分開來。"
+
+msgid ""
+"a recording named {name} is already running (pid {pid}).\n"
+"  Use --name to tell this run apart from it."
+msgstr ""
+"名為 {name} 的錄影已經在執行（pid {pid}）。\n"
+"  請用 --name 讓這次執行與它區分開來。"
+
+msgid "Xvfb did not start, so there is no private display to record."
+msgstr "Xvfb 沒有啟動，所以沒有可供錄影的私人螢幕。"
+
+msgid "It said: {text}"
+msgstr "它的訊息：{text}"
+
+msgid "`demoreel check` tests this start on its own."
+msgstr "`demoreel check` 會單獨測試這個啟動步驟。"
+
+msgid "could not write the display's auth cookie, so the display cannot be made private."
+msgstr "無法寫入螢幕的驗證 cookie，所以無法讓這個螢幕保持私密。"
+
+msgid "xauth said: {text}"
+msgstr "xauth 的訊息：{text}"
+
+msgid "`demoreel check` tests this on its own."
+msgstr "`demoreel check` 會單獨測試這一點。"
+
+msgid "the display did not lock: a client without its auth cookie could still connect, or none could."
+msgstr "螢幕沒有鎖上：沒有驗證 cookie 的用戶端仍然可以連線，或者所有用戶端都無法連線。"
+
+msgid "the GPU display did not start, so there is nothing to record on."
+msgstr "GPU 螢幕沒有啟動，所以沒有可以錄影的地方。"
+
+msgid "The end of its log:"
+msgstr "它的記錄檔結尾："
+
+msgid "`demoreel check` says whether --gpu has what it needs."
+msgstr "`demoreel check` 會告訴您 --gpu 所需的東西是否齊全。"
+
+msgid "the GPU display did not lock: a client without its auth cookie could still connect, or none could."
+msgstr "GPU 螢幕沒有鎖上：沒有驗證 cookie 的用戶端仍然可以連線，或者所有用戶端都無法連線。"
+
+msgid "the private display {display} stopped answering: `xdotool {command}` did not return within {seconds}s."
+msgstr "私人螢幕 {display} 停止回應：`xdotool {command}` 在 {seconds}s 內沒有傳回結果。"
+
+msgid ""
+"the app resized its window to {size} at {place}, so it no longer fills the {frame} frame and part of the video is cropped or empty.\n"
+"  Record at the app's own size with -s {size}."
+msgstr ""
+"應用程式將視窗大小改為 {size}，位置在 {place}，所以它不再填滿 {frame} 的畫面，影片有一部分被裁掉或是空白。\n"
+"  請用 -s {size} 以應用程式自己的大小錄影。"
+
+msgid ""
+"the app resized its window {seconds}s into the video, and demoreel put it back to fill the {frame} frame.\n"
+"  The video before then may be cropped or have an empty band."
+msgstr ""
+"應用程式在影片第 {seconds}s 時改變了視窗大小，demoreel 已將它恢復為填滿 {frame} 的畫面。\n"
+"  在此之前的影片可能被裁掉，或有一條空白帶。"
+
+msgid ""
+"the app exited immediately (status 0) without opening a window.\n"
+"  The likely cause is a single-instance app: it finds a copy already\n"
+"  running on your real desktop, hands the request over to it and exits\n"
+"  successfully. If a copy is running, close it and try again.\n"
+"  If not, the command may simply have finished without needing a\n"
+"  window — in which case there is nothing to record."
+msgstr ""
+"應用程式沒有開啟視窗就立即結束了（狀態 0）。\n"
+"  可能的原因是它只允許執行一個實體：它發現您的真實桌面上\n"
+"  已經有一份在執行，便把請求交給那一份，然後成功結束。\n"
+"  如果確實有一份在執行，請關閉它後再試一次。\n"
+"  如果沒有，這個指令可能只是不需要視窗就完成了，\n"
+"  這種情況下就沒有東西可以錄。"
+
+msgid ""
+"the app exited with status {status} before opening a window.\n"
+"  Its own output, above or in --app-log, says why. To see it on its own, run: {command}"
+msgstr ""
+"應用程式在開啟視窗前就以狀態 {status} 結束了。\n"
+"  它自己的輸出（在上方或 --app-log 中）會說明原因。若要單獨查看，請執行：{command}"
+
+msgid "cannot read the step {step}: {reason}."
+msgstr "無法讀取步驟 {step}：{reason}。"
+
+msgid "unknown action {action}. The steps are: {steps}."
+msgstr "未知的動作 {action}。可用的步驟有：{steps}。"
+
+msgid "cannot read the step {step}: write it like {example}."
+msgstr "無法讀取步驟 {step}：請寫成像 {example} 這樣。"
+
+msgid "could not read the steps file {path}: {reason}."
+msgstr "無法讀取步驟檔 {path}：{reason}。"
+
+msgid "ffmpeg could not start recording."
+msgstr "ffmpeg 無法開始錄影。"
+
+msgid "`demoreel check` tests the programs and the encoder it needs."
+msgstr "`demoreel check` 會測試所需的程式和編碼器。"
+
+msgid "wf-recorder could not start recording."
+msgstr "wf-recorder 無法開始錄影。"
+
+msgid ""
+"could not put the sound in step with the picture: the recorder's log does not say when each started.\n"
+"  What was recorded is kept in {part}, and the log is {log}."
+msgstr ""
+"無法讓聲音與畫面同步：錄影程式的記錄檔沒有說明兩者各自何時開始。\n"
+"  已錄下的內容保留在 {part}，記錄檔是 {log}。"
+
+msgid ""
+"could not finish the video: turning the recording into {name} failed.\n"
+"  What was recorded is kept in {part}, and {log} says why."
+msgstr ""
+"無法完成影片：將錄影轉成 {name} 時失敗。\n"
+"  已錄下的內容保留在 {part}，原因請見 {log}。"
+
+msgid "the display did not give up a frame within {seconds}s; it has stopped answering"
+msgstr "螢幕在 {seconds}s 內沒有交出任何影格；它已停止回應"
+
+msgid "ffmpeg exited {status} with no frame"
+msgstr "ffmpeg 以 {status} 結束，沒有取得任何影格"
+
+msgid "reading a frame of {path} took over {seconds}s"
+msgstr "讀取 {path} 的影格花了超過 {seconds}s"
+
+msgid "no frame of {path} could be read"
+msgstr "無法讀取 {path} 的任何影格"
+
+msgid "pactl is not installed."
+msgstr "未安裝 pactl。"
+
+msgid "pactl did not answer within {seconds}s."
+msgstr "pactl 在 {seconds}s 內沒有回應。"
+
+msgid "pactl failed: {text}"
+msgstr "pactl 失敗：{text}"
+
+msgid "the sound server does not list exactly one output named {sink}."
+msgstr "聲音伺服器並未恰好列出一個名為 {sink} 的輸出。"
+
+msgid ""
+"--audio needs a private sound output, and none could be made.\n"
+"  {reason}"
+msgstr ""
+"--audio 需要一個私人聲音輸出，但無法建立。\n"
+"  {reason}"
+
+msgid ""
+"no private sound output could be made, so the app's sound may play on your speakers.\n"
+"  {reason}"
+msgstr ""
+"無法建立私人聲音輸出，因此應用程式的聲音可能會從您的喇叭播出。\n"
+"  {reason}"
+
+msgid ""
+"openSUSE's own ffmpeg leaves it out. Install ffmpeg from the Packman repository,\n"
+"  which has it."
+msgstr ""
+"openSUSE 內建的 ffmpeg 沒有包含它。請改從 Packman 軟體庫安裝 ffmpeg，\n"
+"  那裡的版本有包含。"
+
+msgid "Mageia's own ffmpeg leaves it out. The build in Mageia's tainted repositories has it:"
+msgstr "Mageia 本身的 ffmpeg 沒有包含它。Mageia 的 tainted 軟體庫中的版本有包含它："
+
+msgid "Fedora's ffmpeg-free leaves it out. Enable RPM Fusion, then:"
+msgstr "Fedora 的 ffmpeg-free 沒有包含它。請啟用 RPM Fusion，然後執行："
+
+msgid "Install a build of ffmpeg that includes libx264."
+msgstr "請安裝包含 libx264 的 ffmpeg 版本。"
+
+msgid "Install with: {command}"
+msgstr "安裝指令：{command}"
+
+msgid "This distro has no package for {programs}."
+msgstr "此發行版沒有 {programs} 的套件。"
+
+msgid "could not tell whether this ffmpeg has libx264: asking it took over {seconds}s."
+msgstr "無法判斷此 ffmpeg 是否有 libx264：查詢花了超過 {seconds} 秒。"
+
+msgid "missing required program(s): {programs}"
+msgstr "缺少必要的程式：{programs}"
+
+msgid "this ffmpeg cannot encode H.264 with libx264, which every recording uses."
+msgstr "這個 ffmpeg 無法用 libx264 編碼 H.264，而每次錄影都需要它。"
+
+msgid "--audio needs an ffmpeg that can read from a sound server, and this one has no pulse input."
+msgstr "--audio 需要能從聲音伺服器讀取的 ffmpeg，而這個 ffmpeg 沒有 pulse 輸入。"
+
+msgid "--cursor is not available with record --gpu: that backend records the compositor's picture, which never has the pointer in it."
+msgstr "--cursor 無法與 record --gpu 一起使用：該後端錄下的是合成器的畫面，其中從來不會有滑鼠指標。"
+
+msgid "give the steps with -a or with --steps, not both."
+msgstr "請用 -a 或 --steps 其中一種方式提供步驟，不能兩者都用。"
+
+msgid "give the app to run after `--`, e.g. {example}"
+msgstr "請在 `--` 之後提供要執行的應用程式，例如 {example}"
+
+msgid "--size takes a width and a height in pixels, like 1600x1000, not {size}."
+msgstr "--size 需要以像素為單位的寬度和高度，例如 1600x1000，而不是 {size}。"
+
+msgid ""
+"--size needs even numbers for a video, since H.264 cannot encode an odd width or height.\n"
+"  Try {size}."
+msgstr ""
+"--size 需要偶數才能做成影片，因為 H.264 無法編碼奇數的寬度或高度。\n"
+"  請試試 {size}。"
+
+msgid ""
+"the app log {path} is a symbolic link another user made, so demoreel\n"
+"  will not write through it: it could point at a file of yours.\n"
+"  Choose another path, or remove the link if it is not meant to be there."
+msgstr ""
+"應用程式記錄檔 {path} 是其他使用者建立的符號連結，所以 demoreel\n"
+"  不會透過它寫入：它可能指向您的某個檔案。\n"
+"  請選擇其他路徑；如果這個連結不該存在，請將它移除。"
+
+msgid ""
+"the output {path} is a symbolic link another user made, so demoreel\n"
+"  will not write through it: it could point at a file of yours.\n"
+"  Choose another path, or remove the link if it is not meant to be there."
+msgstr ""
+"輸出檔 {path} 是其他使用者建立的符號連結，所以 demoreel\n"
+"  不會透過它寫入：它可能指向您的某個檔案。\n"
+"  請選擇其他路徑；如果這個連結不該存在，請將它移除。"
+
+msgid ""
+"could not run {command}: {reason}.\n"
+"  Check that the command after `--` is installed and spelled as you would type it."
+msgstr ""
+"無法執行 {command}：{reason}。\n"
+"  請確認 `--` 之後的指令已經安裝，而且拼寫和您平常輸入的一樣。"
+
+msgid ""
+"no window appeared within {seconds}s; taking the picture anyway.\n"
+"  If the app is slow to start, give it longer with --startup-timeout."
+msgstr ""
+"{seconds}s 內沒有出現視窗；仍然照樣拍攝畫面。\n"
+"  如果應用程式啟動得比較慢，請用 --startup-timeout 給它更多時間。"
+
+msgid ""
+"no window appeared within {seconds}s; recording anyway.\n"
+"  If the app is slow to start, give it longer with --startup-timeout."
+msgstr ""
+"{seconds}s 內沒有出現視窗；仍然照樣錄影。\n"
+"  如果應用程式啟動得比較慢，請用 --startup-timeout 給它更多時間。"
+
+msgid ""
+"It had not drawn yet. A GPU app can spend seconds on a black\n"
+"    screen while it starts: --settle waits for the first picture."
+msgstr ""
+"它還沒開始繪製。使用 GPU 的應用程式在啟動時可能會\n"
+"    停在黑畫面好幾秒：--settle 會等到第一個畫面出現。"
+
+msgid ""
+"It needs the GPU, and Xvfb has none. An OpenGL or Vulkan app\n"
+"    cannot render on it at all: record it with --gpu instead."
+msgstr ""
+"它需要 GPU，但 Xvfb 沒有。OpenGL 或 Vulkan 應用程式\n"
+"    完全無法在上面繪製：請改用 --gpu 來錄。"
+
+msgid "The app ran but drew nothing here. Two causes account for most of it:"
+msgstr "應用程式有執行，但在這裡什麼都沒有畫出來。大多數情況是以下兩個原因之一："
+
+msgid "--settle could not sample the display, so it cannot tell when the app has drawn."
+msgstr "--settle 無法取樣螢幕，所以無法判斷應用程式何時已經畫好。"
+
+msgid ""
+"nothing was drawn within {seconds}s; recording anyway.\n"
+"  If the app takes longer to show its first picture, raise --settle."
+msgstr ""
+"{seconds}s 內什麼都沒有畫出來；仍然照樣錄影。\n"
+"  如果應用程式需要更久才會顯示第一個畫面，請調高 --settle。"
+
+msgid "the recorder stopped early; see {log}"
+msgstr "錄影程式提早停止了；請見 {log}"
+
+msgid "recording, {seconds}s left"
+msgstr "錄影中，剩下 {seconds}s"
+
+msgid "recording for {time} (Ctrl+C to finish)"
+msgstr "已錄影 {time}（按 Ctrl+C 結束）"
+
+msgid "the app closed; ending the recording."
+msgstr "應用程式已關閉；正在結束錄影。"
+
+msgid ""
+"no video was written to {output}: the recorder produced nothing.\n"
+"  Its log, {log}, says why."
+msgstr ""
+"沒有影片寫入 {output}：錄影程式什麼都沒有產生。\n"
+"  它的記錄檔 {log} 會說明原因。"
+
+msgid "the video cannot be played: {output}"
+msgstr "影片無法播放：{output}"
+
+msgid "The recorder most likely stopped before it finished the file. See {log}"
+msgstr "錄影程式很可能在完成檔案之前就停止了。請見 {log}"
+
+msgid "the virtual display was blank halfway, so at least half of it is a flat colour: {output}"
+msgstr "虛擬螢幕在錄到一半時是空白的，所以影片至少有一半是單一顏色：{output}"
+
+msgid "the virtual display was blank at the end, so it ends on a flat colour: {output}"
+msgstr "虛擬螢幕在結尾時是空白的，所以影片以單一顏色結束：{output}"
+
+msgid ""
+"could not sample the virtual display to check {output} is not blank,\n"
+"  so this run cannot vouch for it."
+msgstr ""
+"無法取樣虛擬螢幕來確認 {output} 不是空白的，\n"
+"  所以這次執行無法為它擔保。"
+
+msgid ""
+"could not read {output} back to check it is not blank,\n"
+"  so this run cannot vouch for it."
+msgstr ""
+"無法讀回 {output} 來確認它不是空白的，\n"
+"  所以這次執行無法為它擔保。"
+
+msgid ""
+"the video is a flat colour halfway, though the private screen was not: {output}\n"
+"  The recorder captured something other than the screen. See {log}"
+msgstr ""
+"影片在一半的位置是單一顏色，但私人螢幕當時並不是：{output}\n"
+"  錄影程式擷取到的不是這個螢幕。請見 {log}"
+
+msgid ""
+"the video is a flat colour at the end, though the private screen was not: {output}\n"
+"  The recorder captured something other than the screen. See {log}"
+msgstr ""
+"影片在結尾是單一顏色，但私人螢幕當時並不是：{output}\n"
+"  錄影程式擷取到的不是這個螢幕。請見 {log}"
+
+msgid ""
+"only {share} of the frames in the middle of {output} changed from the one before.\n"
+"  If the app was moving the whole time, it drew that few new frames itself: the video has every frame it drew."
+msgstr ""
+"{output} 中段的影格只有 {share} 和前一格不同。\n"
+"  如果應用程式一直在動，那就是它自己只畫了這麼少的新影格：影片已包含它畫出的每一格。"
+
+msgid "reading it back took over {seconds}s."
+msgstr "讀回它花了超過 {seconds}s。"
+
+msgid "ffprobe could not read it."
+msgstr "ffprobe 無法讀取它。"
+
+msgid "{seconds}s of video, {size}"
+msgstr "{seconds}s 長的影片，{size}"
+
+msgid "recording {display} to {output} (until stopped)"
+msgstr "正在將 {display} 錄到 {output}（直到停止為止）"
+
+msgid "recording {display} to {output} ({seconds}s)"
+msgstr "正在將 {display} 錄到 {output}（{seconds}s）"
+
+msgid "the sound track is silent: the app made no sound that reached demoreel."
+msgstr "音軌是靜音的：應用程式沒有發出任何傳到 demoreel 的聲音。"
+
+msgid "could not take the picture."
+msgstr "無法拍攝畫面。"
+
+msgid "could not read back {output} to check it is not blank."
+msgstr "無法讀回 {output} 來確認它不是空白的。"
+
+msgid "the picture is one flat colour: {output}"
+msgstr "圖片是單一顏色：{output}"
+
+msgid ""
+"nothing was drawn within {seconds}s; taking the picture anyway.\n"
+"  If the app takes longer to show its first picture, raise --settle."
+msgstr ""
+"{seconds}s 內什麼都沒有畫出來；仍然照樣拍攝畫面。\n"
+"  如果應用程式需要更久才會顯示第一個畫面，請調高 --settle。"
+
+msgid "could not take the picture: the display did not answer within {seconds}s."
+msgstr "無法拍攝畫面：螢幕在 {seconds}s 內沒有回應。"
+
+msgid "Its display log is kept in {folder}"
+msgstr "它的螢幕記錄檔保留在 {folder}"
+
+msgid "missing {programs}"
+msgstr "缺少 {programs}"
+
+msgid "this ffmpeg has no libx264, which every recording uses."
+msgstr "這個 ffmpeg 沒有 libx264，而每次錄影都需要它。"
+
+msgid "wf-recorder loads {library}, which has no libx264, so it cannot write the video."
+msgstr "wf-recorder 載入的 {library} 沒有 libx264，因此無法寫入影片。"
+
+msgid "Packman's build of that library has libx264. Install it with:"
+msgstr "Packman 建置的這個函式庫包含 libx264。請用以下指令安裝："
+
+msgid "no graphics render node in /dev/dri, so there is no GPU for it to use."
+msgstr "/dev/dri 中沒有圖形算繪節點，所以沒有可用的 GPU。"
+
+msgid "{name}: NOT READY"
+msgstr "{name}：尚未就緒"
+
+msgid "{name}: ready"
+msgstr "{name}：就緒"
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it took over {seconds}s."
+msgstr "無法判斷此 ffmpeg 能否從聲音伺服器讀取：查詢花了超過 {seconds} 秒。"
+
+msgid "a private display did not start: {reason}"
+msgstr "私人螢幕沒有啟動：{reason}"
+
+msgid "no recording named {name} is running."
+msgstr "沒有名為 {name} 的錄影正在執行。"
+
+msgid "Running now: {names}."
+msgstr "目前正在執行：{names}。"
+
+msgid "no recording is running, so there is nothing to stop."
+msgstr "沒有正在執行的錄影，所以沒有東西可以停止。"
+
+msgid ""
+"{count} recording is running: {names}.\n"
+"  Name the one to stop, e.g. {example}"
+msgid_plural ""
+"{count} recordings are running: {names}.\n"
+"  Name the one to stop, e.g. {example}"
+msgstr[0] ""
+"有 {count} 個錄影正在執行：{names}。\n"
+"  請指明要停止哪一個，例如 {example}"
+
+msgid ""
+"the recording failed after it was stopped, so there is no video to hand back.\n"
+"  Its own error message says why."
+msgstr ""
+"錄影在停止後失敗了，所以沒有可交回的影片。\n"
+"  它自己的錯誤訊息會說明原因。"
+
+msgid "the recording ended before it started recording, so there is no video to stop."
+msgstr "錄影在真正開始錄之前就結束了，所以沒有可以停止的影片。"
+
+msgid "{option} belongs to a --text, and none comes before it. caption never cuts the video; use trim."
+msgstr "{option} 屬於某個 --text，但它前面一個也沒有。caption 從不修剪影片；請改用 trim。"
+
+msgid "{where}: there is no font file {path}"
+msgstr "{where}：沒有字型檔 {path}"
+
+msgid "{where}: a font is found by its name with fc-match, which gave no answer here. Give the font's file instead: font /path/to/font.ttf"
+msgstr "{where}：字型是透過 fc-match 依名稱尋找的，但它在這裡沒有給出答案。請改為提供字型檔：font /path/to/font.ttf"
+
+msgid ""
+"{where}: this machine has no font named {font}; the nearest it offers is {nearest}.\n"
+"  `fc-list : family` lists the names it has."
+msgstr ""
+"{where}：這台電腦沒有名為 {font} 的字型；最接近的是 {nearest}。\n"
+"  `fc-list : family` 會列出它擁有的字型名稱。"
+
+msgid "{where}: the font file {path} has a character in its path that ffmpeg's filters cannot carry. Copy it to a plainer path."
+msgstr "{where}：字型檔 {path} 的路徑中有 ffmpeg 濾鏡無法處理的字元。請將它複製到較單純的路徑。"
+
+msgid "{where}: {word} takes a number of seconds, not {value}."
+msgstr "{where}：{word} 需要秒數，而不是 {value}。"
+
+#. translators: {word} is level or volume, an edit-script word, and stays in English; {value} is what was written after it, in quotes.
+msgid "{where}: {word} takes a number of decibels, like -6, not {value}."
+msgstr "{where}：{word} 需要分貝數，例如 -6，而不是 {value}。"
+
+#. translators: {word} is sound or normalise, an edit-script word; on and off stay in English too.
+msgid "{where}: {word} is on or off, not {value}."
+msgstr "{where}：{word} 只能是 on 或 off，而不是 {value}。"
+
+msgid "{where}: {name} is not a transition a crossfade takes. It takes: {names}."
+msgstr "{where}：{name} 不是交叉淡化接受的轉場。它接受的有：{names}。"
+
+msgid "{where}: {word} is not something a {kind} line takes. It takes: {words}."
+msgstr "{where}：{kind} 這一行不接受 {word}。它接受的有：{words}。"
+
+msgid "{where}: {word} needs a value after it."
+msgstr "{where}：{word} 後面需要一個值。"
+
+msgid "line {number}"
+msgstr "第 {number} 行"
+
+msgid "{where} cannot be read: {reason}."
+msgstr "無法讀取 {where}：{reason}。"
+
+msgid "{where}: a text belongs to the scene above it, and the line above is a music or level line."
+msgstr "{where}：文字屬於它上方的場景，但上面一行是 music 或 level 行。"
+
+msgid "{where}: a film has one music line, and {first} is already one."
+msgstr "{where}：一部影片只能有一個 music 行，而 {first} 已經是了。"
+
+msgid "{where}: music needs a sound file after it."
+msgstr "{where}：music 後面需要一個聲音檔。"
+
+msgid "{where}: a level line belongs to the music line, and comes straight after it or after another level line."
+msgstr "{where}：level 行屬於 music 行，必須緊接在它之後，或緊接在另一個 level 行之後。"
+
+msgid "{where}: level needs a number of decibels after it: level -40"
+msgstr "{where}：level 後面需要一個分貝數：level -40"
+
+msgid "{where}: a text belongs to the scene above it, and no scene comes before this one."
+msgstr "{where}：文字屬於它上方的場景，但這一行之前沒有任何場景。"
+
+msgid "{where}: a zoom line belongs to the clip above it, and the line above is not part of a clip."
+msgstr "{where}：zoom 行屬於它上方的片段，但上一行不屬於任何片段。"
+
+msgid "{where}: a clip takes one zoom line, and {first} is already one."
+msgstr "{where}：一個片段只能有一行 zoom，而 {first} 已經是一行。"
+
+msgid "{where}: text needs its words, in quotes: text \"Saving a file\""
+msgstr "{where}：text 需要用引號括起來的文字：text \"Saving a file\""
+
+msgid "{where}: a sound belongs to the scene above it, and no scene comes before this one."
+msgstr "{where}：sound 行屬於它上方的場景，但這一行之前沒有任何場景。"
+
+msgid "{where}: a sound belongs to the scene above it, and the line above is a music or level line."
+msgstr "{where}：sound 行屬於它上方的場景，但上面一行是 music 或 level 行。"
+
+msgid "{where}: sound needs a sound file after it: sound click.wav at 2"
+msgstr "{where}：sound 後面需要一個聲音檔：sound click.wav at 2"
+
+msgid "{where}: clip needs a video file after it."
+msgstr "{where}：clip 後面需要一個影片檔。"
+
+msgid "{where}: card needs its length in seconds: card 3"
+msgstr "{where}：card 需要以秒為單位的長度：card 3"
+
+msgid "{where}: there is no file {path}"
+msgstr "{where}：沒有檔案 {path}"
+
+msgid "{where}: reading {path} took over {seconds}s."
+msgstr "{where}：讀取 {path} 花了超過 {seconds}s。"
+
+msgid "{where}: {path} is not a video or picture ffmpeg can read."
+msgstr "{where}：{path} 不是 ffmpeg 能讀取的影片或圖片。"
+
+msgid "{where}: could not count the frames of {path}."
+msgstr "{where}：無法計算 {path} 的影格數。"
+
+msgid ""
+"{where}: {path} is too big an animation to hold in memory and play again and again ({count} frame of {size}).\n"
+"  Turn it into a video and use it as a clip instead."
+msgid_plural ""
+"{where}: {path} is too big an animation to hold in memory and play again and again ({count} frames of {size}).\n"
+"  Turn it into a video and use it as a clip instead."
+msgstr[0] ""
+"{where}：{path} 這個動畫太大，無法放在記憶體中反覆播放（{count} 個 {size} 的影格）。\n"
+"  請將它轉成影片，改當作 clip 使用。"
+
+msgid "drawing a line of text took over {seconds}s."
+msgstr "繪製一行文字花了超過 {seconds}s。"
+
+msgid "this machine cannot draw text on a video: ffmpeg needs its drawtext filter and a font."
+msgstr "這台電腦無法在影片上繪製文字：ffmpeg 需要 drawtext 濾鏡和一種字型。"
+
+msgid "{where}: a zoom's {word} is a percentage of the picture, from 0 to 100, not {value}."
+msgstr "{where}：zoom 的 {word} 是畫面的百分比，應介於 0 到 100 之間，而不是 {value}。"
+
+msgid "{where}: the zoom is asked to run from {start} to {end}, which is not inside its clip ({scene_start} to {scene_end})."
+msgstr "{where}：zoom 被要求從 {start} 進行到 {end}，但這不在它的片段之內（{scene_start} 到 {scene_end}）。"
+
+msgid "{where}: a text is one line of words, and this one is empty."
+msgstr "{where}：文字應為一行字，但這一個是空的。"
+
+msgid "{where}: a text is one line of words, and this one is more than one line."
+msgstr "{where}：文字應為一行字，但這一個超過一行。"
+
+msgid "{where}: speed is between {low} and {high}, not {value}: 2 plays the clip twice as fast, 0.5 at half speed."
+msgstr "{where}：speed 應介於 {low} 到 {high} 之間，而不是 {value}：2 以兩倍速播放片段，0.5 以半速播放。"
+
+msgid "{where}: the text {words} is asked to show from {start} to {end}, which is not inside its scene ({scene_start} to {scene_end})."
+msgstr "{where}：文字 {words} 被要求從 {start} 顯示到 {end}，但這不在它的場景範圍內（{scene_start} 到 {scene_end}）。"
+
+msgid "{where}: a text's size is a percentage of the frame's height, between 0 and 50, not {size}."
+msgstr "{where}：文字大小是畫面高度的百分比，介於 0 到 50 之間，而不是 {size}。"
+
+msgid "{where}: a text's {word} is a colour written #RRGGBB, like #FFD040, not {value}."
+msgstr "{where}：文字的 {word} 是以 #RRGGBB 表示的顏色，例如 #FFD040，而不是 {value}。"
+
+msgid "{where}: a text's band is on or off, not {value}."
+msgstr "{where}：文字的底色帶只能是 on 或 off，而不是 {value}。"
+
+msgid "{where}: a text sits at {places} or {last}, not at {value}."
+msgstr "{where}：文字的位置可以是 {places} 或 {last}，而不是 {value}。"
+
+msgid "{where}: the text {words} takes slide-in or fade-in, not both: a sliding text fades in as it rises."
+msgstr "{where}：文字 {words} 只能用 slide-in 或 fade-in 其中之一，不能同時使用：滑入的文字會在上升時淡入。"
+
+msgid "{where}: the text {words} fades for {fades} seconds, and shows for only {seconds}."
+msgstr "{where}：文字 {words} 的淡入淡出共 {fades} 秒，但它只顯示 {seconds} 秒。"
+
+msgid ""
+"{where}: a band that fades with its text needs a newer ffmpeg than this one: its text filter has no `boxw`.\n"
+"  Give the text `band off`, or take its fade away."
+msgstr ""
+"{where}：要讓底色帶隨文字一起淡入淡出，需要比這個更新的 ffmpeg：它的文字濾鏡沒有 `boxw`。\n"
+"  請給文字加上 `band off`，或拿掉它的淡入淡出。"
+
+msgid ""
+"{where}: the text {words} is {wide} pixels wide at size {size}, and the frame has room for {room}.\n"
+"  Shorten it, or give it a smaller size: about {fits} would fit."
+msgstr ""
+"{where}：文字 {words} 在大小 {size} 時寬 {wide} 像素，但畫面只容得下 {room}。\n"
+"  請縮短它，或改用較小的大小：大約 {fits} 就放得下。"
+
+msgid "{where}: reveal brings in a card's picture, and this card has none."
+msgstr "{where}：reveal 用來讓卡片的圖片出現，而這張卡片沒有圖片。"
+
+msgid "{where}: background on a clip colours the room round its window, and this clip has no window."
+msgstr "{where}：片段的 background 用來為其視窗周圍的區域上色，而這個片段沒有視窗。"
+
+msgid "{where}: {word} acts on a clip's window, and this clip has no window."
+msgstr "{where}：{word} 作用於片段的視窗，而這個片段沒有視窗。"
+
+msgid "{where}: push is how much the window grows, in percent, from 0 to {high}, not {value}."
+msgstr "{where}：push 是視窗放大的百分比，應介於 0 到 {high} 之間，而不是 {value}。"
+
+msgid "{where}: window {window} grown by push {push} is larger than the room it sits in. Make one of them smaller."
+msgstr "{where}：window {window} 經 push {push} 放大後，比它所在的區域還大。請把其中一個調小。"
+
+msgid "{where}: window is a share of the room in percent, from {low} to {high}, not {value}."
+msgstr "{where}：window 是所佔區域的百分比，應介於 {low} 到 {high} 之間，而不是 {value}。"
+
+msgid "{where}: a card needs a length above zero."
+msgstr "{where}：卡片的長度必須大於零。"
+
+msgid "{where}: {path} has no length ffmpeg can tell."
+msgstr "{where}：ffmpeg 無法判斷 {path} 的長度。"
+
+msgid "{where}: {path} is {size}, a different shape from the film's {film}, and demoreel will not stretch it."
+msgstr "{where}：{path} 是 {size}，和影片的 {film} 比例不同，demoreel 不會拉伸它。"
+
+msgid "{where}: `{word} {value}` is past the end of {path}, which is {seconds} seconds long."
+msgstr "{where}：`{word} {value}` 超出了 {path} 的結尾，它只有 {seconds} 秒長。"
+
+msgid "{where}: `from` must come before `to`, and both inside {path} ({seconds} seconds long)."
+msgstr "{where}：`from` 必須在 `to` 之前，而且兩者都要在 {path} 的範圍內（長 {seconds} 秒）。"
+
+msgid "{where}: `fade-at {moment}` needs {seconds} seconds of the scene on each side, and the scene runs from {start} to {end}."
+msgstr "{where}：`fade-at {moment}` 的前後各需要 {seconds} 秒的場景，但場景的範圍是 {start} 到 {end}。"
+
+msgid "{where}: its fades come to {fades} seconds, and the scene is only {seconds} long."
+msgstr "{where}：它的淡入淡出共 {fades} 秒，但場景只有 {seconds} 秒長。"
+
+msgid "{where}: its texts leave no room for the picture between them. Give them a smaller size."
+msgstr "{where}：它的文字讓中間的畫面沒有空間了。請把文字改小一點。"
+
+msgid ""
+"a video's width and height must be even, since H.264 cannot encode an odd one, and this film would be {size}.\n"
+"  Set the size with -s {even}."
+msgstr ""
+"影片的寬度和高度必須是偶數，因為 H.264 無法編碼奇數，而這部影片會是 {size}。\n"
+"  請用 -s {even} 設定大小。"
+
+msgid "--framerate takes a number above zero, not {rate}."
+msgstr "--framerate 需要大於零的數字，而不是 {rate}。"
+
+msgid "{where}: {path} is not a file ffmpeg can read."
+msgstr "{where}：{path} 不是 ffmpeg 能讀取的檔案。"
+
+msgid "{where}: measuring the sound of {path} took too long, so it was stopped."
+msgstr "{where}：測量 {path} 的聲音花了太久，因此已停止。"
+
+msgid "{where}: ffmpeg could not measure the sound of {path}."
+msgstr "{where}：ffmpeg 無法測量 {path} 的聲音。"
+
+msgid "{where}: {path} has no sound in it."
+msgstr "{where}：{path} 裡沒有聲音。"
+
+#. translators: {state} is on or off, and stays in English.
+msgid "{where}: a level with normalise {state} is between {low} and {high} dB, not {value}."
+msgstr "{where}：normalise {state} 時，level 應介於 {low} 到 {high} dB 之間，而不是 {value}。"
+
+msgid "{where}: the music's fades come to {fades} seconds, and the film is only {seconds} long."
+msgstr "{where}：音樂的淡入淡出共 {fades} 秒，但影片只有 {seconds} 秒長。"
+
+msgid "{where}: a level line's from must come before its to, and both inside the film, which is {seconds} seconds long."
+msgstr "{where}：level 行的 from 必須在 to 之前，而且兩者都要在影片的範圍內（長 {seconds} 秒）。"
+
+msgid "{where}: this level line and {other} overlap, counting their ramps."
+msgstr "{where}：算上各自的 ramp，這個 level 行與 {other} 重疊。"
+
+msgid "{where}: {path} is silent all through."
+msgstr "{where}：{path} 從頭到尾都是靜音。"
+
+msgid "{where}: the music at level {level} would peak above {peak} dB, so it plays at level {reached} instead."
+msgstr "{where}：在 level {level} 下，音樂的峰值會超過 {peak} dB，因此改以 level {reached} 播放。"
+
+#. translators: {name} is a file name; the times are seconds.
+msgid "{where}: the sound {name} is asked to play at {at}, which is not inside its scene ({scene_start} to {scene_end})."
+msgstr "{where}：聲音 {name} 被要求在 {at} 播放，但這不在它的場景範圍內（{scene_start} 到 {scene_end}）。"
+
+msgid "music {name}: averages {level} dB; its own average is {mean} dB, so it is turned {change} dB"
+msgstr "music {name}：平均 {level} dB；它本身的平均值是 {mean} dB，因此調整 {change} dB"
+
+msgid "music {name}: its own level, turned {change} dB"
+msgstr "music {name}：保持原有音量，調整 {change} dB"
+
+msgid "  level {level} dB from {start} to {end}"
+msgstr "  level {level} dB，{start} 到 {end}"
+
+msgid "{where}: zoom is how many times larger the picture grows, above {low} and at most {high}, not {value}."
+msgstr "{where}：zoom 是畫面放大的倍數，應大於 {low} 且不超過 {high}，而不是 {value}。"
+
+msgid "-o must end in {ending}, and {name} does not."
+msgstr "-o 必須以 {ending} 結尾，但 {name} 不是。"
+
+msgid "-o must end in {ending} or {other}, and {name} does not."
+msgstr "-o 必須以 {ending} 或 {other} 結尾，但 {name} 不是。"
+
+msgid "-o is {output}, which is also a file this command reads. demoreel never writes over its own input."
+msgstr "-o 是 {output}，這也是這個指令要讀取的檔案。demoreel 絕不會覆寫自己的輸入檔。"
+
+msgid "this ffmpeg cannot encode H.264 with libx264, which every video uses."
+msgstr "這個 ffmpeg 無法用 libx264 編碼 H.264，而每部影片都需要它。"
+
+msgid "{where}: volume changes a clip's own sound, and {path} has none."
+msgstr "{where}：volume 用來改變片段自己的聲音，但 {path} 沒有聲音。"
+
+msgid "{where}: volume is between {low} and {high} dB, not {value}."
+msgstr "{where}：volume 應介於 {low} 到 {high} dB 之間，而不是 {value}。"
+
+msgid "{where}: a crossfade fades from the scene before, and this is the first scene."
+msgstr "{where}：交叉淡化是從前一個場景淡過來的，但這是第一個場景。"
+
+msgid "{where}: a scene takes a crossfade or a fade-in, not both."
+msgstr "{where}：場景可以用交叉淡化或淡入，但不能兩者都用。"
+
+msgid "{where}: a crossfade of {seconds} seconds does not fit: the two scenes overlap for that long, and one of them is shorter."
+msgstr "{where}：{seconds} 秒的交叉淡化放不下：兩個場景會重疊這麼久，但其中一個比這還短。"
+
+msgid "scene {number}: {kind} {name}, {start} to {end}"
+msgstr "場景 {number}：{kind} {name}，{start} 到 {end}"
+
+msgid "  sound {name} at {start}"
+msgstr "  sound {name}，於 {start}"
+
+msgid "making {output}, {seconds} seconds at {size}"
+msgstr "正在製作 {output}，{seconds} 秒，大小 {size}"
+
+msgid "ffmpeg used more than {size} GB of memory making the film, half this machine's, so it was stopped."
+msgstr "ffmpeg 製作影片時使用的記憶體超過 {size} GB，即本機記憶體的一半，因此已被停止。"
+
+msgid "ffmpeg could not make the film."
+msgstr "ffmpeg 無法製作影片。"
+
+msgid "the film's sound reaches full scale, so it may be distorted. Turn the music, a clip or a sound down to keep it clean."
+msgstr "影片的聲音達到了滿刻度，可能會失真。請調低音樂、某個片段或某個音效的音量，讓聲音保持乾淨。"
+
+msgid "ffmpeg did not finish making the film in the time allowed for its length, so it was stopped."
+msgstr "ffmpeg 沒有在依影片長度所允許的時間內完成，所以已將它停止。"
+
+msgid "could not read the script {path}: {reason}."
+msgstr "無法讀取腳本 {path}：{reason}。"
+
+msgid "{option} sets the music, and needs --music FILE as well."
+msgstr "{option} 用來設定音樂，還需要同時提供 --music FILE。"
+
+msgid "{option} takes a number of seconds, not {value}."
+msgstr "{option} 需要秒數，而不是 {value}。"
+
+msgid "trim needs something to do: --from, --to, a fade, --music or --no-sound."
+msgstr "trim 需要有事可做：--from、--to、淡入淡出、--music 或 --no-sound。"
+
+msgid "join takes two or more videos; one on its own is already whole."
+msgstr "join 需要兩部以上的影片；只有一部的話，它本身就已經是完整的了。"
+
+msgid "--from and --to must be inside {path}, which is {seconds} seconds long, with --from before --to."
+msgstr "--from 和 --to 必須在 {path} 的範圍內（長 {seconds} 秒），而且 --from 要在 --to 之前。"
+
+msgid "reading {path} took too long for its length, so it was stopped."
+msgstr "以 {path} 的長度來說，讀取它花了太久，所以已將它停止。"
+
+msgid "could not read the frames of {path}."
+msgstr "無法讀取 {path} 的影格。"
+
+msgid "-t {time} is not inside {path}, which is {seconds} seconds long."
+msgstr "-t {time} 不在 {path} 的範圍內，它長 {seconds} 秒。"
+
+msgid "could not take the frame at {time} from {path}."
+msgstr "無法從 {path} 擷取 {time} 的影格。"
+
+msgid "taking the frame took over {seconds}s."
+msgstr "擷取影格花了超過 {seconds}s。"
+
+msgid "needs ffmpeg first"
+msgstr "需要先安裝 ffmpeg"
+
+msgid "this ffmpeg has no libx264, which every video uses."
+msgstr "這個 ffmpeg 沒有 libx264，而每部影片都需要它。"
+
+msgid "ffmpeg drew nothing for a line of text: no font was found."
+msgstr "ffmpeg 沒有為一行文字畫出任何東西：找不到字型。"
+
+#. argparse formats this text with %
+msgid "can this machine record? If not, it says what to install"
+msgstr "這台電腦能錄影嗎？如果不能，它會告訴您要安裝什麼"
+
+#. argparse formats this text with %
+msgid "record Kate for 20 seconds"
+msgstr "錄下 Kate 20 秒"
+
+#. argparse formats this text with %
+msgid "one picture instead of a video"
+msgstr "拍一張圖片而不是影片"
+
+#. argparse formats this text with %
+msgid "cut the end off a recording, where `demoreel motion demo.mp4` says to"
+msgstr "依照 `demoreel motion demo.mp4` 指出的位置，剪掉錄影的結尾"
+
+#. argparse formats this text with %
+msgid "make a film from a script of scenes: clips, cards, text and fades"
+msgstr "從場景腳本製作影片：片段、卡片、文字和淡入淡出"
+
+#. argparse formats this text with %
+msgid "record until you say stop, then stop it from any terminal"
+msgstr "一直錄到您喊停為止，可以從任何終端機停止它"
+
+#. argparse formats this text with %
+msgid "show the app being used: these steps run while it records"
+msgstr "展示應用程式的操作：這些步驟會在錄影時執行"
+
+#. argparse formats this text with %
+msgid "an app that needs the graphics card (OpenGL, Vulkan)"
+msgstr "需要顯示卡的應用程式（OpenGL、Vulkan）"
+
+#. argparse formats this text with %
+msgid "examples:"
+msgstr "範例："
+
+#. argparse formats this text with %
+msgid ""
+"Record a GUI app on a private virtual display, so nothing of your real desktop\n"
+"is in frame."
+msgstr ""
+"在私人的虛擬螢幕上錄下圖形介面應用程式，\n"
+"讓您真實桌面上的任何東西都不會入鏡。"
+
+#. argparse formats this text with %
+msgid "more examples:"
+msgstr "更多範例："
+
+#. argparse formats this text with %
+msgid "record an app and write a video file"
+msgstr "錄下應用程式並寫成影片檔"
+
+#. argparse formats this text with %
+msgid "video file to write (default: ./<app>-<timestamp>.mp4)"
+msgstr "要寫入的影片檔（預設：./<app>-<timestamp>.mp4）"
+
+#. argparse formats this text with %
+msgid "seconds to record, counted from when the -a steps finish; 0 means until `demoreel stop` (default: 30)"
+msgstr "錄影的秒數，從 -a 步驟結束時開始計算；0 表示一直錄到 `demoreel stop` 為止（預設：30）"
+
+#. argparse formats this text with %
+msgid "virtual display size, even numbers (default: 1600x1000)"
+msgstr "虛擬螢幕大小，須為偶數（預設：1600x1000）"
+
+#. argparse formats this text with %
+msgid "frames per second (default: 30)"
+msgstr "每秒影格數（預設：30）"
+
+#. argparse formats this text with %
+msgid "name for this run, so `demoreel stop` can find it (default: default)"
+msgstr "這次執行的名稱，讓 `demoreel stop` 能找到它（預設：default）"
+
+#. argparse formats this text with %
+msgid "scripted step, repeatable and run in order: {steps}"
+msgstr "預先寫好的步驟，可重複使用，依序執行：{steps}"
+
+#. argparse formats this text with %
+msgid "read the scripted steps from FILE, one per line, or from standard input for -; keeps typed text out of the process list. Not with -a"
+msgstr "從 FILE 讀取預先寫好的步驟，每行一個；若為 - 則從標準輸入讀取。這樣輸入的文字就不會出現在處理程序清單中。不能與 -a 一起使用"
+
+#. argparse formats this text with %
+msgid "keep the app's own output in PATH; otherwise it goes to this terminal's stderr. Useful when the app prints whether it drew the real thing, which no recording check here can tell"
+msgstr "將應用程式自己的輸出保存在 PATH；否則會送到這個終端機的 stderr。當應用程式會印出它是否真的畫出了內容時很有用，因為這裡的錄影檢查都無法判斷這一點"
+
+#. argparse formats this text with %
+msgid "wait up to SECONDS for the app to draw its first frame before recording starts, instead of filming its startup black screen (default: 0, don't wait)"
+msgstr "在開始錄影前，最多等待 SECONDS 秒讓應用程式畫出第一個影格，而不是錄下它啟動時的黑畫面（預設：0，不等待）"
+
+#. argparse formats this text with %
+msgid "for an app that needs the graphics card (OpenGL, Vulkan): record it on a headless compositor instead of Xvfb, which has no GPU. Needs cage, Xwayland, wlr-randr and wf-recorder; not with --cursor"
+msgstr "用於需要顯示卡的應用程式（OpenGL、Vulkan）：改在無頭合成器上錄影，而不是在沒有 GPU 的 Xvfb 上。需要 cage、Xwayland、wlr-randr 和 wf-recorder；不能與 --cursor 一起使用"
+
+#. argparse formats this text with %
+msgid "show the mouse pointer; off by default, since with no actions it just sits in the corner"
+msgstr "顯示滑鼠指標；預設為關閉，因為沒有任何動作時它只會停在角落"
+
+#. argparse formats this text with %
+msgid "put the app's own sound in the video. Off by default; either way the app's sound never plays on your speakers. Needs pactl"
+msgstr "將應用程式自己的聲音錄進影片。預設為關閉；無論如何，應用程式的聲音都不會從您的喇叭播出。需要 pactl"
+
+#. argparse formats this text with %
+msgid "how long to wait for the app's window (default: 20)"
+msgstr "等待應用程式視窗出現的時間（預設：20）"
+
+#. argparse formats this text with %
+msgid "-- followed by the command that starts the app"
+msgstr "-- 後面接著啟動應用程式的指令"
+
+#. argparse formats this text with %
+msgid "take one picture of an app and write a PNG"
+msgstr "拍一張應用程式的圖片並寫成 PNG"
+
+#. argparse formats this text with %
+msgid "picture file to write (default: ./<app>-<timestamp>.png)"
+msgstr "要寫入的圖片檔（預設：./<app>-<timestamp>.png）"
+
+#. argparse formats this text with %
+msgid "virtual display size (default: 1600x1000)"
+msgstr "虛擬螢幕大小（預設：1600x1000）"
+
+#. argparse formats this text with %
+msgid "scripted step run before the picture, repeatable: {steps}"
+msgstr "在拍攝前執行的預先寫好步驟，可重複使用：{steps}"
+
+#. argparse formats this text with %
+msgid "read the scripted steps from FILE, one per line, or from standard input for -. Not with -a"
+msgstr "從 FILE 讀取預先寫好的步驟，每行一個；若為 - 則從標準輸入讀取。不能與 -a 一起使用"
+
+#. argparse formats this text with %
+msgid "keep the app's own output in PATH; otherwise it goes to this terminal's stderr"
+msgstr "將應用程式自己的輸出保存在 PATH；否則會送到這個終端機的 stderr"
+
+#. argparse formats this text with %
+msgid "wait up to SECONDS for the app to draw before the steps and the picture (default: 10)"
+msgstr "在執行步驟和拍攝前，最多等待 SECONDS 秒讓應用程式畫好（預設：10）"
+
+#. argparse formats this text with %
+msgid "for an app that needs the graphics card: use a headless compositor instead of Xvfb. Needs cage, Xwayland and wlr-randr"
+msgstr "用於需要顯示卡的應用程式：改用無頭合成器，而不是 Xvfb。需要 cage、Xwayland 和 wlr-randr"
+
+#. argparse formats this text with %
+msgid "show the mouse pointer in the picture"
+msgstr "在圖片中顯示滑鼠指標"
+
+#. argparse formats this text with %
+msgid "test whether this machine can record, without recording"
+msgstr "測試這台電腦能否錄影，但不實際錄影"
+
+#. argparse formats this text with %
+msgid "Report what each backend needs and whether it is installed, start a private display to prove it works, and name the install command for anything missing. Exits non-zero if the default backend cannot record."
+msgstr "回報每個後端需要什麼以及是否已安裝，啟動一個私人螢幕來證明它能運作，並為缺少的項目列出安裝指令。如果預設後端無法錄影，則以非零值結束。"
+
+#. argparse formats this text with %
+msgid "end a running recording early"
+msgstr "提早結束正在進行的錄影"
+
+#. argparse formats this text with %
+msgid "which run to stop (default: the only one running)"
+msgstr "要停止哪一次執行（預設：唯一正在執行的那一個）"
+
+#. argparse formats this text with %
+msgid "video file to write, ending in .mp4 (default: ./<input>-<timestamp>.mp4)"
+msgstr "要寫入的影片檔，以 .mp4 結尾（預設：./<input>-<timestamp>.mp4）"
+
+#. argparse formats this text with %
+msgid "start black; the picture arrives over SECONDS"
+msgstr "從黑畫面開始；畫面在 SECONDS 秒內逐漸出現"
+
+#. argparse formats this text with %
+msgid "go to black over the last SECONDS"
+msgstr "在最後 SECONDS 秒內逐漸變黑"
+
+#. argparse formats this text with %
+msgid "lay this sound file under the film, repeated to fill it"
+msgstr "把這個聲音檔鋪在影片下面，重複播放直到填滿整部影片"
+
+#. argparse formats this text with %
+msgid "the level the music averages, in dB (default: {level})"
+msgstr "音樂的平均音量，以 dB 為單位（預設：{level}）"
+
+#. argparse formats this text with %
+msgid "the music arrives over SECONDS (default: {seconds})"
+msgstr "音樂在 SECONDS 秒內淡入（預設：{seconds}）"
+
+#. argparse formats this text with %
+msgid "the music goes over the last SECONDS (default: {seconds})"
+msgstr "音樂在最後 SECONDS 秒內淡出（預設：{seconds}）"
+
+#. argparse formats this text with %
+msgid "leave out the videos' own sound"
+msgstr "不保留影片本身的聲音"
+
+#. argparse formats this text with %
+msgid "make a film from a script of scenes"
+msgstr "從場景腳本製作影片"
+
+#. argparse formats this text with %
+msgid "make a film from a script of scenes."
+msgstr "從場景腳本製作影片。"
+
+#. argparse formats this text with %
+msgid "the script file, or - for standard input"
+msgstr "腳本檔；若為 - 則使用標準輸入"
+
+#. argparse formats this text with %
+msgid "the film's picture size, like 1280x800 (default: the first clip's)"
+msgstr "影片的畫面大小，例如 1280x800（預設：與第一個片段相同）"
+
+#. argparse formats this text with %
+msgid "the film's frames per second (default: the first clip's)"
+msgstr "影片的每秒影格數（預設：與第一個片段相同）"
+
+#. argparse formats this text with %
+msgid "cut the start and the end off a video"
+msgstr "剪掉影片的開頭和結尾"
+
+#. argparse formats this text with %
+msgid "cut the start and the end off a video."
+msgstr "剪掉影片的開頭和結尾。"
+
+#. argparse formats this text with %
+msgid "the video to cut"
+msgstr "要修剪的影片"
+
+#. argparse formats this text with %
+msgid "where the kept part starts (default: the start)"
+msgstr "保留部分的開始位置（預設：開頭）"
+
+#. argparse formats this text with %
+msgid "the last moment kept (default: the end)"
+msgstr "保留的最後時刻（預設：結尾）"
+
+#. argparse formats this text with %
+msgid "fade to black and back around this moment; repeatable"
+msgstr "在這個時刻前後淡出到黑畫面再淡入；可重複使用"
+
+#. argparse formats this text with %
+msgid "how long each half of a --fade-at takes (default: {seconds})"
+msgstr "--fade-at 每一半所花的時間（預設：{seconds}）"
+
+#. argparse formats this text with %
+msgid "put text over part of a video"
+msgstr "在影片的某一段加上文字"
+
+#. argparse formats this text with %
+msgid "put text over part of a video."
+msgstr "在影片的某一段加上文字。"
+
+#. argparse formats this text with %
+msgid "the video to put text on"
+msgstr "要加上文字的影片"
+
+#. argparse formats this text with %
+msgid "one line of text; repeatable"
+msgstr "一行文字；可重複使用"
+
+#. argparse formats this text with %
+msgid "for the --text before it: when it appears"
+msgstr "用於它前面的 --text：何時出現"
+
+#. argparse formats this text with %
+msgid "for the --text before it: when it goes"
+msgstr "用於它前面的 --text：何時消失"
+
+#. argparse formats this text with %
+msgid "for the --text before it: its height, as a percentage of the frame's"
+msgstr "用於它前面的 --text：它的高度，以畫面高度的百分比表示"
+
+#. argparse formats this text with %
+msgid "put videos end to end"
+msgstr "把多部影片頭尾相接"
+
+#. argparse formats this text with %
+msgid "put videos end to end."
+msgstr "把多部影片頭尾相接。"
+
+#. argparse formats this text with %
+msgid "two or more videos, in order"
+msgstr "兩部以上的影片，依序排列"
+
+#. argparse formats this text with %
+msgid "fade from each video into the next over SECONDS (default: a plain cut)"
+msgstr "在 SECONDS 秒內從每部影片淡化到下一部（預設：直接切換）"
+
+#. argparse formats this text with %
+msgid "make a clip from a picture, or from text"
+msgstr "用圖片或文字製作片段"
+
+#. argparse formats this text with %
+msgid "make a clip from a picture, or from text."
+msgstr "用圖片或文字製作片段。"
+
+#. argparse formats this text with %
+msgid "a picture to show; a .gif or an animated .png plays"
+msgstr "要顯示的圖片；.gif 或動態 .png 會播放動畫"
+
+#. argparse formats this text with %
+msgid "how many seconds the card lasts (default: {seconds})"
+msgstr "卡片持續的秒數（預設：{seconds}）"
+
+#. argparse formats this text with %
+msgid "one line of text"
+msgstr "一行文字"
+
+#. argparse formats this text with %
+msgid "the text's height, as a percentage of the frame's (default: {size})"
+msgstr "文字的高度，以畫面高度的百分比表示（預設：{size}）"
+
+#. argparse formats this text with %
+msgid "take the size and frame rate from this video"
+msgstr "採用這部影片的大小和影格率"
+
+#. argparse formats this text with %
+msgid "the picture size, like 1280x800 (default: 1600x1000)"
+msgstr "畫面大小，例如 1280x800（預設：1600x1000）"
+
+#. argparse formats this text with %
+msgid "report how smooth a video is and where it stands still"
+msgstr "回報影片有多流暢，以及哪裡是靜止的"
+
+#. argparse formats this text with %
+msgid "report how smooth a video is and where it stands still."
+msgstr "回報影片有多流暢，以及哪裡是靜止的。"
+
+#. argparse formats this text with %
+msgid "the video to look at"
+msgstr "要檢查的影片"
+
+#. argparse formats this text with %
+msgid "look from here (default: the start)"
+msgstr "從這裡開始檢查（預設：開頭）"
+
+#. argparse formats this text with %
+msgid "look up to here (default: the end)"
+msgstr "檢查到這裡為止（預設：結尾）"
+
+#. argparse formats this text with %
+msgid "report a stretch with no change longer than this (default: 1)"
+msgstr "回報沒有變化、且長於此值的時段（預設：1）"
+
+#. argparse formats this text with %
+msgid "look only at this rectangle of the picture: its top-left corner at X,Y, W pixels wide and H high"
+msgstr "只檢查畫面中的這個矩形：左上角位於 X,Y，寬 W 像素、高 H 像素"
+
+#. argparse formats this text with %
+msgid "print the report as one JSON object"
+msgstr "以單一 JSON 物件輸出報告"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a picture"
+msgstr "將影片的一個影格儲存成圖片"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a picture."
+msgstr "將影片的一個影格儲存成圖片。"
+
+#. argparse formats this text with %
+msgid "picture file to write, ending in .png or .jpg (default: ./<input>-<timestamp>{ending})"
+msgstr "要寫入的圖片檔，以 .png 或 .jpg 結尾（預設：./<input>-<timestamp>{ending}）"
+
+#. argparse formats this text with %
+msgid "the video to take the frame from"
+msgstr "要從中擷取影格的影片"
+
+#. argparse formats this text with %
+msgid "which moment to save"
+msgstr "要儲存哪一個時刻"
+
+msgid "--region takes x,y,w,h in whole pixels, with w and h above 0, like 0,0,640,400, not {region}."
+msgstr "--region 需要以整數像素表示的 x,y,w,h，且 w 和 h 大於 0，例如 0,0,640,400，而不是 {region}。"
+
+msgid "--region {region} does not fit inside the {size} picture."
+msgstr "--region {region} 超出了 {size} 的畫面。"
+
+msgid "could not cut the --region rectangle out of the picture."
+msgstr "無法從畫面中裁出 --region 的矩形。"
+
+#. argparse formats this text with %
+msgid "keep only this rectangle of the picture: its top-left corner at X,Y, W pixels wide and H high"
+msgstr "只保留畫面中的這個矩形：左上角位於 X,Y，寬 W 像素、高 H 像素"
+
+msgid "--at {time} is not inside {path}, which is {seconds} seconds long."
+msgstr "--at {time} 不在 {path} 的範圍內，它長 {seconds} 秒。"
+
+msgid "{option} takes a whole number of at least {least}, not {value}."
+msgstr "{option} 需要一個不小於 {least} 的整數，而不是 {value}。"
+
+msgid "a sheet holds at most {most} frames, and these times ask for more. Take a longer --every, or fewer --at times."
+msgstr "一張拼貼圖最多容納 {most} 個影格，而這些時間點要求的更多。請使用更長的 --every，或減少 --at 的時間點。"
+
+msgid "could not put the frames together into one picture."
+msgstr "無法把這些影格拼成一張圖片。"
+
+#. argparse formats this text with %
+msgid "save several frames of a video, with their times, as one picture"
+msgstr "將影片的多個影格連同各自的時間儲存成一張圖片"
+
+#. argparse formats this text with %
+msgid "save several frames of a video, with their times, as one picture."
+msgstr "將影片的多個影格連同各自的時間儲存成一張圖片。"
+
+#. argparse formats this text with %
+msgid "the video to take the frames from"
+msgstr "要從中擷取影格的影片"
+
+#. argparse formats this text with %
+msgid "take a frame every SECONDS, from the start (default: {frames} frames, spread evenly over the video)"
+msgstr "從開頭起每隔 SECONDS 秒擷取一個影格（預設：在影片中平均擷取 {frames} 個影格）"
+
+#. argparse formats this text with %
+msgid "take the frames on screen at these moments, like 1,4.5,9"
+msgstr "擷取這些時間點畫面上的影格，例如 1,4.5,9"
+
+#. argparse formats this text with %
+msgid "show only this rectangle of each frame: its top-left corner at X,Y, W pixels wide and H high"
+msgstr "只顯示每個影格畫面中的這個矩形：左上角位於 X,Y，寬 W 像素、高 H 像素"
+
+#. argparse formats this text with %
+msgid "each frame's width (default: {width}, or less if the frame is narrower)"
+msgstr "每個影格的寬度（預設：{width}，影格較窄時則更小）"
+
+#. argparse formats this text with %
+msgid "how many frames side by side (default: {columns})"
+msgstr "並排幾個影格（預設：{columns}）"
+
+msgid ""
+"It rendered somewhere else. For a Flatpak, try the three flags in README.md,\n"
+"    § Recording a Flatpak app."
+msgstr ""
+"它畫到別的地方去了。如果是 Flatpak，請試試 README.md 中\n"
+"    § Recording a Flatpak app 一節裡的三個旗標。"
+
+#. argparse formats this text with %
+msgid "a Flatpak app"
+msgstr "Flatpak 應用程式"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a YouTube thumbnail"
+msgstr "將影片的一個影格儲存成 YouTube 縮圖"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a YouTube thumbnail: 1280x720, cut to 16:9, with a title if you give one."
+msgstr "將影片的一個影格儲存成 YouTube 縮圖：1280x720，裁成 16:9，有給標題時加上標題。"
+
+#. argparse formats this text with %
+msgid "a title of one line, drawn large near the bottom"
+msgstr "一行標題，以大字畫在靠近底部處"
+
+msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. The same frame as a .jpg is smaller."
+msgstr "縮圖會有 {size} MB，而 YouTube 最多接受 2 MB。同一個影格存成 .jpg 會比較小。"
+
+msgid "the title {words} is {wide} pixels wide, and the thumbnail has room for {room}. Shorten it."
+msgstr "標題 {words} 寬 {wide} 像素，但縮圖只容得下 {room}。請縮短它。"
+
+#. argparse formats this text with %
+msgid "The words a script can use are in README.md and in man demoreel, under EDIT SCRIPT."
+msgstr "腳本可用的字詞請見 README.md 與 man demoreel 的 EDIT SCRIPT 段落。"
+
+#. translators: {verb} is the step's first word, such as click or key.
+msgid ""
+"a {verb} step failed.\n"
+"  xdotool said: {text}"
+msgstr ""
+"{verb} 步驟失敗。\n"
+"  xdotool 的輸出：{text}"
+
+msgid "could not write to {path}: {reason}."
+msgstr "無法寫入 {path}：{reason}。"
+
+msgid ""
+"the output {path} goes through the symbolic link {link}, which another user made,\n"
+"  so demoreel will not write through it: it could point at a file of yours.\n"
+"  Choose another path."
+msgstr ""
+"輸出檔 {path} 經過其他使用者建立的符號連結 {link}，\n"
+"  所以 demoreel 不會透過它寫入：它可能指向您的某個檔案。\n"
+"  請選擇其他路徑。"
+
+msgid ""
+"the app log {path} goes through the symbolic link {link}, which another user made,\n"
+"  so demoreel will not write through it: it could point at a file of yours.\n"
+"  Choose another path."
+msgstr ""
+"應用程式記錄檔 {path} 經過其他使用者建立的符號連結 {link}，\n"
+"  所以 demoreel 不會透過它寫入：它可能指向您的某個檔案。\n"
+"  請選擇其他路徑。"
+
+msgid ""
+"the output {path} is a file another user owns, so demoreel will not write to it:\n"
+"  that user could read what is written there.\n"
+"  Choose another path."
+msgstr ""
+"輸出檔 {path} 是其他使用者擁有的檔案，所以 demoreel 不會寫入它：\n"
+"  該使用者可以讀取寫入的內容。\n"
+"  請選擇其他路徑。"
+
+msgid ""
+"the app log {path} is a file another user owns, so demoreel will not write to it:\n"
+"  that user could read what is written there.\n"
+"  Choose another path."
+msgstr ""
+"應用程式記錄檔 {path} 是其他使用者擁有的檔案，所以 demoreel 不會寫入它：\n"
+"  該使用者可以讀取寫入的內容。\n"
+"  請選擇其他路徑。"
+
+msgid ""
+"-o {path} is not an ordinary file, so demoreel cannot put its file there.\n"
+"  Choose another path."
+msgstr ""
+"-o {path} 不是一般檔案，所以 demoreel 無法把檔案放在那裡。\n"
+"  請選擇其他路徑。"
+
+msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
+msgstr "--name 最多接受 {most} 個一般字母、數字、點、底線和連字號，並以字母、數字或底線開頭，不接受 {name}。"
+
+msgid "{taken} was taken by the time the file was ready, so the file is {output}."
+msgstr "檔案就緒時 {taken} 已被佔用，所以檔案是 {output}。"
+
+msgid "{output} was left as it was, and this run's video is in {part}."
+msgstr "{output} 維持原樣，本次執行的影片在 {part}。"
+
+msgid "reading {path} used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr "讀取 {path} 使用了超過 {size} GB 記憶體，即本機記憶體的一半，因此已停止。"
+
+msgid "{where}: {path} is a list that points at other files, such as a playlist, and demoreel does not follow one."
+msgstr "{where}：{path} 是指向其他檔案的清單，例如播放清單，demoreel 不會跟隨這種清單。"
+
+msgid "ffmpeg did not say which formats it reads, so nothing was read."
+msgstr "ffmpeg 沒有說明它能讀取哪些格式，因此沒有讀取任何內容。"
+
+msgid "{where}: this makes the film {seconds} seconds long, and a film may last at most {most} seconds, which is {hours} hours."
+msgstr "{where}：這會使影片長達 {seconds} 秒，而影片最長為 {most} 秒，即 {hours} 小時。"
+
+msgid "a film's frame rate is at most {most} a second, and this one would be {rate}."
+msgstr "影片的影格率最高為每秒 {most} 格，而這裡會是 {rate}。"
+
+msgid "the disk holding {path} is nearly full, so the film was stopped before it filled it."
+msgstr "存放 {path} 的磁碟快滿了，因此在寫滿之前停止了影片。"
+
+msgid "{where}: {path} is {size}, too narrow or too flat to show in a window of this size. Give it a larger window."
+msgstr "{where}：{path} 為 {size}，太窄或太扁，無法在這種大小的視窗中顯示。請給它更大的視窗。"
+
+msgid "scene {number}: a card with no picture, {start} to {end}"
+msgstr "場景 {number}：沒有圖片的卡片，{start} 到 {end}"
+
+msgid ""
+"demoreel keeps its files in {path}, and ffmpeg's filters cannot carry a character in that path.\n"
+"  Point XDG_RUNTIME_DIR at a plainer one."
+msgstr ""
+"demoreel 把檔案放在 {path}，而該路徑中有 ffmpeg 濾鏡無法處理的字元。\n"
+"  請把 XDG_RUNTIME_DIR 指向更簡單的路徑。"
+
+#. translators: slice, slide and split are edit-script words and stay in English.
+msgid "{where}: a slice or a slide line belongs to the split above it, and the line above is not part of a split."
+msgstr "{where}：slice 或 slide 行屬於其上方的 split，而上一行不屬於任何 split。"
+
+#. translators: slice is an edit-script word and stays in English.
+msgid "{where}: slice needs a video file after it."
+msgstr "{where}：slice 後面需要一個影片檔案。"
+
+#. translators: slice is an edit-script word and stays in English.
+msgid "{where}: a split shows {low} to {most} videos, each on a slice line, and this one has {count}."
+msgstr "{where}：split 顯示 {low} 到 {most} 部影片，每部佔一行 slice，而這裡有 {count} 部。"
+
+#. translators: show is an edit-script word and stays in English.
+msgid "{where}: show is how many slices fill the frame, a whole number from 1 to {most}, not {value}."
+msgstr "{where}：show 是填滿畫面的 slice 數量，應為 1 到 {most} 的整數，而不是 {value}。"
+
+#. translators: centre is an edit-script word and stays in English.
+msgid "{where}: a slice's centre is a percentage of the picture across, from 0 to 100, not {value}."
+msgstr "{where}：slice 的 centre 是畫面寬度的百分比，應為 0 到 100，而不是 {value}。"
+
+msgid "{where}: {path} is {size}, and {first} above it is {other}. The slices of a split are all one size."
+msgstr "{where}：{path} 的大小是 {size}，而上方的 {first} 是 {other}。一個 split 的所有 slice 大小必須相同。"
+
+msgid "{where}: {path} plays at {rate} frames a second, and {first} above it at {other}. The slices of a split all play at one rate."
+msgstr "{where}：{path} 的影格率是每秒 {rate} 格，而上方的 {first} 是 {other}。一個 split 的所有 slice 影格率必須相同。"
+
+msgid "{where}: {path} and {first} hold different numbers of frames ({count} and {other}). The slices of a split all hold the same."
+msgstr "{where}：{path} 和 {first} 的影格數不同（{count} 和 {other}）。一個 split 的所有 slice 影格數必須相同。"
+
+msgid "{where}: {path} and {first} last different times ({seconds} and {other} seconds). The slices of a split all last the same."
+msgstr "{where}：{path} 和 {first} 的長度不同（{seconds} 秒和 {other} 秒）。一個 split 的所有 slice 長度必須相同。"
+
+#. translators: slide is an edit-script word and stays in English.
+msgid "{where}: slide takes the number of a slice that leaves a full set on screen: from 1 to {most}, not {value}."
+msgstr "{where}：slide 接受一個能讓畫面留滿一組的 slice 編號：1 到 {most}，而不是 {value}。"
+
+msgid "{where}: slide {number} moves to the slice already first."
+msgstr "{where}：slide {number} 移向的 slice 已經排在最前。"
+
+#. translators: slide and at are edit-script words and stay in English.
+msgid "{where}: slide needs `at`, the moment it starts: slide 2 at 7"
+msgstr "{where}：slide 需要 `at`，即開始的時刻：slide 2 at 7"
+
+msgid "{where}: slides are written in time order and may not overlap, and this one starts at {start}, before the one above ends at {end}."
+msgstr "{where}：slide 按時間順序書寫，不得重疊，而這一行從 {start} 開始，早於上一行結束的 {end}。"
+
+msgid "{where}: the slide runs from {start} to {end}, which is not inside its scene ({scene_start} to {scene_end})."
+msgstr "{where}：slide 從 {start} 到 {end}，不在其場景之內（{scene_start} 到 {scene_end}）。"
+
+msgid ""
+"{where}: the label {words} is {wide} pixels wide at size {size}, and its slice has room for {room}.\n"
+"  Shorten it, or give it a smaller size: about {fits} would fit."
+msgstr ""
+"{where}：標籤 {words} 在大小 {size} 時寬 {wide} 像素，而其 slice 只有 {room} 的空間。\n"
+"  請縮短它，或使用更小的大小：大約 {fits} 可以放下。"
+
+msgid "scene {number}: a split of {count} videos, {start} to {end}"
+msgstr "場景 {number}：{count} 部影片的 split，{start} 到 {end}"
+
+msgid "the script has no scenes in it. A scene is a line starting with clip, card or split."
+msgstr "腳本中沒有任何場景。場景是以 clip、card 或 split 開頭的一行。"
+
+#. translators: ring is an edit-script word and stays in English.
+msgid "{where}: a ring line belongs to the clip above it, and the line above is not part of a clip."
+msgstr "{where}：ring 行屬於它上方的片段，但上一行不屬於任何片段。"
+
+#. translators: ring and at are edit-script words and stay in English.
+msgid "{where}: ring takes the point clicked, in the pixels of the clip's own file, then its moment: ring 640 400 at 5.4"
+msgstr "{where}：ring 先寫點擊的位置（以片段本身檔案的像素計），再寫時刻：ring 640 400 at 5.4"
+
+#. translators: ring and at are edit-script words and stay in English.
+msgid "{where}: ring needs `at`, the moment of the click in the clip's own time: ring 640 400 at 5.4"
+msgstr "{where}：ring 需要 `at`，即點擊在片段本身時間中的時刻：ring 640 400 at 5.4"
+
+#. translators: {word} is the first word of the line, in quotes.
+msgid "{where}: a line starts with clip, card, split, slice, slide, text, zoom, ring, sound, music or level, not {word}."
+msgstr "{where}：每一行要以 clip、card、split、slice、slide、text、zoom、ring、sound、music 或 level 開頭，而不是 {word}。"
+
+#. translators: ring is an edit-script word and stays in English.
+msgid "{where}: the ring's point {x} {y} is outside {path}, which is {size}."
+msgstr "{where}：ring 的位置 {x} {y} 在 {path} 之外，該檔案為 {size}。"
+
+msgid "{where}: the ring at {at} is not inside its clip ({start} to {end})."
+msgstr "{where}：{at} 處的 ring 不在其片段內（{start} 到 {end}）。"
+
+#. translators: hold is an edit-script word and stays in English.
+msgid "{where}: the ring at {at} lasts {seconds} seconds, past the clip's own frames, which end at {end}; the hold would freeze it. Move it earlier."
+msgstr "{where}：{at} 處的 ring 持續 {seconds} 秒，超出了片段本身的影格（在 {end} 結束）；hold 會把它定住。請把它提前。"
+
+#. translators: x and y are edit-script words and stay in English.
+msgid "{where}: a text's x and y are given together, and this one has only {word}."
+msgstr "{where}：文字的 x 和 y 要一起給出，而這一條只有 {word}。"
+
+#. translators: {word} is x or y, an edit-script word that stays in English.
+msgid "{where}: a text's {word} is a percentage of the frame, from 0 to 100, not {value}."
+msgstr "{where}：文字的 {word} 是畫面的百分比，應介於 0 到 100 之間，而不是 {value}。"
+
+#. translators: {word} is at or band; x, y, at and band are edit-script words and stay in English.
+msgid "{where}: a text placed with x and y takes no {word}: it sits at its point, and has no band."
+msgstr "{where}：用 x 和 y 放置的文字不接受 {word}：它位於自己的點上，沒有底色帶。"
+
+msgid "{where}: the text {words} at x {x} y {y} reaches past the frame's edge. Move it in, or give it a smaller size."
+msgstr "{where}：位於 x {x} y {y} 的文字 {words} 超出了畫面邊緣。請把它往內移，或給它更小的大小。"
+
+#. translators: {names} are the drawn backgrounds' names, which stay in English.
+msgid "{where}: a background is a colour written #RRGGBB, like {example}, two to {most} of them joined by commas for a moving gradient, or one of {names}, not {value}."
+msgstr "{where}：背景應是以 #RRGGBB 表示的顏色，例如 {example}，或以逗號連接的兩到 {most} 種顏色（構成移動的漸層），或 {names} 之一，而不是 {value}。"
+
+#. argparse formats this text with %
+msgid "the background colour, or a drawn background: {names} (default: {colour})"
+msgstr "背景顏色，或繪製的背景：{names}（預設：{colour}）"
+
+#. translators: {word} is x, y or size, an edit-script word that stays in English; {value} is what was written after it, in quotes.
+msgid "{where}: {word} takes a number, not {value}."
+msgstr "{where}：{word} 需要數字，而不是 {value}。"
+
+msgid "record and shot: ready"
+msgstr "record 和 shot：就緒"
+
+msgid "record and shot: NOT READY"
+msgstr "record 和 shot：尚未就緒"
+
+msgid "edit, trim, caption, join, card, motion, poster, thumbnail and sheet: ready"
+msgstr "edit、trim、caption、join、card、motion、poster、thumbnail 和 sheet：就緒"
+
+msgid "edit, trim, caption, join, card, motion, poster, thumbnail and sheet: NOT READY"
+msgstr "edit、trim、caption、join、card、motion、poster、thumbnail 和 sheet：尚未就緒"
+
+msgid "text on a card or a caption: ready"
+msgstr "卡片或字幕上的文字：就緒"
+
+msgid "text on a card or a caption: NOT READY"
+msgstr "卡片或字幕上的文字：尚未就緒"
+
+msgid "frames made: {made}; frames planned: {planned}."
+msgstr "已產生影格數：{made}；計畫影格數：{planned}。"
+
+#. argparse formats this text with %
+msgid "This translation has been checked by machine, but not yet by a native speaker."
+msgstr "這份翻譯已經過機器校對，但尚未經過以中文為母語的人士校對。"
+
+#. argparse formats this text with %
+msgid "for a program driving the run: write its progress on stdout, one JSON object per line, the last holding the video's path or the error"
+msgstr "供控制這次執行的程式使用：在標準輸出上寫出進度，每行一個 JSON 物件，最後一行是影片路徑或錯誤"
+
+msgid "This holds a character that is not UTF-8, so the window cannot pass it on."
+msgstr "其中有一個不是 UTF-8 的字元，因此視窗無法傳遞它。"
+
+msgid "Recording started."
+msgstr "錄影已開始。"
+
+msgid "The video is ready."
+msgstr "影片已就緒。"
+
+msgid "The recording failed."
+msgstr "錄影失敗。"
+
+msgid "App command:"
+msgstr "應用程式指令："
+
+msgid "Search the installed applications:"
+msgstr "搜尋已安裝的應用程式："
+
+msgid "Reading the installed applications…"
+msgstr "正在讀取已安裝的應用程式…"
+
+msgid "Installed applications:"
+msgstr "已安裝的應用程式："
+
+msgid "Choose a program file…"
+msgstr "選擇程式檔案…"
+
+msgid "Size:"
+msgstr "大小："
+
+msgid "Record until stopped"
+msgstr "一直錄影到停止"
+
+msgid "Length in seconds:"
+msgstr "長度（秒）："
+
+msgid "The app needs the graphics card"
+msgstr "應用程式需要顯示卡"
+
+msgid "Show the pointer"
+msgstr "顯示指標"
+
+msgid "Record the app's sound"
+msgstr "錄製應用程式的聲音"
+
+msgid "Save in folder:"
+msgstr "儲存到資料夾："
+
+msgid "Choose a folder…"
+msgstr "選擇資料夾…"
+
+msgid "The same from the command line:"
+msgstr "在命令列中執行相同操作："
+
+msgid "Copy the command"
+msgstr "複製指令"
+
+msgid "Record"
+msgstr "錄影"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "What went wrong"
+msgstr "出了什麼問題"
+
+msgid "The video:"
+msgstr "影片："
+
+msgid "Open the video"
+msgstr "開啟影片"
+
+msgid "Open its folder"
+msgstr "開啟其所在資料夾"
+
+msgid "The app command cannot be split into words: check its quotes and backslashes."
+msgstr "無法將應用程式指令拆分為單字：請檢查其中的引號和反斜線。"
+
+msgid "This is not a folder."
+msgstr "這不是資料夾。"
+
+msgid "Choose a program file"
+msgstr "選擇程式檔案"
+
+msgid "Choose a folder"
+msgstr "選擇資料夾"
+
+msgid "Starting…"
+msgstr "正在啟動…"
+
+msgid "Stopping…"
+msgstr "正在停止…"
+
+#. translators: {time} is the time recorded so far, minutes:seconds, such as 1:05.
+msgid "recording for {time}"
+msgstr "已錄影 {time}"
+
+msgid "Finishing the video…"
+msgstr "正在完成影片…"
+
+msgid "The recording ended without saying how, with exit status {status}. What it printed:"
+msgstr "錄影結束時沒有說明原因，結束狀態為 {status}。它輸出的內容："
+
+msgid "Finishing the video before the window closes…"
+msgstr "正在視窗關閉前完成影片…"
+
+msgid "the window needs PySide6 6.8 or later, for its screen-reader announcements; this one is {version}."
+msgstr "視窗需要 PySide6 6.8 或更新版本，用於向螢幕閱讀器發出通知；目前版本為 {version}。"
+
+#. argparse formats this text with %
+msgid "open a window to pick an app and record it; needs PySide6"
+msgstr "開啟一個視窗來選擇應用程式並錄影；需要 PySide6"
+
+msgid "Scripted steps:"
+msgstr "預先寫好的步驟："
+
+msgid "The selected step:"
+msgstr "選取的步驟："
+
+msgid "Remove the step"
+msgstr "移除步驟"
+
+msgid "Move the step up"
+msgstr "上移步驟"
+
+msgid "Move the step down"
+msgstr "下移步驟"
+
+msgid "The step {step} holds a line break, and each step must be one line."
+msgstr "步驟 {step} 含有換行字元，每個步驟只能佔一行。"
+
+msgid "the window needs PySide6, the Qt toolkit for Python, which this Python cannot import."
+msgstr "視窗需要 PySide6（Python 的 Qt 工具組），但此 Python 無法匯入它。"
+
+msgid "Install your distribution's PySide6 package for Python 3."
+msgstr "請為 Python 3 安裝您的發行版提供的 PySide6 套件。"
+
+msgid "drawing a line of text to measure it used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr "為測量而繪製一行文字使用了超過 {size} GB 記憶體，即本機記憶體的一半，因此已停止。"
+
+msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
+msgstr "腳本 {path} 超過 {size} MB，場景列表用不到這麼大，因此未讀取。"
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"輸出路徑 {path} 含有控制字元或文字方向字元，demoreel 無法安全地傳遞它。\n"
+"  請選擇其他路徑。"
+
+#. argparse formats this text with %
+msgid "let the app use your desktop's D-Bus. Off by default: the app gets a session bus of its own and no system bus, so it cannot list your drives or reach your desktop's services"
+msgstr "讓應用程式使用桌面的 D-Bus。預設關閉：應用程式取得自己的工作階段匯流排，且沒有系統匯流排，因此無法列出磁碟機，也無法存取桌面的服務"
+
+msgid "dbus-daemon did not start, so the app would have no private D-Bus."
+msgstr "dbus-daemon 未能啟動，因此應用程式將沒有私有的 D-Bus。"
+
+msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
+msgstr "若要讓應用程式改用桌面的 D-Bus，請加上 {option} 重新執行。"
+
+msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
+msgstr "影片已就位，但無法將本次執行的結束情況儲存到 {path}：{reason}。"
+
+msgid "--size takes a width and a height above zero, not {size}."
+msgstr "--size 需要大於零的寬度和高度，而不是 {size}。"
+
+msgid "could not tell whether this ffmpeg has libx264: asking it failed."
+msgstr "無法判斷此 ffmpeg 是否有 libx264：查詢失敗。"
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
+msgstr "無法判斷此 ffmpeg 能否從聲音伺服器讀取：查詢失敗。"
+
+msgid "The recording crashed or was killed before it finished. What it printed:"
+msgstr "錄影在完成前當機或被強制終止。它輸出的內容："
+
+#. translators: {reason} is the system's own, such as "No such file or directory".
+msgid "The recording could not be stopped: {reason}"
+msgstr "無法停止錄影：{reason}"
+
+#. translators: font is an edit-script word and stays in English.
+msgid "{where}: font takes a font's name or the path to its file, and this one is empty."
+msgstr "{where}：font 需要字型名稱或字型檔的路徑，而這裡是空的。"
+
+msgid "{where}: fc-match gives {path} as the font's file, and there is no file there."
+msgstr "{where}：fc-match 給出的字型檔是 {path}，但那裡沒有檔案。"
+
+msgid ""
+"{where}: {path} is shorter than the film, so it repeats, and repeating holds all of it in memory. This machine can hold {most} s of music that repeats, and this is {seconds} s.\n"
+"  Use shorter music, or music at least as long as the film."
+msgstr ""
+"{where}：{path} 比影片短，所以會重複播放，而重複播放要把它的全部聲音放在記憶體裡。這台機器最多能放 {most} 秒重複的音樂，而這段是 {seconds} 秒。\n"
+"  請用更短的音樂，或至少和影片一樣長的音樂。"
+
+msgid "this film's sound needs too many files open at once: the clips that keep their sound, the sound lines and the music. It needs {count}, and one ffmpeg may open at most {most}."
+msgstr "這部影片的聲音需要同時開啟太多檔案：保留聲音的片段、聲音行和音樂。它需要 {count} 個，而一個 ffmpeg 最多只能開啟 {most} 個。"
+
+msgid "putting the frames together took over {seconds}s, so it was stopped."
+msgstr "拼合這些影格花了超過 {seconds}s，所以已將它停止。"
+
+msgid "Add a step"
+msgstr "新增步驟"
+
+msgid "To record, pick an application or type its command."
+msgstr "要錄影，請選擇一個應用程式或輸入它的指令。"
+
+msgid "No application matches."
+msgstr "沒有符合的應用程式。"
+
+msgid "Send an idea or a problem…"
+msgstr "傳送想法或問題…"
+
+msgid "Report this problem…"
+msgstr "回報此問題…"
+
+msgid "Send an idea or a problem"
+msgstr "傳送想法或問題"
+
+msgid "Your idea, or what went wrong:"
+msgstr "想法，或出了什麼問題："
+
+msgid "Sent with it. Delete anything you would rather not share:"
+msgstr "將一併傳送。請刪除不想分享的內容："
+
+msgid "Continue on GitHub"
+msgstr "在 GitHub 上繼續"
+
+msgid "If no web browser opened, copy your words and open {address} yourself."
+msgstr "如果沒有開啟網頁瀏覽器，請複製您的文字，並自行開啟 {address}。"
+
+msgid "Continue by email"
+msgstr "透過電子郵件繼續"
+
+msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
+msgstr "透過電子郵件：這會在郵件程式中開啟一封新郵件，您可以在那裡再讀一遍並送出。demoreel 的作者會看到您的電子郵件地址。"
+
+msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "在 GitHub 上：這會在網頁瀏覽器中開啟一個新議題，您可以在那裡再讀一遍並送出。需要 GitHub 帳號，所有人都能看到該議題和您的使用者名稱。"
+
+msgid "This is too long to hand over. Shorten it to continue."
+msgstr "內容太長，無法傳送。請縮短後繼續。"
+
+msgid "If no mail program opened, copy your words and send them to {email} yourself."
+msgstr "如果沒有開啟郵件程式，請複製您的文字，並自行傳送到 {email}。"
+
+msgid "--app-log and -o both name {path}. Give the app's output a file of its own."
+msgstr "--app-log 和 -o 都指向 {path}。請為應用程式的輸出另外指定一個檔案。"
+
+msgid "Checking the folder…"
+msgstr "正在檢查資料夾…"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# ANTS-5617 INV-1 — install the demoreel component into a scratch prefix and
-# run the installed copy. Args: <build dir> <expected version>.
+# ANTS-5617 INV-1, INV-3 — install the demoreel component into a scratch prefix
+# and run the installed copy. Args: <build dir> <expected version>.
 set -euo pipefail
 
 build="$1"
@@ -23,4 +23,10 @@ esac
 
 got="$("$bin" --version)"
 [ "$got" = "$want" ] || { echo "FAIL: --version printed '$got', want '$want'"; exit 1; }
+
+# The German help differs from the English only where po/de.po was found.
+if [ "$(LANGUAGE=de LC_ALL=de_DE.UTF-8 "$bin" --help)" = "$(LANGUAGE='' LC_ALL=C.UTF-8 "$bin" --help)" ]; then
+    echo "FAIL: the installed copy has no translations beside it"
+    exit 1
+fi
 exit 0

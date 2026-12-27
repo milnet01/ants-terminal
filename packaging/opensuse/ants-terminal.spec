@@ -238,9 +238,11 @@ Recommends:     python3
 %if 0%{?suse_version}
 Recommends:     xorg-x11-server-Xvfb
 Recommends:     xauth
+Recommends:     dbus-1-daemon
 %else
 Recommends:     xorg-x11-server-Xvfb
 Recommends:     xorg-x11-xauth
+Recommends:     dbus-daemon
 %endif
 Recommends:     ffmpeg
 Recommends:     xdotool
@@ -432,6 +434,7 @@ cd ..
 # ANTS-5617 — demoreel, outside PATH.
 %dir %{_libexecdir}/%{name}
 %{_libexecdir}/%{name}/demoreel
+%{_libexecdir}/%{name}/po
 %license %{_libexecdir}/%{name}/LICENSE.demoreel
 
 %changelog

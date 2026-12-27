@@ -1670,16 +1670,17 @@ endforeach()
 
 # ANTS-5617 — demoreel, the headless demo recorder, shipped whole and pinned.
 # Vendored rather than fetched: OBS and Flathub build with no network. Outside
-# PATH; callers run it by absolute path. python3, Xvfb, xauth, ffmpeg and
-# xdotool are optional at run time (`demoreel check` names what is missing).
+# PATH; callers run it by absolute path. python3, Xvfb, xauth, ffmpeg,
+# xdotool and dbus-daemon are optional at run time (`demoreel check` names what is missing).
 # The hash is checked at configure time so the file cannot drift from the pin.
-# Each demoreel release: replace third_party/demoreel/, update the two values
-# below. A po/ folder ships beside the script once demoreel has one.
+# Each demoreel release: replace the script, LICENSE and po/*.po in
+# third_party/demoreel/ (the script reads its translations from po/ beside it)
+# and update the two values below.
 option(ANTS_BUNDLE_DEMOREEL "Install the bundled demoreel recorder" ON)
 if(ANTS_BUNDLE_DEMOREEL)
-    set(ANTS_DEMOREEL_VERSION "0.3.1")
+    set(ANTS_DEMOREEL_VERSION "1.1.0")
     set(ANTS_DEMOREEL_SHA256
-        "4168563edd2b468c2555a82e69e849628836808487ac79be4f4d8d2bf3b54e63")
+        "64377dad0c9245cbd78597c35353df733ecd98418261b00135195d25cb3a23df")
     set(_demoreel "${CMAKE_CURRENT_SOURCE_DIR}/third_party/demoreel/demoreel")
     file(SHA256 "${_demoreel}" _demoreel_sha)
     if(NOT _demoreel_sha STREQUAL ANTS_DEMOREEL_SHA256)
@@ -1694,11 +1695,9 @@ if(ANTS_BUNDLE_DEMOREEL)
             DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/ants-terminal
             RENAME LICENSE.demoreel
             COMPONENT demoreel)
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/demoreel/po")
-        install(DIRECTORY third_party/demoreel/po
-                DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/ants-terminal
-                COMPONENT demoreel)
-    endif()
+    install(DIRECTORY third_party/demoreel/po
+            DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/ants-terminal
+            COMPONENT demoreel)
 endif()
 
 # ANTS-5629 — cc-job runs a long command in its own systemd --user unit, so

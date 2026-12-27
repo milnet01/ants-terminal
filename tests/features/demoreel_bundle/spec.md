@@ -12,6 +12,9 @@ sha256 in `CMakeLists.txt`.
 - **INV-2** — A vendored file whose sha256 differs from the pin fails the
   CMake configure. Checked by `file(SHA256)` in `CMakeLists.txt`, not by
   this test.
+- **INV-3** — The translations install to `po/` beside the script, where it
+  looks for them, so `--help` follows the user's language. *Breaks when:* the
+  `po/` install rule is dropped or the folder is not vendored with the script.
 
 The test skips (exit 77) when `python3` is absent, since the script cannot
 run without it.

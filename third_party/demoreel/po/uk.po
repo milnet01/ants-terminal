@@ -1,0 +1,1827 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: demoreel\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: uk\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"X-Demoreel-Review: reviewed 662ee5631f3fee8f\n"
+
+msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
+msgstr "{where}: текст {words} показано разом із {first} в одному місці, і один має смугу, а інший ні. Тексти в одній стопці мають смугу всі або жоден."
+
+msgid "{where}: the text {words} does not fit: with the texts stacked above it, on screen at the same time, it is taller than the frame. Give them a smaller size, or show them at different times."
+msgstr "{where}: текст {words} не вміщається: разом із текстами, складеними над ним у той самий час, він вищий за кадр. Зменште їхній розмір або показуйте їх у різний час."
+
+msgid "ended by {signal} before it finished, so there is nothing to hand back."
+msgstr "зупинено сигналом {signal} до завершення, тому немає що повернути."
+
+#. argparse formats this text with %
+msgid "usage: "
+msgstr "використання: "
+
+#. argparse formats this text with %
+msgid "options"
+msgstr "параметри"
+
+#. argparse formats this text with %
+msgid "positional arguments"
+msgstr "позиційні аргументи"
+
+#. argparse formats this text with %
+msgid "show this help message and exit"
+msgstr "показати цю довідку й вийти"
+
+#. argparse formats this text with %
+msgid "show program's version number and exit"
+msgstr "показати номер версії програми й вийти"
+
+#. argparse formats this text with %
+msgid "the following arguments are required: %s"
+msgstr "потрібні такі аргументи: %s"
+
+#. argparse formats this text with %
+msgid "unrecognized arguments: %s"
+msgstr "невідомі аргументи: %s"
+
+#. argparse formats this text with %
+msgid "invalid choice: %(value)r (choose from %(choices)s)"
+msgstr "недопустимий вибір: %(value)r (виберіть із %(choices)s)"
+
+#. argparse formats this text with %
+msgid "%(prog)s: error: %(message)s\n"
+msgstr "%(prog)s: помилка: %(message)s\n"
+
+#. argparse formats this text with %
+msgid "This translation is a draft and has not yet been checked by a native speaker."
+msgstr "Цей переклад — чернетка, і його ще не перевірив носій мови."
+
+msgid ""
+"could not use {path}: {reason}.\n"
+"  demoreel keeps its run files there. Point XDG_RUNTIME_DIR at a directory you can write to."
+msgstr ""
+"не вдалося використати {path}: {reason}.\n"
+"  demoreel зберігає там свої робочі файли. Вкажіть у XDG_RUNTIME_DIR каталог, до якого ви можете писати."
+
+msgid ""
+"{path} is not a directory you own, so demoreel will not use it.\n"
+"  On a shared machine another user can create that name first.\n"
+"  Remove it, or point XDG_RUNTIME_DIR at a directory you own."
+msgstr ""
+"{path} — не ваш каталог, тому demoreel не буде ним користуватися.\n"
+"  На спільному комп'ютері інший користувач може створити цю назву раніше.\n"
+"  Вилучіть його або вкажіть у XDG_RUNTIME_DIR каталог, який належить вам."
+
+msgid ""
+"a recording named {name} is already running.\n"
+"  Use --name to tell this run apart from it."
+msgstr ""
+"запис із назвою {name} уже триває.\n"
+"  Скористайтеся --name, щоб відрізнити від нього цей запуск."
+
+msgid ""
+"a recording named {name} is already running (pid {pid}).\n"
+"  Use --name to tell this run apart from it."
+msgstr ""
+"запис із назвою {name} уже триває (pid {pid}).\n"
+"  Скористайтеся --name, щоб відрізнити від нього цей запуск."
+
+msgid "Xvfb did not start, so there is no private display to record."
+msgstr "Xvfb не запустився, тому немає приватного екрана для запису."
+
+msgid "It said: {text}"
+msgstr "Повідомлення: {text}"
+
+msgid "`demoreel check` tests this start on its own."
+msgstr "`demoreel check` перевіряє цей запуск окремо."
+
+msgid "could not write the display's auth cookie, so the display cannot be made private."
+msgstr "не вдалося записати cookie автентифікації екрана, тому екран не можна зробити приватним."
+
+msgid "xauth said: {text}"
+msgstr "Повідомлення xauth: {text}"
+
+msgid "`demoreel check` tests this on its own."
+msgstr "`demoreel check` перевіряє це окремо."
+
+msgid "the display did not lock: a client without its auth cookie could still connect, or none could."
+msgstr "екран не замкнувся: клієнт без cookie автентифікації все ще міг під'єднатися, або не міг під'єднатися жоден."
+
+msgid "the GPU display did not start, so there is nothing to record on."
+msgstr "екран із GPU не запустився, тому немає на чому записувати."
+
+msgid "The end of its log:"
+msgstr "Кінець його журналу:"
+
+msgid "`demoreel check` says whether --gpu has what it needs."
+msgstr "`demoreel check` покаже, чи є все потрібне для --gpu."
+
+msgid "the GPU display did not lock: a client without its auth cookie could still connect, or none could."
+msgstr "екран із GPU не замкнувся: клієнт без cookie автентифікації все ще міг під'єднатися, або не міг під'єднатися жоден."
+
+msgid "the private display {display} stopped answering: `xdotool {command}` did not return within {seconds}s."
+msgstr "приватний екран {display} перестав відповідати: `xdotool {command}` не завершився за {seconds} с."
+
+msgid ""
+"the app resized its window to {size} at {place}, so it no longer fills the {frame} frame and part of the video is cropped or empty.\n"
+"  Record at the app's own size with -s {size}."
+msgstr ""
+"програма змінила розмір свого вікна на {size} на позиції {place}, тож воно більше не заповнює кадр {frame}, і частина відео обрізана або порожня.\n"
+"  Записуйте у власному розмірі програми за допомогою -s {size}."
+
+msgid ""
+"the app resized its window {seconds}s into the video, and demoreel put it back to fill the {frame} frame.\n"
+"  The video before then may be cropped or have an empty band."
+msgstr ""
+"програма змінила розмір свого вікна на {seconds}-й секунді відео, і demoreel повернув його, щоб воно заповнювало кадр {frame}.\n"
+"  До цієї миті відео може бути обрізане або мати порожню смугу."
+
+msgid ""
+"the app exited immediately (status 0) without opening a window.\n"
+"  The likely cause is a single-instance app: it finds a copy already\n"
+"  running on your real desktop, hands the request over to it and exits\n"
+"  successfully. If a copy is running, close it and try again.\n"
+"  If not, the command may simply have finished without needing a\n"
+"  window — in which case there is nothing to record."
+msgstr ""
+"програма одразу завершилася (стан 0), не відкривши вікна.\n"
+"  Імовірна причина — програма, що дозволяє лише один екземпляр: вона\n"
+"  знаходить копію, яка вже працює на вашій справжній стільниці, передає\n"
+"  їй запит і успішно завершується. Якщо копія працює, закрийте її й\n"
+"  спробуйте знову. Якщо ні, команда, можливо, просто виконалася без\n"
+"  вікна — і тоді записувати нічого."
+
+msgid ""
+"the app exited with status {status} before opening a window.\n"
+"  Its own output, above or in --app-log, says why. To see it on its own, run: {command}"
+msgstr ""
+"програма завершилася зі станом {status}, перш ніж відкрила вікно.\n"
+"  Причину видно в її власному виводі вище або в --app-log. Щоб побачити його окремо, виконайте: {command}"
+
+msgid "cannot read the step {step}: {reason}."
+msgstr "не вдається прочитати крок {step}: {reason}."
+
+msgid "unknown action {action}. The steps are: {steps}."
+msgstr "невідома дія {action}. Можливі кроки: {steps}."
+
+msgid "cannot read the step {step}: write it like {example}."
+msgstr "не вдається прочитати крок {step}: запишіть його так: {example}."
+
+msgid "could not read the steps file {path}: {reason}."
+msgstr "не вдалося прочитати файл кроків {path}: {reason}."
+
+msgid "ffmpeg could not start recording."
+msgstr "ffmpeg не зміг почати запис."
+
+msgid "`demoreel check` tests the programs and the encoder it needs."
+msgstr "`demoreel check` перевіряє потрібні програми й кодувальник."
+
+msgid "wf-recorder could not start recording."
+msgstr "wf-recorder не зміг почати запис."
+
+msgid ""
+"could not put the sound in step with the picture: the recorder's log does not say when each started.\n"
+"  What was recorded is kept in {part}, and the log is {log}."
+msgstr ""
+"не вдалося поєднати звук із зображенням: журнал програми запису не каже, коли почалося кожне з них.\n"
+"  Записане збережено в {part}, а журнал міститься в {log}."
+
+msgid ""
+"could not finish the video: turning the recording into {name} failed.\n"
+"  What was recorded is kept in {part}, and {log} says why."
+msgstr ""
+"не вдалося завершити відео: перетворити запис на {name} не вийшло.\n"
+"  Записане збережено в {part}, а причину описано в {log}."
+
+msgid "the display did not give up a frame within {seconds}s; it has stopped answering"
+msgstr "екран не віддав кадр за {seconds} с; він перестав відповідати"
+
+msgid "ffmpeg exited {status} with no frame"
+msgstr "ffmpeg завершився зі станом {status}, не давши кадру"
+
+msgid "reading a frame of {path} took over {seconds}s"
+msgstr "читання кадру з {path} тривало понад {seconds} с"
+
+msgid "no frame of {path} could be read"
+msgstr "не вдалося прочитати жодного кадру з {path}"
+
+msgid "pactl is not installed."
+msgstr "pactl не встановлено."
+
+msgid "pactl did not answer within {seconds}s."
+msgstr "pactl не відповів за {seconds} с."
+
+msgid "pactl failed: {text}"
+msgstr "помилка pactl: {text}"
+
+msgid "the sound server does not list exactly one output named {sink}."
+msgstr "звуковий сервер не показує рівно один вихід з назвою {sink}."
+
+msgid ""
+"--audio needs a private sound output, and none could be made.\n"
+"  {reason}"
+msgstr ""
+"для --audio потрібен приватний звуковий вихід, а створити його не вдалося.\n"
+"  {reason}"
+
+msgid ""
+"no private sound output could be made, so the app's sound may play on your speakers.\n"
+"  {reason}"
+msgstr ""
+"не вдалося створити приватний звуковий вихід, тому звук програми може грати через ваші динаміки.\n"
+"  {reason}"
+
+msgid ""
+"openSUSE's own ffmpeg leaves it out. Install ffmpeg from the Packman repository,\n"
+"  which has it."
+msgstr ""
+"Власний ffmpeg openSUSE його не містить. Встановіть ffmpeg зі сховища Packman,\n"
+"  де він є."
+
+msgid "Mageia's own ffmpeg leaves it out. The build in Mageia's tainted repositories has it:"
+msgstr "Власний ffmpeg Mageia його не містить. Збірка з репозиторіїв tainted Mageia його містить:"
+
+msgid "Fedora's ffmpeg-free leaves it out. Enable RPM Fusion, then:"
+msgstr "ffmpeg-free у Fedora його не містить. Увімкніть RPM Fusion, а потім:"
+
+msgid "Install a build of ffmpeg that includes libx264."
+msgstr "Встановіть збірку ffmpeg, яка містить libx264."
+
+msgid "Install with: {command}"
+msgstr "Встановити можна так: {command}"
+
+msgid "This distro has no package for {programs}."
+msgstr "У цьому дистрибутиві немає пакета для {programs}."
+
+msgid "could not tell whether this ffmpeg has libx264: asking it took over {seconds}s."
+msgstr "не вдалося визначити, чи має цей ffmpeg libx264: запит тривав понад {seconds} с."
+
+msgid "missing required program(s): {programs}"
+msgstr "бракує потрібних програм: {programs}"
+
+msgid "this ffmpeg cannot encode H.264 with libx264, which every recording uses."
+msgstr "цей ffmpeg не вміє кодувати H.264 за допомогою libx264, який потрібен для кожного запису."
+
+msgid "--audio needs an ffmpeg that can read from a sound server, and this one has no pulse input."
+msgstr "для --audio потрібен ffmpeg, який уміє читати зі звукового сервера, а в цього немає входу pulse."
+
+msgid "--cursor is not available with record --gpu: that backend records the compositor's picture, which never has the pointer in it."
+msgstr "--cursor недоступний із record --gpu: цей спосіб записує зображення композитора, на якому вказівника ніколи немає."
+
+msgid "give the steps with -a or with --steps, not both."
+msgstr "задайте кроки через -a або через --steps, але не обома способами."
+
+msgid "give the app to run after `--`, e.g. {example}"
+msgstr "вкажіть програму для запуску після `--`, наприклад {example}"
+
+msgid "--size takes a width and a height in pixels, like 1600x1000, not {size}."
+msgstr "--size приймає ширину й висоту в пікселях, наприклад 1600x1000, а не {size}."
+
+msgid ""
+"--size needs even numbers for a video, since H.264 cannot encode an odd width or height.\n"
+"  Try {size}."
+msgstr ""
+"для відео --size потребує парних чисел, бо H.264 не кодує непарну ширину чи висоту.\n"
+"  Спробуйте {size}."
+
+msgid ""
+"the app log {path} is a symbolic link another user made, so demoreel\n"
+"  will not write through it: it could point at a file of yours.\n"
+"  Choose another path, or remove the link if it is not meant to be there."
+msgstr ""
+"журнал програми {path} — символічне посилання, створене іншим користувачем,\n"
+"  тому demoreel не писатиме через нього: воно може вказувати на ваш файл.\n"
+"  Виберіть інший шлях або вилучіть посилання, якщо його там не має бути."
+
+msgid ""
+"the output {path} is a symbolic link another user made, so demoreel\n"
+"  will not write through it: it could point at a file of yours.\n"
+"  Choose another path, or remove the link if it is not meant to be there."
+msgstr ""
+"вихідний файл {path} — символічне посилання, створене іншим користувачем,\n"
+"  тому demoreel не писатиме через нього: воно може вказувати на ваш файл.\n"
+"  Виберіть інший шлях або вилучіть посилання, якщо його там не має бути."
+
+msgid ""
+"could not run {command}: {reason}.\n"
+"  Check that the command after `--` is installed and spelled as you would type it."
+msgstr ""
+"не вдалося виконати {command}: {reason}.\n"
+"  Перевірте, що команду після `--` встановлено і написано так, як ви її вводите."
+
+msgid ""
+"no window appeared within {seconds}s; taking the picture anyway.\n"
+"  If the app is slow to start, give it longer with --startup-timeout."
+msgstr ""
+"за {seconds} с не з'явилося жодного вікна; знімок буде зроблено все одно.\n"
+"  Якщо програма запускається повільно, дайте їй більше часу через --startup-timeout."
+
+msgid ""
+"no window appeared within {seconds}s; recording anyway.\n"
+"  If the app is slow to start, give it longer with --startup-timeout."
+msgstr ""
+"за {seconds} с не з'явилося жодного вікна; запис триває все одно.\n"
+"  Якщо програма запускається повільно, дайте їй більше часу через --startup-timeout."
+
+msgid ""
+"It had not drawn yet. A GPU app can spend seconds on a black\n"
+"    screen while it starts: --settle waits for the first picture."
+msgstr ""
+"Вона ще не встигла нічого намалювати. Програма для GPU може кілька\n"
+"    секунд показувати чорний екран під час запуску: --settle чекає на перше зображення."
+
+msgid ""
+"It needs the GPU, and Xvfb has none. An OpenGL or Vulkan app\n"
+"    cannot render on it at all: record it with --gpu instead."
+msgstr ""
+"Їй потрібен GPU, а в Xvfb його немає. Програма OpenGL чи Vulkan\n"
+"    взагалі не може на ньому малювати: записуйте її з --gpu."
+
+msgid "The app ran but drew nothing here. Two causes account for most of it:"
+msgstr "Програма запустилася, але нічого тут не намалювала. Найчастіше причин дві:"
+
+msgid "--settle could not sample the display, so it cannot tell when the app has drawn."
+msgstr "--settle не зміг узяти зразок екрана, тому не може визначити, коли програма щось намалювала."
+
+msgid ""
+"nothing was drawn within {seconds}s; recording anyway.\n"
+"  If the app takes longer to show its first picture, raise --settle."
+msgstr ""
+"за {seconds} с нічого не намальовано; запис триває все одно.\n"
+"  Якщо програмі потрібно більше часу на перше зображення, збільште --settle."
+
+msgid "the recorder stopped early; see {log}"
+msgstr "засіб запису зупинився передчасно; див. {log}"
+
+msgid "recording, {seconds}s left"
+msgstr "запис, залишилося {seconds} с"
+
+msgid "recording for {time} (Ctrl+C to finish)"
+msgstr "запис триває {time} (Ctrl+C, щоб завершити)"
+
+msgid "the app closed; ending the recording."
+msgstr "програму закрито; запис завершується."
+
+msgid ""
+"no video was written to {output}: the recorder produced nothing.\n"
+"  Its log, {log}, says why."
+msgstr ""
+"до {output} не записано жодного відео: засіб запису нічого не створив.\n"
+"  Причину описано в його журналі, {log}."
+
+msgid "the video cannot be played: {output}"
+msgstr "відео неможливо відтворити: {output}"
+
+msgid "The recorder most likely stopped before it finished the file. See {log}"
+msgstr "Найімовірніше, засіб запису зупинився, не дописавши файл. Див. {log}"
+
+msgid "the virtual display was blank halfway, so at least half of it is a flat colour: {output}"
+msgstr "на половині запису віртуальний екран був порожнім, тож щонайменше половина відео — суцільний колір: {output}"
+
+msgid "the virtual display was blank at the end, so it ends on a flat colour: {output}"
+msgstr "наприкінці віртуальний екран був порожнім, тож відео закінчується суцільним кольором: {output}"
+
+msgid ""
+"could not sample the virtual display to check {output} is not blank,\n"
+"  so this run cannot vouch for it."
+msgstr ""
+"не вдалося взяти зразок віртуального екрана, щоб перевірити, що {output} не порожній,\n"
+"  тому цей запуск не може за нього поручитися."
+
+msgid ""
+"could not read {output} back to check it is not blank,\n"
+"  so this run cannot vouch for it."
+msgstr ""
+"не вдалося прочитати {output}, щоб перевірити, що він не порожній,\n"
+"  тому цей запуск не може за нього поручитися."
+
+msgid ""
+"the video is a flat colour halfway, though the private screen was not: {output}\n"
+"  The recorder captured something other than the screen. See {log}"
+msgstr ""
+"на половині відео — суцільний колір, хоча приватний екран таким не був: {output}\n"
+"  Засіб запису захопив щось інше, а не екран. Див. {log}"
+
+msgid ""
+"the video is a flat colour at the end, though the private screen was not: {output}\n"
+"  The recorder captured something other than the screen. See {log}"
+msgstr ""
+"наприкінці відео — суцільний колір, хоча приватний екран таким не був: {output}\n"
+"  Засіб запису захопив щось інше, а не екран. Див. {log}"
+
+msgid ""
+"only {share} of the frames in the middle of {output} changed from the one before.\n"
+"  If the app was moving the whole time, it drew that few new frames itself: the video has every frame it drew."
+msgstr ""
+"лише {share} кадрів у середині {output} відрізнялися від попереднього.\n"
+"  Якщо в програмі весь час щось рухалося, то вона сама намалювала так мало нових кадрів: у відео є кожен намальований нею кадр."
+
+msgid "reading it back took over {seconds}s."
+msgstr "повторне читання тривало понад {seconds} с."
+
+msgid "ffprobe could not read it."
+msgstr "ffprobe не зміг його прочитати."
+
+msgid "{seconds}s of video, {size}"
+msgstr "{seconds} с відео, {size}"
+
+msgid "recording {display} to {output} (until stopped)"
+msgstr "запис {display} до {output} (до зупинки)"
+
+msgid "recording {display} to {output} ({seconds}s)"
+msgstr "запис {display} до {output} ({seconds} с)"
+
+msgid "the sound track is silent: the app made no sound that reached demoreel."
+msgstr "звукова доріжка беззвучна: програма не видала жодного звуку, який дійшов би до demoreel."
+
+msgid "could not take the picture."
+msgstr "не вдалося зробити знімок."
+
+msgid "could not read back {output} to check it is not blank."
+msgstr "не вдалося прочитати {output}, щоб перевірити, що він не порожній."
+
+msgid "the picture is one flat colour: {output}"
+msgstr "знімок — один суцільний колір: {output}"
+
+msgid ""
+"nothing was drawn within {seconds}s; taking the picture anyway.\n"
+"  If the app takes longer to show its first picture, raise --settle."
+msgstr ""
+"за {seconds} с нічого не намальовано; знімок буде зроблено все одно.\n"
+"  Якщо програмі потрібно більше часу на перше зображення, збільште --settle."
+
+msgid "could not take the picture: the display did not answer within {seconds}s."
+msgstr "не вдалося зробити знімок: екран не відповів за {seconds} с."
+
+msgid "Its display log is kept in {folder}"
+msgstr "Журнал його екрана збережено в {folder}"
+
+msgid "missing {programs}"
+msgstr "бракує {programs}"
+
+msgid "this ffmpeg has no libx264, which every recording uses."
+msgstr "у цьому ffmpeg немає libx264, який потрібен для кожного запису."
+
+msgid "wf-recorder loads {library}, which has no libx264, so it cannot write the video."
+msgstr "wf-recorder завантажує {library}, у якій немає libx264, тому він не може записати відео."
+
+msgid "Packman's build of that library has libx264. Install it with:"
+msgstr "Збірка цієї бібліотеки з Packman містить libx264. Установіть її командою:"
+
+msgid "no graphics render node in /dev/dri, so there is no GPU for it to use."
+msgstr "у /dev/dri немає графічного вузла рендерингу, тому немає GPU, яким можна скористатися."
+
+msgid "{name}: NOT READY"
+msgstr "{name}: НЕ ГОТОВО"
+
+msgid "{name}: ready"
+msgstr "{name}: готово"
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it took over {seconds}s."
+msgstr "не вдалося визначити, чи вміє цей ffmpeg читати зі звукового сервера: запит тривав понад {seconds} с."
+
+msgid "a private display did not start: {reason}"
+msgstr "приватний екран не запустився: {reason}"
+
+msgid "no recording named {name} is running."
+msgstr "запис із назвою {name} не виконується."
+
+msgid "Running now: {names}."
+msgstr "Зараз виконуються: {names}."
+
+msgid "no recording is running, so there is nothing to stop."
+msgstr "жоден запис не виконується, тож зупиняти нічого."
+
+msgid ""
+"{count} recording is running: {names}.\n"
+"  Name the one to stop, e.g. {example}"
+msgid_plural ""
+"{count} recordings are running: {names}.\n"
+"  Name the one to stop, e.g. {example}"
+msgstr[0] ""
+"виконується {count} запис: {names}.\n"
+"  Вкажіть, який зупинити, наприклад {example}"
+msgstr[1] ""
+"виконуються {count} записи: {names}.\n"
+"  Вкажіть, який зупинити, наприклад {example}"
+msgstr[2] ""
+"виконується {count} записів: {names}.\n"
+"  Вкажіть, який зупинити, наприклад {example}"
+
+msgid ""
+"the recording failed after it was stopped, so there is no video to hand back.\n"
+"  Its own error message says why."
+msgstr ""
+"запис зазнав невдачі після зупинки, тому немає відео, яке можна повернути.\n"
+"  Причину описано в його власному повідомленні про помилку."
+
+msgid "the recording ended before it started recording, so there is no video to stop."
+msgstr "запуск завершився ще до початку запису, тому немає відео, яке можна зупинити."
+
+msgid "{option} belongs to a --text, and none comes before it. caption never cuts the video; use trim."
+msgstr "{option} належить до --text, але перед ним немає жодного. caption ніколи не обрізає відео; скористайтеся trim."
+
+msgid "{where}: there is no font file {path}"
+msgstr "{where}: немає файлу шрифту {path}"
+
+msgid "{where}: a font is found by its name with fc-match, which gave no answer here. Give the font's file instead: font /path/to/font.ttf"
+msgstr "{where}: шрифт шукається за назвою через fc-match, а він тут нічого не відповів. Натомість вкажіть файл шрифту: font /path/to/font.ttf"
+
+msgid ""
+"{where}: this machine has no font named {font}; the nearest it offers is {nearest}.\n"
+"  `fc-list : family` lists the names it has."
+msgstr ""
+"{where}: на цьому комп'ютері немає шрифту з назвою {font}; найближчий, який він пропонує, — {nearest}.\n"
+"  `fc-list : family` показує наявні назви."
+
+msgid "{where}: the font file {path} has a character in its path that ffmpeg's filters cannot carry. Copy it to a plainer path."
+msgstr "{where}: шлях до файлу шрифту {path} містить символ, який фільтри ffmpeg не можуть передати. Скопіюйте файл за простішим шляхом."
+
+msgid "{where}: {word} takes a number of seconds, not {value}."
+msgstr "{where}: {word} приймає кількість секунд, а не {value}."
+
+#. translators: {word} is level or volume, an edit-script word, and stays in English; {value} is what was written after it, in quotes.
+msgid "{where}: {word} takes a number of decibels, like -6, not {value}."
+msgstr "{where}: {word} приймає кількість децибелів, наприклад -6, а не {value}."
+
+#. translators: {word} is sound or normalise, an edit-script word; on and off stay in English too.
+msgid "{where}: {word} is on or off, not {value}."
+msgstr "{where}: {word} може бути on або off, а не {value}."
+
+msgid "{where}: {name} is not a transition a crossfade takes. It takes: {names}."
+msgstr "{where}: {name} не є видом плавного переходу. Можливі види: {names}."
+
+msgid "{where}: {word} is not something a {kind} line takes. It takes: {words}."
+msgstr "{where}: {word} не підходить для рядка {kind}. Він приймає: {words}."
+
+msgid "{where}: {word} needs a value after it."
+msgstr "{where}: після {word} потрібне значення."
+
+msgid "line {number}"
+msgstr "рядок {number}"
+
+msgid "{where} cannot be read: {reason}."
+msgstr "{where} не вдається прочитати: {reason}."
+
+msgid "{where}: a text belongs to the scene above it, and the line above is a music or level line."
+msgstr "{where}: текст належить до сцени над ним, а рядок над ним — рядок music або level."
+
+msgid "{where}: a film has one music line, and {first} is already one."
+msgstr "{where}: у фільмі один рядок music, і {first} уже ним є."
+
+msgid "{where}: music needs a sound file after it."
+msgstr "{where}: після music потрібен звуковий файл."
+
+msgid "{where}: a level line belongs to the music line, and comes straight after it or after another level line."
+msgstr "{where}: рядок level належить до рядка music і йде одразу після нього або після іншого рядка level."
+
+msgid "{where}: level needs a number of decibels after it: level -40"
+msgstr "{where}: після level потрібна кількість децибелів: level -40"
+
+msgid "{where}: a text belongs to the scene above it, and no scene comes before this one."
+msgstr "{where}: текст належить до сцени над ним, але перед цим рядком немає жодної сцени."
+
+msgid "{where}: a zoom line belongs to the clip above it, and the line above is not part of a clip."
+msgstr "{where}: рядок zoom належить до кліпу над ним, а рядок над ним не належить до кліпу."
+
+msgid "{where}: a clip takes one zoom line, and {first} is already one."
+msgstr "{where}: кліп може мати один рядок zoom, і {first} уже такий рядок."
+
+msgid "{where}: text needs its words, in quotes: text \"Saving a file\""
+msgstr "{where}: text потребує слів у лапках: text \"Збереження файлу\""
+
+msgid "{where}: a sound belongs to the scene above it, and no scene comes before this one."
+msgstr "{where}: рядок sound належить до сцени над ним, але перед цим рядком немає жодної сцени."
+
+msgid "{where}: a sound belongs to the scene above it, and the line above is a music or level line."
+msgstr "{where}: рядок sound належить до сцени над ним, а рядок над ним — рядок music або level."
+
+msgid "{where}: sound needs a sound file after it: sound click.wav at 2"
+msgstr "{where}: після sound потрібен звуковий файл: sound click.wav at 2"
+
+msgid "{where}: clip needs a video file after it."
+msgstr "{where}: після clip потрібен відеофайл."
+
+msgid "{where}: card needs its length in seconds: card 3"
+msgstr "{where}: card потребує тривалості в секундах: card 3"
+
+msgid "{where}: there is no file {path}"
+msgstr "{where}: немає файлу {path}"
+
+msgid "{where}: reading {path} took over {seconds}s."
+msgstr "{where}: читання {path} тривало понад {seconds} с."
+
+msgid "{where}: {path} is not a video or picture ffmpeg can read."
+msgstr "{where}: {path} — не відео й не зображення, яке може прочитати ffmpeg."
+
+msgid "{where}: could not count the frames of {path}."
+msgstr "{where}: не вдалося порахувати кадри в {path}."
+
+msgid ""
+"{where}: {path} is too big an animation to hold in memory and play again and again ({count} frame of {size}).\n"
+"  Turn it into a video and use it as a clip instead."
+msgid_plural ""
+"{where}: {path} is too big an animation to hold in memory and play again and again ({count} frames of {size}).\n"
+"  Turn it into a video and use it as a clip instead."
+msgstr[0] ""
+"{where}: {path} — надто велика анімація, щоб тримати її в пам'яті й відтворювати знову і знову ({count} кадр розміром {size}).\n"
+"  Перетворіть її на відео й використайте як кліп."
+msgstr[1] ""
+"{where}: {path} — надто велика анімація, щоб тримати її в пам'яті й відтворювати знову і знову ({count} кадри розміром {size}).\n"
+"  Перетворіть її на відео й використайте як кліп."
+msgstr[2] ""
+"{where}: {path} — надто велика анімація, щоб тримати її в пам'яті й відтворювати знову і знову ({count} кадрів розміром {size}).\n"
+"  Перетворіть її на відео й використайте як кліп."
+
+msgid "drawing a line of text took over {seconds}s."
+msgstr "малювання рядка тексту тривало понад {seconds} с."
+
+msgid "this machine cannot draw text on a video: ffmpeg needs its drawtext filter and a font."
+msgstr "цей комп'ютер не може малювати текст на відео: ffmpeg потрібні фільтр drawtext і шрифт."
+
+msgid "{where}: a zoom's {word} is a percentage of the picture, from 0 to 100, not {value}."
+msgstr "{where}: {word} у zoom — частка зображення у відсотках, від 0 до 100, а не {value}."
+
+msgid "{where}: the zoom is asked to run from {start} to {end}, which is not inside its clip ({scene_start} to {scene_end})."
+msgstr "{where}: zoom має тривати з {start} до {end}, а це поза його кліпом ({scene_start} до {scene_end})."
+
+msgid "{where}: a text is one line of words, and this one is empty."
+msgstr "{where}: текст — це один рядок слів, а цей порожній."
+
+msgid "{where}: a text is one line of words, and this one is more than one line."
+msgstr "{where}: текст — це один рядок слів, а цей займає більше одного рядка."
+
+msgid "{where}: speed is between {low} and {high}, not {value}: 2 plays the clip twice as fast, 0.5 at half speed."
+msgstr "{where}: speed — від {low} до {high}, а не {value}: 2 відтворює кліп удвічі швидше, 0.5 — удвічі повільніше."
+
+msgid "{where}: the text {words} is asked to show from {start} to {end}, which is not inside its scene ({scene_start} to {scene_end})."
+msgstr "{where}: текст {words} має показуватися з {start} до {end}, а це не в межах його сцени ({scene_start}–{scene_end})."
+
+msgid "{where}: a text's size is a percentage of the frame's height, between 0 and 50, not {size}."
+msgstr "{where}: розмір тексту — це відсоток від висоти кадру, від 0 до 50, а не {size}."
+
+msgid "{where}: a text's {word} is a colour written #RRGGBB, like #FFD040, not {value}."
+msgstr "{where}: {word} тексту — це колір у вигляді #RRGGBB, наприклад #FFD040, а не {value}."
+
+msgid "{where}: a text's band is on or off, not {value}."
+msgstr "{where}: band тексту може бути on або off, а не {value}."
+
+msgid "{where}: a text sits at {places} or {last}, not at {value}."
+msgstr "{where}: текст може розташовуватися в {places} або {last}, а не в {value}."
+
+msgid "{where}: the text {words} takes slide-in or fade-in, not both: a sliding text fades in as it rises."
+msgstr "{where}: текст {words} може мати slide-in або fade-in, але не обидва: текст, що виїжджає, проявляється, поки піднімається."
+
+msgid "{where}: the text {words} fades for {fades} seconds, and shows for only {seconds}."
+msgstr "{where}: текст {words} проявляється й згасає {fades} с, а показується лише {seconds} с."
+
+msgid ""
+"{where}: a band that fades with its text needs a newer ffmpeg than this one: its text filter has no `boxw`.\n"
+"  Give the text `band off`, or take its fade away."
+msgstr ""
+"{where}: смузі, що згасає разом із текстом, потрібен новіший ffmpeg, ніж цей: у його текстовому фільтрі немає `boxw`.\n"
+"  Задайте текстові `band off` або приберіть згасання."
+
+msgid ""
+"{where}: the text {words} is {wide} pixels wide at size {size}, and the frame has room for {room}.\n"
+"  Shorten it, or give it a smaller size: about {fits} would fit."
+msgstr ""
+"{where}: текст {words} має ширину {wide} пікселів за розміру {size}, а в кадрі є місце для {room}.\n"
+"  Скоротіть його або зменште розмір: поміститься приблизно {fits}."
+
+msgid "{where}: reveal brings in a card's picture, and this card has none."
+msgstr "{where}: reveal показує зображення картки, а ця картка його не має."
+
+msgid "{where}: background on a clip colours the room round its window, and this clip has no window."
+msgstr "{where}: background у кліпу задає колір навколо його вікна, а цей кліп не має вікна."
+
+msgid "{where}: {word} acts on a clip's window, and this clip has no window."
+msgstr "{where}: {word} діє на вікно кліпу, а цей кліп не має вікна."
+
+msgid "{where}: push is how much the window grows, in percent, from 0 to {high}, not {value}."
+msgstr "{where}: push — на скільки відсотків росте вікно, від 0 до {high}, а не {value}."
+
+msgid "{where}: window {window} grown by push {push} is larger than the room it sits in. Make one of them smaller."
+msgstr "{where}: window {window}, збільшене на push {push}, більше за місце, у якому воно стоїть. Зменште одне з двох."
+
+msgid "{where}: window is a share of the room in percent, from {low} to {high}, not {value}."
+msgstr "{where}: window — частка місця у відсотках, від {low} до {high}, а не {value}."
+
+msgid "{where}: a card needs a length above zero."
+msgstr "{where}: тривалість картки має бути більшою за нуль."
+
+msgid "{where}: {path} has no length ffmpeg can tell."
+msgstr "{where}: ffmpeg не може визначити тривалість {path}."
+
+msgid "{where}: {path} is {size}, a different shape from the film's {film}, and demoreel will not stretch it."
+msgstr "{where}: {path} має розмір {size}, що відрізняється за формою від розміру фільму {film}, а demoreel не розтягуватиме його."
+
+msgid "{where}: `{word} {value}` is past the end of {path}, which is {seconds} seconds long."
+msgstr "{where}: `{word} {value}` виходить за кінець {path}, який триває {seconds} с."
+
+msgid "{where}: `from` must come before `to`, and both inside {path} ({seconds} seconds long)."
+msgstr "{where}: `from` має бути раніше за `to`, і обидва — в межах {path} (тривалість {seconds} с)."
+
+msgid "{where}: `fade-at {moment}` needs {seconds} seconds of the scene on each side, and the scene runs from {start} to {end}."
+msgstr "{where}: `fade-at {moment}` потребує {seconds} с сцени з кожного боку, а сцена триває з {start} до {end}."
+
+msgid "{where}: its fades come to {fades} seconds, and the scene is only {seconds} long."
+msgstr "{where}: її переходи разом тривають {fades} с, а сцена триває лише {seconds} с."
+
+msgid "{where}: its texts leave no room for the picture between them. Give them a smaller size."
+msgstr "{where}: її тексти не залишають місця для зображення між собою. Зменште їхній розмір."
+
+msgid ""
+"a video's width and height must be even, since H.264 cannot encode an odd one, and this film would be {size}.\n"
+"  Set the size with -s {even}."
+msgstr ""
+"ширина й висота відео мають бути парними, бо H.264 не кодує непарні, а цей фільм мав би розмір {size}.\n"
+"  Задайте розмір через -s {even}."
+
+msgid "--framerate takes a number above zero, not {rate}."
+msgstr "--framerate приймає число, більше за нуль, а не {rate}."
+
+msgid "{where}: {path} is not a file ffmpeg can read."
+msgstr "{where}: {path} — не файл, який може прочитати ffmpeg."
+
+msgid "{where}: measuring the sound of {path} took too long, so it was stopped."
+msgstr "{where}: вимірювання звуку {path} тривало занадто довго, тому його зупинено."
+
+msgid "{where}: ffmpeg could not measure the sound of {path}."
+msgstr "{where}: ffmpeg не зміг виміряти звук {path}."
+
+msgid "{where}: {path} has no sound in it."
+msgstr "{where}: у {path} немає звуку."
+
+#. translators: {state} is on or off, and stays in English.
+msgid "{where}: a level with normalise {state} is between {low} and {high} dB, not {value}."
+msgstr "{where}: level за normalise {state} — від {low} до {high} dB, а не {value}."
+
+msgid "{where}: the music's fades come to {fades} seconds, and the film is only {seconds} long."
+msgstr "{where}: наростання й стихання музики разом тривають {fades} с, а фільм триває лише {seconds} с."
+
+msgid "{where}: a level line's from must come before its to, and both inside the film, which is {seconds} seconds long."
+msgstr "{where}: from рядка level має бути раніше за його to, і обидва — в межах фільму, тривалість якого {seconds} с."
+
+msgid "{where}: this level line and {other} overlap, counting their ramps."
+msgstr "{where}: цей рядок level і {other} перекриваються, якщо враховувати їхні ramp."
+
+msgid "{where}: {path} is silent all through."
+msgstr "{where}: {path} беззвучний від початку до кінця."
+
+msgid "{where}: the music at level {level} would peak above {peak} dB, so it plays at level {reached} instead."
+msgstr "{where}: музика з level {level} мала б піки понад {peak} dB, тому вона грає з level {reached}."
+
+#. translators: {name} is a file name; the times are seconds.
+msgid "{where}: the sound {name} is asked to play at {at}, which is not inside its scene ({scene_start} to {scene_end})."
+msgstr "{where}: звук {name} має пролунати в {at}, а це не в межах його сцени ({scene_start}–{scene_end})."
+
+msgid "music {name}: averages {level} dB; its own average is {mean} dB, so it is turned {change} dB"
+msgstr "music {name}: у середньому {level} dB; власне середнє — {mean} dB, тому гучність змінено на {change} dB"
+
+msgid "music {name}: its own level, turned {change} dB"
+msgstr "music {name}: власний рівень, змінений на {change} dB"
+
+msgid "  level {level} dB from {start} to {end}"
+msgstr "  level {level} dB з {start} до {end}"
+
+msgid "{where}: zoom is how many times larger the picture grows, above {low} and at most {high}, not {value}."
+msgstr "{where}: zoom — у скільки разів збільшується зображення, більше {low} і не більше {high}, а не {value}."
+
+msgid "-o must end in {ending}, and {name} does not."
+msgstr "-o має закінчуватися на {ending}, а {name} так не закінчується."
+
+msgid "-o must end in {ending} or {other}, and {name} does not."
+msgstr "-o має закінчуватися на {ending} або {other}, а {name} так не закінчується."
+
+msgid "-o is {output}, which is also a file this command reads. demoreel never writes over its own input."
+msgstr "-o — це {output}, а цей файл команда також читає. demoreel ніколи не перезаписує власні вхідні файли."
+
+msgid "this ffmpeg cannot encode H.264 with libx264, which every video uses."
+msgstr "цей ffmpeg не вміє кодувати H.264 за допомогою libx264, який потрібен для кожного відео."
+
+msgid "{where}: volume changes a clip's own sound, and {path} has none."
+msgstr "{where}: volume змінює власний звук кліпу, а в {path} його немає."
+
+msgid "{where}: volume is between {low} and {high} dB, not {value}."
+msgstr "{where}: volume — від {low} до {high} dB, а не {value}."
+
+msgid "{where}: a crossfade fades from the scene before, and this is the first scene."
+msgstr "{where}: плавний перехід іде від попередньої сцени, а це перша сцена."
+
+msgid "{where}: a scene takes a crossfade or a fade-in, not both."
+msgstr "{where}: сцена може мати плавний перехід або появу з чорного, але не обидва."
+
+msgid "{where}: a crossfade of {seconds} seconds does not fit: the two scenes overlap for that long, and one of them is shorter."
+msgstr "{where}: плавний перехід тривалістю {seconds} с не вміщується: дві сцени перекриваються стільки часу, а одна з них коротша."
+
+msgid "scene {number}: {kind} {name}, {start} to {end}"
+msgstr "сцена {number}: {kind} {name}, з {start} до {end}"
+
+msgid "  sound {name} at {start}"
+msgstr "  sound {name} о {start}"
+
+msgid "making {output}, {seconds} seconds at {size}"
+msgstr "створення {output}, {seconds} с, розмір {size}"
+
+msgid "ffmpeg used more than {size} GB of memory making the film, half this machine's, so it was stopped."
+msgstr "ffmpeg використав понад {size} ГБ пам'яті під час створення фільму, половину пам'яті цього комп'ютера, тому його зупинено."
+
+msgid "ffmpeg could not make the film."
+msgstr "ffmpeg не зміг створити фільм."
+
+msgid "the film's sound reaches full scale, so it may be distorted. Turn the music, a clip or a sound down to keep it clean."
+msgstr "звук фільму сягає повної шкали, тому він може спотворюватися. Зробіть музику, кліп або звук тихішими, щоб звук лишався чистим."
+
+msgid "ffmpeg did not finish making the film in the time allowed for its length, so it was stopped."
+msgstr "ffmpeg не встиг створити фільм за час, відведений на його тривалість, тому його зупинено."
+
+msgid "could not read the script {path}: {reason}."
+msgstr "не вдалося прочитати сценарій {path}: {reason}."
+
+msgid "{option} sets the music, and needs --music FILE as well."
+msgstr "{option} налаштовує музику, і для нього також потрібен --music FILE."
+
+msgid "{option} takes a number of seconds, not {value}."
+msgstr "{option} приймає кількість секунд, а не {value}."
+
+msgid "trim needs something to do: --from, --to, a fade, --music or --no-sound."
+msgstr "trim потребує завдання: --from, --to, затемнення, --music або --no-sound."
+
+msgid "join takes two or more videos; one on its own is already whole."
+msgstr "join приймає два або більше відео; одне відео й так ціле."
+
+msgid "--from and --to must be inside {path}, which is {seconds} seconds long, with --from before --to."
+msgstr "--from і --to мають бути в межах {path}, який триває {seconds} с, причому --from — раніше за --to."
+
+msgid "reading {path} took too long for its length, so it was stopped."
+msgstr "читання {path} тривало занадто довго як на його тривалість, тому його зупинено."
+
+msgid "could not read the frames of {path}."
+msgstr "не вдалося прочитати кадри з {path}."
+
+msgid "-t {time} is not inside {path}, which is {seconds} seconds long."
+msgstr "-t {time} не в межах {path}, який триває {seconds} с."
+
+msgid "could not take the frame at {time} from {path}."
+msgstr "не вдалося взяти кадр на позиції {time} з {path}."
+
+msgid "taking the frame took over {seconds}s."
+msgstr "отримання кадру тривало понад {seconds} с."
+
+msgid "needs ffmpeg first"
+msgstr "спочатку потрібен ffmpeg"
+
+msgid "this ffmpeg has no libx264, which every video uses."
+msgstr "у цьому ffmpeg немає libx264, який потрібен для кожного відео."
+
+msgid "ffmpeg drew nothing for a line of text: no font was found."
+msgstr "ffmpeg нічого не намалював для рядка тексту: не знайдено шрифту."
+
+#. argparse formats this text with %
+msgid "can this machine record? If not, it says what to install"
+msgstr "чи може цей комп'ютер записувати? Якщо ні, буде сказано, що встановити"
+
+#. argparse formats this text with %
+msgid "record Kate for 20 seconds"
+msgstr "записати Kate протягом 20 секунд"
+
+#. argparse formats this text with %
+msgid "one picture instead of a video"
+msgstr "один знімок замість відео"
+
+#. argparse formats this text with %
+msgid "cut the end off a recording, where `demoreel motion demo.mp4` says to"
+msgstr "обрізати кінець запису там, де вказує `demoreel motion demo.mp4`"
+
+#. argparse formats this text with %
+msgid "make a film from a script of scenes: clips, cards, text and fades"
+msgstr "створити фільм зі сценарію сцен: кліпи, картки, текст і переходи"
+
+#. argparse formats this text with %
+msgid "record until you say stop, then stop it from any terminal"
+msgstr "записувати, доки ви не скажете зупинитися, а потім зупинити з будь-якого термінала"
+
+#. argparse formats this text with %
+msgid "show the app being used: these steps run while it records"
+msgstr "показати роботу з програмою: ці кроки виконуються під час запису"
+
+#. argparse formats this text with %
+msgid "an app that needs the graphics card (OpenGL, Vulkan)"
+msgstr "програма, якій потрібна відеокарта (OpenGL, Vulkan)"
+
+#. argparse formats this text with %
+msgid "examples:"
+msgstr "приклади:"
+
+#. argparse formats this text with %
+msgid ""
+"Record a GUI app on a private virtual display, so nothing of your real desktop\n"
+"is in frame."
+msgstr ""
+"Записує графічну програму на приватному віртуальному екрані, тож нічого з вашої\n"
+"справжньої стільниці не потрапляє в кадр."
+
+#. argparse formats this text with %
+msgid "more examples:"
+msgstr "інші приклади:"
+
+#. argparse formats this text with %
+msgid "record an app and write a video file"
+msgstr "записати програму й створити відеофайл"
+
+#. argparse formats this text with %
+msgid "video file to write (default: ./<app>-<timestamp>.mp4)"
+msgstr "відеофайл для запису (типово: ./<app>-<timestamp>.mp4)"
+
+#. argparse formats this text with %
+msgid "seconds to record, counted from when the -a steps finish; 0 means until `demoreel stop` (default: 30)"
+msgstr "скільки секунд записувати, рахуючи від завершення кроків -a; 0 означає до `demoreel stop` (типово: 30)"
+
+#. argparse formats this text with %
+msgid "virtual display size, even numbers (default: 1600x1000)"
+msgstr "розмір віртуального екрана, парні числа (типово: 1600x1000)"
+
+#. argparse formats this text with %
+msgid "frames per second (default: 30)"
+msgstr "кадрів за секунду (типово: 30)"
+
+#. argparse formats this text with %
+msgid "name for this run, so `demoreel stop` can find it (default: default)"
+msgstr "назва цього запуску, щоб `demoreel stop` міг його знайти (типово: default)"
+
+#. argparse formats this text with %
+msgid "scripted step, repeatable and run in order: {steps}"
+msgstr "крок сценарію; можна повторювати, виконуються по черзі: {steps}"
+
+#. argparse formats this text with %
+msgid "read the scripted steps from FILE, one per line, or from standard input for -; keeps typed text out of the process list. Not with -a"
+msgstr "прочитати кроки сценарію з FILE, по одному на рядок, або зі стандартного введення для -; так набраний текст не потрапляє до списку процесів. Не разом із -a"
+
+#. argparse formats this text with %
+msgid "keep the app's own output in PATH; otherwise it goes to this terminal's stderr. Useful when the app prints whether it drew the real thing, which no recording check here can tell"
+msgstr "зберігати власний вивід програми в PATH; інакше він іде в stderr цього термінала. Корисно, коли програма повідомляє, чи намалювала вона справжнє зображення, — жодна перевірка запису тут цього не визначить"
+
+#. argparse formats this text with %
+msgid "wait up to SECONDS for the app to draw its first frame before recording starts, instead of filming its startup black screen (default: 0, don't wait)"
+msgstr "чекати до SECONDS, доки програма намалює перший кадр, перш ніж почати запис, замість знімати її чорний екран запуску (типово: 0, не чекати)"
+
+#. argparse formats this text with %
+msgid "for an app that needs the graphics card (OpenGL, Vulkan): record it on a headless compositor instead of Xvfb, which has no GPU. Needs cage, Xwayland, wlr-randr and wf-recorder; not with --cursor"
+msgstr "для програми, якій потрібна відеокарта (OpenGL, Vulkan): записувати її на композиторі без монітора замість Xvfb, у якому немає GPU. Потрібні cage, Xwayland, wlr-randr і wf-recorder; не разом із --cursor"
+
+#. argparse formats this text with %
+msgid "show the mouse pointer; off by default, since with no actions it just sits in the corner"
+msgstr "показувати вказівник миші; типово вимкнено, бо без дій він просто стоїть у куті"
+
+#. argparse formats this text with %
+msgid "put the app's own sound in the video. Off by default; either way the app's sound never plays on your speakers. Needs pactl"
+msgstr "записувати власний звук програми у відео. Типово вимкнено; у будь-якому разі звук програми ніколи не грає через ваші динаміки. Потрібен pactl"
+
+#. argparse formats this text with %
+msgid "how long to wait for the app's window (default: 20)"
+msgstr "скільки чекати на вікно програми (типово: 20)"
+
+#. argparse formats this text with %
+msgid "-- followed by the command that starts the app"
+msgstr "-- і після нього команда, яка запускає програму"
+
+#. argparse formats this text with %
+msgid "take one picture of an app and write a PNG"
+msgstr "зробити один знімок програми й записати PNG"
+
+#. argparse formats this text with %
+msgid "picture file to write (default: ./<app>-<timestamp>.png)"
+msgstr "файл знімка для запису (типово: ./<app>-<timestamp>.png)"
+
+#. argparse formats this text with %
+msgid "virtual display size (default: 1600x1000)"
+msgstr "розмір віртуального екрана (типово: 1600x1000)"
+
+#. argparse formats this text with %
+msgid "scripted step run before the picture, repeatable: {steps}"
+msgstr "крок сценарію перед знімком; можна повторювати: {steps}"
+
+#. argparse formats this text with %
+msgid "read the scripted steps from FILE, one per line, or from standard input for -. Not with -a"
+msgstr "прочитати кроки сценарію з FILE, по одному на рядок, або зі стандартного введення для -. Не разом із -a"
+
+#. argparse formats this text with %
+msgid "keep the app's own output in PATH; otherwise it goes to this terminal's stderr"
+msgstr "зберігати власний вивід програми в PATH; інакше він іде в stderr цього термінала"
+
+#. argparse formats this text with %
+msgid "wait up to SECONDS for the app to draw before the steps and the picture (default: 10)"
+msgstr "чекати до SECONDS, доки програма щось намалює, перед кроками і знімком (типово: 10)"
+
+#. argparse formats this text with %
+msgid "for an app that needs the graphics card: use a headless compositor instead of Xvfb. Needs cage, Xwayland and wlr-randr"
+msgstr "для програми, якій потрібна відеокарта: використати композитор без монітора замість Xvfb. Потрібні cage, Xwayland і wlr-randr"
+
+#. argparse formats this text with %
+msgid "show the mouse pointer in the picture"
+msgstr "показати вказівник миші на знімку"
+
+#. argparse formats this text with %
+msgid "test whether this machine can record, without recording"
+msgstr "перевірити, чи може цей комп'ютер записувати, нічого не записуючи"
+
+#. argparse formats this text with %
+msgid "Report what each backend needs and whether it is installed, start a private display to prove it works, and name the install command for anything missing. Exits non-zero if the default backend cannot record."
+msgstr "Повідомляє, що потрібно кожному способу запису і чи це встановлено, запускає приватний екран, щоб довести, що все працює, і називає команду встановлення для всього, чого бракує. Завершується з ненульовим кодом, якщо типовий спосіб не може записувати."
+
+#. argparse formats this text with %
+msgid "end a running recording early"
+msgstr "достроково завершити поточний запис"
+
+#. argparse formats this text with %
+msgid "which run to stop (default: the only one running)"
+msgstr "який запуск зупинити (типово: єдиний, що виконується)"
+
+#. argparse formats this text with %
+msgid "video file to write, ending in .mp4 (default: ./<input>-<timestamp>.mp4)"
+msgstr "відеофайл для запису, із закінченням .mp4 (типово: ./<input>-<timestamp>.mp4)"
+
+#. argparse formats this text with %
+msgid "start black; the picture arrives over SECONDS"
+msgstr "почати з чорного; зображення з'являється протягом SECONDS"
+
+#. argparse formats this text with %
+msgid "go to black over the last SECONDS"
+msgstr "перейти до чорного протягом останніх SECONDS"
+
+#. argparse formats this text with %
+msgid "lay this sound file under the film, repeated to fill it"
+msgstr "підкласти цей звуковий файл під фільм, повторюючи його на всю довжину"
+
+#. argparse formats this text with %
+msgid "the level the music averages, in dB (default: {level})"
+msgstr "середній рівень музики, у dB (типово: {level})"
+
+#. argparse formats this text with %
+msgid "the music arrives over SECONDS (default: {seconds})"
+msgstr "музика наростає протягом SECONDS (типово: {seconds})"
+
+#. argparse formats this text with %
+msgid "the music goes over the last SECONDS (default: {seconds})"
+msgstr "музика стихає протягом останніх SECONDS (типово: {seconds})"
+
+#. argparse formats this text with %
+msgid "leave out the videos' own sound"
+msgstr "не включати власний звук відео"
+
+#. argparse formats this text with %
+msgid "make a film from a script of scenes"
+msgstr "створити фільм зі сценарію сцен"
+
+#. argparse formats this text with %
+msgid "make a film from a script of scenes."
+msgstr "створити фільм зі сценарію сцен."
+
+#. argparse formats this text with %
+msgid "the script file, or - for standard input"
+msgstr "файл сценарію або - для стандартного введення"
+
+#. argparse formats this text with %
+msgid "the film's picture size, like 1280x800 (default: the first clip's)"
+msgstr "розмір зображення фільму, наприклад 1280x800 (типово: як у першого кліпу)"
+
+#. argparse formats this text with %
+msgid "the film's frames per second (default: the first clip's)"
+msgstr "кадрів за секунду у фільмі (типово: як у першого кліпу)"
+
+#. argparse formats this text with %
+msgid "cut the start and the end off a video"
+msgstr "обрізати початок і кінець відео"
+
+#. argparse formats this text with %
+msgid "cut the start and the end off a video."
+msgstr "обрізати початок і кінець відео."
+
+#. argparse formats this text with %
+msgid "the video to cut"
+msgstr "відео, яке треба обрізати"
+
+#. argparse formats this text with %
+msgid "where the kept part starts (default: the start)"
+msgstr "де починається частина, яку буде збережено (типово: початок)"
+
+#. argparse formats this text with %
+msgid "the last moment kept (default: the end)"
+msgstr "останній момент, який буде збережено (типово: кінець)"
+
+#. argparse formats this text with %
+msgid "fade to black and back around this moment; repeatable"
+msgstr "затемнення до чорного й назад навколо цього моменту; можна повторювати"
+
+#. argparse formats this text with %
+msgid "how long each half of a --fade-at takes (default: {seconds})"
+msgstr "скільки триває кожна половина --fade-at (типово: {seconds})"
+
+#. argparse formats this text with %
+msgid "put text over part of a video"
+msgstr "накласти текст на частину відео"
+
+#. argparse formats this text with %
+msgid "put text over part of a video."
+msgstr "накласти текст на частину відео."
+
+#. argparse formats this text with %
+msgid "the video to put text on"
+msgstr "відео, на яке треба накласти текст"
+
+#. argparse formats this text with %
+msgid "one line of text; repeatable"
+msgstr "один рядок тексту; можна повторювати"
+
+#. argparse formats this text with %
+msgid "for the --text before it: when it appears"
+msgstr "для попереднього --text: коли він з'являється"
+
+#. argparse formats this text with %
+msgid "for the --text before it: when it goes"
+msgstr "для попереднього --text: коли він зникає"
+
+#. argparse formats this text with %
+msgid "for the --text before it: its height, as a percentage of the frame's"
+msgstr "для попереднього --text: його висота у відсотках від висоти кадру"
+
+#. argparse formats this text with %
+msgid "put videos end to end"
+msgstr "з'єднати відео одне за одним"
+
+#. argparse formats this text with %
+msgid "put videos end to end."
+msgstr "з'єднати відео одне за одним."
+
+#. argparse formats this text with %
+msgid "two or more videos, in order"
+msgstr "два або більше відео, по порядку"
+
+#. argparse formats this text with %
+msgid "fade from each video into the next over SECONDS (default: a plain cut)"
+msgstr "плавно переходити від кожного відео до наступного протягом SECONDS (типово: звичайна склейка)"
+
+#. argparse formats this text with %
+msgid "make a clip from a picture, or from text"
+msgstr "створити кліп із зображення або з тексту"
+
+#. argparse formats this text with %
+msgid "make a clip from a picture, or from text."
+msgstr "створити кліп із зображення або з тексту."
+
+#. argparse formats this text with %
+msgid "a picture to show; a .gif or an animated .png plays"
+msgstr "зображення для показу; .gif або анімований .png відтворюється"
+
+#. argparse formats this text with %
+msgid "how many seconds the card lasts (default: {seconds})"
+msgstr "скільки секунд триває картка (типово: {seconds})"
+
+#. argparse formats this text with %
+msgid "one line of text"
+msgstr "один рядок тексту"
+
+#. argparse formats this text with %
+msgid "the text's height, as a percentage of the frame's (default: {size})"
+msgstr "висота тексту у відсотках від висоти кадру (типово: {size})"
+
+#. argparse formats this text with %
+msgid "take the size and frame rate from this video"
+msgstr "узяти розмір і частоту кадрів із цього відео"
+
+#. argparse formats this text with %
+msgid "the picture size, like 1280x800 (default: 1600x1000)"
+msgstr "розмір зображення, наприклад 1280x800 (типово: 1600x1000)"
+
+#. argparse formats this text with %
+msgid "report how smooth a video is and where it stands still"
+msgstr "повідомити, наскільки плавне відео і де воно стоїть на місці"
+
+#. argparse formats this text with %
+msgid "report how smooth a video is and where it stands still."
+msgstr "повідомити, наскільки плавне відео і де воно стоїть на місці."
+
+#. argparse formats this text with %
+msgid "the video to look at"
+msgstr "відео, яке треба переглянути"
+
+#. argparse formats this text with %
+msgid "look from here (default: the start)"
+msgstr "переглядати звідси (типово: з початку)"
+
+#. argparse formats this text with %
+msgid "look up to here (default: the end)"
+msgstr "переглядати досюди (типово: до кінця)"
+
+#. argparse formats this text with %
+msgid "report a stretch with no change longer than this (default: 1)"
+msgstr "повідомляти про відрізок без змін, довший за цей (типово: 1)"
+
+#. argparse formats this text with %
+msgid "look only at this rectangle of the picture: its top-left corner at X,Y, W pixels wide and H high"
+msgstr "переглядати лише цей прямокутник зображення: лівий верхній кут у X,Y, ширина W пікселів і висота H"
+
+#. argparse formats this text with %
+msgid "print the report as one JSON object"
+msgstr "вивести звіт як один об'єкт JSON"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a picture"
+msgstr "зберегти один кадр відео як зображення"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a picture."
+msgstr "зберегти один кадр відео як зображення."
+
+#. argparse formats this text with %
+msgid "picture file to write, ending in .png or .jpg (default: ./<input>-<timestamp>{ending})"
+msgstr "файл зображення для запису, із закінченням .png або .jpg (типово: ./<input>-<timestamp>{ending})"
+
+#. argparse formats this text with %
+msgid "the video to take the frame from"
+msgstr "відео, з якого треба взяти кадр"
+
+#. argparse formats this text with %
+msgid "which moment to save"
+msgstr "який момент зберегти"
+
+msgid "--region takes x,y,w,h in whole pixels, with w and h above 0, like 0,0,640,400, not {region}."
+msgstr "--region приймає x,y,w,h у цілих пікселях, де w і h більші за 0, наприклад 0,0,640,400, а не {region}."
+
+msgid "--region {region} does not fit inside the {size} picture."
+msgstr "--region {region} не вміщується в зображення {size}."
+
+msgid "could not cut the --region rectangle out of the picture."
+msgstr "не вдалося вирізати прямокутник --region із зображення."
+
+#. argparse formats this text with %
+msgid "keep only this rectangle of the picture: its top-left corner at X,Y, W pixels wide and H high"
+msgstr "залишити лише цей прямокутник зображення: лівий верхній кут у X,Y, ширина W пікселів і висота H"
+
+msgid "--at {time} is not inside {path}, which is {seconds} seconds long."
+msgstr "--at {time} не в межах {path}, який триває {seconds} с."
+
+msgid "{option} takes a whole number of at least {least}, not {value}."
+msgstr "{option} приймає ціле число не менше {least}, а не {value}."
+
+msgid "a sheet holds at most {most} frames, and these times ask for more. Take a longer --every, or fewer --at times."
+msgstr "контактний аркуш вміщує не більше {most} кадрів, а ці моменти потребують більше. Візьміть довший --every або менше моментів у --at."
+
+msgid "could not put the frames together into one picture."
+msgstr "не вдалося зібрати кадри в одне зображення."
+
+#. argparse formats this text with %
+msgid "save several frames of a video, with their times, as one picture"
+msgstr "зберегти кілька кадрів відео з їхнім часом як одне зображення"
+
+#. argparse formats this text with %
+msgid "save several frames of a video, with their times, as one picture."
+msgstr "зберегти кілька кадрів відео з їхнім часом як одне зображення."
+
+#. argparse formats this text with %
+msgid "the video to take the frames from"
+msgstr "відео, з якого треба взяти кадри"
+
+#. argparse formats this text with %
+msgid "take a frame every SECONDS, from the start (default: {frames} frames, spread evenly over the video)"
+msgstr "брати кадр кожні SECONDS від початку (типово: {frames} кадрів, рівномірно по всьому відео)"
+
+#. argparse formats this text with %
+msgid "take the frames on screen at these moments, like 1,4.5,9"
+msgstr "взяти кадри, що на екрані в ці моменти, наприклад 1,4.5,9"
+
+#. argparse formats this text with %
+msgid "show only this rectangle of each frame: its top-left corner at X,Y, W pixels wide and H high"
+msgstr "показувати лише цей прямокутник кожного кадру: лівий верхній кут у X,Y, ширина W пікселів і висота H"
+
+#. argparse formats this text with %
+msgid "each frame's width (default: {width}, or less if the frame is narrower)"
+msgstr "ширина кожного кадру (типово: {width} або менше, якщо кадр вужчий)"
+
+#. argparse formats this text with %
+msgid "how many frames side by side (default: {columns})"
+msgstr "скільки кадрів поруч (типово: {columns})"
+
+msgid ""
+"It rendered somewhere else. For a Flatpak, try the three flags in README.md,\n"
+"    § Recording a Flatpak app."
+msgstr ""
+"Вона малювала деінде. Для програми Flatpak спробуйте три прапорці з README.md,\n"
+"    § Recording a Flatpak app."
+
+#. argparse formats this text with %
+msgid "a Flatpak app"
+msgstr "програма Flatpak"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a YouTube thumbnail"
+msgstr "зберегти один кадр відео як мініатюру для YouTube"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a YouTube thumbnail: 1280x720, cut to 16:9, with a title if you give one."
+msgstr "зберегти один кадр відео як мініатюру для YouTube: 1280x720, обрізану до 16:9, із заголовком, якщо його задано."
+
+#. argparse formats this text with %
+msgid "a title of one line, drawn large near the bottom"
+msgstr "заголовок в один рядок, великий, біля нижнього краю"
+
+msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. The same frame as a .jpg is smaller."
+msgstr "мініатюра мала б {size} МБ, а YouTube приймає не більше 2 МБ. Той самий кадр у .jpg менший."
+
+msgid "the title {words} is {wide} pixels wide, and the thumbnail has room for {room}. Shorten it."
+msgstr "заголовок {words} має ширину {wide} пікселів, а на мініатюрі є місце для {room}. Скоротіть його."
+
+#. argparse formats this text with %
+msgid "The words a script can use are in README.md and in man demoreel, under EDIT SCRIPT."
+msgstr "Слова, які може використовувати сценарій, є в README.md і в man demoreel, у розділі EDIT SCRIPT."
+
+#. translators: {verb} is the step's first word, such as click or key.
+msgid ""
+"a {verb} step failed.\n"
+"  xdotool said: {text}"
+msgstr ""
+"крок {verb} не вдався.\n"
+"  xdotool повідомив: {text}"
+
+msgid "could not write to {path}: {reason}."
+msgstr "не вдалося записати до {path}: {reason}."
+
+msgid ""
+"the output {path} goes through the symbolic link {link}, which another user made,\n"
+"  so demoreel will not write through it: it could point at a file of yours.\n"
+"  Choose another path."
+msgstr ""
+"вихідний файл {path} проходить через символічне посилання {link}, створене іншим користувачем,\n"
+"  тому demoreel не писатиме через нього: воно може вказувати на ваш файл.\n"
+"  Виберіть інший шлях."
+
+msgid ""
+"the app log {path} goes through the symbolic link {link}, which another user made,\n"
+"  so demoreel will not write through it: it could point at a file of yours.\n"
+"  Choose another path."
+msgstr ""
+"журнал програми {path} проходить через символічне посилання {link}, створене іншим користувачем,\n"
+"  тому demoreel не писатиме через нього: воно може вказувати на ваш файл.\n"
+"  Виберіть інший шлях."
+
+msgid ""
+"the output {path} is a file another user owns, so demoreel will not write to it:\n"
+"  that user could read what is written there.\n"
+"  Choose another path."
+msgstr ""
+"вихідний файл {path} — файл, що належить іншому користувачеві, тому demoreel не писатиме до нього:\n"
+"  цей користувач зможе прочитати записане.\n"
+"  Виберіть інший шлях."
+
+msgid ""
+"the app log {path} is a file another user owns, so demoreel will not write to it:\n"
+"  that user could read what is written there.\n"
+"  Choose another path."
+msgstr ""
+"журнал програми {path} — файл, що належить іншому користувачеві, тому demoreel не писатиме до нього:\n"
+"  цей користувач зможе прочитати записане.\n"
+"  Виберіть інший шлях."
+
+msgid ""
+"-o {path} is not an ordinary file, so demoreel cannot put its file there.\n"
+"  Choose another path."
+msgstr ""
+"-o {path} — не звичайний файл, тому demoreel не може помістити туди свій файл.\n"
+"  Виберіть інший шлях."
+
+msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
+msgstr "--name приймає до {most} простих літер, цифр, крапок, підкреслень і дефісів, починаючи з літери, цифри або підкреслення, а не {name}."
+
+msgid "{taken} was taken by the time the file was ready, so the file is {output}."
+msgstr "{taken} вже було зайнято, коли файл був готовий, тому файл називається {output}."
+
+msgid "{output} was left as it was, and this run's video is in {part}."
+msgstr "{output} залишено як було, а відео цього запуску міститься в {part}."
+
+msgid "reading {path} used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr "читання {path} зайняло понад {size} ГБ пам'яті, половину пам'яті цього комп'ютера, тому його зупинено."
+
+msgid "{where}: {path} is a list that points at other files, such as a playlist, and demoreel does not follow one."
+msgstr "{where}: {path} — це список, що вказує на інші файли, наприклад плейлист, а demoreel за такими списками не переходить."
+
+msgid "ffmpeg did not say which formats it reads, so nothing was read."
+msgstr "ffmpeg не повідомив, які формати він читає, тому нічого не прочитано."
+
+msgid "{where}: this makes the film {seconds} seconds long, and a film may last at most {most} seconds, which is {hours} hours."
+msgstr "{where}: через це фільм триває {seconds} с, а фільм може тривати щонайбільше {most} с, тобто {hours} год."
+
+msgid "a film's frame rate is at most {most} a second, and this one would be {rate}."
+msgstr "частота кадрів фільму — щонайбільше {most} на секунду, а тут було б {rate}."
+
+msgid "the disk holding {path} is nearly full, so the film was stopped before it filled it."
+msgstr "диск із {path} майже заповнений, тому фільм зупинено ще до того, як диск заповнився."
+
+msgid "{where}: {path} is {size}, too narrow or too flat to show in a window of this size. Give it a larger window."
+msgstr "{where}: {path} має розмір {size}, надто вузький або плаский для вікна такого розміру. Дайте йому більше вікно."
+
+msgid "scene {number}: a card with no picture, {start} to {end}"
+msgstr "сцена {number}: картка без зображення, від {start} до {end}"
+
+msgid ""
+"demoreel keeps its files in {path}, and ffmpeg's filters cannot carry a character in that path.\n"
+"  Point XDG_RUNTIME_DIR at a plainer one."
+msgstr ""
+"demoreel зберігає свої файли в {path}, а фільтри ffmpeg не можуть прийняти один із символів цього шляху.\n"
+"  Вкажіть у XDG_RUNTIME_DIR простіший шлях."
+
+#. translators: slice, slide and split are edit-script words and stay in English.
+msgid "{where}: a slice or a slide line belongs to the split above it, and the line above is not part of a split."
+msgstr "{where}: рядок slice або slide належить до split над ним, а рядок вище не входить до split."
+
+#. translators: slice is an edit-script word and stays in English.
+msgid "{where}: slice needs a video file after it."
+msgstr "{where}: після slice потрібен відеофайл."
+
+#. translators: slice is an edit-script word and stays in English.
+msgid "{where}: a split shows {low} to {most} videos, each on a slice line, and this one has {count}."
+msgstr "{where}: split показує від {low} до {most} відео, кожне в рядку slice, а тут їх кількість: {count}."
+
+#. translators: show is an edit-script word and stays in English.
+msgid "{where}: show is how many slices fill the frame, a whole number from 1 to {most}, not {value}."
+msgstr "{where}: show — це скільки slice заповнюють кадр, ціле число від 1 до {most}, а не {value}."
+
+#. translators: centre is an edit-script word and stays in English.
+msgid "{where}: a slice's centre is a percentage of the picture across, from 0 to 100, not {value}."
+msgstr "{where}: centre у slice — це відсоток ширини зображення, від 0 до 100, а не {value}."
+
+msgid "{where}: {path} is {size}, and {first} above it is {other}. The slices of a split are all one size."
+msgstr "{where}: розмір {path} — {size}, а розмір {first} вище — {other}. Усі slice у split одного розміру."
+
+msgid "{where}: {path} plays at {rate} frames a second, and {first} above it at {other}. The slices of a split all play at one rate."
+msgstr "{where}: частота кадрів {path} — {rate} за секунду, а {first} вище — {other}. Усі slice у split мають одну частоту."
+
+msgid "{where}: {path} and {first} hold different numbers of frames ({count} and {other}). The slices of a split all hold the same."
+msgstr "{where}: у {path} і {first} різна кількість кадрів ({count} і {other}). В усіх slice одного split вона однакова."
+
+msgid "{where}: {path} and {first} last different times ({seconds} and {other} seconds). The slices of a split all last the same."
+msgstr "{where}: {path} і {first} різної тривалості (у секундах: {seconds} і {other}). Усі slice у split однакової тривалості."
+
+#. translators: slide is an edit-script word and stays in English.
+msgid "{where}: slide takes the number of a slice that leaves a full set on screen: from 1 to {most}, not {value}."
+msgstr "{where}: slide приймає номер slice, за якого на екрані лишається повний набір: від 1 до {most}, а не {value}."
+
+msgid "{where}: slide {number} moves to the slice already first."
+msgstr "{where}: slide {number} веде до slice, який уже перший."
+
+#. translators: slide and at are edit-script words and stay in English.
+msgid "{where}: slide needs `at`, the moment it starts: slide 2 at 7"
+msgstr "{where}: slide потрібен `at`, момент початку: slide 2 at 7"
+
+msgid "{where}: slides are written in time order and may not overlap, and this one starts at {start}, before the one above ends at {end}."
+msgstr "{where}: рядки slide пишуться за порядком часу й не можуть перекриватися, а цей починається в {start}, раніше, ніж верхній закінчується в {end}."
+
+msgid "{where}: the slide runs from {start} to {end}, which is not inside its scene ({scene_start} to {scene_end})."
+msgstr "{where}: slide триває від {start} до {end}, і це не всередині його сцени (від {scene_start} до {scene_end})."
+
+msgid ""
+"{where}: the label {words} is {wide} pixels wide at size {size}, and its slice has room for {room}.\n"
+"  Shorten it, or give it a smaller size: about {fits} would fit."
+msgstr ""
+"{where}: ширина підпису {words} у пікселях — {wide} за розміру {size}, а в його slice є місце для {room}.\n"
+"  Скоротіть його або задайте менший розмір: підійде приблизно {fits}."
+
+msgid "scene {number}: a split of {count} videos, {start} to {end}"
+msgstr "сцена {number}: split, кількість відео: {count}, від {start} до {end}"
+
+msgid "the script has no scenes in it. A scene is a line starting with clip, card or split."
+msgstr "у сценарії немає сцен. Сцена — це рядок, що починається з clip, card або split."
+
+#. translators: ring is an edit-script word and stays in English.
+msgid "{where}: a ring line belongs to the clip above it, and the line above is not part of a clip."
+msgstr "{where}: рядок ring належить до кліпу над ним, а рядок над ним не належить до кліпу."
+
+#. translators: ring and at are edit-script words and stay in English.
+msgid "{where}: ring takes the point clicked, in the pixels of the clip's own file, then its moment: ring 640 400 at 5.4"
+msgstr "{where}: ring приймає точку клацання в пікселях власного файлу кліпу, а потім її момент: ring 640 400 at 5.4"
+
+#. translators: ring and at are edit-script words and stay in English.
+msgid "{where}: ring needs `at`, the moment of the click in the clip's own time: ring 640 400 at 5.4"
+msgstr "{where}: ring потрібен `at` — момент клацання у власному часі кліпу: ring 640 400 at 5.4"
+
+#. translators: {word} is the first word of the line, in quotes.
+msgid "{where}: a line starts with clip, card, split, slice, slide, text, zoom, ring, sound, music or level, not {word}."
+msgstr "{where}: рядок починається з clip, card, split, slice, slide, text, zoom, ring, sound, music або level, а не з {word}."
+
+#. translators: ring is an edit-script word and stays in English.
+msgid "{where}: the ring's point {x} {y} is outside {path}, which is {size}."
+msgstr "{where}: точка {x} {y} для ring лежить поза межами {path}, розмір якого {size}."
+
+msgid "{where}: the ring at {at} is not inside its clip ({start} to {end})."
+msgstr "{where}: ring у момент {at} не потрапляє у свій кліп (від {start} до {end})."
+
+#. translators: hold is an edit-script word and stays in English.
+msgid "{where}: the ring at {at} lasts {seconds} seconds, past the clip's own frames, which end at {end}; the hold would freeze it. Move it earlier."
+msgstr "{where}: ring у момент {at} триває {seconds} с, довше за власні кадри кліпу, що закінчуються в {end}; hold заморозив би його. Поставте його раніше."
+
+#. translators: x and y are edit-script words and stay in English.
+msgid "{where}: a text's x and y are given together, and this one has only {word}."
+msgstr "{where}: x та y тексту задаються разом, а в цього є лише {word}."
+
+#. translators: {word} is x or y, an edit-script word that stays in English.
+msgid "{where}: a text's {word} is a percentage of the frame, from 0 to 100, not {value}."
+msgstr "{where}: {word} у тексту — частка кадру у відсотках, від 0 до 100, а не {value}."
+
+#. translators: {word} is at or band; x, y, at and band are edit-script words and stay in English.
+msgid "{where}: a text placed with x and y takes no {word}: it sits at its point, and has no band."
+msgstr "{where}: текст, розміщений через x та y, не приймає {word}: він стоїть у своїй точці й не має смуги."
+
+msgid "{where}: the text {words} at x {x} y {y} reaches past the frame's edge. Move it in, or give it a smaller size."
+msgstr "{where}: текст {words} у x {x} y {y} виходить за край кадру. Посуньте його всередину або задайте менший розмір."
+
+#. translators: {names} are the drawn backgrounds' names, which stay in English.
+msgid "{where}: a background is a colour written #RRGGBB, like {example}, two to {most} of them joined by commas for a moving gradient, or one of {names}, not {value}."
+msgstr "{where}: тло — це колір у вигляді #RRGGBB, наприклад {example}, від двох до {most} кольорів через кому для рухомого градієнта або одне з {names}, а не {value}."
+
+#. argparse formats this text with %
+msgid "the background colour, or a drawn background: {names} (default: {colour})"
+msgstr "колір тла або намальоване тло: {names} (типово: {colour})"
+
+#. translators: {word} is x, y or size, an edit-script word that stays in English; {value} is what was written after it, in quotes.
+msgid "{where}: {word} takes a number, not {value}."
+msgstr "{where}: {word} приймає число, а не {value}."
+
+msgid "record and shot: ready"
+msgstr "record і shot: готово"
+
+msgid "record and shot: NOT READY"
+msgstr "record і shot: НЕ ГОТОВО"
+
+msgid "edit, trim, caption, join, card, motion, poster, thumbnail and sheet: ready"
+msgstr "edit, trim, caption, join, card, motion, poster, thumbnail і sheet: готово"
+
+msgid "edit, trim, caption, join, card, motion, poster, thumbnail and sheet: NOT READY"
+msgstr "edit, trim, caption, join, card, motion, poster, thumbnail і sheet: НЕ ГОТОВО"
+
+msgid "text on a card or a caption: ready"
+msgstr "текст на картці або підпис: готово"
+
+msgid "text on a card or a caption: NOT READY"
+msgstr "текст на картці або підпис: НЕ ГОТОВО"
+
+msgid "frames made: {made}; frames planned: {planned}."
+msgstr "створено кадрів: {made}; заплановано кадрів: {planned}."
+
+#. argparse formats this text with %
+msgid "This translation has been checked by machine, but not yet by a native speaker."
+msgstr "Цей переклад перевірено машиною, але його ще не перевірив носій мови."
+
+#. argparse formats this text with %
+msgid "for a program driving the run: write its progress on stdout, one JSON object per line, the last holding the video's path or the error"
+msgstr "для програми, що керує запуском: виводити перебіг запису в стандартний вивід, по одному об'єкту JSON на рядок; останній містить шлях до відео або помилку"
+
+msgid "This holds a character that is not UTF-8, so the window cannot pass it on."
+msgstr "Тут є символ не в UTF-8, тому вікно не може його передати."
+
+msgid "Recording started."
+msgstr "Запис почався."
+
+msgid "The video is ready."
+msgstr "Відео готове."
+
+msgid "The recording failed."
+msgstr "Запис не вдався."
+
+msgid "App command:"
+msgstr "Команда програми:"
+
+msgid "Search the installed applications:"
+msgstr "Пошук серед встановлених програм:"
+
+msgid "Reading the installed applications…"
+msgstr "Читання встановлених програм…"
+
+msgid "Installed applications:"
+msgstr "Встановлені програми:"
+
+msgid "Choose a program file…"
+msgstr "Вибрати файл програми…"
+
+msgid "Size:"
+msgstr "Розмір:"
+
+msgid "Record until stopped"
+msgstr "Записувати до зупинки"
+
+msgid "Length in seconds:"
+msgstr "Тривалість у секундах:"
+
+msgid "The app needs the graphics card"
+msgstr "Програмі потрібна відеокарта"
+
+msgid "Show the pointer"
+msgstr "Показувати вказівник"
+
+msgid "Record the app's sound"
+msgstr "Записувати звук програми"
+
+msgid "Save in folder:"
+msgstr "Зберегти в теку:"
+
+msgid "Choose a folder…"
+msgstr "Вибрати теку…"
+
+msgid "The same from the command line:"
+msgstr "Те саме з командного рядка:"
+
+msgid "Copy the command"
+msgstr "Копіювати команду"
+
+msgid "Record"
+msgstr "Записати"
+
+msgid "Stop"
+msgstr "Зупинити"
+
+msgid "What went wrong"
+msgstr "Що пішло не так"
+
+msgid "The video:"
+msgstr "Відео:"
+
+msgid "Open the video"
+msgstr "Відкрити відео"
+
+msgid "Open its folder"
+msgstr "Відкрити його теку"
+
+msgid "The app command cannot be split into words: check its quotes and backslashes."
+msgstr "Команду програми не вдається розбити на слова: перевірте лапки та зворотні скісні риски."
+
+msgid "This is not a folder."
+msgstr "Це не тека."
+
+msgid "Choose a program file"
+msgstr "Вибрати файл програми"
+
+msgid "Choose a folder"
+msgstr "Вибрати теку"
+
+msgid "Starting…"
+msgstr "Запуск…"
+
+msgid "Stopping…"
+msgstr "Зупинка…"
+
+#. translators: {time} is the time recorded so far, minutes:seconds, such as 1:05.
+msgid "recording for {time}"
+msgstr "запис триває {time}"
+
+msgid "Finishing the video…"
+msgstr "Завершення відео…"
+
+msgid "The recording ended without saying how, with exit status {status}. What it printed:"
+msgstr "Запис закінчився, не сказавши як, з кодом виходу {status}. Що він вивів:"
+
+msgid "Finishing the video before the window closes…"
+msgstr "Завершення відео перед закриттям вікна…"
+
+msgid "the window needs PySide6 6.8 or later, for its screen-reader announcements; this one is {version}."
+msgstr "вікну потрібен PySide6 версії 6.8 або новішої, для оголошень програмам зчитування з екрана; у цього версія {version}."
+
+#. argparse formats this text with %
+msgid "open a window to pick an app and record it; needs PySide6"
+msgstr "відкрити вікно, щоб вибрати програму й записати її; потрібен PySide6"
+
+msgid "Scripted steps:"
+msgstr "Кроки сценарію:"
+
+msgid "The selected step:"
+msgstr "Вибраний крок:"
+
+msgid "Remove the step"
+msgstr "Вилучити крок"
+
+msgid "Move the step up"
+msgstr "Перемістити крок угору"
+
+msgid "Move the step down"
+msgstr "Перемістити крок униз"
+
+msgid "The step {step} holds a line break, and each step must be one line."
+msgstr "Крок {step} містить розрив рядка, а кожен крок має займати один рядок."
+
+msgid "the window needs PySide6, the Qt toolkit for Python, which this Python cannot import."
+msgstr "вікну потрібен PySide6, набір інструментів Qt для Python, який цей Python не може імпортувати."
+
+msgid "Install your distribution's PySide6 package for Python 3."
+msgstr "Встановіть пакунок PySide6 вашого дистрибутива для Python 3."
+
+msgid "drawing a line of text to measure it used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr "малювання рядка тексту для його вимірювання зайняло понад {size} ГБ пам'яті, половину пам'яті цього комп'ютера, тому його зупинено."
+
+msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
+msgstr "сценарій {path} більший за {size} МБ, а списку сцен стільки не потрібно, тому його не прочитано."
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"вихідний шлях {path} містить керівний символ або символ напрямку тексту, який demoreel не може безпечно передати.\n"
+"  Виберіть інший шлях."
+
+#. argparse formats this text with %
+msgid "let the app use your desktop's D-Bus. Off by default: the app gets a session bus of its own and no system bus, so it cannot list your drives or reach your desktop's services"
+msgstr "дозволити застосунку використовувати D-Bus вашої стільниці. Типово вимкнено: застосунок отримує власну сеансову шину й не отримує системної, тож не може перелічити ваші диски чи звернутися до служб стільниці"
+
+msgid "dbus-daemon did not start, so the app would have no private D-Bus."
+msgstr "dbus-daemon не запустився, тож застосунок не мав би власної шини D-Bus."
+
+msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
+msgstr "Щоб застосунок натомість використовував D-Bus вашої стільниці, запустіть знову з {option}."
+
+msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
+msgstr "відео на місці, але не вдалося зберегти в {path}, як завершився запуск: {reason}."
+
+msgid "--size takes a width and a height above zero, not {size}."
+msgstr "--size приймає ширину й висоту, більші за нуль, а не {size}."
+
+msgid "could not tell whether this ffmpeg has libx264: asking it failed."
+msgstr "не вдалося визначити, чи має цей ffmpeg libx264: запит не вдався."
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
+msgstr "не вдалося визначити, чи вміє цей ffmpeg читати зі звукового сервера: запит не вдався."
+
+msgid "The recording crashed or was killed before it finished. What it printed:"
+msgstr "Запис аварійно завершився або був примусово зупинений, не дійшовши до кінця. Що він вивів:"
+
+#. translators: {reason} is the system's own, such as "No such file or directory".
+msgid "The recording could not be stopped: {reason}"
+msgstr "Не вдалося зупинити запис: {reason}"
+
+#. translators: font is an edit-script word and stays in English.
+msgid "{where}: font takes a font's name or the path to its file, and this one is empty."
+msgstr "{where}: font приймає назву шрифту або шлях до його файлу, а тут значення порожнє."
+
+msgid "{where}: fc-match gives {path} as the font's file, and there is no file there."
+msgstr "{where}: fc-match називає {path} файлом шрифту, але такого файлу немає."
+
+msgid ""
+"{where}: {path} is shorter than the film, so it repeats, and repeating holds all of it in memory. This machine can hold {most} s of music that repeats, and this is {seconds} s.\n"
+"  Use shorter music, or music at least as long as the film."
+msgstr ""
+"{where}: {path} коротший за фільм, тому повторюється, а для повтору весь його звук тримається в пам'яті. Цей комп'ютер може тримати {most} с музики, що повторюється, а тут {seconds} с.\n"
+"  Візьміть коротшу музику або музику, не коротшу за фільм."
+
+msgid "this film's sound needs too many files open at once: the clips that keep their sound, the sound lines and the music. It needs {count}, and one ffmpeg may open at most {most}."
+msgstr "звуку цього фільму потрібно забагато одночасно відкритих файлів: кліпи, що зберігають свій звук, рядки звуку й музика. Потрібно: {count}, а один ffmpeg може відкрити щонайбільше: {most}."
+
+msgid "putting the frames together took over {seconds}s, so it was stopped."
+msgstr "збирання кадрів тривало понад {seconds} с, тому його зупинено."
+
+msgid "Add a step"
+msgstr "Додати крок"
+
+msgid "To record, pick an application or type its command."
+msgstr "Щоб записати відео, виберіть програму або введіть її команду."
+
+msgid "No application matches."
+msgstr "Немає відповідних програм."
+
+msgid "Send an idea or a problem…"
+msgstr "Надіслати ідею або повідомити про проблему…"
+
+msgid "Report this problem…"
+msgstr "Повідомити про цю проблему…"
+
+msgid "Send an idea or a problem"
+msgstr "Надіслати ідею або повідомити про проблему"
+
+msgid "Your idea, or what went wrong:"
+msgstr "Ідея або опис того, що пішло не так:"
+
+msgid "Sent with it. Delete anything you would rather not share:"
+msgstr "Надсилається разом із цим. Видаліть усе, чим не хочете ділитися:"
+
+msgid "Continue on GitHub"
+msgstr "Продовжити на GitHub"
+
+msgid "If no web browser opened, copy your words and open {address} yourself."
+msgstr "Якщо браузер не відкрився, скопіюйте текст і відкрийте {address} самостійно."
+
+msgid "Continue by email"
+msgstr "Продовжити поштою"
+
+msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
+msgstr "Поштою: у поштовій програмі відкриється новий лист, який можна перечитати й надіслати. Автор demoreel побачить адресу вашої пошти."
+
+msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "На GitHub: у браузері відкриється нове повідомлення, яке можна перечитати й надіслати. Потрібен обліковий запис GitHub; повідомлення та ім'я користувача бачать усі."
+
+msgid "This is too long to hand over. Shorten it to continue."
+msgstr "Текст задовгий, щоб його передати. Скоротіть його, щоб продовжити."
+
+msgid "If no mail program opened, copy your words and send them to {email} yourself."
+msgstr "Якщо поштова програма не відкрилася, скопіюйте текст і надішліть його самостійно на адресу {email}."
+
+msgid "--app-log and -o both name {path}. Give the app's output a file of its own."
+msgstr "--app-log і -o вказують на той самий файл: {path}. Задайте для виводу програми окремий файл."
+
+msgid "Checking the folder…"
+msgstr "Перевірка теки…"

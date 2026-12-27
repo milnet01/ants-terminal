@@ -1,0 +1,1815 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: demoreel\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: ja\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Demoreel-Review: reviewed 63814f4b5fa93f12\n"
+
+msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
+msgstr "{where}: テキスト {words} は {first} と同時に同じ位置に表示されますが、一方には帯があり、もう一方にはありません。重ねて並べるテキストは、すべて帯ありか、すべて帯なしのどちらかでなければなりません。"
+
+msgid "{where}: the text {words} does not fit: with the texts stacked above it, on screen at the same time, it is taller than the frame. Give them a smaller size, or show them at different times."
+msgstr "{where}: テキスト {words} が収まりません。同時に上に積み重なるテキストと合わせると、フレームより高くなります。サイズを小さくするか、表示する時間をずらしてください。"
+
+msgid "ended by {signal} before it finished, so there is nothing to hand back."
+msgstr "完了する前に {signal} で終了したため、渡せるものはありません。"
+
+#. argparse formats this text with %
+msgid "usage: "
+msgstr "使い方: "
+
+#. argparse formats this text with %
+msgid "options"
+msgstr "オプション"
+
+#. argparse formats this text with %
+msgid "positional arguments"
+msgstr "位置引数"
+
+#. argparse formats this text with %
+msgid "show this help message and exit"
+msgstr "このヘルプを表示して終了します"
+
+#. argparse formats this text with %
+msgid "show program's version number and exit"
+msgstr "プログラムのバージョンを表示して終了します"
+
+#. argparse formats this text with %
+msgid "the following arguments are required: %s"
+msgstr "次の引数が必要です: %s"
+
+#. argparse formats this text with %
+msgid "unrecognized arguments: %s"
+msgstr "認識できない引数です: %s"
+
+#. argparse formats this text with %
+msgid "invalid choice: %(value)r (choose from %(choices)s)"
+msgstr "無効な選択肢です: %(value)r (%(choices)s から選んでください)"
+
+#. argparse formats this text with %
+msgid "%(prog)s: error: %(message)s\n"
+msgstr "%(prog)s: エラー: %(message)s\n"
+
+#. argparse formats this text with %
+msgid "This translation is a draft and has not yet been checked by a native speaker."
+msgstr "この翻訳は下書きで、まだネイティブスピーカーによる確認を受けていません。"
+
+msgid ""
+"could not use {path}: {reason}.\n"
+"  demoreel keeps its run files there. Point XDG_RUNTIME_DIR at a directory you can write to."
+msgstr ""
+"{path} を使えませんでした: {reason}。\n"
+"  demoreel は実行用のファイルをそこに置きます。XDG_RUNTIME_DIR を書き込み可能なディレクトリに設定してください。"
+
+msgid ""
+"{path} is not a directory you own, so demoreel will not use it.\n"
+"  On a shared machine another user can create that name first.\n"
+"  Remove it, or point XDG_RUNTIME_DIR at a directory you own."
+msgstr ""
+"{path} はあなたが所有するディレクトリではないため、demoreel は使用しません。\n"
+"  共有のマシンでは、別のユーザーが先にその名前を作成できてしまいます。\n"
+"  それを削除するか、XDG_RUNTIME_DIR をあなたが所有するディレクトリに設定してください。"
+
+msgid ""
+"a recording named {name} is already running.\n"
+"  Use --name to tell this run apart from it."
+msgstr ""
+"{name} という名前の録画がすでに実行中です。\n"
+"  --name を使って、この実行と区別してください。"
+
+msgid ""
+"a recording named {name} is already running (pid {pid}).\n"
+"  Use --name to tell this run apart from it."
+msgstr ""
+"{name} という名前の録画がすでに実行中です (pid {pid})。\n"
+"  --name を使って、この実行と区別してください。"
+
+msgid "Xvfb did not start, so there is no private display to record."
+msgstr "Xvfb が起動しなかったため、録画する非公開ディスプレイがありません。"
+
+msgid "It said: {text}"
+msgstr "出力内容: {text}"
+
+msgid "`demoreel check` tests this start on its own."
+msgstr "`demoreel check` でこの起動だけを単独でテストできます。"
+
+msgid "could not write the display's auth cookie, so the display cannot be made private."
+msgstr "ディスプレイの認証クッキーを書き込めなかったため、ディスプレイを非公開にできません。"
+
+msgid "xauth said: {text}"
+msgstr "xauth の出力: {text}"
+
+msgid "`demoreel check` tests this on its own."
+msgstr "`demoreel check` でこれを単独でテストできます。"
+
+msgid "the display did not lock: a client without its auth cookie could still connect, or none could."
+msgstr "ディスプレイがロックされませんでした。認証クッキーのないクライアントがまだ接続できたか、どのクライアントも接続できませんでした。"
+
+msgid "the GPU display did not start, so there is nothing to record on."
+msgstr "GPU ディスプレイが起動しなかったため、録画する場所がありません。"
+
+msgid "The end of its log:"
+msgstr "ログの末尾:"
+
+msgid "`demoreel check` says whether --gpu has what it needs."
+msgstr "`demoreel check` で --gpu に必要なものがそろっているかを確認できます。"
+
+msgid "the GPU display did not lock: a client without its auth cookie could still connect, or none could."
+msgstr "GPU ディスプレイがロックされませんでした。認証クッキーのないクライアントがまだ接続できたか、どのクライアントも接続できませんでした。"
+
+msgid "the private display {display} stopped answering: `xdotool {command}` did not return within {seconds}s."
+msgstr "非公開ディスプレイ {display} が応答しなくなりました。`xdotool {command}` が {seconds}秒以内に戻りませんでした。"
+
+msgid ""
+"the app resized its window to {size} at {place}, so it no longer fills the {frame} frame and part of the video is cropped or empty.\n"
+"  Record at the app's own size with -s {size}."
+msgstr ""
+"アプリがウィンドウを {place} の位置で {size} に変更したため、{frame} のフレームを埋めなくなり、動画の一部が切れているか空になっています。\n"
+"  -s {size} でアプリ自身のサイズで録画してください。"
+
+msgid ""
+"the app resized its window {seconds}s into the video, and demoreel put it back to fill the {frame} frame.\n"
+"  The video before then may be cropped or have an empty band."
+msgstr ""
+"アプリが動画の {seconds}秒の時点でウィンドウの大きさを変えたため、demoreel が {frame} のフレームを埋める大きさに戻しました。\n"
+"  それより前の動画は、切れているか空の帯がある場合があります。"
+
+msgid ""
+"the app exited immediately (status 0) without opening a window.\n"
+"  The likely cause is a single-instance app: it finds a copy already\n"
+"  running on your real desktop, hands the request over to it and exits\n"
+"  successfully. If a copy is running, close it and try again.\n"
+"  If not, the command may simply have finished without needing a\n"
+"  window — in which case there is nothing to record."
+msgstr ""
+"アプリはウィンドウを開かずにすぐ終了しました (ステータス 0)。\n"
+"  考えられる原因は、多重起動しないアプリです。実際のデスクトップで\n"
+"  すでに動いているアプリを見つけると、そちらに処理を渡して\n"
+"  正常に終了します。動いているなら、それを閉じてやり直してください。\n"
+"  そうでなければ、コマンドはウィンドウを必要とせずに単に\n"
+"  終わっただけかもしれません。その場合、録画するものはありません。"
+
+msgid ""
+"the app exited with status {status} before opening a window.\n"
+"  Its own output, above or in --app-log, says why. To see it on its own, run: {command}"
+msgstr ""
+"アプリはウィンドウを開く前にステータス {status} で終了しました。\n"
+"  理由は、上に表示されたアプリ自身の出力か --app-log にあります。単独で確認するには次を実行してください: {command}"
+
+msgid "cannot read the step {step}: {reason}."
+msgstr "ステップ {step} を読み取れません: {reason}。"
+
+msgid "unknown action {action}. The steps are: {steps}."
+msgstr "不明な操作 {action} です。使えるステップは次のとおりです: {steps}。"
+
+msgid "cannot read the step {step}: write it like {example}."
+msgstr "ステップ {step} を読み取れません。{example} のように書いてください。"
+
+msgid "could not read the steps file {path}: {reason}."
+msgstr "ステップファイル {path} を読み取れませんでした: {reason}。"
+
+msgid "ffmpeg could not start recording."
+msgstr "ffmpeg が録画を開始できませんでした。"
+
+msgid "`demoreel check` tests the programs and the encoder it needs."
+msgstr "`demoreel check` で必要なプログラムとエンコーダーをテストできます。"
+
+msgid "wf-recorder could not start recording."
+msgstr "wf-recorder が録画を開始できませんでした。"
+
+msgid ""
+"could not put the sound in step with the picture: the recorder's log does not say when each started.\n"
+"  What was recorded is kept in {part}, and the log is {log}."
+msgstr ""
+"音声を映像と同期できませんでした。録画プログラムのログに、それぞれがいつ始まったかが書かれていません。\n"
+"  録画された内容は {part} に残してあり、ログは {log} です。"
+
+msgid ""
+"could not finish the video: turning the recording into {name} failed.\n"
+"  What was recorded is kept in {part}, and {log} says why."
+msgstr ""
+"動画を仕上げられませんでした。録画を {name} に変換できませんでした。\n"
+"  録画された内容は {part} に残してあり、理由は {log} にあります。"
+
+msgid "the display did not give up a frame within {seconds}s; it has stopped answering"
+msgstr "ディスプレイが {seconds}秒以内にフレームを返しませんでした。応答しなくなっています"
+
+msgid "ffmpeg exited {status} with no frame"
+msgstr "ffmpeg がフレームなしで終了しました ({status})"
+
+msgid "reading a frame of {path} took over {seconds}s"
+msgstr "{path} のフレームの読み取りに {seconds}秒以上かかりました"
+
+msgid "no frame of {path} could be read"
+msgstr "{path} のフレームを読み取れませんでした"
+
+msgid "pactl is not installed."
+msgstr "pactl がインストールされていません。"
+
+msgid "pactl did not answer within {seconds}s."
+msgstr "pactl が {seconds}秒以内に応答しませんでした。"
+
+msgid "pactl failed: {text}"
+msgstr "pactl が失敗しました: {text}"
+
+msgid "the sound server does not list exactly one output named {sink}."
+msgstr "サウンドサーバーに {sink} という名前の出力がちょうど 1 つだけ表示されていません。"
+
+msgid ""
+"--audio needs a private sound output, and none could be made.\n"
+"  {reason}"
+msgstr ""
+"--audio には非公開の音声出力が必要ですが、作成できませんでした。\n"
+"  {reason}"
+
+msgid ""
+"no private sound output could be made, so the app's sound may play on your speakers.\n"
+"  {reason}"
+msgstr ""
+"非公開の音声出力を作成できなかったため、アプリの音がスピーカーから鳴るかもしれません。\n"
+"  {reason}"
+
+msgid ""
+"openSUSE's own ffmpeg leaves it out. Install ffmpeg from the Packman repository,\n"
+"  which has it."
+msgstr ""
+"openSUSE 標準の ffmpeg には含まれていません。それを含む Packman リポジトリから\n"
+"  ffmpeg をインストールしてください。"
+
+msgid "Mageia's own ffmpeg leaves it out. The build in Mageia's tainted repositories has it:"
+msgstr "Mageia 標準の ffmpeg には含まれていません。Mageia の tainted リポジトリにあるビルドには含まれています:"
+
+msgid "Fedora's ffmpeg-free leaves it out. Enable RPM Fusion, then:"
+msgstr "Fedora の ffmpeg-free には含まれていません。RPM Fusion を有効にしてから次を実行してください:"
+
+msgid "Install a build of ffmpeg that includes libx264."
+msgstr "libx264 を含む ffmpeg をインストールしてください。"
+
+msgid "Install with: {command}"
+msgstr "インストール方法: {command}"
+
+msgid "This distro has no package for {programs}."
+msgstr "このディストリビューションには {programs} のパッケージがありません。"
+
+msgid "could not tell whether this ffmpeg has libx264: asking it took over {seconds}s."
+msgstr "この ffmpeg に libx264 があるか判断できませんでした。問い合わせに {seconds}秒以上かかりました。"
+
+msgid "missing required program(s): {programs}"
+msgstr "必要なプログラムがありません: {programs}"
+
+msgid "this ffmpeg cannot encode H.264 with libx264, which every recording uses."
+msgstr "この ffmpeg は、すべての録画で使う libx264 による H.264 エンコードができません。"
+
+msgid "--audio needs an ffmpeg that can read from a sound server, and this one has no pulse input."
+msgstr "--audio にはサウンドサーバーから読み取れる ffmpeg が必要ですが、この ffmpeg には pulse 入力がありません。"
+
+msgid "--cursor is not available with record --gpu: that backend records the compositor's picture, which never has the pointer in it."
+msgstr "--cursor は record --gpu では使えません。このバックエンドはコンポジターの画面を録画し、そこにマウスポインターは写りません。"
+
+msgid "give the steps with -a or with --steps, not both."
+msgstr "ステップは -a か --steps のどちらか一方で指定してください。両方は使えません。"
+
+msgid "give the app to run after `--`, e.g. {example}"
+msgstr "実行するアプリは `--` の後に指定してください。例: {example}"
+
+msgid "--size takes a width and a height in pixels, like 1600x1000, not {size}."
+msgstr "--size には 1600x1000 のようにピクセル単位の幅と高さを指定します。{size} は使えません。"
+
+msgid ""
+"--size needs even numbers for a video, since H.264 cannot encode an odd width or height.\n"
+"  Try {size}."
+msgstr ""
+"H.264 は奇数の幅や高さをエンコードできないため、--size には偶数が必要です。\n"
+"  {size} を試してください。"
+
+msgid ""
+"the app log {path} is a symbolic link another user made, so demoreel\n"
+"  will not write through it: it could point at a file of yours.\n"
+"  Choose another path, or remove the link if it is not meant to be there."
+msgstr ""
+"アプリのログ {path} は別のユーザーが作ったシンボリックリンクなので、demoreel は\n"
+"  それを通して書き込みません。あなたのファイルを指しているかもしれないためです。\n"
+"  別のパスを選ぶか、意図しないリンクなら削除してください。"
+
+msgid ""
+"the output {path} is a symbolic link another user made, so demoreel\n"
+"  will not write through it: it could point at a file of yours.\n"
+"  Choose another path, or remove the link if it is not meant to be there."
+msgstr ""
+"出力先 {path} は別のユーザーが作ったシンボリックリンクなので、demoreel は\n"
+"  それを通して書き込みません。あなたのファイルを指しているかもしれないためです。\n"
+"  別のパスを選ぶか、意図しないリンクなら削除してください。"
+
+msgid ""
+"could not run {command}: {reason}.\n"
+"  Check that the command after `--` is installed and spelled as you would type it."
+msgstr ""
+"{command} を実行できませんでした: {reason}。\n"
+"  `--` の後のコマンドがインストールされていて、普段入力するとおりに書かれているか確認してください。"
+
+msgid ""
+"no window appeared within {seconds}s; taking the picture anyway.\n"
+"  If the app is slow to start, give it longer with --startup-timeout."
+msgstr ""
+"{seconds}秒以内にウィンドウが現れませんでした。このまま画像を撮ります。\n"
+"  アプリの起動が遅い場合は、--startup-timeout で待ち時間を延ばしてください。"
+
+msgid ""
+"no window appeared within {seconds}s; recording anyway.\n"
+"  If the app is slow to start, give it longer with --startup-timeout."
+msgstr ""
+"{seconds}秒以内にウィンドウが現れませんでした。このまま録画します。\n"
+"  アプリの起動が遅い場合は、--startup-timeout で待ち時間を延ばしてください。"
+
+msgid ""
+"It had not drawn yet. A GPU app can spend seconds on a black\n"
+"    screen while it starts: --settle waits for the first picture."
+msgstr ""
+"まだ描画していませんでした。GPU を使うアプリは起動中、数秒間\n"
+"    黒い画面のままのことがあります。--settle で最初の画面を待てます。"
+
+msgid ""
+"It needs the GPU, and Xvfb has none. An OpenGL or Vulkan app\n"
+"    cannot render on it at all: record it with --gpu instead."
+msgstr ""
+"GPU が必要ですが、Xvfb には GPU がありません。OpenGL や Vulkan のアプリは\n"
+"    そこではまったく描画できません。代わりに --gpu で録画してください。"
+
+msgid "The app ran but drew nothing here. Two causes account for most of it:"
+msgstr "アプリは動きましたが、ここには何も描画しませんでした。原因はほとんどの場合、次の 2 つです:"
+
+msgid "--settle could not sample the display, so it cannot tell when the app has drawn."
+msgstr "--settle がディスプレイを調べられなかったため、アプリが描画したかどうかを判断できません。"
+
+msgid ""
+"nothing was drawn within {seconds}s; recording anyway.\n"
+"  If the app takes longer to show its first picture, raise --settle."
+msgstr ""
+"{seconds}秒以内に何も描画されませんでした。このまま録画します。\n"
+"  アプリが最初の画面を表示するのにもっと時間がかかる場合は、--settle を増やしてください。"
+
+msgid "the recorder stopped early; see {log}"
+msgstr "録画プログラムが途中で止まりました。{log} を参照してください"
+
+msgid "recording, {seconds}s left"
+msgstr "録画中、残り {seconds}秒"
+
+msgid "recording for {time} (Ctrl+C to finish)"
+msgstr "録画中: {time} 経過 (Ctrl+C で終了)"
+
+msgid "the app closed; ending the recording."
+msgstr "アプリが閉じたので、録画を終了します。"
+
+msgid ""
+"no video was written to {output}: the recorder produced nothing.\n"
+"  Its log, {log}, says why."
+msgstr ""
+"{output} に動画が書き込まれませんでした。録画プログラムが何も出力しませんでした。\n"
+"  理由はログ {log} にあります。"
+
+msgid "the video cannot be played: {output}"
+msgstr "動画を再生できません: {output}"
+
+msgid "The recorder most likely stopped before it finished the file. See {log}"
+msgstr "録画プログラムがファイルを書き終える前に止まった可能性が高いです。{log} を参照してください"
+
+msgid "the virtual display was blank halfway, so at least half of it is a flat colour: {output}"
+msgstr "仮想ディスプレイが途中の時点で空だったため、動画の少なくとも半分は単色です: {output}"
+
+msgid "the virtual display was blank at the end, so it ends on a flat colour: {output}"
+msgstr "仮想ディスプレイが最後に空だったため、動画は単色で終わっています: {output}"
+
+msgid ""
+"could not sample the virtual display to check {output} is not blank,\n"
+"  so this run cannot vouch for it."
+msgstr ""
+"{output} が空でないことを確かめるために仮想ディスプレイを調べられなかったため、\n"
+"  この実行ではその内容を保証できません。"
+
+msgid ""
+"could not read {output} back to check it is not blank,\n"
+"  so this run cannot vouch for it."
+msgstr ""
+"{output} が空でないことを確かめるために読み戻せなかったため、\n"
+"  この実行ではその内容を保証できません。"
+
+msgid ""
+"the video is a flat colour halfway, though the private screen was not: {output}\n"
+"  The recorder captured something other than the screen. See {log}"
+msgstr ""
+"非公開の画面は空ではなかったのに、動画は途中の時点で単色です: {output}\n"
+"  録画プログラムが画面以外のものを録画しました。{log} を参照してください"
+
+msgid ""
+"the video is a flat colour at the end, though the private screen was not: {output}\n"
+"  The recorder captured something other than the screen. See {log}"
+msgstr ""
+"非公開の画面は空ではなかったのに、動画は最後が単色です: {output}\n"
+"  録画プログラムが画面以外のものを録画しました。{log} を参照してください"
+
+msgid ""
+"only {share} of the frames in the middle of {output} changed from the one before.\n"
+"  If the app was moving the whole time, it drew that few new frames itself: the video has every frame it drew."
+msgstr ""
+"{output} の中ほどのフレームのうち、前のフレームから変化したのは {share} だけです。\n"
+"  アプリがずっと動いていたなら、アプリ自身がそれだけしか新しいフレームを描画しなかったということです。動画には描画されたすべてのフレームが入っています。"
+
+msgid "reading it back took over {seconds}s."
+msgstr "読み戻しに {seconds}秒以上かかりました。"
+
+msgid "ffprobe could not read it."
+msgstr "ffprobe はそれを読み取れませんでした。"
+
+msgid "{seconds}s of video, {size}"
+msgstr "{seconds}秒の動画、{size}"
+
+msgid "recording {display} to {output} (until stopped)"
+msgstr "{display} を {output} に録画中 (停止するまで)"
+
+msgid "recording {display} to {output} ({seconds}s)"
+msgstr "{display} を {output} に録画中 ({seconds}秒)"
+
+msgid "the sound track is silent: the app made no sound that reached demoreel."
+msgstr "音声トラックが無音です。アプリは demoreel に届く音を出しませんでした。"
+
+msgid "could not take the picture."
+msgstr "画像を撮れませんでした。"
+
+msgid "could not read back {output} to check it is not blank."
+msgstr "{output} が空でないことを確かめるために読み戻せませんでした。"
+
+msgid "the picture is one flat colour: {output}"
+msgstr "画像が単色です: {output}"
+
+msgid ""
+"nothing was drawn within {seconds}s; taking the picture anyway.\n"
+"  If the app takes longer to show its first picture, raise --settle."
+msgstr ""
+"{seconds}秒以内に何も描画されませんでした。このまま画像を撮ります。\n"
+"  アプリが最初の画面を表示するのにもっと時間がかかる場合は、--settle を増やしてください。"
+
+msgid "could not take the picture: the display did not answer within {seconds}s."
+msgstr "画像を撮れませんでした。ディスプレイが {seconds}秒以内に応答しませんでした。"
+
+msgid "Its display log is kept in {folder}"
+msgstr "ディスプレイのログは {folder} に残してあります"
+
+msgid "missing {programs}"
+msgstr "{programs} がありません"
+
+msgid "this ffmpeg has no libx264, which every recording uses."
+msgstr "この ffmpeg には、すべての録画で使う libx264 がありません。"
+
+msgid "wf-recorder loads {library}, which has no libx264, so it cannot write the video."
+msgstr "wf-recorder が読み込む {library} には libx264 がないため、動画を書き出せません。"
+
+msgid "Packman's build of that library has libx264. Install it with:"
+msgstr "Packman 版のこのライブラリには libx264 があります。次のコマンドでインストールしてください:"
+
+msgid "no graphics render node in /dev/dri, so there is no GPU for it to use."
+msgstr "/dev/dri にグラフィックスのレンダーノードがないため、使える GPU がありません。"
+
+msgid "{name}: NOT READY"
+msgstr "{name}: 準備できていません"
+
+msgid "{name}: ready"
+msgstr "{name}: 準備完了"
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it took over {seconds}s."
+msgstr "この ffmpeg がサウンドサーバーから読み取れるか判断できませんでした。問い合わせに {seconds}秒以上かかりました。"
+
+msgid "a private display did not start: {reason}"
+msgstr "非公開ディスプレイが起動しませんでした: {reason}"
+
+msgid "no recording named {name} is running."
+msgstr "{name} という名前の録画は実行されていません。"
+
+msgid "Running now: {names}."
+msgstr "実行中: {names}。"
+
+msgid "no recording is running, so there is nothing to stop."
+msgstr "実行中の録画がないため、停止するものはありません。"
+
+msgid ""
+"{count} recording is running: {names}.\n"
+"  Name the one to stop, e.g. {example}"
+msgid_plural ""
+"{count} recordings are running: {names}.\n"
+"  Name the one to stop, e.g. {example}"
+msgstr[0] ""
+"{count} 件の録画が実行中です: {names}。\n"
+"  停止するものを名前で指定してください。例: {example}"
+
+msgid ""
+"the recording failed after it was stopped, so there is no video to hand back.\n"
+"  Its own error message says why."
+msgstr ""
+"録画は停止後に失敗したため、渡せる動画はありません。\n"
+"  理由は録画自身のエラーメッセージにあります。"
+
+msgid "the recording ended before it started recording, so there is no video to stop."
+msgstr "録画が始まる前に終了したため、停止する動画はありません。"
+
+msgid "{option} belongs to a --text, and none comes before it. caption never cuts the video; use trim."
+msgstr "{option} は --text に付けるものですが、その前にそれがありません。caption は動画を切りません。切るには trim を使ってください。"
+
+msgid "{where}: there is no font file {path}"
+msgstr "{where}: フォントファイル {path} がありません"
+
+msgid "{where}: a font is found by its name with fc-match, which gave no answer here. Give the font's file instead: font /path/to/font.ttf"
+msgstr "{where}: フォントは fc-match で名前から探しますが、ここでは答えが返りませんでした。代わりにフォントのファイルを指定してください: font /path/to/font.ttf"
+
+msgid ""
+"{where}: this machine has no font named {font}; the nearest it offers is {nearest}.\n"
+"  `fc-list : family` lists the names it has."
+msgstr ""
+"{where}: このマシンには {font} という名前のフォントがありません。いちばん近いのは {nearest} です。\n"
+"  `fc-list : family` で使えるフォント名を一覧できます。"
+
+msgid "{where}: the font file {path} has a character in its path that ffmpeg's filters cannot carry. Copy it to a plainer path."
+msgstr "{where}: フォントファイル {path} のパスに、ffmpeg のフィルターで扱えない文字があります。もっと単純なパスにコピーしてください。"
+
+msgid "{where}: {word} takes a number of seconds, not {value}."
+msgstr "{where}: {word} には秒数を指定します。{value} は使えません。"
+
+#. translators: {word} is level or volume, an edit-script word, and stays in English; {value} is what was written after it, in quotes.
+msgid "{where}: {word} takes a number of decibels, like -6, not {value}."
+msgstr "{where}: {word} には -6 のようにデシベル数を指定します。{value} は使えません。"
+
+#. translators: {word} is sound or normalise, an edit-script word; on and off stay in English too.
+msgid "{where}: {word} is on or off, not {value}."
+msgstr "{where}: {word} は on か off です。{value} は使えません。"
+
+msgid "{where}: {name} is not a transition a crossfade takes. It takes: {names}."
+msgstr "{where}: {name} はクロスフェードで使えるトランジションではありません。使えるのは次のとおりです: {names}。"
+
+msgid "{where}: {word} is not something a {kind} line takes. It takes: {words}."
+msgstr "{where}: {word} は {kind} の行には使えません。使えるのは次のとおりです: {words}。"
+
+msgid "{where}: {word} needs a value after it."
+msgstr "{where}: {word} の後に値が必要です。"
+
+msgid "line {number}"
+msgstr "{number} 行目"
+
+msgid "{where} cannot be read: {reason}."
+msgstr "{where} を読み取れません: {reason}。"
+
+msgid "{where}: a text belongs to the scene above it, and the line above is a music or level line."
+msgstr "{where}: text はその上にあるシーンに付くものですが、上の行は music か level の行です。"
+
+msgid "{where}: a film has one music line, and {first} is already one."
+msgstr "{where}: 映像に置ける music の行は 1 つだけで、{first} がすでにそれです。"
+
+msgid "{where}: music needs a sound file after it."
+msgstr "{where}: music の後に音声ファイルが必要です。"
+
+msgid "{where}: a level line belongs to the music line, and comes straight after it or after another level line."
+msgstr "{where}: level の行は music の行に付くもので、その直後か、別の level の行の直後に置きます。"
+
+msgid "{where}: level needs a number of decibels after it: level -40"
+msgstr "{where}: level の後にデシベル数が必要です: level -40"
+
+msgid "{where}: a text belongs to the scene above it, and no scene comes before this one."
+msgstr "{where}: text はその上にあるシーンに付くものですが、この行より前にシーンがありません。"
+
+msgid "{where}: a zoom line belongs to the clip above it, and the line above is not part of a clip."
+msgstr "{where}: zoom 行はその上にあるクリップに付くものですが、上の行はクリップの一部ではありません。"
+
+msgid "{where}: a clip takes one zoom line, and {first} is already one."
+msgstr "{where}: クリップに付けられる zoom 行は 1 つだけで、{first} がすでにそれです。"
+
+msgid "{where}: text needs its words, in quotes: text \"Saving a file\""
+msgstr "{where}: text には引用符で囲んだ文字が必要です: text \"Saving a file\""
+
+msgid "{where}: a sound belongs to the scene above it, and no scene comes before this one."
+msgstr "{where}: sound の行はその上にあるシーンに付くものですが、この行より前にシーンがありません。"
+
+msgid "{where}: a sound belongs to the scene above it, and the line above is a music or level line."
+msgstr "{where}: sound の行はその上にあるシーンに付くものですが、上の行は music か level の行です。"
+
+msgid "{where}: sound needs a sound file after it: sound click.wav at 2"
+msgstr "{where}: sound の後に音声ファイルが必要です: sound click.wav at 2"
+
+msgid "{where}: clip needs a video file after it."
+msgstr "{where}: clip の後に動画ファイルが必要です。"
+
+msgid "{where}: card needs its length in seconds: card 3"
+msgstr "{where}: card には秒単位の長さが必要です: card 3"
+
+msgid "{where}: there is no file {path}"
+msgstr "{where}: ファイル {path} がありません"
+
+msgid "{where}: reading {path} took over {seconds}s."
+msgstr "{where}: {path} の読み取りに {seconds}秒以上かかりました。"
+
+msgid "{where}: {path} is not a video or picture ffmpeg can read."
+msgstr "{where}: {path} は ffmpeg が読める動画や画像ではありません。"
+
+msgid "{where}: could not count the frames of {path}."
+msgstr "{where}: {path} のフレーム数を数えられませんでした。"
+
+msgid ""
+"{where}: {path} is too big an animation to hold in memory and play again and again ({count} frame of {size}).\n"
+"  Turn it into a video and use it as a clip instead."
+msgid_plural ""
+"{where}: {path} is too big an animation to hold in memory and play again and again ({count} frames of {size}).\n"
+"  Turn it into a video and use it as a clip instead."
+msgstr[0] ""
+"{where}: {path} はメモリーに置いて繰り返し再生するには大きすぎるアニメーションです ({size} のフレームが {count} 枚)。\n"
+"  動画に変換して、代わりに clip として使ってください。"
+
+msgid "drawing a line of text took over {seconds}s."
+msgstr "1 行のテキストの描画に {seconds}秒以上かかりました。"
+
+msgid "this machine cannot draw text on a video: ffmpeg needs its drawtext filter and a font."
+msgstr "このマシンでは動画にテキストを描画できません。ffmpeg の drawtext フィルターとフォントが必要です。"
+
+msgid "{where}: a zoom's {word} is a percentage of the picture, from 0 to 100, not {value}."
+msgstr "{where}: zoom の {word} は画像に対する割合 (パーセント) で、0 から 100 の間です。{value} は使えません。"
+
+msgid "{where}: the zoom is asked to run from {start} to {end}, which is not inside its clip ({scene_start} to {scene_end})."
+msgstr "{where}: zoom を {start} から {end} まで行うよう指定されていますが、これはクリップの範囲 ({scene_start} から {scene_end}) の外です。"
+
+msgid "{where}: a text is one line of words, and this one is empty."
+msgstr "{where}: text は 1 行の文字ですが、これは空です。"
+
+msgid "{where}: a text is one line of words, and this one is more than one line."
+msgstr "{where}: text は 1 行の文字ですが、これは 2 行以上あります。"
+
+msgid "{where}: speed is between {low} and {high}, not {value}: 2 plays the clip twice as fast, 0.5 at half speed."
+msgstr "{where}: speed は {low} から {high} の間です。{value} は使えません。2 でクリップを 2 倍速、0.5 で半分の速さで再生します。"
+
+msgid "{where}: the text {words} is asked to show from {start} to {end}, which is not inside its scene ({scene_start} to {scene_end})."
+msgstr "{where}: テキスト {words} は {start} から {end} まで表示するよう指定されていますが、これはシーンの範囲 ({scene_start} から {scene_end}) に収まっていません。"
+
+msgid "{where}: a text's size is a percentage of the frame's height, between 0 and 50, not {size}."
+msgstr "{where}: テキストのサイズはフレームの高さに対する割合 (パーセント) で、0 から 50 の間です。{size} は使えません。"
+
+msgid "{where}: a text's {word} is a colour written #RRGGBB, like #FFD040, not {value}."
+msgstr "{where}: テキストの {word} は #FFD040 のように #RRGGBB 形式の色で指定します。{value} は使えません。"
+
+msgid "{where}: a text's band is on or off, not {value}."
+msgstr "{where}: テキストの band は on か off です。{value} は使えません。"
+
+msgid "{where}: a text sits at {places} or {last}, not at {value}."
+msgstr "{where}: テキストの位置は {places} か {last} です。{value} は使えません。"
+
+msgid "{where}: the text {words} takes slide-in or fade-in, not both: a sliding text fades in as it rises."
+msgstr "{where}: テキスト {words} には slide-in か fade-in のどちらかを指定します。両方は使えません。スライドするテキストは上がりながらフェードインします。"
+
+msgid "{where}: the text {words} fades for {fades} seconds, and shows for only {seconds}."
+msgstr "{where}: テキスト {words} のフェードは {fades} 秒ですが、表示は {seconds} 秒しかありません。"
+
+msgid ""
+"{where}: a band that fades with its text needs a newer ffmpeg than this one: its text filter has no `boxw`.\n"
+"  Give the text `band off`, or take its fade away."
+msgstr ""
+"{where}: テキストと一緒にフェードする帯には、これより新しい ffmpeg が必要です。この ffmpeg のテキストフィルターには `boxw` がありません。\n"
+"  テキストに `band off` を指定するか、フェードを外してください。"
+
+msgid ""
+"{where}: the text {words} is {wide} pixels wide at size {size}, and the frame has room for {room}.\n"
+"  Shorten it, or give it a smaller size: about {fits} would fit."
+msgstr ""
+"{where}: テキスト {words} はサイズ {size} で幅 {wide} ピクセルですが、フレームの余裕は {room} です。\n"
+"  短くするか、サイズを小さくしてください。{fits} 程度なら収まります。"
+
+msgid "{where}: reveal brings in a card's picture, and this card has none."
+msgstr "{where}: reveal は card の画像を登場させるもので、この card には画像がありません。"
+
+msgid "{where}: background on a clip colours the room round its window, and this clip has no window."
+msgstr "{where}: クリップの background はウィンドウの周りの色を決めるもので、このクリップにはウィンドウがありません。"
+
+msgid "{where}: {word} acts on a clip's window, and this clip has no window."
+msgstr "{where}: {word} はクリップのウィンドウに作用するものですが、このクリップにはウィンドウがありません。"
+
+msgid "{where}: push is how much the window grows, in percent, from 0 to {high}, not {value}."
+msgstr "{where}: push はウィンドウが大きくなる割合 (パーセント) で、0 から {high} の間です。{value} は使えません。"
+
+msgid "{where}: window {window} grown by push {push} is larger than the room it sits in. Make one of them smaller."
+msgstr "{where}: window {window} を push {push} で大きくすると、置かれている領域より大きくなります。どちらかを小さくしてください。"
+
+msgid "{where}: window is a share of the room in percent, from {low} to {high}, not {value}."
+msgstr "{where}: window は領域に占める割合 (パーセント) で、{low} から {high} の間です。{value} は使えません。"
+
+msgid "{where}: a card needs a length above zero."
+msgstr "{where}: card の長さは 0 より大きくしてください。"
+
+msgid "{where}: {path} has no length ffmpeg can tell."
+msgstr "{where}: {path} の長さを ffmpeg が判断できません。"
+
+msgid "{where}: {path} is {size}, a different shape from the film's {film}, and demoreel will not stretch it."
+msgstr "{where}: {path} は {size} で、映像の {film} とは縦横の形が違います。demoreel は引き伸ばしません。"
+
+msgid "{where}: `{word} {value}` is past the end of {path}, which is {seconds} seconds long."
+msgstr "{where}: `{word} {value}` は {path} の終わりを過ぎています。長さは {seconds} 秒です。"
+
+msgid "{where}: `from` must come before `to`, and both inside {path} ({seconds} seconds long)."
+msgstr "{where}: `from` は `to` より前で、どちらも {path} (長さ {seconds} 秒) の範囲内にしてください。"
+
+msgid "{where}: `fade-at {moment}` needs {seconds} seconds of the scene on each side, and the scene runs from {start} to {end}."
+msgstr "{where}: `fade-at {moment}` には前後それぞれに {seconds} 秒のシーンが必要ですが、シーンは {start} から {end} までです。"
+
+msgid "{where}: its fades come to {fades} seconds, and the scene is only {seconds} long."
+msgstr "{where}: フェードの合計が {fades} 秒ですが、シーンは {seconds} 秒しかありません。"
+
+msgid "{where}: its texts leave no room for the picture between them. Give them a smaller size."
+msgstr "{where}: テキストの間に画像の入る余地がありません。テキストのサイズを小さくしてください。"
+
+msgid ""
+"a video's width and height must be even, since H.264 cannot encode an odd one, and this film would be {size}.\n"
+"  Set the size with -s {even}."
+msgstr ""
+"H.264 は奇数の幅や高さをエンコードできないため、動画の幅と高さは偶数でなければなりませんが、この映像は {size} になります。\n"
+"  -s {even} でサイズを指定してください。"
+
+msgid "--framerate takes a number above zero, not {rate}."
+msgstr "--framerate には 0 より大きい数を指定します。{rate} は使えません。"
+
+msgid "{where}: {path} is not a file ffmpeg can read."
+msgstr "{where}: {path} は ffmpeg が読めるファイルではありません。"
+
+msgid "{where}: measuring the sound of {path} took too long, so it was stopped."
+msgstr "{where}: {path} の音の測定に時間がかかりすぎたため、中止しました。"
+
+msgid "{where}: ffmpeg could not measure the sound of {path}."
+msgstr "{where}: ffmpeg は {path} の音を測定できませんでした。"
+
+msgid "{where}: {path} has no sound in it."
+msgstr "{where}: {path} には音声が入っていません。"
+
+#. translators: {state} is on or off, and stays in English.
+msgid "{where}: a level with normalise {state} is between {low} and {high} dB, not {value}."
+msgstr "{where}: normalise {state} のときの level は {low} から {high} dB の間です。{value} は使えません。"
+
+msgid "{where}: the music's fades come to {fades} seconds, and the film is only {seconds} long."
+msgstr "{where}: 音楽のフェードの合計が {fades} 秒ですが、映像は {seconds} 秒しかありません。"
+
+msgid "{where}: a level line's from must come before its to, and both inside the film, which is {seconds} seconds long."
+msgstr "{where}: level の行の from は to より前で、どちらも映像 (長さ {seconds} 秒) の範囲内にしてください。"
+
+msgid "{where}: this level line and {other} overlap, counting their ramps."
+msgstr "{where}: この level の行と {other} は、ramp を含めると重なります。"
+
+msgid "{where}: {path} is silent all through."
+msgstr "{where}: {path} は最初から最後まで無音です。"
+
+msgid "{where}: the music at level {level} would peak above {peak} dB, so it plays at level {reached} instead."
+msgstr "{where}: level {level} では音楽のピークが {peak} dB を超えるため、代わりに level {reached} で再生します。"
+
+#. translators: {name} is a file name; the times are seconds.
+msgid "{where}: the sound {name} is asked to play at {at}, which is not inside its scene ({scene_start} to {scene_end})."
+msgstr "{where}: 音 {name} は {at} に鳴らすよう指定されていますが、これはシーンの範囲 ({scene_start} から {scene_end}) に収まっていません。"
+
+msgid "music {name}: averages {level} dB; its own average is {mean} dB, so it is turned {change} dB"
+msgstr "music {name}: 平均 {level} dB。元の平均は {mean} dB なので、{change} dB 調整します"
+
+msgid "music {name}: its own level, turned {change} dB"
+msgstr "music {name}: 元の音量のまま、{change} dB 調整"
+
+msgid "  level {level} dB from {start} to {end}"
+msgstr "  level {level} dB、{start} から {end}"
+
+msgid "{where}: zoom is how many times larger the picture grows, above {low} and at most {high}, not {value}."
+msgstr "{where}: zoom は画像を何倍に大きくするかで、{low} より大きく {high} 以下です。{value} は使えません。"
+
+msgid "-o must end in {ending}, and {name} does not."
+msgstr "-o は {ending} で終わる必要がありますが、{name} はそうなっていません。"
+
+msgid "-o must end in {ending} or {other}, and {name} does not."
+msgstr "-o は {ending} か {other} で終わる必要がありますが、{name} はそうなっていません。"
+
+msgid "-o is {output}, which is also a file this command reads. demoreel never writes over its own input."
+msgstr "-o の {output} は、このコマンドが読み込むファイルでもあります。demoreel は自分の入力を上書きしません。"
+
+msgid "this ffmpeg cannot encode H.264 with libx264, which every video uses."
+msgstr "この ffmpeg は、すべての動画で使う libx264 による H.264 エンコードができません。"
+
+msgid "{where}: volume changes a clip's own sound, and {path} has none."
+msgstr "{where}: volume はクリップ自身の音を変えるものですが、{path} には音がありません。"
+
+msgid "{where}: volume is between {low} and {high} dB, not {value}."
+msgstr "{where}: volume は {low} から {high} dB の間です。{value} は使えません。"
+
+msgid "{where}: a crossfade fades from the scene before, and this is the first scene."
+msgstr "{where}: クロスフェードは前のシーンから切り替わるものですが、これは最初のシーンです。"
+
+msgid "{where}: a scene takes a crossfade or a fade-in, not both."
+msgstr "{where}: シーンにはクロスフェードかフェードインのどちらか一方だけを付けられます。"
+
+msgid "{where}: a crossfade of {seconds} seconds does not fit: the two scenes overlap for that long, and one of them is shorter."
+msgstr "{where}: {seconds} 秒のクロスフェードは収まりません。2 つのシーンがその長さだけ重なりますが、どちらかがそれより短いためです。"
+
+msgid "scene {number}: {kind} {name}, {start} to {end}"
+msgstr "シーン {number}: {kind} {name}、{start} から {end}"
+
+msgid "  sound {name} at {start}"
+msgstr "  sound {name}、{start} に"
+
+msgid "making {output}, {seconds} seconds at {size}"
+msgstr "{output} を作成中、{seconds} 秒、{size}"
+
+msgid "ffmpeg used more than {size} GB of memory making the film, half this machine's, so it was stopped."
+msgstr "ffmpeg が映像の作成で {size} GB を超えるメモリー（このマシンのメモリーの半分）を使ったため、停止しました。"
+
+msgid "ffmpeg could not make the film."
+msgstr "ffmpeg が映像を作成できませんでした。"
+
+msgid "the film's sound reaches full scale, so it may be distorted. Turn the music, a clip or a sound down to keep it clean."
+msgstr "映像の音がフルスケールに達しているため、歪むおそれがあります。歪みを避けるには、音楽、クリップ、または効果音の音量を下げてください。"
+
+msgid "ffmpeg did not finish making the film in the time allowed for its length, so it was stopped."
+msgstr "ffmpeg が映像の長さに見合った時間内に作成を終えなかったため、停止しました。"
+
+msgid "could not read the script {path}: {reason}."
+msgstr "スクリプト {path} を読み取れませんでした: {reason}。"
+
+msgid "{option} sets the music, and needs --music FILE as well."
+msgstr "{option} は音楽の設定なので、--music FILE も必要です。"
+
+msgid "{option} takes a number of seconds, not {value}."
+msgstr "{option} には秒数を指定します。{value} は使えません。"
+
+msgid "trim needs something to do: --from, --to, a fade, --music or --no-sound."
+msgstr "trim には何をするかの指定が必要です: --from、--to、フェード、--music、または --no-sound。"
+
+msgid "join takes two or more videos; one on its own is already whole."
+msgstr "join には 2 つ以上の動画が必要です。1 つだけならそれで完成しています。"
+
+msgid "--from and --to must be inside {path}, which is {seconds} seconds long, with --from before --to."
+msgstr "--from と --to は {path} (長さ {seconds} 秒) の範囲内で、--from を --to より前にしてください。"
+
+msgid "reading {path} took too long for its length, so it was stopped."
+msgstr "{path} の読み取りが長さに比べて時間がかかりすぎたため、停止しました。"
+
+msgid "could not read the frames of {path}."
+msgstr "{path} のフレームを読み取れませんでした。"
+
+msgid "-t {time} is not inside {path}, which is {seconds} seconds long."
+msgstr "-t {time} は {path} (長さ {seconds} 秒) の範囲内にありません。"
+
+msgid "could not take the frame at {time} from {path}."
+msgstr "{path} から {time} のフレームを取り出せませんでした。"
+
+msgid "taking the frame took over {seconds}s."
+msgstr "フレームの取り出しに {seconds}秒以上かかりました。"
+
+msgid "needs ffmpeg first"
+msgstr "先に ffmpeg が必要です"
+
+msgid "this ffmpeg has no libx264, which every video uses."
+msgstr "この ffmpeg には、すべての動画で使う libx264 がありません。"
+
+msgid "ffmpeg drew nothing for a line of text: no font was found."
+msgstr "ffmpeg がテキストの行を何も描画しませんでした。フォントが見つかりませんでした。"
+
+#. argparse formats this text with %
+msgid "can this machine record? If not, it says what to install"
+msgstr "このマシンで録画できるか確認し、できなければ何をインストールすればよいかを示します"
+
+#. argparse formats this text with %
+msgid "record Kate for 20 seconds"
+msgstr "Kate を 20 秒間録画します"
+
+#. argparse formats this text with %
+msgid "one picture instead of a video"
+msgstr "動画の代わりに画像を 1 枚撮ります"
+
+#. argparse formats this text with %
+msgid "cut the end off a recording, where `demoreel motion demo.mp4` says to"
+msgstr "`demoreel motion demo.mp4` が示す位置で、録画の終わりを切り落とします"
+
+#. argparse formats this text with %
+msgid "make a film from a script of scenes: clips, cards, text and fades"
+msgstr "シーンのスクリプトから映像を作ります: クリップ、カード、テキスト、フェード"
+
+#. argparse formats this text with %
+msgid "record until you say stop, then stop it from any terminal"
+msgstr "止めるまで録画し、どの端末からでも停止できます"
+
+#. argparse formats this text with %
+msgid "show the app being used: these steps run while it records"
+msgstr "アプリを操作する様子を見せます: 録画中にこれらのステップを実行します"
+
+#. argparse formats this text with %
+msgid "an app that needs the graphics card (OpenGL, Vulkan)"
+msgstr "グラフィックカードが必要なアプリ (OpenGL、Vulkan)"
+
+#. argparse formats this text with %
+msgid "examples:"
+msgstr "例:"
+
+#. argparse formats this text with %
+msgid ""
+"Record a GUI app on a private virtual display, so nothing of your real desktop\n"
+"is in frame."
+msgstr ""
+"GUI アプリを非公開の仮想ディスプレイで録画するので、実際のデスクトップは\n"
+"何も映りません。"
+
+#. argparse formats this text with %
+msgid "more examples:"
+msgstr "その他の例:"
+
+#. argparse formats this text with %
+msgid "record an app and write a video file"
+msgstr "アプリを録画して動画ファイルを書き出します"
+
+#. argparse formats this text with %
+msgid "video file to write (default: ./<app>-<timestamp>.mp4)"
+msgstr "書き出す動画ファイル (既定値: ./<app>-<timestamp>.mp4)"
+
+#. argparse formats this text with %
+msgid "seconds to record, counted from when the -a steps finish; 0 means until `demoreel stop` (default: 30)"
+msgstr "録画する秒数。-a のステップが終わった時点から数えます。0 なら `demoreel stop` まで (既定値: 30)"
+
+#. argparse formats this text with %
+msgid "virtual display size, even numbers (default: 1600x1000)"
+msgstr "仮想ディスプレイのサイズ、偶数で指定 (既定値: 1600x1000)"
+
+#. argparse formats this text with %
+msgid "frames per second (default: 30)"
+msgstr "1 秒あたりのフレーム数 (既定値: 30)"
+
+#. argparse formats this text with %
+msgid "name for this run, so `demoreel stop` can find it (default: default)"
+msgstr "この実行の名前。`demoreel stop` が見つけるために使います (既定値: default)"
+
+#. argparse formats this text with %
+msgid "scripted step, repeatable and run in order: {steps}"
+msgstr "スクリプトのステップ。繰り返し指定でき、順番に実行します: {steps}"
+
+#. argparse formats this text with %
+msgid "read the scripted steps from FILE, one per line, or from standard input for -; keeps typed text out of the process list. Not with -a"
+msgstr "スクリプトのステップを FILE から 1 行に 1 つずつ読みます。- なら標準入力から読みます。入力する文字がプロセス一覧に出ません。-a とは併用できません"
+
+#. argparse formats this text with %
+msgid "keep the app's own output in PATH; otherwise it goes to this terminal's stderr. Useful when the app prints whether it drew the real thing, which no recording check here can tell"
+msgstr "アプリ自身の出力を PATH に保存します。指定しなければこの端末の stderr に出ます。アプリが本来の画面を描画できたかを出力する場合に便利です。それはここの録画チェックでは判断できません"
+
+#. argparse formats this text with %
+msgid "wait up to SECONDS for the app to draw its first frame before recording starts, instead of filming its startup black screen (default: 0, don't wait)"
+msgstr "起動時の黒い画面を撮る代わりに、録画開始前にアプリが最初のフレームを描画するまで最大 SECONDS 秒待ちます (既定値: 0、待たない)"
+
+#. argparse formats this text with %
+msgid "for an app that needs the graphics card (OpenGL, Vulkan): record it on a headless compositor instead of Xvfb, which has no GPU. Needs cage, Xwayland, wlr-randr and wf-recorder; not with --cursor"
+msgstr "グラフィックカードが必要なアプリ (OpenGL、Vulkan) 向け: GPU のない Xvfb の代わりに、ヘッドレスのコンポジターで録画します。cage、Xwayland、wlr-randr、wf-recorder が必要です。--cursor とは併用できません"
+
+#. argparse formats this text with %
+msgid "show the mouse pointer; off by default, since with no actions it just sits in the corner"
+msgstr "マウスポインターを表示します。操作がなければ隅にあるだけなので、既定では表示しません"
+
+#. argparse formats this text with %
+msgid "put the app's own sound in the video. Off by default; either way the app's sound never plays on your speakers. Needs pactl"
+msgstr "アプリ自身の音を動画に入れます。既定ではオフです。どちらの場合も、アプリの音がスピーカーから鳴ることはありません。pactl が必要です"
+
+#. argparse formats this text with %
+msgid "how long to wait for the app's window (default: 20)"
+msgstr "アプリのウィンドウを待つ時間 (既定値: 20)"
+
+#. argparse formats this text with %
+msgid "-- followed by the command that starts the app"
+msgstr "-- の後にアプリを起動するコマンドを続けます"
+
+#. argparse formats this text with %
+msgid "take one picture of an app and write a PNG"
+msgstr "アプリの画像を 1 枚撮って PNG を書き出します"
+
+#. argparse formats this text with %
+msgid "picture file to write (default: ./<app>-<timestamp>.png)"
+msgstr "書き出す画像ファイル (既定値: ./<app>-<timestamp>.png)"
+
+#. argparse formats this text with %
+msgid "virtual display size (default: 1600x1000)"
+msgstr "仮想ディスプレイのサイズ (既定値: 1600x1000)"
+
+#. argparse formats this text with %
+msgid "scripted step run before the picture, repeatable: {steps}"
+msgstr "画像を撮る前に実行するスクリプトのステップ。繰り返し指定できます: {steps}"
+
+#. argparse formats this text with %
+msgid "read the scripted steps from FILE, one per line, or from standard input for -. Not with -a"
+msgstr "スクリプトのステップを FILE から 1 行に 1 つずつ読みます。- なら標準入力から読みます。-a とは併用できません"
+
+#. argparse formats this text with %
+msgid "keep the app's own output in PATH; otherwise it goes to this terminal's stderr"
+msgstr "アプリ自身の出力を PATH に保存します。指定しなければこの端末の stderr に出ます"
+
+#. argparse formats this text with %
+msgid "wait up to SECONDS for the app to draw before the steps and the picture (default: 10)"
+msgstr "ステップと撮影の前に、アプリが描画するまで最大 SECONDS 秒待ちます (既定値: 10)"
+
+#. argparse formats this text with %
+msgid "for an app that needs the graphics card: use a headless compositor instead of Xvfb. Needs cage, Xwayland and wlr-randr"
+msgstr "グラフィックカードが必要なアプリ向け: Xvfb の代わりにヘッドレスのコンポジターを使います。cage、Xwayland、wlr-randr が必要です"
+
+#. argparse formats this text with %
+msgid "show the mouse pointer in the picture"
+msgstr "画像にマウスポインターを表示します"
+
+#. argparse formats this text with %
+msgid "test whether this machine can record, without recording"
+msgstr "録画せずに、このマシンで録画できるかをテストします"
+
+#. argparse formats this text with %
+msgid "Report what each backend needs and whether it is installed, start a private display to prove it works, and name the install command for anything missing. Exits non-zero if the default backend cannot record."
+msgstr "各バックエンドに必要なものとそれがインストールされているかを報告し、動作を確かめるために非公開ディスプレイを起動し、足りないものがあればインストールするコマンドを示します。既定のバックエンドで録画できない場合は 0 以外で終了します。"
+
+#. argparse formats this text with %
+msgid "end a running recording early"
+msgstr "実行中の録画を早めに終了します"
+
+#. argparse formats this text with %
+msgid "which run to stop (default: the only one running)"
+msgstr "停止する実行 (既定値: 実行中の唯一のもの)"
+
+#. argparse formats this text with %
+msgid "video file to write, ending in .mp4 (default: ./<input>-<timestamp>.mp4)"
+msgstr "書き出す動画ファイル。.mp4 で終わる名前 (既定値: ./<input>-<timestamp>.mp4)"
+
+#. argparse formats this text with %
+msgid "start black; the picture arrives over SECONDS"
+msgstr "黒から始めて、SECONDS 秒かけて映像を表示します"
+
+#. argparse formats this text with %
+msgid "go to black over the last SECONDS"
+msgstr "最後の SECONDS 秒で黒に変えていきます"
+
+#. argparse formats this text with %
+msgid "lay this sound file under the film, repeated to fill it"
+msgstr "この音声ファイルを映像の下に敷き、映像の長さに合わせて繰り返します"
+
+#. argparse formats this text with %
+msgid "the level the music averages, in dB (default: {level})"
+msgstr "音楽の平均レベル、dB 単位 (既定値: {level})"
+
+#. argparse formats this text with %
+msgid "the music arrives over SECONDS (default: {seconds})"
+msgstr "音楽が SECONDS 秒かけてフェードインします (既定値: {seconds})"
+
+#. argparse formats this text with %
+msgid "the music goes over the last SECONDS (default: {seconds})"
+msgstr "音楽が最後の SECONDS 秒でフェードアウトします (既定値: {seconds})"
+
+#. argparse formats this text with %
+msgid "leave out the videos' own sound"
+msgstr "動画自身の音を入れません"
+
+#. argparse formats this text with %
+msgid "make a film from a script of scenes"
+msgstr "シーンのスクリプトから映像を作ります"
+
+#. argparse formats this text with %
+msgid "make a film from a script of scenes."
+msgstr "シーンのスクリプトから映像を作ります。"
+
+#. argparse formats this text with %
+msgid "the script file, or - for standard input"
+msgstr "スクリプトファイル。- なら標準入力"
+
+#. argparse formats this text with %
+msgid "the film's picture size, like 1280x800 (default: the first clip's)"
+msgstr "映像の画面サイズ。1280x800 のように指定 (既定値: 最初のクリップのサイズ)"
+
+#. argparse formats this text with %
+msgid "the film's frames per second (default: the first clip's)"
+msgstr "映像の 1 秒あたりのフレーム数 (既定値: 最初のクリップの値)"
+
+#. argparse formats this text with %
+msgid "cut the start and the end off a video"
+msgstr "動画の始めと終わりを切り落とします"
+
+#. argparse formats this text with %
+msgid "cut the start and the end off a video."
+msgstr "動画の始めと終わりを切り落とします。"
+
+#. argparse formats this text with %
+msgid "the video to cut"
+msgstr "切る動画"
+
+#. argparse formats this text with %
+msgid "where the kept part starts (default: the start)"
+msgstr "残す部分の始まり (既定値: 先頭)"
+
+#. argparse formats this text with %
+msgid "the last moment kept (default: the end)"
+msgstr "残す最後の時点 (既定値: 末尾)"
+
+#. argparse formats this text with %
+msgid "fade to black and back around this moment; repeatable"
+msgstr "この時点の前後で黒にフェードして戻ります。繰り返し指定できます"
+
+#. argparse formats this text with %
+msgid "how long each half of a --fade-at takes (default: {seconds})"
+msgstr "--fade-at の前半と後半それぞれの長さ (既定値: {seconds})"
+
+#. argparse formats this text with %
+msgid "put text over part of a video"
+msgstr "動画の一部にテキストを重ねます"
+
+#. argparse formats this text with %
+msgid "put text over part of a video."
+msgstr "動画の一部にテキストを重ねます。"
+
+#. argparse formats this text with %
+msgid "the video to put text on"
+msgstr "テキストを重ねる動画"
+
+#. argparse formats this text with %
+msgid "one line of text; repeatable"
+msgstr "1 行のテキスト。繰り返し指定できます"
+
+#. argparse formats this text with %
+msgid "for the --text before it: when it appears"
+msgstr "直前の --text について: 表示を始める時点"
+
+#. argparse formats this text with %
+msgid "for the --text before it: when it goes"
+msgstr "直前の --text について: 表示を終える時点"
+
+#. argparse formats this text with %
+msgid "for the --text before it: its height, as a percentage of the frame's"
+msgstr "直前の --text について: 文字の高さ。フレームの高さに対する割合 (パーセント)"
+
+#. argparse formats this text with %
+msgid "put videos end to end"
+msgstr "動画を順につなげます"
+
+#. argparse formats this text with %
+msgid "put videos end to end."
+msgstr "動画を順につなげます。"
+
+#. argparse formats this text with %
+msgid "two or more videos, in order"
+msgstr "2 つ以上の動画、つなげる順に"
+
+#. argparse formats this text with %
+msgid "fade from each video into the next over SECONDS (default: a plain cut)"
+msgstr "SECONDS 秒かけて各動画から次の動画へフェードします (既定値: そのまま切り替え)"
+
+#. argparse formats this text with %
+msgid "make a clip from a picture, or from text"
+msgstr "画像やテキストからクリップを作ります"
+
+#. argparse formats this text with %
+msgid "make a clip from a picture, or from text."
+msgstr "画像やテキストからクリップを作ります。"
+
+#. argparse formats this text with %
+msgid "a picture to show; a .gif or an animated .png plays"
+msgstr "表示する画像。.gif やアニメーション .png は再生されます"
+
+#. argparse formats this text with %
+msgid "how many seconds the card lasts (default: {seconds})"
+msgstr "カードを表示する秒数 (既定値: {seconds})"
+
+#. argparse formats this text with %
+msgid "one line of text"
+msgstr "1 行のテキスト"
+
+#. argparse formats this text with %
+msgid "the text's height, as a percentage of the frame's (default: {size})"
+msgstr "文字の高さ。フレームの高さに対する割合 (パーセント) (既定値: {size})"
+
+#. argparse formats this text with %
+msgid "take the size and frame rate from this video"
+msgstr "サイズとフレームレートをこの動画から取ります"
+
+#. argparse formats this text with %
+msgid "the picture size, like 1280x800 (default: 1600x1000)"
+msgstr "画面サイズ。1280x800 のように指定 (既定値: 1600x1000)"
+
+#. argparse formats this text with %
+msgid "report how smooth a video is and where it stands still"
+msgstr "動画がどれだけ滑らかか、どこで止まっているかを報告します"
+
+#. argparse formats this text with %
+msgid "report how smooth a video is and where it stands still."
+msgstr "動画がどれだけ滑らかか、どこで止まっているかを報告します。"
+
+#. argparse formats this text with %
+msgid "the video to look at"
+msgstr "調べる動画"
+
+#. argparse formats this text with %
+msgid "look from here (default: the start)"
+msgstr "ここから調べます (既定値: 先頭)"
+
+#. argparse formats this text with %
+msgid "look up to here (default: the end)"
+msgstr "ここまで調べます (既定値: 末尾)"
+
+#. argparse formats this text with %
+msgid "report a stretch with no change longer than this (default: 1)"
+msgstr "変化のない区間がこれより長ければ報告します (既定値: 1)"
+
+#. argparse formats this text with %
+msgid "look only at this rectangle of the picture: its top-left corner at X,Y, W pixels wide and H high"
+msgstr "画像のこの長方形だけを調べます。左上の角が X,Y、幅 W ピクセル、高さ H ピクセルです"
+
+#. argparse formats this text with %
+msgid "print the report as one JSON object"
+msgstr "報告を 1 つの JSON オブジェクトとして出力します"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a picture"
+msgstr "動画の 1 フレームを画像として保存します"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a picture."
+msgstr "動画の 1 フレームを画像として保存します。"
+
+#. argparse formats this text with %
+msgid "picture file to write, ending in .png or .jpg (default: ./<input>-<timestamp>{ending})"
+msgstr "書き出す画像ファイル。.png か .jpg で終わる名前 (既定値: ./<input>-<timestamp>{ending})"
+
+#. argparse formats this text with %
+msgid "the video to take the frame from"
+msgstr "フレームを取り出す動画"
+
+#. argparse formats this text with %
+msgid "which moment to save"
+msgstr "保存する時点"
+
+msgid "--region takes x,y,w,h in whole pixels, with w and h above 0, like 0,0,640,400, not {region}."
+msgstr "--region には 0,0,640,400 のように整数のピクセルで x,y,w,h を指定し、w と h は 0 より大きくします。{region} は使えません。"
+
+msgid "--region {region} does not fit inside the {size} picture."
+msgstr "--region {region} は {size} の画像の中に収まりません。"
+
+msgid "could not cut the --region rectangle out of the picture."
+msgstr "画像から --region の長方形を切り出せませんでした。"
+
+#. argparse formats this text with %
+msgid "keep only this rectangle of the picture: its top-left corner at X,Y, W pixels wide and H high"
+msgstr "画像のこの長方形だけを残します。左上の角が X,Y、幅 W ピクセル、高さ H ピクセルです"
+
+msgid "--at {time} is not inside {path}, which is {seconds} seconds long."
+msgstr "--at {time} は {path} (長さ {seconds} 秒) の範囲内にありません。"
+
+msgid "{option} takes a whole number of at least {least}, not {value}."
+msgstr "{option} には {least} 以上の整数を指定します。{value} は使えません。"
+
+msgid "a sheet holds at most {most} frames, and these times ask for more. Take a longer --every, or fewer --at times."
+msgstr "1 枚のシートに入るフレームは {most} 個までですが、この時点の指定ではそれを超えます。--every を長くするか、--at の時点を減らしてください。"
+
+msgid "could not put the frames together into one picture."
+msgstr "フレームを 1 枚の画像にまとめられませんでした。"
+
+#. argparse formats this text with %
+msgid "save several frames of a video, with their times, as one picture"
+msgstr "動画の複数のフレームを、それぞれの時刻付きで 1 枚の画像として保存します"
+
+#. argparse formats this text with %
+msgid "save several frames of a video, with their times, as one picture."
+msgstr "動画の複数のフレームを、それぞれの時刻付きで 1 枚の画像として保存します。"
+
+#. argparse formats this text with %
+msgid "the video to take the frames from"
+msgstr "フレームを取り出す動画"
+
+#. argparse formats this text with %
+msgid "take a frame every SECONDS, from the start (default: {frames} frames, spread evenly over the video)"
+msgstr "先頭から SECONDS 秒ごとにフレームを取り出します (既定値: 動画全体に均等に {frames} フレーム)"
+
+#. argparse formats this text with %
+msgid "take the frames on screen at these moments, like 1,4.5,9"
+msgstr "これらの時点で画面に映っているフレームを取り出します。1,4.5,9 のように指定"
+
+#. argparse formats this text with %
+msgid "show only this rectangle of each frame: its top-left corner at X,Y, W pixels wide and H high"
+msgstr "各フレームのこの長方形だけを表示します。左上の角が X,Y、幅 W ピクセル、高さ H ピクセルです"
+
+#. argparse formats this text with %
+msgid "each frame's width (default: {width}, or less if the frame is narrower)"
+msgstr "各フレームの幅 (既定値: {width}。フレームがそれより狭い場合はその幅)"
+
+#. argparse formats this text with %
+msgid "how many frames side by side (default: {columns})"
+msgstr "横に並べるフレームの数 (既定値: {columns})"
+
+msgid ""
+"It rendered somewhere else. For a Flatpak, try the three flags in README.md,\n"
+"    § Recording a Flatpak app."
+msgstr ""
+"別の場所に描画しました。Flatpak の場合は、README.md の\n"
+"    § Recording a Flatpak app にある 3 つのフラグを試してください。"
+
+#. argparse formats this text with %
+msgid "a Flatpak app"
+msgstr "Flatpak アプリ"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a YouTube thumbnail"
+msgstr "動画の 1 フレームを YouTube のサムネイルとして保存します"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a YouTube thumbnail: 1280x720, cut to 16:9, with a title if you give one."
+msgstr "動画の 1 フレームを YouTube のサムネイルとして保存します。1280x720 で 16:9 に切り取り、タイトルを指定すれば入れます。"
+
+#. argparse formats this text with %
+msgid "a title of one line, drawn large near the bottom"
+msgstr "1 行のタイトル。下の方に大きく描きます"
+
+msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. The same frame as a .jpg is smaller."
+msgstr "サムネイルは {size} MB になりますが、YouTube が受け付けるのは 2 MB までです。同じフレームでも .jpg なら小さくなります。"
+
+msgid "the title {words} is {wide} pixels wide, and the thumbnail has room for {room}. Shorten it."
+msgstr "タイトル {words} は幅 {wide} ピクセルですが、サムネイルの余裕は {room} です。短くしてください。"
+
+#. argparse formats this text with %
+msgid "The words a script can use are in README.md and in man demoreel, under EDIT SCRIPT."
+msgstr "スクリプトで使える語は README.md と man demoreel の EDIT SCRIPT にあります。"
+
+#. translators: {verb} is the step's first word, such as click or key.
+msgid ""
+"a {verb} step failed.\n"
+"  xdotool said: {text}"
+msgstr ""
+"{verb} ステップが失敗しました。\n"
+"  xdotool の出力: {text}"
+
+msgid "could not write to {path}: {reason}."
+msgstr "{path} に書き込めませんでした: {reason}。"
+
+msgid ""
+"the output {path} goes through the symbolic link {link}, which another user made,\n"
+"  so demoreel will not write through it: it could point at a file of yours.\n"
+"  Choose another path."
+msgstr ""
+"出力先 {path} は別のユーザーが作ったシンボリックリンク {link} を通っているので、\n"
+"  demoreel はそれを通して書き込みません。あなたのファイルを指しているかもしれないためです。\n"
+"  別のパスを選んでください。"
+
+msgid ""
+"the app log {path} goes through the symbolic link {link}, which another user made,\n"
+"  so demoreel will not write through it: it could point at a file of yours.\n"
+"  Choose another path."
+msgstr ""
+"アプリのログ {path} は別のユーザーが作ったシンボリックリンク {link} を通っているので、\n"
+"  demoreel はそれを通して書き込みません。あなたのファイルを指しているかもしれないためです。\n"
+"  別のパスを選んでください。"
+
+msgid ""
+"the output {path} is a file another user owns, so demoreel will not write to it:\n"
+"  that user could read what is written there.\n"
+"  Choose another path."
+msgstr ""
+"出力先 {path} は別のユーザーが所有するファイルなので、demoreel は書き込みません。\n"
+"  そのユーザーが書き込まれた内容を読めるためです。\n"
+"  別のパスを選んでください。"
+
+msgid ""
+"the app log {path} is a file another user owns, so demoreel will not write to it:\n"
+"  that user could read what is written there.\n"
+"  Choose another path."
+msgstr ""
+"アプリのログ {path} は別のユーザーが所有するファイルなので、demoreel は書き込みません。\n"
+"  そのユーザーが書き込まれた内容を読めるためです。\n"
+"  別のパスを選んでください。"
+
+msgid ""
+"-o {path} is not an ordinary file, so demoreel cannot put its file there.\n"
+"  Choose another path."
+msgstr ""
+"-o {path} は通常のファイルではないので、demoreel はそこにファイルを置けません。\n"
+"  別のパスを選んでください。"
+
+msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
+msgstr "--name に使えるのは、半角英字、数字、ドット、アンダースコア、ハイフンで {most} 文字までです。先頭は英字、数字、アンダースコアのいずれかです。{name} は使えません。"
+
+msgid "{taken} was taken by the time the file was ready, so the file is {output}."
+msgstr "ファイルの準備ができたときには {taken} はすでに使われていたので、ファイルは {output} です。"
+
+msgid "{output} was left as it was, and this run's video is in {part}."
+msgstr "{output} はそのままにしました。この実行の動画は {part} にあります。"
+
+msgid "reading {path} used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr "{path} の読み込みがメモリーを {size} GB 以上使いました。このマシンのメモリーの半分にあたるため、停止しました。"
+
+msgid "{where}: {path} is a list that points at other files, such as a playlist, and demoreel does not follow one."
+msgstr "{where}: {path} はプレイリストなど、他のファイルを指すリストです。demoreel はそのようなリストをたどりません。"
+
+msgid "ffmpeg did not say which formats it reads, so nothing was read."
+msgstr "ffmpeg が読める形式を返さなかったため、何も読み込みませんでした。"
+
+msgid "{where}: this makes the film {seconds} seconds long, and a film may last at most {most} seconds, which is {hours} hours."
+msgstr "{where}: これで映像の長さが {seconds} 秒になります。映像の長さは最大 {most} 秒 ({hours} 時間) です。"
+
+msgid "a film's frame rate is at most {most} a second, and this one would be {rate}."
+msgstr "映像のフレームレートは毎秒 {most} までですが、この映像では {rate} になります。"
+
+msgid "the disk holding {path} is nearly full, so the film was stopped before it filled it."
+msgstr "{path} のあるディスクがほぼ満杯のため、いっぱいになる前に映像の作成を停止しました。"
+
+msgid "{where}: {path} is {size}, too narrow or too flat to show in a window of this size. Give it a larger window."
+msgstr "{where}: {path} は {size} で、このサイズのウィンドウに表示するには細すぎるか平たすぎます。もっと大きなウィンドウにしてください。"
+
+msgid "scene {number}: a card with no picture, {start} to {end}"
+msgstr "シーン {number}: 画像のないカード、{start} から {end} まで"
+
+msgid ""
+"demoreel keeps its files in {path}, and ffmpeg's filters cannot carry a character in that path.\n"
+"  Point XDG_RUNTIME_DIR at a plainer one."
+msgstr ""
+"demoreel はファイルを {path} に置きますが、そのパスには ffmpeg のフィルターで扱えない文字があります。\n"
+"  XDG_RUNTIME_DIR をもっと単純なパスに向けてください。"
+
+#. translators: slice, slide and split are edit-script words and stay in English.
+msgid "{where}: a slice or a slide line belongs to the split above it, and the line above is not part of a split."
+msgstr "{where}: slice 行と slide 行はその上の split に属しますが、上の行は split の一部ではありません。"
+
+#. translators: slice is an edit-script word and stays in English.
+msgid "{where}: slice needs a video file after it."
+msgstr "{where}: slice の後には動画ファイルが必要です。"
+
+#. translators: slice is an edit-script word and stays in English.
+msgid "{where}: a split shows {low} to {most} videos, each on a slice line, and this one has {count}."
+msgstr "{where}: split には slice 行ごとに動画を {low} から {most} 本指定しますが、ここには {count} 本あります。"
+
+#. translators: show is an edit-script word and stays in English.
+msgid "{where}: show is how many slices fill the frame, a whole number from 1 to {most}, not {value}."
+msgstr "{where}: show はフレームを埋める slice の数で、1 から {most} までの整数です。{value} は指定できません。"
+
+#. translators: centre is an edit-script word and stays in English.
+msgid "{where}: a slice's centre is a percentage of the picture across, from 0 to 100, not {value}."
+msgstr "{where}: slice の centre は画像の幅に対する割合で、0 から 100 までです。{value} は指定できません。"
+
+msgid "{where}: {path} is {size}, and {first} above it is {other}. The slices of a split are all one size."
+msgstr "{where}: {path} は {size} で、上の {first} は {other} です。split の slice はすべて同じサイズにします。"
+
+msgid "{where}: {path} plays at {rate} frames a second, and {first} above it at {other}. The slices of a split all play at one rate."
+msgstr "{where}: {path} は毎秒 {rate} フレームで、上の {first} は {other} です。split の slice はすべて同じフレームレートにします。"
+
+msgid "{where}: {path} and {first} hold different numbers of frames ({count} and {other}). The slices of a split all hold the same."
+msgstr "{where}: {path} と {first} はフレーム数が異なります ({count} と {other})。split の slice はすべて同じフレーム数にします。"
+
+msgid "{where}: {path} and {first} last different times ({seconds} and {other} seconds). The slices of a split all last the same."
+msgstr "{where}: {path} と {first} は長さが異なります ({seconds} 秒と {other} 秒)。split の slice はすべて同じ長さにします。"
+
+#. translators: slide is an edit-script word and stays in English.
+msgid "{where}: slide takes the number of a slice that leaves a full set on screen: from 1 to {most}, not {value}."
+msgstr "{where}: slide には画面に一揃いが残る slice の番号を指定します。1 から {most} までで、{value} は指定できません。"
+
+msgid "{where}: slide {number} moves to the slice already first."
+msgstr "{where}: slide {number} の移動先は、すでに先頭にある slice です。"
+
+#. translators: slide and at are edit-script words and stay in English.
+msgid "{where}: slide needs `at`, the moment it starts: slide 2 at 7"
+msgstr "{where}: slide には開始時刻を示す `at` が必要です: slide 2 at 7"
+
+msgid "{where}: slides are written in time order and may not overlap, and this one starts at {start}, before the one above ends at {end}."
+msgstr "{where}: slide は時間順に書き、重ねることはできませんが、この行は上の行が {end} で終わる前の {start} に始まります。"
+
+msgid "{where}: the slide runs from {start} to {end}, which is not inside its scene ({scene_start} to {scene_end})."
+msgstr "{where}: slide は {start} から {end} までですが、シーンの範囲 ({scene_start} から {scene_end}) に収まりません。"
+
+msgid ""
+"{where}: the label {words} is {wide} pixels wide at size {size}, and its slice has room for {room}.\n"
+"  Shorten it, or give it a smaller size: about {fits} would fit."
+msgstr ""
+"{where}: ラベル {words} はサイズ {size} で幅 {wide} ピクセルですが、slice の余地は {room} です。\n"
+"  短くするか、サイズを小さくしてください。{fits} くらいなら収まります。"
+
+msgid "scene {number}: a split of {count} videos, {start} to {end}"
+msgstr "シーン {number}: 動画 {count} 本の split、{start} から {end}"
+
+msgid "the script has no scenes in it. A scene is a line starting with clip, card or split."
+msgstr "スクリプトにシーンがありません。シーンとは clip、card、split のどれかで始まる行のことです。"
+
+#. translators: ring is an edit-script word and stays in English.
+msgid "{where}: a ring line belongs to the clip above it, and the line above is not part of a clip."
+msgstr "{where}: ring 行はその上にあるクリップに付くものですが、上の行はクリップの一部ではありません。"
+
+#. translators: ring and at are edit-script words and stay in English.
+msgid "{where}: ring takes the point clicked, in the pixels of the clip's own file, then its moment: ring 640 400 at 5.4"
+msgstr "{where}: ring にはクリックした位置をクリップ自身のファイルのピクセルで指定し、続けてその時刻を指定します: ring 640 400 at 5.4"
+
+#. translators: ring and at are edit-script words and stay in English.
+msgid "{where}: ring needs `at`, the moment of the click in the clip's own time: ring 640 400 at 5.4"
+msgstr "{where}: ring には `at` が必要です。クリップ自身の時間でのクリックの時刻です: ring 640 400 at 5.4"
+
+#. translators: {word} is the first word of the line, in quotes.
+msgid "{where}: a line starts with clip, card, split, slice, slide, text, zoom, ring, sound, music or level, not {word}."
+msgstr "{where}: 行は clip、card、split、slice、slide、text、zoom、ring、sound、music、level のどれかで始めます。{word} では始められません。"
+
+#. translators: ring is an edit-script word and stays in English.
+msgid "{where}: the ring's point {x} {y} is outside {path}, which is {size}."
+msgstr "{where}: ring の位置 {x} {y} は {path} ({size}) の外にあります。"
+
+msgid "{where}: the ring at {at} is not inside its clip ({start} to {end})."
+msgstr "{where}: {at} の ring はそのクリップ ({start} から {end}) の中にありません。"
+
+#. translators: hold is an edit-script word and stays in English.
+msgid "{where}: the ring at {at} lasts {seconds} seconds, past the clip's own frames, which end at {end}; the hold would freeze it. Move it earlier."
+msgstr "{where}: {at} の ring は {seconds} 秒続き、{end} で終わるクリップ自身のフレームを越えます。hold で止まってしまうので、もっと前にしてください。"
+
+#. translators: x and y are edit-script words and stay in English.
+msgid "{where}: a text's x and y are given together, and this one has only {word}."
+msgstr "{where}: テキストの x と y は一緒に指定します。このテキストには {word} しかありません。"
+
+#. translators: {word} is x or y, an edit-script word that stays in English.
+msgid "{where}: a text's {word} is a percentage of the frame, from 0 to 100, not {value}."
+msgstr "{where}: テキストの {word} はフレームに対する割合 (パーセント) で、0 から 100 の間です。{value} は使えません。"
+
+#. translators: {word} is at or band; x, y, at and band are edit-script words and stay in English.
+msgid "{where}: a text placed with x and y takes no {word}: it sits at its point, and has no band."
+msgstr "{where}: x と y で置いたテキストには {word} を付けられません。その位置に置かれ、帯もありません。"
+
+msgid "{where}: the text {words} at x {x} y {y} reaches past the frame's edge. Move it in, or give it a smaller size."
+msgstr "{where}: x {x} y {y} のテキスト {words} がフレームの端からはみ出します。内側に寄せるか、size を小さくしてください。"
+
+#. translators: {names} are the drawn backgrounds' names, which stay in English.
+msgid "{where}: a background is a colour written #RRGGBB, like {example}, two to {most} of them joined by commas for a moving gradient, or one of {names}, not {value}."
+msgstr "{where}: 背景は {example} のように #RRGGBB 形式の色、動くグラデーションにするためにカンマでつないだ 2〜{most} 色、または {names} のどれかで指定します。{value} は使えません。"
+
+#. argparse formats this text with %
+msgid "the background colour, or a drawn background: {names} (default: {colour})"
+msgstr "背景の色、または描画された背景: {names} (既定値: {colour})"
+
+#. translators: {word} is x, y or size, an edit-script word that stays in English; {value} is what was written after it, in quotes.
+msgid "{where}: {word} takes a number, not {value}."
+msgstr "{where}: {word} には数値を指定します。{value} は使えません。"
+
+msgid "record and shot: ready"
+msgstr "record と shot: 準備完了"
+
+msgid "record and shot: NOT READY"
+msgstr "record と shot: 準備できていません"
+
+msgid "edit, trim, caption, join, card, motion, poster, thumbnail and sheet: ready"
+msgstr "edit、trim、caption、join、card、motion、poster、thumbnail、sheet: 準備完了"
+
+msgid "edit, trim, caption, join, card, motion, poster, thumbnail and sheet: NOT READY"
+msgstr "edit、trim、caption、join、card、motion、poster、thumbnail、sheet: 準備できていません"
+
+msgid "text on a card or a caption: ready"
+msgstr "カードや字幕のテキスト: 準備完了"
+
+msgid "text on a card or a caption: NOT READY"
+msgstr "カードや字幕のテキスト: 準備できていません"
+
+msgid "frames made: {made}; frames planned: {planned}."
+msgstr "作成したフレーム数: {made}、予定のフレーム数: {planned}。"
+
+#. argparse formats this text with %
+msgid "This translation has been checked by machine, but not yet by a native speaker."
+msgstr "この翻訳は機械による確認を受けていますが、まだネイティブスピーカーによる確認は受けていません。"
+
+#. argparse formats this text with %
+msgid "for a program driving the run: write its progress on stdout, one JSON object per line, the last holding the video's path or the error"
+msgstr "実行を制御するプログラム向け。進行状況を標準出力に 1 行に 1 つの JSON オブジェクトとして書き出します。最後の行は動画のパスかエラーです"
+
+msgid "This holds a character that is not UTF-8, so the window cannot pass it on."
+msgstr "UTF-8 ではない文字が含まれているため、ウィンドウからは渡せません。"
+
+msgid "Recording started."
+msgstr "録画を開始しました。"
+
+msgid "The video is ready."
+msgstr "動画の準備ができました。"
+
+msgid "The recording failed."
+msgstr "録画に失敗しました。"
+
+msgid "App command:"
+msgstr "アプリのコマンド:"
+
+msgid "Search the installed applications:"
+msgstr "インストール済みアプリを検索:"
+
+msgid "Reading the installed applications…"
+msgstr "インストール済みアプリを読み込んでいます…"
+
+msgid "Installed applications:"
+msgstr "インストール済みアプリ:"
+
+msgid "Choose a program file…"
+msgstr "プログラムファイルを選ぶ…"
+
+msgid "Size:"
+msgstr "サイズ:"
+
+msgid "Record until stopped"
+msgstr "停止するまで録画"
+
+msgid "Length in seconds:"
+msgstr "長さ (秒):"
+
+msgid "The app needs the graphics card"
+msgstr "アプリにグラフィックカードが必要"
+
+msgid "Show the pointer"
+msgstr "ポインターを表示"
+
+msgid "Record the app's sound"
+msgstr "アプリの音を録音"
+
+msgid "Save in folder:"
+msgstr "保存先フォルダー:"
+
+msgid "Choose a folder…"
+msgstr "フォルダーを選ぶ…"
+
+msgid "The same from the command line:"
+msgstr "コマンドラインで同じことをするには:"
+
+msgid "Copy the command"
+msgstr "コマンドをコピー"
+
+msgid "Record"
+msgstr "録画"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "What went wrong"
+msgstr "問題の内容"
+
+msgid "The video:"
+msgstr "動画:"
+
+msgid "Open the video"
+msgstr "動画を開く"
+
+msgid "Open its folder"
+msgstr "フォルダーを開く"
+
+msgid "The app command cannot be split into words: check its quotes and backslashes."
+msgstr "アプリのコマンドを単語に分けられません。引用符とバックスラッシュを確認してください。"
+
+msgid "This is not a folder."
+msgstr "これはフォルダーではありません。"
+
+msgid "Choose a program file"
+msgstr "プログラムファイルを選ぶ"
+
+msgid "Choose a folder"
+msgstr "フォルダーを選ぶ"
+
+msgid "Starting…"
+msgstr "開始しています…"
+
+msgid "Stopping…"
+msgstr "停止しています…"
+
+#. translators: {time} is the time recorded so far, minutes:seconds, such as 1:05.
+msgid "recording for {time}"
+msgstr "録画中: {time} 経過"
+
+msgid "Finishing the video…"
+msgstr "動画を仕上げています…"
+
+msgid "The recording ended without saying how, with exit status {status}. What it printed:"
+msgstr "録画は理由を告げずに終了しました (終了ステータス {status})。出力された内容:"
+
+msgid "Finishing the video before the window closes…"
+msgstr "ウィンドウを閉じる前に動画を仕上げています…"
+
+msgid "the window needs PySide6 6.8 or later, for its screen-reader announcements; this one is {version}."
+msgstr "ウィンドウにはスクリーンリーダーへの通知のため PySide6 6.8 以降が必要です。このバージョンは {version} です。"
+
+#. argparse formats this text with %
+msgid "open a window to pick an app and record it; needs PySide6"
+msgstr "アプリを選んで録画するウィンドウを開きます。PySide6 が必要です"
+
+msgid "Scripted steps:"
+msgstr "スクリプトのステップ:"
+
+msgid "The selected step:"
+msgstr "選択中のステップ:"
+
+msgid "Remove the step"
+msgstr "ステップを削除"
+
+msgid "Move the step up"
+msgstr "ステップを上へ移動"
+
+msgid "Move the step down"
+msgstr "ステップを下へ移動"
+
+msgid "The step {step} holds a line break, and each step must be one line."
+msgstr "ステップ {step} に改行が含まれています。各ステップは 1 行で書いてください。"
+
+msgid "the window needs PySide6, the Qt toolkit for Python, which this Python cannot import."
+msgstr "ウィンドウには Python 用の Qt ツールキット PySide6 が必要ですが、この Python ではインポートできません。"
+
+msgid "Install your distribution's PySide6 package for Python 3."
+msgstr "お使いのディストリビューションの Python 3 用 PySide6 パッケージをインストールしてください。"
+
+msgid "drawing a line of text to measure it used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr "1 行のテキストを測るための描画がメモリーを {size} GB 以上使いました。このマシンのメモリーの半分にあたるため、停止しました。"
+
+msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
+msgstr "スクリプト {path} は {size} MB を超えています。シーンの一覧にこれほどの大きさは要らないため、読み込みませんでした。"
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"出力パス {path} には制御文字または文字の方向を変える文字が含まれており、demoreel は安全に渡せません。\n"
+"  別のパスを選んでください。"
+
+#. argparse formats this text with %
+msgid "let the app use your desktop's D-Bus. Off by default: the app gets a session bus of its own and no system bus, so it cannot list your drives or reach your desktop's services"
+msgstr "アプリにデスクトップの D-Bus を使わせます。既定ではオフ: アプリは専用のセッションバスを持ち、システムバスには接続できないため、ドライブの一覧を取得したりデスクトップのサービスにアクセスしたりできません"
+
+msgid "dbus-daemon did not start, so the app would have no private D-Bus."
+msgstr "dbus-daemon が起動しなかったため、アプリ専用の D-Bus を用意できません。"
+
+msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
+msgstr "代わりにデスクトップの D-Bus をアプリに使わせるには、{option} を付けて実行し直してください。"
+
+msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
+msgstr "動画は所定の場所にありますが、実行の終了状態を {path} に保存できませんでした: {reason}。"
+
+msgid "--size takes a width and a height above zero, not {size}."
+msgstr "--size には 0 より大きい幅と高さを指定します。{size} は使えません。"
+
+msgid "could not tell whether this ffmpeg has libx264: asking it failed."
+msgstr "この ffmpeg に libx264 があるか判断できませんでした。問い合わせに失敗しました。"
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
+msgstr "この ffmpeg がサウンドサーバーから読み取れるか判断できませんでした。問い合わせに失敗しました。"
+
+msgid "The recording crashed or was killed before it finished. What it printed:"
+msgstr "録画はクラッシュしたか強制終了されたため、完了しませんでした。出力された内容:"
+
+#. translators: {reason} is the system's own, such as "No such file or directory".
+msgid "The recording could not be stopped: {reason}"
+msgstr "録画を停止できませんでした: {reason}"
+
+#. translators: font is an edit-script word and stays in English.
+msgid "{where}: font takes a font's name or the path to its file, and this one is empty."
+msgstr "{where}: font にはフォント名かフォントファイルのパスを指定しますが、これは空です。"
+
+msgid "{where}: fc-match gives {path} as the font's file, and there is no file there."
+msgstr "{where}: fc-match はフォントのファイルとして {path} を示しましたが、そこにファイルはありません。"
+
+msgid ""
+"{where}: {path} is shorter than the film, so it repeats, and repeating holds all of it in memory. This machine can hold {most} s of music that repeats, and this is {seconds} s.\n"
+"  Use shorter music, or music at least as long as the film."
+msgstr ""
+"{where}: {path} は映像より短いので繰り返されますが、繰り返すには音全体をメモリに保持します。このマシンが保持できる繰り返しの音楽は {most} 秒までで、これは {seconds} 秒です。\n"
+"  もっと短い音楽か、映像と同じ長さ以上の音楽を使ってください。"
+
+msgid "this film's sound needs too many files open at once: the clips that keep their sound, the sound lines and the music. It needs {count}, and one ffmpeg may open at most {most}."
+msgstr "この映像の音声には、同時に開くファイルが多すぎます(音声を残すクリップ、サウンド行、音楽)。必要なのは {count} 個で、1 つの ffmpeg が開けるのは最大 {most} 個です。"
+
+msgid "putting the frames together took over {seconds}s, so it was stopped."
+msgstr "フレームをまとめるのに {seconds}秒以上かかったため、停止しました。"
+
+msgid "Add a step"
+msgstr "ステップを追加"
+
+msgid "To record, pick an application or type its command."
+msgstr "録画するには、アプリを選ぶか、そのコマンドを入力してください。"
+
+msgid "No application matches."
+msgstr "一致するアプリはありません。"
+
+msgid "Send an idea or a problem…"
+msgstr "アイデアや問題を送る…"
+
+msgid "Report this problem…"
+msgstr "この問題を報告…"
+
+msgid "Send an idea or a problem"
+msgstr "アイデアや問題を送る"
+
+msgid "Your idea, or what went wrong:"
+msgstr "アイデア、または起きた問題:"
+
+msgid "Sent with it. Delete anything you would rather not share:"
+msgstr "一緒に送られる内容です。共有したくないものは削除してください:"
+
+msgid "Continue on GitHub"
+msgstr "GitHub で続ける"
+
+msgid "If no web browser opened, copy your words and open {address} yourself."
+msgstr "ウェブブラウザーが開かなかった場合は、文章をコピーして、{address} をご自分で開いてください。"
+
+msgid "Continue by email"
+msgstr "メールで続ける"
+
+msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
+msgstr "メール: メールソフトで新しいメッセージが開き、もう一度読んでから送信できます。demoreel の作者にはメールアドレスが見えます。"
+
+msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "GitHub: ウェブブラウザーで新しい報告が開き、もう一度読んでから送信できます。GitHub のアカウントが必要で、報告とユーザー名は誰でも見られます。"
+
+msgid "This is too long to hand over. Shorten it to continue."
+msgstr "長すぎて渡せません。続けるには短くしてください。"
+
+msgid "If no mail program opened, copy your words and send them to {email} yourself."
+msgstr "メールソフトが開かなかった場合は、文章をコピーして、{email} にご自分で送ってください。"
+
+msgid "--app-log and -o both name {path}. Give the app's output a file of its own."
+msgstr "--app-log と -o がどちらも {path} を指しています。アプリの出力には別のファイルを指定してください。"
+
+msgid "Checking the folder…"
+msgstr "フォルダーを確認しています…"

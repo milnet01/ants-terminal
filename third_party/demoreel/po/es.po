@@ -1,0 +1,1821 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: demoreel\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: es\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Demoreel-Review: reviewed 79deec0004e70a91\n"
+
+msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
+msgstr "{where}: el texto {words} está en pantalla con {first} en el mismo lugar, y uno tiene banda y el otro no. Los textos apilados juntos tienen todos banda o ninguno."
+
+msgid "{where}: the text {words} does not fit: with the texts stacked above it, on screen at the same time, it is taller than the frame. Give them a smaller size, or show them at different times."
+msgstr "{where}: el texto {words} no cabe: con los textos apilados encima, en pantalla a la vez, es más alto que el cuadro. Deles un tamaño menor o muéstrelos en momentos distintos."
+
+msgid "ended by {signal} before it finished, so there is nothing to hand back."
+msgstr "terminado por {signal} antes de acabar, así que no hay nada que devolver."
+
+#. argparse formats this text with %
+msgid "usage: "
+msgstr "uso: "
+
+#. argparse formats this text with %
+msgid "options"
+msgstr "opciones"
+
+#. argparse formats this text with %
+msgid "positional arguments"
+msgstr "argumentos posicionales"
+
+#. argparse formats this text with %
+msgid "show this help message and exit"
+msgstr "mostrar este mensaje de ayuda y salir"
+
+#. argparse formats this text with %
+msgid "show program's version number and exit"
+msgstr "mostrar el número de versión del programa y salir"
+
+#. argparse formats this text with %
+msgid "the following arguments are required: %s"
+msgstr "se requieren los siguientes argumentos: %s"
+
+#. argparse formats this text with %
+msgid "unrecognized arguments: %s"
+msgstr "argumentos no reconocidos: %s"
+
+#. argparse formats this text with %
+msgid "invalid choice: %(value)r (choose from %(choices)s)"
+msgstr "opción no válida: %(value)r (elija entre %(choices)s)"
+
+#. argparse formats this text with %
+msgid "%(prog)s: error: %(message)s\n"
+msgstr "%(prog)s: error: %(message)s\n"
+
+#. argparse formats this text with %
+msgid "This translation is a draft and has not yet been checked by a native speaker."
+msgstr "Esta traducción es un borrador y aún no la ha revisado un hablante nativo."
+
+msgid ""
+"could not use {path}: {reason}.\n"
+"  demoreel keeps its run files there. Point XDG_RUNTIME_DIR at a directory you can write to."
+msgstr ""
+"no se pudo usar {path}: {reason}.\n"
+"  demoreel guarda allí sus archivos de ejecución. Haga que XDG_RUNTIME_DIR apunte a una carpeta en la que pueda escribir."
+
+msgid ""
+"{path} is not a directory you own, so demoreel will not use it.\n"
+"  On a shared machine another user can create that name first.\n"
+"  Remove it, or point XDG_RUNTIME_DIR at a directory you own."
+msgstr ""
+"{path} no es una carpeta suya, así que demoreel no la usará.\n"
+"  En un equipo compartido, otro usuario puede crear ese nombre antes.\n"
+"  Elimínela, o haga que XDG_RUNTIME_DIR apunte a una carpeta suya."
+
+msgid ""
+"a recording named {name} is already running.\n"
+"  Use --name to tell this run apart from it."
+msgstr ""
+"ya se está ejecutando una grabación llamada {name}.\n"
+"  Use --name para distinguir esta ejecución de aquella."
+
+msgid ""
+"a recording named {name} is already running (pid {pid}).\n"
+"  Use --name to tell this run apart from it."
+msgstr ""
+"ya se está ejecutando una grabación llamada {name} (pid {pid}).\n"
+"  Use --name para distinguir esta ejecución de aquella."
+
+msgid "Xvfb did not start, so there is no private display to record."
+msgstr "Xvfb no se inició, así que no hay ninguna pantalla privada que grabar."
+
+msgid "It said: {text}"
+msgstr "Dijo: {text}"
+
+msgid "`demoreel check` tests this start on its own."
+msgstr "`demoreel check` prueba este inicio por separado."
+
+msgid "could not write the display's auth cookie, so the display cannot be made private."
+msgstr "no se pudo escribir la cookie de autenticación de la pantalla, así que no se puede hacer privada."
+
+msgid "xauth said: {text}"
+msgstr "xauth dijo: {text}"
+
+msgid "`demoreel check` tests this on its own."
+msgstr "`demoreel check` prueba esto por separado."
+
+msgid "the display did not lock: a client without its auth cookie could still connect, or none could."
+msgstr "la pantalla no se bloqueó: un cliente sin su cookie de autenticación aún podía conectarse, o no podía ninguno."
+
+msgid "the GPU display did not start, so there is nothing to record on."
+msgstr "la pantalla con GPU no se inició, así que no hay dónde grabar."
+
+msgid "The end of its log:"
+msgstr "El final del registro:"
+
+msgid "`demoreel check` says whether --gpu has what it needs."
+msgstr "`demoreel check` indica si --gpu tiene lo que necesita."
+
+msgid "the GPU display did not lock: a client without its auth cookie could still connect, or none could."
+msgstr "la pantalla con GPU no se bloqueó: un cliente sin su cookie de autenticación aún podía conectarse, o no podía ninguno."
+
+msgid "the private display {display} stopped answering: `xdotool {command}` did not return within {seconds}s."
+msgstr "la pantalla privada {display} dejó de responder: `xdotool {command}` no terminó en {seconds} s."
+
+msgid ""
+"the app resized its window to {size} at {place}, so it no longer fills the {frame} frame and part of the video is cropped or empty.\n"
+"  Record at the app's own size with -s {size}."
+msgstr ""
+"la aplicación cambió el tamaño de su ventana a {size} en {place}, así que ya no llena el cuadro de {frame} y parte del vídeo queda recortada o vacía.\n"
+"  Grabe al tamaño propio de la aplicación con -s {size}."
+
+msgid ""
+"the app resized its window {seconds}s into the video, and demoreel put it back to fill the {frame} frame.\n"
+"  The video before then may be cropped or have an empty band."
+msgstr ""
+"la aplicación cambió el tamaño de su ventana a los {seconds} s del vídeo, y demoreel la devolvió a su tamaño para llenar el cuadro de {frame}.\n"
+"  El vídeo anterior a ese momento puede estar recortado o tener una franja vacía."
+
+msgid ""
+"the app exited immediately (status 0) without opening a window.\n"
+"  The likely cause is a single-instance app: it finds a copy already\n"
+"  running on your real desktop, hands the request over to it and exits\n"
+"  successfully. If a copy is running, close it and try again.\n"
+"  If not, the command may simply have finished without needing a\n"
+"  window — in which case there is nothing to record."
+msgstr ""
+"la aplicación se cerró de inmediato (estado 0) sin abrir ninguna ventana.\n"
+"  La causa probable es una aplicación de instancia única: encuentra una copia\n"
+"  que ya se ejecuta en su escritorio real, le pasa la petición y se cierra\n"
+"  sin error. Si hay una copia abierta, ciérrela y vuelva a intentarlo.\n"
+"  Si no, puede que la orden simplemente haya terminado sin necesitar\n"
+"  una ventana; en ese caso no hay nada que grabar."
+
+msgid ""
+"the app exited with status {status} before opening a window.\n"
+"  Its own output, above or in --app-log, says why. To see it on its own, run: {command}"
+msgstr ""
+"la aplicación se cerró con el estado {status} antes de abrir una ventana.\n"
+"  Su propia salida, arriba o en --app-log, dice por qué. Para verla por separado, ejecute: {command}"
+
+msgid "cannot read the step {step}: {reason}."
+msgstr "no se puede leer el paso {step}: {reason}."
+
+msgid "unknown action {action}. The steps are: {steps}."
+msgstr "acción desconocida {action}. Los pasos son: {steps}."
+
+msgid "cannot read the step {step}: write it like {example}."
+msgstr "no se puede leer el paso {step}: escríbalo como {example}."
+
+msgid "could not read the steps file {path}: {reason}."
+msgstr "no se pudo leer el archivo de pasos {path}: {reason}."
+
+msgid "ffmpeg could not start recording."
+msgstr "ffmpeg no pudo empezar a grabar."
+
+msgid "`demoreel check` tests the programs and the encoder it needs."
+msgstr "`demoreel check` prueba los programas y el codificador que demoreel necesita."
+
+msgid "wf-recorder could not start recording."
+msgstr "wf-recorder no pudo empezar a grabar."
+
+msgid ""
+"could not put the sound in step with the picture: the recorder's log does not say when each started.\n"
+"  What was recorded is kept in {part}, and the log is {log}."
+msgstr ""
+"no se pudo sincronizar el sonido con la imagen: el registro del grabador no dice cuándo empezó cada uno.\n"
+"  Lo grabado se conserva en {part}, y el registro es {log}."
+
+msgid ""
+"could not finish the video: turning the recording into {name} failed.\n"
+"  What was recorded is kept in {part}, and {log} says why."
+msgstr ""
+"no se pudo terminar el vídeo: falló la conversión de la grabación en {name}.\n"
+"  Lo grabado se conserva en {part}, y {log} dice por qué."
+
+msgid "the display did not give up a frame within {seconds}s; it has stopped answering"
+msgstr "la pantalla no entregó ningún fotograma en {seconds} s; ha dejado de responder"
+
+msgid "ffmpeg exited {status} with no frame"
+msgstr "ffmpeg terminó con {status} sin ningún fotograma"
+
+msgid "reading a frame of {path} took over {seconds}s"
+msgstr "leer un fotograma de {path} tardó más de {seconds} s"
+
+msgid "no frame of {path} could be read"
+msgstr "no se pudo leer ningún fotograma de {path}"
+
+msgid "pactl is not installed."
+msgstr "pactl no está instalado."
+
+msgid "pactl did not answer within {seconds}s."
+msgstr "pactl no respondió en {seconds} s."
+
+msgid "pactl failed: {text}"
+msgstr "pactl falló: {text}"
+
+msgid "the sound server does not list exactly one output named {sink}."
+msgstr "el servidor de sonido no muestra exactamente una salida llamada {sink}."
+
+msgid ""
+"--audio needs a private sound output, and none could be made.\n"
+"  {reason}"
+msgstr ""
+"--audio necesita una salida de sonido privada, y no se pudo crear ninguna.\n"
+"  {reason}"
+
+msgid ""
+"no private sound output could be made, so the app's sound may play on your speakers.\n"
+"  {reason}"
+msgstr ""
+"no se pudo crear una salida de sonido privada, así que el sonido de la aplicación puede oírse por sus altavoces.\n"
+"  {reason}"
+
+msgid ""
+"openSUSE's own ffmpeg leaves it out. Install ffmpeg from the Packman repository,\n"
+"  which has it."
+msgstr ""
+"El ffmpeg propio de openSUSE no lo incluye. Instale ffmpeg desde el repositorio Packman,\n"
+"  que sí lo tiene."
+
+msgid "Mageia's own ffmpeg leaves it out. The build in Mageia's tainted repositories has it:"
+msgstr "El ffmpeg propio de Mageia no lo incluye. La versión de los repositorios tainted de Mageia sí lo incluye:"
+
+msgid "Fedora's ffmpeg-free leaves it out. Enable RPM Fusion, then:"
+msgstr "ffmpeg-free de Fedora no lo incluye. Active RPM Fusion y luego:"
+
+msgid "Install a build of ffmpeg that includes libx264."
+msgstr "Instale una versión de ffmpeg que incluya libx264."
+
+msgid "Install with: {command}"
+msgstr "Instálelo con: {command}"
+
+msgid "This distro has no package for {programs}."
+msgstr "Esta distribución no tiene ningún paquete para {programs}."
+
+msgid "could not tell whether this ffmpeg has libx264: asking it took over {seconds}s."
+msgstr "no se pudo saber si este ffmpeg tiene libx264: la consulta tardó más de {seconds} s."
+
+msgid "missing required program(s): {programs}"
+msgstr "faltan programas necesarios: {programs}"
+
+msgid "this ffmpeg cannot encode H.264 with libx264, which every recording uses."
+msgstr "este ffmpeg no puede codificar H.264 con libx264, que usan todas las grabaciones."
+
+msgid "--audio needs an ffmpeg that can read from a sound server, and this one has no pulse input."
+msgstr "--audio necesita un ffmpeg que pueda leer de un servidor de sonido, y este no tiene entrada pulse."
+
+msgid "--cursor is not available with record --gpu: that backend records the compositor's picture, which never has the pointer in it."
+msgstr "--cursor no está disponible con record --gpu: ese modo graba la imagen del compositor, en la que nunca aparece el puntero."
+
+msgid "give the steps with -a or with --steps, not both."
+msgstr "indique los pasos con -a o con --steps, no con ambos."
+
+msgid "give the app to run after `--`, e.g. {example}"
+msgstr "indique la aplicación que ejecutar después de `--`, p. ej. {example}"
+
+msgid "--size takes a width and a height in pixels, like 1600x1000, not {size}."
+msgstr "--size admite un ancho y un alto en píxeles, como 1600x1000, no {size}."
+
+msgid ""
+"--size needs even numbers for a video, since H.264 cannot encode an odd width or height.\n"
+"  Try {size}."
+msgstr ""
+"--size necesita números pares para un vídeo, ya que H.264 no puede codificar un ancho o un alto impar.\n"
+"  Pruebe {size}."
+
+msgid ""
+"the app log {path} is a symbolic link another user made, so demoreel\n"
+"  will not write through it: it could point at a file of yours.\n"
+"  Choose another path, or remove the link if it is not meant to be there."
+msgstr ""
+"el registro de la aplicación {path} es un enlace simbólico creado por otro usuario, así que demoreel\n"
+"  no escribirá a través de él: podría apuntar a un archivo suyo.\n"
+"  Elija otra ruta, o elimine el enlace si no debería estar ahí."
+
+msgid ""
+"the output {path} is a symbolic link another user made, so demoreel\n"
+"  will not write through it: it could point at a file of yours.\n"
+"  Choose another path, or remove the link if it is not meant to be there."
+msgstr ""
+"la salida {path} es un enlace simbólico creado por otro usuario, así que demoreel\n"
+"  no escribirá a través de él: podría apuntar a un archivo suyo.\n"
+"  Elija otra ruta, o elimine el enlace si no debería estar ahí."
+
+msgid ""
+"could not run {command}: {reason}.\n"
+"  Check that the command after `--` is installed and spelled as you would type it."
+msgstr ""
+"no se pudo ejecutar {command}: {reason}.\n"
+"  Compruebe que la orden después de `--` está instalada y escrita como la teclearía."
+
+msgid ""
+"no window appeared within {seconds}s; taking the picture anyway.\n"
+"  If the app is slow to start, give it longer with --startup-timeout."
+msgstr ""
+"no apareció ninguna ventana en {seconds} s; se toma la imagen de todos modos.\n"
+"  Si la aplicación tarda en iniciarse, dele más tiempo con --startup-timeout."
+
+msgid ""
+"no window appeared within {seconds}s; recording anyway.\n"
+"  If the app is slow to start, give it longer with --startup-timeout."
+msgstr ""
+"no apareció ninguna ventana en {seconds} s; se graba de todos modos.\n"
+"  Si la aplicación tarda en iniciarse, dele más tiempo con --startup-timeout."
+
+msgid ""
+"It had not drawn yet. A GPU app can spend seconds on a black\n"
+"    screen while it starts: --settle waits for the first picture."
+msgstr ""
+"Aún no había dibujado. Una aplicación con GPU puede pasar segundos con la\n"
+"    pantalla en negro mientras se inicia: --settle espera a la primera imagen."
+
+msgid ""
+"It needs the GPU, and Xvfb has none. An OpenGL or Vulkan app\n"
+"    cannot render on it at all: record it with --gpu instead."
+msgstr ""
+"Necesita la GPU, y Xvfb no tiene. Una aplicación OpenGL o Vulkan\n"
+"    no puede dibujar en ella en absoluto: grábela con --gpu en su lugar."
+
+msgid "The app ran but drew nothing here. Two causes account for most of it:"
+msgstr "La aplicación se ejecutó pero no dibujó nada aquí. Dos causas explican casi todos los casos:"
+
+msgid "--settle could not sample the display, so it cannot tell when the app has drawn."
+msgstr "--settle no pudo tomar muestras de la pantalla, así que no puede saber cuándo ha dibujado la aplicación."
+
+msgid ""
+"nothing was drawn within {seconds}s; recording anyway.\n"
+"  If the app takes longer to show its first picture, raise --settle."
+msgstr ""
+"no se dibujó nada en {seconds} s; se graba de todos modos.\n"
+"  Si la aplicación tarda más en mostrar su primera imagen, aumente --settle."
+
+msgid "the recorder stopped early; see {log}"
+msgstr "el grabador se detuvo antes de tiempo; consulte {log}"
+
+msgid "recording, {seconds}s left"
+msgstr "grabando, quedan {seconds} s"
+
+msgid "recording for {time} (Ctrl+C to finish)"
+msgstr "grabando desde hace {time} (Ctrl+C para terminar)"
+
+msgid "the app closed; ending the recording."
+msgstr "la aplicación se cerró; se termina la grabación."
+
+msgid ""
+"no video was written to {output}: the recorder produced nothing.\n"
+"  Its log, {log}, says why."
+msgstr ""
+"no se escribió ningún vídeo en {output}: el grabador no produjo nada.\n"
+"  Su registro, {log}, dice por qué."
+
+msgid "the video cannot be played: {output}"
+msgstr "el vídeo no se puede reproducir: {output}"
+
+msgid "The recorder most likely stopped before it finished the file. See {log}"
+msgstr "Lo más probable es que el grabador se detuviera antes de terminar el archivo. Consulte {log}"
+
+msgid "the virtual display was blank halfway, so at least half of it is a flat colour: {output}"
+msgstr "la pantalla virtual estaba en blanco a la mitad, así que al menos la mitad del vídeo es de un color plano: {output}"
+
+msgid "the virtual display was blank at the end, so it ends on a flat colour: {output}"
+msgstr "la pantalla virtual estaba en blanco al final, así que el vídeo termina en un color plano: {output}"
+
+msgid ""
+"could not sample the virtual display to check {output} is not blank,\n"
+"  so this run cannot vouch for it."
+msgstr ""
+"no se pudo tomar una muestra de la pantalla virtual para comprobar que {output} no está en blanco,\n"
+"  así que esta ejecución no puede garantizarlo."
+
+msgid ""
+"could not read {output} back to check it is not blank,\n"
+"  so this run cannot vouch for it."
+msgstr ""
+"no se pudo volver a leer {output} para comprobar que no está en blanco,\n"
+"  así que esta ejecución no puede garantizarlo."
+
+msgid ""
+"the video is a flat colour halfway, though the private screen was not: {output}\n"
+"  The recorder captured something other than the screen. See {log}"
+msgstr ""
+"el vídeo es de un color plano a la mitad, aunque la pantalla privada no lo era: {output}\n"
+"  El grabador capturó algo distinto de la pantalla. Consulte {log}"
+
+msgid ""
+"the video is a flat colour at the end, though the private screen was not: {output}\n"
+"  The recorder captured something other than the screen. See {log}"
+msgstr ""
+"el vídeo es de un color plano al final, aunque la pantalla privada no lo era: {output}\n"
+"  El grabador capturó algo distinto de la pantalla. Consulte {log}"
+
+msgid ""
+"only {share} of the frames in the middle of {output} changed from the one before.\n"
+"  If the app was moving the whole time, it drew that few new frames itself: the video has every frame it drew."
+msgstr ""
+"solo el {share} de los fotogramas centrales de {output} cambió respecto al anterior.\n"
+"  Si la aplicación se movía todo el tiempo, ella misma dibujó así de pocos fotogramas nuevos: el vídeo tiene todos los fotogramas que dibujó."
+
+msgid "reading it back took over {seconds}s."
+msgstr "volver a leerlo tardó más de {seconds} s."
+
+msgid "ffprobe could not read it."
+msgstr "ffprobe no pudo leerlo."
+
+msgid "{seconds}s of video, {size}"
+msgstr "{seconds} s de vídeo, {size}"
+
+msgid "recording {display} to {output} (until stopped)"
+msgstr "grabando {display} en {output} (hasta que se detenga)"
+
+msgid "recording {display} to {output} ({seconds}s)"
+msgstr "grabando {display} en {output} ({seconds} s)"
+
+msgid "the sound track is silent: the app made no sound that reached demoreel."
+msgstr "la pista de sonido está en silencio: la aplicación no hizo ningún sonido que llegara a demoreel."
+
+msgid "could not take the picture."
+msgstr "no se pudo tomar la imagen."
+
+msgid "could not read back {output} to check it is not blank."
+msgstr "no se pudo volver a leer {output} para comprobar que no está en blanco."
+
+msgid "the picture is one flat colour: {output}"
+msgstr "la imagen es de un solo color plano: {output}"
+
+msgid ""
+"nothing was drawn within {seconds}s; taking the picture anyway.\n"
+"  If the app takes longer to show its first picture, raise --settle."
+msgstr ""
+"no se dibujó nada en {seconds} s; se toma la imagen de todos modos.\n"
+"  Si la aplicación tarda más en mostrar su primera imagen, aumente --settle."
+
+msgid "could not take the picture: the display did not answer within {seconds}s."
+msgstr "no se pudo tomar la imagen: la pantalla no respondió en {seconds} s."
+
+msgid "Its display log is kept in {folder}"
+msgstr "Su registro de pantalla se conserva en {folder}"
+
+msgid "missing {programs}"
+msgstr "falta: {programs}"
+
+msgid "this ffmpeg has no libx264, which every recording uses."
+msgstr "este ffmpeg no tiene libx264, que usan todas las grabaciones."
+
+msgid "wf-recorder loads {library}, which has no libx264, so it cannot write the video."
+msgstr "wf-recorder carga {library}, que no tiene libx264, así que no puede escribir el vídeo."
+
+msgid "Packman's build of that library has libx264. Install it with:"
+msgstr "La versión de Packman de esa biblioteca tiene libx264. Instálela con:"
+
+msgid "no graphics render node in /dev/dri, so there is no GPU for it to use."
+msgstr "no hay ningún nodo de renderizado gráfico en /dev/dri, así que no hay GPU que usar."
+
+msgid "{name}: NOT READY"
+msgstr "{name}: NO ESTÁ LISTO"
+
+msgid "{name}: ready"
+msgstr "{name}: listo"
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it took over {seconds}s."
+msgstr "no se pudo saber si este ffmpeg puede leer de un servidor de sonido: la consulta tardó más de {seconds} s."
+
+msgid "a private display did not start: {reason}"
+msgstr "no se inició una pantalla privada: {reason}"
+
+msgid "no recording named {name} is running."
+msgstr "no se está ejecutando ninguna grabación llamada {name}."
+
+msgid "Running now: {names}."
+msgstr "En ejecución ahora: {names}."
+
+msgid "no recording is running, so there is nothing to stop."
+msgstr "no se está ejecutando ninguna grabación, así que no hay nada que detener."
+
+msgid ""
+"{count} recording is running: {names}.\n"
+"  Name the one to stop, e.g. {example}"
+msgid_plural ""
+"{count} recordings are running: {names}.\n"
+"  Name the one to stop, e.g. {example}"
+msgstr[0] ""
+"se está ejecutando {count} grabación: {names}.\n"
+"  Indique cuál detener, p. ej. {example}"
+msgstr[1] ""
+"se están ejecutando {count} grabaciones: {names}.\n"
+"  Indique cuál detener, p. ej. {example}"
+
+msgid ""
+"the recording failed after it was stopped, so there is no video to hand back.\n"
+"  Its own error message says why."
+msgstr ""
+"la grabación falló después de detenerla, así que no hay ningún vídeo que devolver.\n"
+"  Su propio mensaje de error dice por qué."
+
+msgid "the recording ended before it started recording, so there is no video to stop."
+msgstr "la grabación terminó antes de empezar a grabar, así que no hay ningún vídeo que detener."
+
+msgid "{option} belongs to a --text, and none comes before it. caption never cuts the video; use trim."
+msgstr "{option} pertenece a un --text, y no hay ninguno antes. caption nunca recorta el vídeo; use trim."
+
+msgid "{where}: there is no font file {path}"
+msgstr "{where}: no existe el archivo de tipo de letra {path}"
+
+msgid "{where}: a font is found by its name with fc-match, which gave no answer here. Give the font's file instead: font /path/to/font.ttf"
+msgstr "{where}: un tipo de letra se busca por su nombre con fc-match, que aquí no dio respuesta. Indique en su lugar el archivo del tipo de letra: font /path/to/font.ttf"
+
+msgid ""
+"{where}: this machine has no font named {font}; the nearest it offers is {nearest}.\n"
+"  `fc-list : family` lists the names it has."
+msgstr ""
+"{where}: este equipo no tiene ningún tipo de letra llamado {font}; el más parecido que ofrece es {nearest}.\n"
+"  `fc-list : family` muestra los nombres que tiene."
+
+msgid "{where}: the font file {path} has a character in its path that ffmpeg's filters cannot carry. Copy it to a plainer path."
+msgstr "{where}: la ruta del archivo de tipo de letra {path} tiene un carácter que los filtros de ffmpeg no admiten. Cópielo a una ruta más sencilla."
+
+msgid "{where}: {word} takes a number of seconds, not {value}."
+msgstr "{where}: {word} admite un número de segundos, no {value}."
+
+#. translators: {word} is level or volume, an edit-script word, and stays in English; {value} is what was written after it, in quotes.
+msgid "{where}: {word} takes a number of decibels, like -6, not {value}."
+msgstr "{where}: {word} admite un número de decibelios, como -6, no {value}."
+
+#. translators: {word} is sound or normalise, an edit-script word; on and off stay in English too.
+msgid "{where}: {word} is on or off, not {value}."
+msgstr "{where}: {word} es on u off, no {value}."
+
+msgid "{where}: {name} is not a transition a crossfade takes. It takes: {names}."
+msgstr "{where}: {name} no es una transición que admita un fundido encadenado. Admite: {names}."
+
+msgid "{where}: {word} is not something a {kind} line takes. It takes: {words}."
+msgstr "{where}: {word} no es algo que admita una línea {kind}. Admite: {words}."
+
+msgid "{where}: {word} needs a value after it."
+msgstr "{where}: {word} necesita un valor después."
+
+msgid "line {number}"
+msgstr "línea {number}"
+
+msgid "{where} cannot be read: {reason}."
+msgstr "{where} no se puede leer: {reason}."
+
+msgid "{where}: a text belongs to the scene above it, and the line above is a music or level line."
+msgstr "{where}: un texto pertenece a la escena de encima, y la línea de encima es una línea music o level."
+
+msgid "{where}: a film has one music line, and {first} is already one."
+msgstr "{where}: una película tiene una sola línea music, y {first} ya lo es."
+
+msgid "{where}: music needs a sound file after it."
+msgstr "{where}: music necesita un archivo de sonido después."
+
+msgid "{where}: a level line belongs to the music line, and comes straight after it or after another level line."
+msgstr "{where}: una línea level pertenece a la línea music, y va justo después de ella o después de otra línea level."
+
+msgid "{where}: level needs a number of decibels after it: level -40"
+msgstr "{where}: level necesita un número de decibelios después: level -40"
+
+msgid "{where}: a text belongs to the scene above it, and no scene comes before this one."
+msgstr "{where}: un texto pertenece a la escena de encima, y no hay ninguna escena antes de esta."
+
+msgid "{where}: a zoom line belongs to the clip above it, and the line above is not part of a clip."
+msgstr "{where}: una línea zoom pertenece al clip de encima, y la línea de encima no forma parte de un clip."
+
+msgid "{where}: a clip takes one zoom line, and {first} is already one."
+msgstr "{where}: un clip lleva una sola línea zoom, y {first} ya es una."
+
+msgid "{where}: text needs its words, in quotes: text \"Saving a file\""
+msgstr "{where}: text necesita sus palabras, entre comillas: text \"Guardar un archivo\""
+
+msgid "{where}: a sound belongs to the scene above it, and no scene comes before this one."
+msgstr "{where}: una línea sound pertenece a la escena de encima, y no hay ninguna escena antes de esta."
+
+msgid "{where}: a sound belongs to the scene above it, and the line above is a music or level line."
+msgstr "{where}: una línea sound pertenece a la escena de encima, y la línea de encima es una línea music o level."
+
+msgid "{where}: sound needs a sound file after it: sound click.wav at 2"
+msgstr "{where}: sound necesita un archivo de sonido después: sound click.wav at 2"
+
+msgid "{where}: clip needs a video file after it."
+msgstr "{where}: clip necesita un archivo de vídeo después."
+
+msgid "{where}: card needs its length in seconds: card 3"
+msgstr "{where}: card necesita su duración en segundos: card 3"
+
+msgid "{where}: there is no file {path}"
+msgstr "{where}: no existe el archivo {path}"
+
+msgid "{where}: reading {path} took over {seconds}s."
+msgstr "{where}: leer {path} tardó más de {seconds} s."
+
+msgid "{where}: {path} is not a video or picture ffmpeg can read."
+msgstr "{where}: {path} no es un vídeo ni una imagen que ffmpeg pueda leer."
+
+msgid "{where}: could not count the frames of {path}."
+msgstr "{where}: no se pudieron contar los fotogramas de {path}."
+
+msgid ""
+"{where}: {path} is too big an animation to hold in memory and play again and again ({count} frame of {size}).\n"
+"  Turn it into a video and use it as a clip instead."
+msgid_plural ""
+"{where}: {path} is too big an animation to hold in memory and play again and again ({count} frames of {size}).\n"
+"  Turn it into a video and use it as a clip instead."
+msgstr[0] ""
+"{where}: {path} es una animación demasiado grande para guardarla en memoria y reproducirla una y otra vez ({count} fotograma de {size}).\n"
+"  Conviértala en un vídeo y úsela como clip."
+msgstr[1] ""
+"{where}: {path} es una animación demasiado grande para guardarla en memoria y reproducirla una y otra vez ({count} fotogramas de {size}).\n"
+"  Conviértala en un vídeo y úsela como clip."
+
+msgid "drawing a line of text took over {seconds}s."
+msgstr "dibujar una línea de texto tardó más de {seconds} s."
+
+msgid "this machine cannot draw text on a video: ffmpeg needs its drawtext filter and a font."
+msgstr "este equipo no puede dibujar texto sobre un vídeo: ffmpeg necesita su filtro drawtext y un tipo de letra."
+
+msgid "{where}: a zoom's {word} is a percentage of the picture, from 0 to 100, not {value}."
+msgstr "{where}: el {word} de un zoom es un porcentaje de la imagen, de 0 a 100, no {value}."
+
+msgid "{where}: the zoom is asked to run from {start} to {end}, which is not inside its clip ({scene_start} to {scene_end})."
+msgstr "{where}: se pide que el zoom vaya de {start} a {end}, y eso no está dentro de su clip ({scene_start} a {scene_end})."
+
+msgid "{where}: a text is one line of words, and this one is empty."
+msgstr "{where}: un texto es una línea de palabras, y esta está vacía."
+
+msgid "{where}: a text is one line of words, and this one is more than one line."
+msgstr "{where}: un texto es una línea de palabras, y esta tiene más de una línea."
+
+msgid "{where}: speed is between {low} and {high}, not {value}: 2 plays the clip twice as fast, 0.5 at half speed."
+msgstr "{where}: speed está entre {low} y {high}, no {value}: 2 reproduce el clip al doble de velocidad, 0.5 a la mitad."
+
+msgid "{where}: the text {words} is asked to show from {start} to {end}, which is not inside its scene ({scene_start} to {scene_end})."
+msgstr "{where}: se pide que el texto {words} se muestre de {start} a {end}, lo que no está dentro de su escena ({scene_start} a {scene_end})."
+
+msgid "{where}: a text's size is a percentage of the frame's height, between 0 and 50, not {size}."
+msgstr "{where}: el tamaño de un texto es un porcentaje de la altura del cuadro, entre 0 y 50, no {size}."
+
+msgid "{where}: a text's {word} is a colour written #RRGGBB, like #FFD040, not {value}."
+msgstr "{where}: el {word} de un texto es un color escrito como #RRGGBB, como #FFD040, no {value}."
+
+msgid "{where}: a text's band is on or off, not {value}."
+msgstr "{where}: la banda de un texto está activada o desactivada (on u off), no {value}."
+
+msgid "{where}: a text sits at {places} or {last}, not at {value}."
+msgstr "{where}: un texto se coloca en {places} o {last}, no en {value}."
+
+msgid "{where}: the text {words} takes slide-in or fade-in, not both: a sliding text fades in as it rises."
+msgstr "{where}: el texto {words} lleva slide-in o fade-in, no ambos: un texto que se desliza aparece gradualmente mientras sube."
+
+msgid "{where}: the text {words} fades for {fades} seconds, and shows for only {seconds}."
+msgstr "{where}: el texto {words} hace un fundido de {fades} segundos, y solo se muestra durante {seconds}."
+
+msgid ""
+"{where}: a band that fades with its text needs a newer ffmpeg than this one: its text filter has no `boxw`.\n"
+"  Give the text `band off`, or take its fade away."
+msgstr ""
+"{where}: una banda que hace un fundido con su texto necesita un ffmpeg más reciente que este: su filtro de texto no tiene `boxw`.\n"
+"  Ponga al texto `band off`, o quítele el fundido."
+
+msgid ""
+"{where}: the text {words} is {wide} pixels wide at size {size}, and the frame has room for {room}.\n"
+"  Shorten it, or give it a smaller size: about {fits} would fit."
+msgstr ""
+"{where}: el texto {words} mide {wide} píxeles de ancho con el tamaño {size}, y en el cuadro caben {room}.\n"
+"  Acórtelo, o dele un tamaño menor: cabría uno de unos {fits}."
+
+msgid "{where}: reveal brings in a card's picture, and this card has none."
+msgstr "{where}: reveal hace aparecer la imagen de un rótulo, y este rótulo no tiene ninguna."
+
+msgid "{where}: background on a clip colours the room round its window, and this clip has no window."
+msgstr "{where}: background en un clip colorea el espacio alrededor de su ventana, y este clip no tiene ventana."
+
+msgid "{where}: {word} acts on a clip's window, and this clip has no window."
+msgstr "{where}: {word} actúa sobre la ventana de un clip, y este clip no tiene ventana."
+
+msgid "{where}: push is how much the window grows, in percent, from 0 to {high}, not {value}."
+msgstr "{where}: push es cuánto crece la ventana, en porcentaje, de 0 a {high}, no {value}."
+
+msgid "{where}: window {window} grown by push {push} is larger than the room it sits in. Make one of them smaller."
+msgstr "{where}: window {window} con push {push} es más grande que el espacio donde está. Reduzca uno de los dos."
+
+msgid "{where}: window is a share of the room in percent, from {low} to {high}, not {value}."
+msgstr "{where}: window es una parte del espacio en porcentaje, de {low} a {high}, no {value}."
+
+msgid "{where}: a card needs a length above zero."
+msgstr "{where}: un rótulo necesita una duración mayor que cero."
+
+msgid "{where}: {path} has no length ffmpeg can tell."
+msgstr "{where}: {path} no tiene una duración que ffmpeg pueda determinar."
+
+msgid "{where}: {path} is {size}, a different shape from the film's {film}, and demoreel will not stretch it."
+msgstr "{where}: {path} mide {size}, una forma distinta de la de la película ({film}), y demoreel no lo estirará."
+
+msgid "{where}: `{word} {value}` is past the end of {path}, which is {seconds} seconds long."
+msgstr "{where}: `{word} {value}` está más allá del final de {path}, que dura {seconds} segundos."
+
+msgid "{where}: `from` must come before `to`, and both inside {path} ({seconds} seconds long)."
+msgstr "{where}: `from` debe ir antes que `to`, y ambos dentro de {path} (que dura {seconds} segundos)."
+
+msgid "{where}: `fade-at {moment}` needs {seconds} seconds of the scene on each side, and the scene runs from {start} to {end}."
+msgstr "{where}: `fade-at {moment}` necesita {seconds} segundos de la escena a cada lado, y la escena va de {start} a {end}."
+
+msgid "{where}: its fades come to {fades} seconds, and the scene is only {seconds} long."
+msgstr "{where}: sus fundidos suman {fades} segundos, y la escena dura solo {seconds}."
+
+msgid "{where}: its texts leave no room for the picture between them. Give them a smaller size."
+msgstr "{where}: sus textos no dejan espacio para la imagen entre ellos. Deles un tamaño menor."
+
+msgid ""
+"a video's width and height must be even, since H.264 cannot encode an odd one, and this film would be {size}.\n"
+"  Set the size with -s {even}."
+msgstr ""
+"el ancho y el alto de un vídeo deben ser pares, ya que H.264 no puede codificar uno impar, y esta película mediría {size}.\n"
+"  Indique el tamaño con -s {even}."
+
+msgid "--framerate takes a number above zero, not {rate}."
+msgstr "--framerate admite un número mayor que cero, no {rate}."
+
+msgid "{where}: {path} is not a file ffmpeg can read."
+msgstr "{where}: {path} no es un archivo que ffmpeg pueda leer."
+
+msgid "{where}: measuring the sound of {path} took too long, so it was stopped."
+msgstr "{where}: medir el sonido de {path} tardó demasiado, así que se detuvo."
+
+msgid "{where}: ffmpeg could not measure the sound of {path}."
+msgstr "{where}: ffmpeg no pudo medir el sonido de {path}."
+
+msgid "{where}: {path} has no sound in it."
+msgstr "{where}: {path} no contiene sonido."
+
+#. translators: {state} is on or off, and stays in English.
+msgid "{where}: a level with normalise {state} is between {low} and {high} dB, not {value}."
+msgstr "{where}: con normalise {state}, un level está entre {low} y {high} dB, no {value}."
+
+msgid "{where}: the music's fades come to {fades} seconds, and the film is only {seconds} long."
+msgstr "{where}: los fundidos de la música suman {fades} segundos, y la película dura solo {seconds}."
+
+msgid "{where}: a level line's from must come before its to, and both inside the film, which is {seconds} seconds long."
+msgstr "{where}: el from de una línea level debe ir antes que su to, y ambos dentro de la película, que dura {seconds} segundos."
+
+msgid "{where}: this level line and {other} overlap, counting their ramps."
+msgstr "{where}: esta línea level y {other} se solapan, contando sus transiciones ramp."
+
+msgid "{where}: {path} is silent all through."
+msgstr "{where}: {path} está en silencio de principio a fin."
+
+msgid "{where}: the music at level {level} would peak above {peak} dB, so it plays at level {reached} instead."
+msgstr "{where}: con level {level}, los picos de la música superarían {peak} dB, así que suena con level {reached} en su lugar."
+
+#. translators: {name} is a file name; the times are seconds.
+msgid "{where}: the sound {name} is asked to play at {at}, which is not inside its scene ({scene_start} to {scene_end})."
+msgstr "{where}: se pide que el sonido {name} suene en {at}, lo que no está dentro de su escena ({scene_start} a {scene_end})."
+
+msgid "music {name}: averages {level} dB; its own average is {mean} dB, so it is turned {change} dB"
+msgstr "music {name}: promedio de {level} dB; su promedio propio es de {mean} dB, así que se ajusta {change} dB"
+
+msgid "music {name}: its own level, turned {change} dB"
+msgstr "music {name}: su propio nivel, ajustado {change} dB"
+
+msgid "  level {level} dB from {start} to {end}"
+msgstr "  level {level} dB de {start} a {end}"
+
+msgid "{where}: zoom is how many times larger the picture grows, above {low} and at most {high}, not {value}."
+msgstr "{where}: zoom es cuántas veces más grande se hace la imagen, más de {low} y como mucho {high}, no {value}."
+
+msgid "-o must end in {ending}, and {name} does not."
+msgstr "-o debe terminar en {ending}, y {name} no termina así."
+
+msgid "-o must end in {ending} or {other}, and {name} does not."
+msgstr "-o debe terminar en {ending} o {other}, y {name} no termina así."
+
+msgid "-o is {output}, which is also a file this command reads. demoreel never writes over its own input."
+msgstr "-o es {output}, que también es un archivo que lee esta orden. demoreel nunca sobrescribe su propia entrada."
+
+msgid "this ffmpeg cannot encode H.264 with libx264, which every video uses."
+msgstr "este ffmpeg no puede codificar H.264 con libx264, que usan todos los vídeos."
+
+msgid "{where}: volume changes a clip's own sound, and {path} has none."
+msgstr "{where}: volume cambia el sonido propio de un clip, y {path} no tiene."
+
+msgid "{where}: volume is between {low} and {high} dB, not {value}."
+msgstr "{where}: volume está entre {low} y {high} dB, no {value}."
+
+msgid "{where}: a crossfade fades from the scene before, and this is the first scene."
+msgstr "{where}: un fundido encadenado parte de la escena anterior, y esta es la primera escena."
+
+msgid "{where}: a scene takes a crossfade or a fade-in, not both."
+msgstr "{where}: una escena admite un fundido encadenado o un fundido de entrada, no ambos."
+
+msgid "{where}: a crossfade of {seconds} seconds does not fit: the two scenes overlap for that long, and one of them is shorter."
+msgstr "{where}: un fundido encadenado de {seconds} segundos no cabe: las dos escenas se solapan durante ese tiempo, y una de ellas es más corta."
+
+msgid "scene {number}: {kind} {name}, {start} to {end}"
+msgstr "escena {number}: {kind} {name}, de {start} a {end}"
+
+msgid "  sound {name} at {start}"
+msgstr "  sound {name} en {start}"
+
+msgid "making {output}, {seconds} seconds at {size}"
+msgstr "creando {output}, {seconds} segundos a {size}"
+
+msgid "ffmpeg used more than {size} GB of memory making the film, half this machine's, so it was stopped."
+msgstr "ffmpeg usó más de {size} GB de memoria al hacer la película, la mitad de la de este equipo, así que se detuvo."
+
+msgid "ffmpeg could not make the film."
+msgstr "ffmpeg no pudo crear la película."
+
+msgid "the film's sound reaches full scale, so it may be distorted. Turn the music, a clip or a sound down to keep it clean."
+msgstr "el sonido de la película llega a la escala completa, así que puede sonar distorsionado. Baje la música, un clip o un sonido para que suene limpio."
+
+msgid "ffmpeg did not finish making the film in the time allowed for its length, so it was stopped."
+msgstr "ffmpeg no terminó de crear la película en el tiempo permitido para su duración, así que se detuvo."
+
+msgid "could not read the script {path}: {reason}."
+msgstr "no se pudo leer el guion {path}: {reason}."
+
+msgid "{option} sets the music, and needs --music FILE as well."
+msgstr "{option} ajusta la música, y necesita también --music FILE."
+
+msgid "{option} takes a number of seconds, not {value}."
+msgstr "{option} admite un número de segundos, no {value}."
+
+msgid "trim needs something to do: --from, --to, a fade, --music or --no-sound."
+msgstr "trim necesita algo que hacer: --from, --to, un fundido, --music o --no-sound."
+
+msgid "join takes two or more videos; one on its own is already whole."
+msgstr "join admite dos o más vídeos; uno solo ya está completo."
+
+msgid "--from and --to must be inside {path}, which is {seconds} seconds long, with --from before --to."
+msgstr "--from y --to deben estar dentro de {path}, que dura {seconds} segundos, con --from antes que --to."
+
+msgid "reading {path} took too long for its length, so it was stopped."
+msgstr "leer {path} tardó demasiado para su duración, así que se detuvo."
+
+msgid "could not read the frames of {path}."
+msgstr "no se pudieron leer los fotogramas de {path}."
+
+msgid "-t {time} is not inside {path}, which is {seconds} seconds long."
+msgstr "-t {time} no está dentro de {path}, que dura {seconds} segundos."
+
+msgid "could not take the frame at {time} from {path}."
+msgstr "no se pudo tomar el fotograma en {time} de {path}."
+
+msgid "taking the frame took over {seconds}s."
+msgstr "tomar el fotograma tardó más de {seconds} s."
+
+msgid "needs ffmpeg first"
+msgstr "necesita ffmpeg primero"
+
+msgid "this ffmpeg has no libx264, which every video uses."
+msgstr "este ffmpeg no tiene libx264, que usan todos los vídeos."
+
+msgid "ffmpeg drew nothing for a line of text: no font was found."
+msgstr "ffmpeg no dibujó nada para una línea de texto: no se encontró ningún tipo de letra."
+
+#. argparse formats this text with %
+msgid "can this machine record? If not, it says what to install"
+msgstr "¿puede grabar este equipo? Si no, indica qué instalar"
+
+#. argparse formats this text with %
+msgid "record Kate for 20 seconds"
+msgstr "grabar Kate durante 20 segundos"
+
+#. argparse formats this text with %
+msgid "one picture instead of a video"
+msgstr "una imagen en lugar de un vídeo"
+
+#. argparse formats this text with %
+msgid "cut the end off a recording, where `demoreel motion demo.mp4` says to"
+msgstr "recortar el final de una grabación, donde lo indique `demoreel motion demo.mp4`"
+
+#. argparse formats this text with %
+msgid "make a film from a script of scenes: clips, cards, text and fades"
+msgstr "crear una película a partir de un guion de escenas: clips, rótulos, texto y fundidos"
+
+#. argparse formats this text with %
+msgid "record until you say stop, then stop it from any terminal"
+msgstr "grabar hasta que diga basta, y detenerlo desde cualquier terminal"
+
+#. argparse formats this text with %
+msgid "show the app being used: these steps run while it records"
+msgstr "mostrar la aplicación en uso: estos pasos se ejecutan mientras graba"
+
+#. argparse formats this text with %
+msgid "an app that needs the graphics card (OpenGL, Vulkan)"
+msgstr "una aplicación que necesita la tarjeta gráfica (OpenGL, Vulkan)"
+
+#. argparse formats this text with %
+msgid "examples:"
+msgstr "ejemplos:"
+
+#. argparse formats this text with %
+msgid ""
+"Record a GUI app on a private virtual display, so nothing of your real desktop\n"
+"is in frame."
+msgstr ""
+"Graba una aplicación gráfica en una pantalla virtual privada, para que no aparezca\n"
+"nada de su escritorio real en la imagen."
+
+#. argparse formats this text with %
+msgid "more examples:"
+msgstr "más ejemplos:"
+
+#. argparse formats this text with %
+msgid "record an app and write a video file"
+msgstr "grabar una aplicación y escribir un archivo de vídeo"
+
+#. argparse formats this text with %
+msgid "video file to write (default: ./<app>-<timestamp>.mp4)"
+msgstr "archivo de vídeo que escribir (predeterminado: ./<app>-<timestamp>.mp4)"
+
+#. argparse formats this text with %
+msgid "seconds to record, counted from when the -a steps finish; 0 means until `demoreel stop` (default: 30)"
+msgstr "segundos de grabación, contados desde que terminan los pasos -a; 0 significa hasta `demoreel stop` (predeterminado: 30)"
+
+#. argparse formats this text with %
+msgid "virtual display size, even numbers (default: 1600x1000)"
+msgstr "tamaño de la pantalla virtual, en números pares (predeterminado: 1600x1000)"
+
+#. argparse formats this text with %
+msgid "frames per second (default: 30)"
+msgstr "fotogramas por segundo (predeterminado: 30)"
+
+#. argparse formats this text with %
+msgid "name for this run, so `demoreel stop` can find it (default: default)"
+msgstr "nombre de esta ejecución, para que `demoreel stop` la encuentre (predeterminado: default)"
+
+#. argparse formats this text with %
+msgid "scripted step, repeatable and run in order: {steps}"
+msgstr "paso programado, repetible y ejecutado en orden: {steps}"
+
+#. argparse formats this text with %
+msgid "read the scripted steps from FILE, one per line, or from standard input for -; keeps typed text out of the process list. Not with -a"
+msgstr "leer los pasos programados de FILE, uno por línea, o de la entrada estándar si es -; así el texto tecleado no aparece en la lista de procesos. No junto con -a"
+
+#. argparse formats this text with %
+msgid "keep the app's own output in PATH; otherwise it goes to this terminal's stderr. Useful when the app prints whether it drew the real thing, which no recording check here can tell"
+msgstr "guardar la salida propia de la aplicación en PATH; si no, va a la salida de errores (stderr) de este terminal. Útil cuando la aplicación indica si dibujó de verdad, algo que ninguna comprobación de grabación de aquí puede saber"
+
+#. argparse formats this text with %
+msgid "wait up to SECONDS for the app to draw its first frame before recording starts, instead of filming its startup black screen (default: 0, don't wait)"
+msgstr "esperar hasta SECONDS a que la aplicación dibuje su primer fotograma antes de empezar a grabar, en lugar de filmar su pantalla negra de inicio (predeterminado: 0, no esperar)"
+
+#. argparse formats this text with %
+msgid "for an app that needs the graphics card (OpenGL, Vulkan): record it on a headless compositor instead of Xvfb, which has no GPU. Needs cage, Xwayland, wlr-randr and wf-recorder; not with --cursor"
+msgstr "para una aplicación que necesita la tarjeta gráfica (OpenGL, Vulkan): grabarla en un compositor sin pantalla en lugar de Xvfb, que no tiene GPU. Necesita cage, Xwayland, wlr-randr y wf-recorder; no junto con --cursor"
+
+#. argparse formats this text with %
+msgid "show the mouse pointer; off by default, since with no actions it just sits in the corner"
+msgstr "mostrar el puntero del ratón; desactivado de forma predeterminada, ya que sin acciones se queda quieto en la esquina"
+
+#. argparse formats this text with %
+msgid "put the app's own sound in the video. Off by default; either way the app's sound never plays on your speakers. Needs pactl"
+msgstr "incluir el sonido propio de la aplicación en el vídeo. Desactivado de forma predeterminada; en cualquier caso, el sonido de la aplicación nunca se oye por sus altavoces. Necesita pactl"
+
+#. argparse formats this text with %
+msgid "how long to wait for the app's window (default: 20)"
+msgstr "cuánto esperar a la ventana de la aplicación (predeterminado: 20)"
+
+#. argparse formats this text with %
+msgid "-- followed by the command that starts the app"
+msgstr "-- seguido de la orden que inicia la aplicación"
+
+#. argparse formats this text with %
+msgid "take one picture of an app and write a PNG"
+msgstr "tomar una imagen de una aplicación y escribir un PNG"
+
+#. argparse formats this text with %
+msgid "picture file to write (default: ./<app>-<timestamp>.png)"
+msgstr "archivo de imagen que escribir (predeterminado: ./<app>-<timestamp>.png)"
+
+#. argparse formats this text with %
+msgid "virtual display size (default: 1600x1000)"
+msgstr "tamaño de la pantalla virtual (predeterminado: 1600x1000)"
+
+#. argparse formats this text with %
+msgid "scripted step run before the picture, repeatable: {steps}"
+msgstr "paso programado que se ejecuta antes de la imagen, repetible: {steps}"
+
+#. argparse formats this text with %
+msgid "read the scripted steps from FILE, one per line, or from standard input for -. Not with -a"
+msgstr "leer los pasos programados de FILE, uno por línea, o de la entrada estándar si es -. No junto con -a"
+
+#. argparse formats this text with %
+msgid "keep the app's own output in PATH; otherwise it goes to this terminal's stderr"
+msgstr "guardar la salida propia de la aplicación en PATH; si no, va a la salida de errores (stderr) de este terminal"
+
+#. argparse formats this text with %
+msgid "wait up to SECONDS for the app to draw before the steps and the picture (default: 10)"
+msgstr "esperar hasta SECONDS a que la aplicación dibuje antes de los pasos y la imagen (predeterminado: 10)"
+
+#. argparse formats this text with %
+msgid "for an app that needs the graphics card: use a headless compositor instead of Xvfb. Needs cage, Xwayland and wlr-randr"
+msgstr "para una aplicación que necesita la tarjeta gráfica: usar un compositor sin pantalla en lugar de Xvfb. Necesita cage, Xwayland y wlr-randr"
+
+#. argparse formats this text with %
+msgid "show the mouse pointer in the picture"
+msgstr "mostrar el puntero del ratón en la imagen"
+
+#. argparse formats this text with %
+msgid "test whether this machine can record, without recording"
+msgstr "comprobar si este equipo puede grabar, sin grabar"
+
+#. argparse formats this text with %
+msgid "Report what each backend needs and whether it is installed, start a private display to prove it works, and name the install command for anything missing. Exits non-zero if the default backend cannot record."
+msgstr "Informa de lo que necesita cada modo y de si está instalado, inicia una pantalla privada para demostrar que funciona e indica la orden de instalación de todo lo que falte. Termina con un código distinto de cero si el modo predeterminado no puede grabar."
+
+#. argparse formats this text with %
+msgid "end a running recording early"
+msgstr "terminar antes una grabación en curso"
+
+#. argparse formats this text with %
+msgid "which run to stop (default: the only one running)"
+msgstr "qué ejecución detener (predeterminado: la única en curso)"
+
+#. argparse formats this text with %
+msgid "video file to write, ending in .mp4 (default: ./<input>-<timestamp>.mp4)"
+msgstr "archivo de vídeo que escribir, terminado en .mp4 (predeterminado: ./<input>-<timestamp>.mp4)"
+
+#. argparse formats this text with %
+msgid "start black; the picture arrives over SECONDS"
+msgstr "empezar en negro; la imagen aparece a lo largo de SECONDS"
+
+#. argparse formats this text with %
+msgid "go to black over the last SECONDS"
+msgstr "pasar a negro durante los últimos SECONDS"
+
+#. argparse formats this text with %
+msgid "lay this sound file under the film, repeated to fill it"
+msgstr "poner este archivo de sonido bajo la película, repetido hasta llenarla"
+
+#. argparse formats this text with %
+msgid "the level the music averages, in dB (default: {level})"
+msgstr "el nivel medio de la música, en dB (predeterminado: {level})"
+
+#. argparse formats this text with %
+msgid "the music arrives over SECONDS (default: {seconds})"
+msgstr "la música entra durante SECONDS (predeterminado: {seconds})"
+
+#. argparse formats this text with %
+msgid "the music goes over the last SECONDS (default: {seconds})"
+msgstr "la música se va durante los últimos SECONDS (predeterminado: {seconds})"
+
+#. argparse formats this text with %
+msgid "leave out the videos' own sound"
+msgstr "omitir el sonido propio de los vídeos"
+
+#. argparse formats this text with %
+msgid "make a film from a script of scenes"
+msgstr "crear una película a partir de un guion de escenas"
+
+#. argparse formats this text with %
+msgid "make a film from a script of scenes."
+msgstr "crear una película a partir de un guion de escenas."
+
+#. argparse formats this text with %
+msgid "the script file, or - for standard input"
+msgstr "el archivo del guion, o - para la entrada estándar"
+
+#. argparse formats this text with %
+msgid "the film's picture size, like 1280x800 (default: the first clip's)"
+msgstr "el tamaño de imagen de la película, como 1280x800 (predeterminado: el del primer clip)"
+
+#. argparse formats this text with %
+msgid "the film's frames per second (default: the first clip's)"
+msgstr "los fotogramas por segundo de la película (predeterminado: los del primer clip)"
+
+#. argparse formats this text with %
+msgid "cut the start and the end off a video"
+msgstr "recortar el principio y el final de un vídeo"
+
+#. argparse formats this text with %
+msgid "cut the start and the end off a video."
+msgstr "recortar el principio y el final de un vídeo."
+
+#. argparse formats this text with %
+msgid "the video to cut"
+msgstr "el vídeo que recortar"
+
+#. argparse formats this text with %
+msgid "where the kept part starts (default: the start)"
+msgstr "dónde empieza la parte que se conserva (predeterminado: el principio)"
+
+#. argparse formats this text with %
+msgid "the last moment kept (default: the end)"
+msgstr "el último momento que se conserva (predeterminado: el final)"
+
+#. argparse formats this text with %
+msgid "fade to black and back around this moment; repeatable"
+msgstr "fundido a negro y vuelta alrededor de este momento; repetible"
+
+#. argparse formats this text with %
+msgid "how long each half of a --fade-at takes (default: {seconds})"
+msgstr "cuánto dura cada mitad de un --fade-at (predeterminado: {seconds})"
+
+#. argparse formats this text with %
+msgid "put text over part of a video"
+msgstr "poner texto sobre parte de un vídeo"
+
+#. argparse formats this text with %
+msgid "put text over part of a video."
+msgstr "poner texto sobre parte de un vídeo."
+
+#. argparse formats this text with %
+msgid "the video to put text on"
+msgstr "el vídeo sobre el que poner texto"
+
+#. argparse formats this text with %
+msgid "one line of text; repeatable"
+msgstr "una línea de texto; repetible"
+
+#. argparse formats this text with %
+msgid "for the --text before it: when it appears"
+msgstr "para el --text anterior: cuándo aparece"
+
+#. argparse formats this text with %
+msgid "for the --text before it: when it goes"
+msgstr "para el --text anterior: cuándo desaparece"
+
+#. argparse formats this text with %
+msgid "for the --text before it: its height, as a percentage of the frame's"
+msgstr "para el --text anterior: su altura, como porcentaje de la del cuadro"
+
+#. argparse formats this text with %
+msgid "put videos end to end"
+msgstr "poner vídeos uno detrás de otro"
+
+#. argparse formats this text with %
+msgid "put videos end to end."
+msgstr "poner vídeos uno detrás de otro."
+
+#. argparse formats this text with %
+msgid "two or more videos, in order"
+msgstr "dos o más vídeos, en orden"
+
+#. argparse formats this text with %
+msgid "fade from each video into the next over SECONDS (default: a plain cut)"
+msgstr "fundido de cada vídeo al siguiente durante SECONDS (predeterminado: un corte simple)"
+
+#. argparse formats this text with %
+msgid "make a clip from a picture, or from text"
+msgstr "crear un clip a partir de una imagen, o de un texto"
+
+#. argparse formats this text with %
+msgid "make a clip from a picture, or from text."
+msgstr "crear un clip a partir de una imagen, o de un texto."
+
+#. argparse formats this text with %
+msgid "a picture to show; a .gif or an animated .png plays"
+msgstr "una imagen que mostrar; un .gif o un .png animado se reproduce"
+
+#. argparse formats this text with %
+msgid "how many seconds the card lasts (default: {seconds})"
+msgstr "cuántos segundos dura el rótulo (predeterminado: {seconds})"
+
+#. argparse formats this text with %
+msgid "one line of text"
+msgstr "una línea de texto"
+
+#. argparse formats this text with %
+msgid "the text's height, as a percentage of the frame's (default: {size})"
+msgstr "la altura del texto, como porcentaje de la del cuadro (predeterminado: {size})"
+
+#. argparse formats this text with %
+msgid "take the size and frame rate from this video"
+msgstr "tomar el tamaño y la velocidad de fotogramas de este vídeo"
+
+#. argparse formats this text with %
+msgid "the picture size, like 1280x800 (default: 1600x1000)"
+msgstr "el tamaño de imagen, como 1280x800 (predeterminado: 1600x1000)"
+
+#. argparse formats this text with %
+msgid "report how smooth a video is and where it stands still"
+msgstr "informar de lo fluido que es un vídeo y de dónde se queda quieto"
+
+#. argparse formats this text with %
+msgid "report how smooth a video is and where it stands still."
+msgstr "informar de lo fluido que es un vídeo y de dónde se queda quieto."
+
+#. argparse formats this text with %
+msgid "the video to look at"
+msgstr "el vídeo que examinar"
+
+#. argparse formats this text with %
+msgid "look from here (default: the start)"
+msgstr "examinar desde aquí (predeterminado: el principio)"
+
+#. argparse formats this text with %
+msgid "look up to here (default: the end)"
+msgstr "examinar hasta aquí (predeterminado: el final)"
+
+#. argparse formats this text with %
+msgid "report a stretch with no change longer than this (default: 1)"
+msgstr "informar de un tramo sin cambios más largo que esto (predeterminado: 1)"
+
+#. argparse formats this text with %
+msgid "look only at this rectangle of the picture: its top-left corner at X,Y, W pixels wide and H high"
+msgstr "examinar solo este rectángulo de la imagen: su esquina superior izquierda en X,Y, de W píxeles de ancho y H de alto"
+
+#. argparse formats this text with %
+msgid "print the report as one JSON object"
+msgstr "mostrar el informe como un objeto JSON"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a picture"
+msgstr "guardar un fotograma de un vídeo como imagen"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a picture."
+msgstr "guardar un fotograma de un vídeo como imagen."
+
+#. argparse formats this text with %
+msgid "picture file to write, ending in .png or .jpg (default: ./<input>-<timestamp>{ending})"
+msgstr "archivo de imagen que escribir, terminado en .png o .jpg (predeterminado: ./<input>-<timestamp>{ending})"
+
+#. argparse formats this text with %
+msgid "the video to take the frame from"
+msgstr "el vídeo del que tomar el fotograma"
+
+#. argparse formats this text with %
+msgid "which moment to save"
+msgstr "qué momento guardar"
+
+msgid "--region takes x,y,w,h in whole pixels, with w and h above 0, like 0,0,640,400, not {region}."
+msgstr "--region admite x,y,w,h en píxeles enteros, con w y h mayores que 0, como 0,0,640,400, no {region}."
+
+msgid "--region {region} does not fit inside the {size} picture."
+msgstr "--region {region} no cabe dentro de la imagen de {size}."
+
+msgid "could not cut the --region rectangle out of the picture."
+msgstr "no se pudo recortar el rectángulo de --region de la imagen."
+
+#. argparse formats this text with %
+msgid "keep only this rectangle of the picture: its top-left corner at X,Y, W pixels wide and H high"
+msgstr "conservar solo este rectángulo de la imagen: su esquina superior izquierda en X,Y, de W píxeles de ancho y H de alto"
+
+msgid "--at {time} is not inside {path}, which is {seconds} seconds long."
+msgstr "--at {time} no está dentro de {path}, que dura {seconds} segundos."
+
+msgid "{option} takes a whole number of at least {least}, not {value}."
+msgstr "{option} admite un número entero de al menos {least}, no {value}."
+
+msgid "a sheet holds at most {most} frames, and these times ask for more. Take a longer --every, or fewer --at times."
+msgstr "una cuadrícula admite como mucho {most} fotogramas, y estos tiempos piden más. Use un --every más largo o menos tiempos en --at."
+
+msgid "could not put the frames together into one picture."
+msgstr "no se pudieron juntar los fotogramas en una sola imagen."
+
+#. argparse formats this text with %
+msgid "save several frames of a video, with their times, as one picture"
+msgstr "guardar varios fotogramas de un vídeo, con sus tiempos, como una sola imagen"
+
+#. argparse formats this text with %
+msgid "save several frames of a video, with their times, as one picture."
+msgstr "guardar varios fotogramas de un vídeo, con sus tiempos, como una sola imagen."
+
+#. argparse formats this text with %
+msgid "the video to take the frames from"
+msgstr "el vídeo del que tomar los fotogramas"
+
+#. argparse formats this text with %
+msgid "take a frame every SECONDS, from the start (default: {frames} frames, spread evenly over the video)"
+msgstr "tomar un fotograma cada SECONDS, desde el principio (predeterminado: {frames} fotogramas repartidos por igual en el vídeo)"
+
+#. argparse formats this text with %
+msgid "take the frames on screen at these moments, like 1,4.5,9"
+msgstr "tomar los fotogramas en pantalla en estos momentos, como 1,4.5,9"
+
+#. argparse formats this text with %
+msgid "show only this rectangle of each frame: its top-left corner at X,Y, W pixels wide and H high"
+msgstr "mostrar solo este rectángulo de cada fotograma: su esquina superior izquierda en X,Y, de W píxeles de ancho y H de alto"
+
+#. argparse formats this text with %
+msgid "each frame's width (default: {width}, or less if the frame is narrower)"
+msgstr "el ancho de cada fotograma (predeterminado: {width}, o menos si el fotograma es más estrecho)"
+
+#. argparse formats this text with %
+msgid "how many frames side by side (default: {columns})"
+msgstr "cuántos fotogramas uno al lado de otro (predeterminado: {columns})"
+
+msgid ""
+"It rendered somewhere else. For a Flatpak, try the three flags in README.md,\n"
+"    § Recording a Flatpak app."
+msgstr ""
+"Dibujó en otro sitio. Con un Flatpak, pruebe las tres opciones de README.md,\n"
+"    § Recording a Flatpak app."
+
+#. argparse formats this text with %
+msgid "a Flatpak app"
+msgstr "una aplicación Flatpak"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a YouTube thumbnail"
+msgstr "guardar un fotograma de un vídeo como miniatura de YouTube"
+
+#. argparse formats this text with %
+msgid "save one frame of a video as a YouTube thumbnail: 1280x720, cut to 16:9, with a title if you give one."
+msgstr "guardar un fotograma de un vídeo como miniatura de YouTube: 1280x720, recortada a 16:9, con un título si indica uno."
+
+#. argparse formats this text with %
+msgid "a title of one line, drawn large near the bottom"
+msgstr "un título de una línea, grande y cerca de la parte inferior"
+
+msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. The same frame as a .jpg is smaller."
+msgstr "la miniatura ocuparía {size} MB, y YouTube acepta como máximo 2 MB. El mismo fotograma como .jpg es más pequeño."
+
+msgid "the title {words} is {wide} pixels wide, and the thumbnail has room for {room}. Shorten it."
+msgstr "el título {words} mide {wide} píxeles de ancho, y en la miniatura caben {room}. Acórtelo."
+
+#. argparse formats this text with %
+msgid "The words a script can use are in README.md and in man demoreel, under EDIT SCRIPT."
+msgstr "Las palabras que puede usar un guion están en README.md y en man demoreel, en EDIT SCRIPT."
+
+#. translators: {verb} is the step's first word, such as click or key.
+msgid ""
+"a {verb} step failed.\n"
+"  xdotool said: {text}"
+msgstr ""
+"ha fallado un paso {verb}.\n"
+"  xdotool dijo: {text}"
+
+msgid "could not write to {path}: {reason}."
+msgstr "no se pudo escribir en {path}: {reason}."
+
+msgid ""
+"the output {path} goes through the symbolic link {link}, which another user made,\n"
+"  so demoreel will not write through it: it could point at a file of yours.\n"
+"  Choose another path."
+msgstr ""
+"la salida {path} pasa por el enlace simbólico {link}, creado por otro usuario,\n"
+"  así que demoreel no escribirá a través de él: podría apuntar a un archivo suyo.\n"
+"  Elija otra ruta."
+
+msgid ""
+"the app log {path} goes through the symbolic link {link}, which another user made,\n"
+"  so demoreel will not write through it: it could point at a file of yours.\n"
+"  Choose another path."
+msgstr ""
+"el registro de la aplicación {path} pasa por el enlace simbólico {link}, creado por otro usuario,\n"
+"  así que demoreel no escribirá a través de él: podría apuntar a un archivo suyo.\n"
+"  Elija otra ruta."
+
+msgid ""
+"the output {path} is a file another user owns, so demoreel will not write to it:\n"
+"  that user could read what is written there.\n"
+"  Choose another path."
+msgstr ""
+"la salida {path} es un archivo de otro usuario, así que demoreel no escribirá en él:\n"
+"  ese usuario podría leer lo que se escriba ahí.\n"
+"  Elija otra ruta."
+
+msgid ""
+"the app log {path} is a file another user owns, so demoreel will not write to it:\n"
+"  that user could read what is written there.\n"
+"  Choose another path."
+msgstr ""
+"el registro de la aplicación {path} es un archivo de otro usuario, así que demoreel no escribirá en él:\n"
+"  ese usuario podría leer lo que se escriba ahí.\n"
+"  Elija otra ruta."
+
+msgid ""
+"-o {path} is not an ordinary file, so demoreel cannot put its file there.\n"
+"  Choose another path."
+msgstr ""
+"-o {path} no es un archivo normal, así que demoreel no puede poner ahí su archivo.\n"
+"  Elija otra ruta."
+
+msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
+msgstr "--name admite hasta {most} letras simples, cifras, puntos, guiones bajos y guiones, empezando por una letra, una cifra o un guion bajo, no {name}."
+
+msgid "{taken} was taken by the time the file was ready, so the file is {output}."
+msgstr "{taken} ya estaba ocupado cuando el archivo quedó listo, así que el archivo es {output}."
+
+msgid "{output} was left as it was, and this run's video is in {part}."
+msgstr "{output} se dejó como estaba, y el vídeo de esta ejecución está en {part}."
+
+msgid "reading {path} used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr "leer {path} usó más de {size} GB de memoria, la mitad de la de este equipo, así que se detuvo."
+
+msgid "{where}: {path} is a list that points at other files, such as a playlist, and demoreel does not follow one."
+msgstr "{where}: {path} es una lista que apunta a otros archivos, como una lista de reproducción, y demoreel no sigue listas así."
+
+msgid "ffmpeg did not say which formats it reads, so nothing was read."
+msgstr "ffmpeg no dijo qué formatos lee, así que no se leyó nada."
+
+msgid "{where}: this makes the film {seconds} seconds long, and a film may last at most {most} seconds, which is {hours} hours."
+msgstr "{where}: esto hace que la película dure {seconds} segundos, y una película puede durar como máximo {most} segundos, es decir, {hours} horas."
+
+msgid "a film's frame rate is at most {most} a second, and this one would be {rate}."
+msgstr "la velocidad de fotogramas de una película es como máximo {most} por segundo, y esta sería {rate}."
+
+msgid "the disk holding {path} is nearly full, so the film was stopped before it filled it."
+msgstr "el disco que contiene {path} está casi lleno, así que la película se detuvo antes de llenarlo."
+
+msgid "{where}: {path} is {size}, too narrow or too flat to show in a window of this size. Give it a larger window."
+msgstr "{where}: {path} mide {size}, demasiado estrecho o plano para mostrarse en una ventana de este tamaño. Dele una ventana más grande."
+
+msgid "scene {number}: a card with no picture, {start} to {end}"
+msgstr "escena {number}: un rótulo sin imagen, de {start} a {end}"
+
+msgid ""
+"demoreel keeps its files in {path}, and ffmpeg's filters cannot carry a character in that path.\n"
+"  Point XDG_RUNTIME_DIR at a plainer one."
+msgstr ""
+"demoreel guarda sus archivos en {path}, y los filtros de ffmpeg no admiten un carácter de esa ruta.\n"
+"  Haga que XDG_RUNTIME_DIR apunte a una más sencilla."
+
+#. translators: slice, slide and split are edit-script words and stay in English.
+msgid "{where}: a slice or a slide line belongs to the split above it, and the line above is not part of a split."
+msgstr "{where}: una línea slice o slide pertenece al split de arriba, y la línea de arriba no forma parte de un split."
+
+#. translators: slice is an edit-script word and stays in English.
+msgid "{where}: slice needs a video file after it."
+msgstr "{where}: slice necesita un archivo de vídeo a continuación."
+
+#. translators: slice is an edit-script word and stays in English.
+msgid "{where}: a split shows {low} to {most} videos, each on a slice line, and this one has {count}."
+msgstr "{where}: un split muestra de {low} a {most} vídeos, cada uno en una línea slice, y este tiene {count}."
+
+#. translators: show is an edit-script word and stays in English.
+msgid "{where}: show is how many slices fill the frame, a whole number from 1 to {most}, not {value}."
+msgstr "{where}: show es cuántos slices llenan el cuadro, un número entero de 1 a {most}, no {value}."
+
+#. translators: centre is an edit-script word and stays in English.
+msgid "{where}: a slice's centre is a percentage of the picture across, from 0 to 100, not {value}."
+msgstr "{where}: el centre de un slice es un porcentaje del ancho de la imagen, de 0 a 100, no {value}."
+
+msgid "{where}: {path} is {size}, and {first} above it is {other}. The slices of a split are all one size."
+msgstr "{where}: {path} mide {size}, y {first}, arriba, mide {other}. Los slices de un split tienen todos el mismo tamaño."
+
+msgid "{where}: {path} plays at {rate} frames a second, and {first} above it at {other}. The slices of a split all play at one rate."
+msgstr "{where}: {path} se reproduce a {rate} fotogramas por segundo, y {first}, arriba, a {other}. Los slices de un split van todos a la misma frecuencia."
+
+msgid "{where}: {path} and {first} hold different numbers of frames ({count} and {other}). The slices of a split all hold the same."
+msgstr "{where}: {path} y {first} tienen distinto número de fotogramas ({count} y {other}). Los slices de un split tienen todos los mismos."
+
+msgid "{where}: {path} and {first} last different times ({seconds} and {other} seconds). The slices of a split all last the same."
+msgstr "{where}: {path} y {first} duran distinto ({seconds} y {other} segundos). Los slices de un split duran todos lo mismo."
+
+#. translators: slide is an edit-script word and stays in English.
+msgid "{where}: slide takes the number of a slice that leaves a full set on screen: from 1 to {most}, not {value}."
+msgstr "{where}: slide lleva el número de un slice que deje un grupo completo en pantalla: de 1 a {most}, no {value}."
+
+msgid "{where}: slide {number} moves to the slice already first."
+msgstr "{where}: slide {number} mueve al primer lugar el slice que ya es el primero."
+
+#. translators: slide and at are edit-script words and stay in English.
+msgid "{where}: slide needs `at`, the moment it starts: slide 2 at 7"
+msgstr "{where}: slide necesita `at`, el momento en que empieza: slide 2 at 7"
+
+msgid "{where}: slides are written in time order and may not overlap, and this one starts at {start}, before the one above ends at {end}."
+msgstr "{where}: los slide se escriben en orden de tiempo y no pueden solaparse, y este empieza en {start}, antes de que el de arriba acabe en {end}."
+
+msgid "{where}: the slide runs from {start} to {end}, which is not inside its scene ({scene_start} to {scene_end})."
+msgstr "{where}: el slide va de {start} a {end}, lo que no está dentro de su escena ({scene_start} a {scene_end})."
+
+msgid ""
+"{where}: the label {words} is {wide} pixels wide at size {size}, and its slice has room for {room}.\n"
+"  Shorten it, or give it a smaller size: about {fits} would fit."
+msgstr ""
+"{where}: la etiqueta {words} mide {wide} píxeles de ancho con tamaño {size}, y su slice tiene sitio para {room}.\n"
+"  Acórtela o dele un tamaño menor: cabría alrededor de {fits}."
+
+msgid "scene {number}: a split of {count} videos, {start} to {end}"
+msgstr "escena {number}: un split de {count} vídeos, de {start} a {end}"
+
+msgid "the script has no scenes in it. A scene is a line starting with clip, card or split."
+msgstr "el guion no contiene ninguna escena. Una escena es una línea que empieza con clip, card o split."
+
+#. translators: ring is an edit-script word and stays in English.
+msgid "{where}: a ring line belongs to the clip above it, and the line above is not part of a clip."
+msgstr "{where}: una línea ring pertenece al clip de encima, y la línea de encima no forma parte de un clip."
+
+#. translators: ring and at are edit-script words and stay in English.
+msgid "{where}: ring takes the point clicked, in the pixels of the clip's own file, then its moment: ring 640 400 at 5.4"
+msgstr "{where}: ring toma el punto pulsado, en los píxeles del propio archivo del clip, y luego su momento: ring 640 400 at 5.4"
+
+#. translators: ring and at are edit-script words and stay in English.
+msgid "{where}: ring needs `at`, the moment of the click in the clip's own time: ring 640 400 at 5.4"
+msgstr "{where}: ring necesita `at`, el momento del clic en el tiempo propio del clip: ring 640 400 at 5.4"
+
+#. translators: {word} is the first word of the line, in quotes.
+msgid "{where}: a line starts with clip, card, split, slice, slide, text, zoom, ring, sound, music or level, not {word}."
+msgstr "{where}: una línea empieza con clip, card, split, slice, slide, text, zoom, ring, sound, music o level, no con {word}."
+
+#. translators: ring is an edit-script word and stays in English.
+msgid "{where}: the ring's point {x} {y} is outside {path}, which is {size}."
+msgstr "{where}: el punto {x} {y} del ring está fuera de {path}, que mide {size}."
+
+msgid "{where}: the ring at {at} is not inside its clip ({start} to {end})."
+msgstr "{where}: el ring en {at} no está dentro de su clip ({start} a {end})."
+
+#. translators: hold is an edit-script word and stays in English.
+msgid "{where}: the ring at {at} lasts {seconds} seconds, past the clip's own frames, which end at {end}; the hold would freeze it. Move it earlier."
+msgstr "{where}: el ring en {at} dura {seconds} segundos, más allá de los fotogramas propios del clip, que terminan en {end}; el hold lo congelaría. Póngalo antes."
+
+#. translators: x and y are edit-script words and stay in English.
+msgid "{where}: a text's x and y are given together, and this one has only {word}."
+msgstr "{where}: la x y la y de un texto se dan juntas, y este solo tiene {word}."
+
+#. translators: {word} is x or y, an edit-script word that stays in English.
+msgid "{where}: a text's {word} is a percentage of the frame, from 0 to 100, not {value}."
+msgstr "{where}: la {word} de un texto es un porcentaje del cuadro, de 0 a 100, no {value}."
+
+#. translators: {word} is at or band; x, y, at and band are edit-script words and stay in English.
+msgid "{where}: a text placed with x and y takes no {word}: it sits at its point, and has no band."
+msgstr "{where}: un texto colocado con x e y no admite {word}: está en su punto y no tiene banda."
+
+msgid "{where}: the text {words} at x {x} y {y} reaches past the frame's edge. Move it in, or give it a smaller size."
+msgstr "{where}: el texto {words} en x {x} y {y} se sale del borde del cuadro. Muévalo hacia dentro o dele un tamaño menor."
+
+#. translators: {names} are the drawn backgrounds' names, which stay in English.
+msgid "{where}: a background is a colour written #RRGGBB, like {example}, two to {most} of them joined by commas for a moving gradient, or one of {names}, not {value}."
+msgstr "{where}: un fondo es un color escrito como #RRGGBB, como {example}, de dos a {most} colores unidos por comas para un degradado en movimiento, o uno de {names}, no {value}."
+
+#. argparse formats this text with %
+msgid "the background colour, or a drawn background: {names} (default: {colour})"
+msgstr "el color de fondo, o un fondo dibujado: {names} (predeterminado: {colour})"
+
+#. translators: {word} is x, y or size, an edit-script word that stays in English; {value} is what was written after it, in quotes.
+msgid "{where}: {word} takes a number, not {value}."
+msgstr "{where}: {word} admite un número, no {value}."
+
+msgid "record and shot: ready"
+msgstr "record y shot: listo"
+
+msgid "record and shot: NOT READY"
+msgstr "record y shot: NO ESTÁ LISTO"
+
+msgid "edit, trim, caption, join, card, motion, poster, thumbnail and sheet: ready"
+msgstr "edit, trim, caption, join, card, motion, poster, thumbnail y sheet: listo"
+
+msgid "edit, trim, caption, join, card, motion, poster, thumbnail and sheet: NOT READY"
+msgstr "edit, trim, caption, join, card, motion, poster, thumbnail y sheet: NO ESTÁ LISTO"
+
+msgid "text on a card or a caption: ready"
+msgstr "texto en un rótulo o un subtítulo: listo"
+
+msgid "text on a card or a caption: NOT READY"
+msgstr "texto en un rótulo o un subtítulo: NO ESTÁ LISTO"
+
+msgid "frames made: {made}; frames planned: {planned}."
+msgstr "fotogramas hechos: {made}; fotogramas previstos: {planned}."
+
+#. argparse formats this text with %
+msgid "This translation has been checked by machine, but not yet by a native speaker."
+msgstr "Esta traducción la ha revisado una máquina, pero aún no un hablante nativo."
+
+#. argparse formats this text with %
+msgid "for a program driving the run: write its progress on stdout, one JSON object per line, the last holding the video's path or the error"
+msgstr "para un programa que controla la ejecución: escribir su progreso en la salida estándar, un objeto JSON por línea, el último con la ruta del vídeo o el error"
+
+msgid "This holds a character that is not UTF-8, so the window cannot pass it on."
+msgstr "Contiene un carácter que no es UTF-8, así que la ventana no puede pasarlo."
+
+msgid "Recording started."
+msgstr "La grabación ha empezado."
+
+msgid "The video is ready."
+msgstr "El vídeo está listo."
+
+msgid "The recording failed."
+msgstr "La grabación ha fallado."
+
+msgid "App command:"
+msgstr "Orden de la aplicación:"
+
+msgid "Search the installed applications:"
+msgstr "Buscar en las aplicaciones instaladas:"
+
+msgid "Reading the installed applications…"
+msgstr "Leyendo las aplicaciones instaladas…"
+
+msgid "Installed applications:"
+msgstr "Aplicaciones instaladas:"
+
+msgid "Choose a program file…"
+msgstr "Elegir un archivo de programa…"
+
+msgid "Size:"
+msgstr "Tamaño:"
+
+msgid "Record until stopped"
+msgstr "Grabar hasta que se detenga"
+
+msgid "Length in seconds:"
+msgstr "Duración en segundos:"
+
+msgid "The app needs the graphics card"
+msgstr "La aplicación necesita la tarjeta gráfica"
+
+msgid "Show the pointer"
+msgstr "Mostrar el puntero"
+
+msgid "Record the app's sound"
+msgstr "Grabar el sonido de la aplicación"
+
+msgid "Save in folder:"
+msgstr "Guardar en la carpeta:"
+
+msgid "Choose a folder…"
+msgstr "Elegir una carpeta…"
+
+msgid "The same from the command line:"
+msgstr "Lo mismo desde la línea de órdenes:"
+
+msgid "Copy the command"
+msgstr "Copiar la orden"
+
+msgid "Record"
+msgstr "Grabar"
+
+msgid "Stop"
+msgstr "Detener"
+
+msgid "What went wrong"
+msgstr "Qué ha fallado"
+
+msgid "The video:"
+msgstr "El vídeo:"
+
+msgid "Open the video"
+msgstr "Abrir el vídeo"
+
+msgid "Open its folder"
+msgstr "Abrir su carpeta"
+
+msgid "The app command cannot be split into words: check its quotes and backslashes."
+msgstr "La orden de la aplicación no se puede dividir en palabras: revise sus comillas y barras invertidas."
+
+msgid "This is not a folder."
+msgstr "Esto no es una carpeta."
+
+msgid "Choose a program file"
+msgstr "Elegir un archivo de programa"
+
+msgid "Choose a folder"
+msgstr "Elegir una carpeta"
+
+msgid "Starting…"
+msgstr "Iniciando…"
+
+msgid "Stopping…"
+msgstr "Deteniendo…"
+
+#. translators: {time} is the time recorded so far, minutes:seconds, such as 1:05.
+msgid "recording for {time}"
+msgstr "grabando desde hace {time}"
+
+msgid "Finishing the video…"
+msgstr "Terminando el vídeo…"
+
+msgid "The recording ended without saying how, with exit status {status}. What it printed:"
+msgstr "La grabación terminó sin decir cómo, con el código de salida {status}. Lo que imprimió:"
+
+msgid "Finishing the video before the window closes…"
+msgstr "Terminando el vídeo antes de que se cierre la ventana…"
+
+msgid "the window needs PySide6 6.8 or later, for its screen-reader announcements; this one is {version}."
+msgstr "la ventana necesita PySide6 6.8 o posterior, para sus avisos a los lectores de pantalla; este es {version}."
+
+#. argparse formats this text with %
+msgid "open a window to pick an app and record it; needs PySide6"
+msgstr "abrir una ventana para elegir una aplicación y grabarla; necesita PySide6"
+
+msgid "Scripted steps:"
+msgstr "Pasos programados:"
+
+msgid "The selected step:"
+msgstr "Paso seleccionado:"
+
+msgid "Remove the step"
+msgstr "Quitar el paso"
+
+msgid "Move the step up"
+msgstr "Subir el paso"
+
+msgid "Move the step down"
+msgstr "Bajar el paso"
+
+msgid "The step {step} holds a line break, and each step must be one line."
+msgstr "El paso {step} contiene un salto de línea, y cada paso debe ser una sola línea."
+
+msgid "the window needs PySide6, the Qt toolkit for Python, which this Python cannot import."
+msgstr "la ventana necesita PySide6, el kit de herramientas Qt para Python, que este Python no puede importar."
+
+msgid "Install your distribution's PySide6 package for Python 3."
+msgstr "Instale el paquete PySide6 de su distribución para Python 3."
+
+msgid "drawing a line of text to measure it used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr "dibujar una línea de texto para medirla usó más de {size} GB de memoria, la mitad de la de este equipo, así que se detuvo."
+
+msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
+msgstr "el guion {path} ocupa más de {size} MB, algo que ninguna lista de escenas necesita, así que no se leyó."
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"la ruta de salida {path} contiene un carácter de control o un carácter de dirección del texto, que demoreel no puede transmitir con seguridad.\n"
+"  Elija otra ruta."
+
+#. argparse formats this text with %
+msgid "let the app use your desktop's D-Bus. Off by default: the app gets a session bus of its own and no system bus, so it cannot list your drives or reach your desktop's services"
+msgstr "permitir que la aplicación use el D-Bus de su escritorio. Desactivado de forma predeterminada: la aplicación recibe un bus de sesión propio y ningún bus del sistema, así que no puede listar sus unidades ni llegar a los servicios de su escritorio"
+
+msgid "dbus-daemon did not start, so the app would have no private D-Bus."
+msgstr "dbus-daemon no se inició, así que la aplicación no tendría un D-Bus privado."
+
+msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
+msgstr "Para que la aplicación use en su lugar el D-Bus de su escritorio, vuelva a ejecutarlo con {option}."
+
+msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
+msgstr "el vídeo está en su sitio, pero no se pudo guardar en {path} cómo terminó la ejecución: {reason}."
+
+msgid "--size takes a width and a height above zero, not {size}."
+msgstr "--size admite un ancho y un alto mayores que cero, no {size}."
+
+msgid "could not tell whether this ffmpeg has libx264: asking it failed."
+msgstr "no se pudo saber si este ffmpeg tiene libx264: la consulta falló."
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
+msgstr "no se pudo saber si este ffmpeg puede leer de un servidor de sonido: la consulta falló."
+
+msgid "The recording crashed or was killed before it finished. What it printed:"
+msgstr "La grabación se cerró inesperadamente o se interrumpió a la fuerza antes de terminar. Lo que imprimió:"
+
+#. translators: {reason} is the system's own, such as "No such file or directory".
+msgid "The recording could not be stopped: {reason}"
+msgstr "No se pudo detener la grabación: {reason}"
+
+#. translators: font is an edit-script word and stays in English.
+msgid "{where}: font takes a font's name or the path to its file, and this one is empty."
+msgstr "{where}: font recibe el nombre de un tipo de letra o la ruta a su archivo, y este valor está vacío."
+
+msgid "{where}: fc-match gives {path} as the font's file, and there is no file there."
+msgstr "{where}: fc-match da {path} como archivo del tipo de letra, y ahí no hay ningún archivo."
+
+msgid ""
+"{where}: {path} is shorter than the film, so it repeats, and repeating holds all of it in memory. This machine can hold {most} s of music that repeats, and this is {seconds} s.\n"
+"  Use shorter music, or music at least as long as the film."
+msgstr ""
+"{where}: {path} es más corto que la película, así que se repite, y repetirlo mantiene todo su sonido en memoria. Este equipo puede mantener {most} s de música que se repite, y esta dura {seconds} s.\n"
+"  Use una música más corta, o una que dure al menos lo mismo que la película."
+
+msgid "this film's sound needs too many files open at once: the clips that keep their sound, the sound lines and the music. It needs {count}, and one ffmpeg may open at most {most}."
+msgstr "el sonido de esta película necesita demasiados archivos abiertos a la vez: los clips que conservan su sonido, las líneas de sonido y la música. Necesita {count}, y un ffmpeg puede abrir como mucho {most}."
+
+msgid "putting the frames together took over {seconds}s, so it was stopped."
+msgstr "juntar los fotogramas tardó más de {seconds} s, así que se detuvo."
+
+msgid "Add a step"
+msgstr "Añadir un paso"
+
+msgid "To record, pick an application or type its command."
+msgstr "Para grabar, elija una aplicación o escriba su orden."
+
+msgid "No application matches."
+msgstr "Ninguna aplicación coincide."
+
+msgid "Send an idea or a problem…"
+msgstr "Enviar una idea o un problema…"
+
+msgid "Report this problem…"
+msgstr "Informar de este problema…"
+
+msgid "Send an idea or a problem"
+msgstr "Enviar una idea o un problema"
+
+msgid "Your idea, or what went wrong:"
+msgstr "La idea, o lo que ha fallado:"
+
+msgid "Sent with it. Delete anything you would rather not share:"
+msgstr "Se envía con ello. Borre lo que prefiera no compartir:"
+
+msgid "Continue on GitHub"
+msgstr "Continuar en GitHub"
+
+msgid "If no web browser opened, copy your words and open {address} yourself."
+msgstr "Si no se ha abierto ningún navegador web, copie el texto y abra {address} por su cuenta."
+
+msgid "Continue by email"
+msgstr "Continuar por correo"
+
+msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
+msgstr "Por correo: se abre un mensaje nuevo en el programa de correo, donde puede volver a leerlo y enviarlo. El autor de demoreel ve su dirección de correo."
+
+msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "En GitHub: se abre un aviso nuevo en el navegador web, donde puede volver a leerlo y enviarlo. Hace falta una cuenta de GitHub, y cualquiera puede ver el aviso y su nombre de usuario."
+
+msgid "This is too long to hand over. Shorten it to continue."
+msgstr "Es demasiado largo para pasarlo. Acórtelo para continuar."
+
+msgid "If no mail program opened, copy your words and send them to {email} yourself."
+msgstr "Si no se ha abierto ningún programa de correo, copie el texto y envíelo por su cuenta a {email}."
+
+msgid "--app-log and -o both name {path}. Give the app's output a file of its own."
+msgstr "--app-log y -o indican los dos {path}. Dé a la salida de la aplicación su propio archivo."
+
+msgid "Checking the folder…"
+msgstr "Comprobando la carpeta…"

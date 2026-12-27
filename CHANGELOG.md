@@ -31,6 +31,9 @@ for security-relevant changes.
 
 ### Changed
 
+- **The bundled demoreel recorder is version 1.1.0** (ANTS-5617)
+  It can record an app from a window (`demoreel window`, which needs PySide6), speaks sixteen more languages, and gives each recorded app a message bus of its own. That last part needs `dbus-daemon`, which the packages now recommend.
+
 - **`source_scrapes` also follows Python tests that read a file by its path from the project folder** (ANTS-8131)
   `Path("src/a.py").read_text()`, `open("src/a.py")` and joins from `Path("src")` now count. A path it cannot place is counted in `unresolved_reads` instead of being passed over.
 

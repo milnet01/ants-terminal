@@ -38,6 +38,7 @@ optdepends=(
   'xorg-xauth: demoreel display authentication'
   'ffmpeg: demoreel video encoding'
   'xdotool: demoreel window driving'
+  'dbus: demoreel gives a recorded app a message bus of its own'
 )
 makedepends=(
   'cmake'

@@ -45,7 +45,8 @@ Recommends: ripgrep,
             xvfb,
             xauth,
             ffmpeg,
-            xdotool
+            xdotool,
+            dbus
 Description: Qt6 terminal emulator with Lua plugins and project-audit dialog
  Ants Terminal is a terminal emulator built from scratch in C++20 with
  Qt6. Features include a VT100/xterm parser with Kitty keyboard and
