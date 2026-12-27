@@ -12,6 +12,8 @@ for security-relevant changes.
 
 ## [Unreleased]
 
+## [0.7.118] - 2026-12-27
+
 **Theme:** A File Map window shows every file in a project and what it is
 for. The status bar counts open pull requests and issues, and shows how long
 Claude's memory of a chat stays warm. A hook keeps `.env` secrets out of
