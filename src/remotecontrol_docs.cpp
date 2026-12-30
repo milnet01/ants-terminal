@@ -2003,12 +2003,14 @@ QJsonObject psAudit(const QString &rootCanonical) {
 // - generated (ANTS-5705) — globs naming the project's machine-made files;
 // - spec_test_clause_coverage (ANTS-4890) — a project's spec convention; bool;
 // - claude_chrome (ANTS-5728) — whether the project uses Claude in Chrome; bool;
+// - release (ANTS-1108) — the project's release commands, for Tools › Workflow;
 // - the audit keys (ANTS-7977) — psAuditKeys().
 const QStringList &psSetOnlyKeys() {
     static const QStringList k = QStringList{
         QStringLiteral("id_format"), QStringLiteral("repo_root"),
         QStringLiteral("generated"),
-        QStringLiteral("spec_test_clause_coverage"), QStringLiteral("claude_chrome")}
+        QStringLiteral("spec_test_clause_coverage"), QStringLiteral("claude_chrome"),
+        QStringLiteral("release")}
         + psAuditKeys();
     return k;
 }
@@ -2922,6 +2924,20 @@ QJsonDocument RemoteControl::cmdVersionCheck(const QJsonObject &req) {
     if (cwd.isEmpty())
         return QJsonDocument(refusal);
     return QJsonDocument(VersionCheck::run(cwd, gitTrackedFiles(cwd)));
+}
+
+// ANTS-1108 — version_bump, over the same seam.
+QJsonDocument RemoteControl::cmdVersionBump(const QJsonObject &req) {
+    QJsonObject refusal;
+    const QString cwd = ants::requiredCallerCwd(m_roots, req, QStringLiteral("version_bump"), &refusal);
+    if (cwd.isEmpty())
+        return QJsonDocument(refusal);
+    const QJsonValue dryRun = req.value(QStringLiteral("dry_run"));
+    if (!dryRun.isUndefined() && !dryRun.isBool())
+        // Read as false, it would write the files.
+        return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
+                                          QStringLiteral("version_bump: \"dry_run\" must be true or false")));
+    return QJsonDocument(VersionCheck::bump(cwd, req.value(QStringLiteral("version")).toString(), dryRun.toBool()));
 }
 
 // ANTS-5515 — dependency_inventory, the same shape over its own seam.

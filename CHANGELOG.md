@@ -14,6 +14,17 @@ for security-relevant changes.
 
 ### Added
 
+- **`project_settings` holds a project's release commands: one to rehearse, one to publish.** (ANTS-1108)
+
+- **`version_bump` changes a project's version in every file its `.claude/bump.json` lists, or in none.** (ANTS-1108)
+  It only goes forward, commits nothing, and `dry_run` shows what would change.
+
+- **Tools → Workflow runs a project's everyday steps, with no Claude and no tokens.** (ANTS-1108)
+  It builds, tests and checks the project, adds to its roadmap and changelog,
+  changes its version number everywhere at once, and makes its release with the
+  project's own script. It also lists what was left over, and starts a test file
+  from a spec.
+
 - **Help → What's New shows what an update brought, in plain words.** (ANTS-2171)
   It opens by itself once after an update that has something to show.
 
@@ -90,6 +101,8 @@ for security-relevant changes.
   It was off unless you turned it on. The status bar still suggests a model that fits the work, and a click still switches; the tip now says that a switch makes the new model re-read the whole conversation, which costs tokens. Your home model setting stays. The `model_switch_stats` tool is gone.
 
 ### Fixed
+
+- **`roadmap_query mode:"ledger"` finds a newly imported project's own item numbers in its commits.** (ANTS-8143)
 
 - **Links in Ants windows can be read on a dark theme.**
   They take the theme's text colour, in Help → About and every other window.

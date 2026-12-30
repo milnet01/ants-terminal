@@ -744,6 +744,14 @@
         "src/newprojectdialog.h",
         "src/projecttemplate.cpp",
         "src/projecttemplate.h",
+        "src/mcpdrunner.cpp",
+        "src/mcpdrunner.h",
+        "src/releasebox.cpp",
+        "src/releasebox.h",
+        "src/upkeepbox.cpp",
+        "src/upkeepbox.h",
+        "src/workflowdialog.cpp",
+        "src/workflowdialog.h",
         "src/workflowpack.cpp",
         "src/workflowpack.h"
       ]

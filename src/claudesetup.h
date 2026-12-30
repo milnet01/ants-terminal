@@ -66,6 +66,9 @@ Outcome installHookPack(const QStringList &packDirs);
 // The command to register: {$APPIMAGE, "--mcpd"} when `appImage` is set,
 // else {the ants-mcpd beside `appDir`, else on PATH}. Empty when none.
 QStringList mcpLaunchCommand(const QString &appImage, const QString &appDir);
+// The ants-mcpd this process can run itself: the one beside it, else on PATH.
+// Empty when none.
+QString ownMcpd();
 // The `claude` argv lists to run, in order: a `mcp remove --scope user ants`
 // first when a user registration exists, then `mcp add --scope user ants --`.
 QList<QStringList> mcpRegistrationCommands(const QStringList &launch,

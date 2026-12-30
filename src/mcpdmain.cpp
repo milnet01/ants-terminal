@@ -32,6 +32,7 @@
 #include "secureio.h"
 #include "tokenusageengine.h"
 #include "trace/traceverb.h"
+#include "verifyengine.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -163,6 +164,7 @@ int runCallOrExit(const mcpd::CallRequest &request, ClaudeIntegration &pipeline)
     bool timedOut = false;
     const int code = mcpd::runCall(request, pipeline, mcpd::kCallReplyTimeoutMs, &timedOut);
     if (timedOut) {
+        VerifyEngine::stopGates();
         std::fflush(nullptr);
         std::_Exit(code);
     }
@@ -357,7 +359,19 @@ int main(int argc, char **argv) {
 
     // ANTS-5506 — everything above is shared with stdio mode. `--call` builds
     // no forwarder and no usage snapshot, which is why it returns here.
-    if (callRequest.isCall) return runCallOrExit(callRequest, pipeline);
+    if (callRequest.isCall) {
+        // ANTS-1108 — Ctrl+C, or the Workflow window's Stop, ends the check
+        // being run too. Set up from the event loop, which only a verb on a
+        // worker thread reaches: until then a signal ends the process at once,
+        // where a handler would wait for stdin.
+        QTimer::singleShot(0, &app, [&app] {
+            ants::onQuitSignal(&app, [] {
+                VerifyEngine::stopGates();
+                std::_Exit(130);
+            });
+        });
+        return runCallOrExit(callRequest, pipeline);
+    }
 
     // ANTS-4659 — the undeclared-argument survey. Set after the `--call`
     // return, so tests that run `--call` never write the user's file.

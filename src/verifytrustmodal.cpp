@@ -146,8 +146,8 @@ PromptControls buildPromptBox(QMessageBox &box,
               .arg(gates.join(QStringLiteral(", ")));
 
     box.setText(QObject::tr(
-        "A Claude Code session in <code>%1</code> wants to run "
-        "<b>verify_changes</b>, which executes commands defined in "
+        "Claude Code or the Workflow window wants to check "
+        "<code>%1</code>, which runs the commands in "
         "this repo's <code>.ants/verify.json</code>. The first time "
         "you trust a verify.json, Ants asks for confirmation."
     ).arg(projectPath.toHtmlEscaped()));
@@ -206,9 +206,8 @@ Decision ModalClient::showPrompt(const QString &projectPath,
         buildPromptBox(box, projectPath, shaHex, configBytes);
     // exec(), unlike the non-modal dialogs aboutdialogs.cpp describes: the
     // verify_changes call waiting in prompt() needs the answer before it can
-    // return, so the prompt must block. aboutdialogs.cpp warns that a modal
-    // dialog's role buttons can lose clicks on KWin Wayland; whether this
-    // one does is not yet confirmed on the real desktop (ANTS-6633).
+    // return, so the prompt must block. Its buttons take clicks on KWin
+    // Wayland (seen 2026-12-15, ANTS-6633).
     box.exec();
     auto *clicked = box.clickedButton();
     if (clicked == c.trustSha) {

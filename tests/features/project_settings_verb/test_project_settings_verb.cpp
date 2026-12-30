@@ -914,6 +914,21 @@ TEST(ProjectSettingsVerb, Ants5728SetWritesClaudeChrome) {
     EXPECT_TRUE(ProjectSettings::claudeChromeFor(root));
 }
 
+// ANTS-1108 — op:set writes `release` and refuses half of one.
+TEST(ProjectSettingsVerb, Ants1108SetWritesRelease) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    RemoteControl rc(nullptr);
+    const auto set = [&](const QJsonObject &value) {
+        return rc.cmdProjectSettings({{QStringLiteral("caller_cwd"), root}, {QStringLiteral("op"), QStringLiteral("set")},
+                                      {QStringLiteral("release"), value}}).object();
+    };
+    EXPECT_EQ(set({{"rehearse", "a"}}).value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+    EXPECT_TRUE(set({{"rehearse", "a"}, {"publish", "b"}}).value(QStringLiteral("ok")).toBool());
+    ASSERT_TRUE(ProjectSettings::load(root).release.has_value());
+    EXPECT_EQ(ProjectSettings::load(root).release->publish, QStringLiteral("b"));
+}
+
 // ANTS-4978 — op:set takes a free-text `note` saying WHY the settings are what
 // they are. It is stored as the `_comment` key the file already tolerates, so
 // the verb stays its only writer, and op:get echoes it as `note`.

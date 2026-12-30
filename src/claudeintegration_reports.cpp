@@ -217,6 +217,42 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     tools.append(t);
                 }
 
+                // ANTS-1108 — version_bump: the write half of version_check.
+                {
+                    QJsonObject t;
+                    t["name"] = "version_bump";
+                    t["selection_hint"] = QStringLiteral(
+                        "Use to change a project's version number in every file that "
+                        "holds it, in one call.");
+                    t["description"] = QStringLiteral(
+                        "Change the version in every file .claude/bump.json lists, or in "
+                        "none. Every file must hold today's version first (version_check). "
+                        "Returns from, to, files[], and the recipe's todos[] and "
+                        "post_check, which it does not run. It does not commit or tag. "
+                        "Refusals: bad_args, no_recipe, bad_recipe, version_unreadable, "
+                        "not_newer, out_of_step (with findings[]), source_not_listed, "
+                        "write_failed (left_changed[] names files it could not put "
+                        "back). caller_cwd Required.");
+                    t["detail"] = QStringLiteral(
+                        "ANTS-1108. Contract: tests/features/mcp_version_bump/spec.md. "
+                        "{OLD}, {NEW} and {TODAY} are filled as the cut-release skill's "
+                        "bump-recipe.md says. source_not_listed means no files[] entry "
+                        "changes version_source, as where a release_command does it.");
+                    QJsonObject schema;
+                    schema["type"] = "object";
+                    QJsonObject props;
+                    props["caller_cwd"] = makeCallerCwdReadProp();
+                    props["version"] = QJsonObject{
+                        {"type", "string"},
+                        {"description", "The new version, three numbers such as 1.2.3; must be newer than today's."}};
+                    props["dry_run"] = QJsonObject{
+                        {"type", "boolean"},
+                        {"description", "Say which files would change and write nothing (default false)."}};
+                    schema["properties"] = props;
+                    setInputSchema(t, schema, {"caller_cwd", "version"});
+                    tools.append(t);
+                }
+
                 // ANTS-5502 — quotation_check: many quotations verified in one
                 // call. Every property below is read by cmdQuotationCheck (ANTS-4621).
                 {

@@ -1155,6 +1155,12 @@ QStringList mcpLaunchCommand(const QString &appImage, const QString &appDir) {
     return bin.isEmpty() ? QStringList{} : QStringList{bin};
 }
 
+QString ownMcpd() {
+    // No AppImage path: a process run from an AppImage has its mount already,
+    // where ants-mcpd is a plain file.
+    return mcpLaunchCommand(QString(), QCoreApplication::applicationDirPath()).value(0);
+}
+
 QList<QStringList> mcpRegistrationCommands(const QStringList &launch,
                                            bool alreadyRegistered) {
     QList<QStringList> commands;

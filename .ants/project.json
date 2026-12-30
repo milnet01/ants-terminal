@@ -8,6 +8,10 @@
     "id_format": {
         "prefix": "ANTS"
     },
+    "release": {
+        "publish": "packaging/release.sh release --push",
+        "rehearse": "packaging/release.sh release"
+    },
     "roadmap": "ROADMAP.md",
     "specs_dir": "docs/specs",
     "test_roots": [

@@ -491,8 +491,8 @@ void MainWindow::setupToolsMenu() {
 
     // Project Audit
     QAction *auditAction = toolsMenu->addAction("Project &Audit...");
-    connect(auditAction, &QAction::triggered, this, [this, auditAction]() {
-        const QString cwd = focusedCwdOrCurrentPath();
+    const auto openAudit = [this, auditAction](const QString &cwd) {
+        if (!auditAction->isEnabled()) return;   // the Workflow window's button, clicked twice
         auditAction->setEnabled(false);   // until the window opens
         showStatusMessage("Opening Project Audit…", 3000);
         // ANTS-7974 — listing a project's files waits on git and the disk, so
@@ -521,10 +521,14 @@ void MainWindow::setupToolsMenu() {
             dlg->show();
         }, Qt::QueuedConnection);
         startWaitedForAtQuit(worker);
-    });
+    };
+    connect(auditAction, &QAction::triggered, this, [this, openAudit] { openAudit(focusedCwdOrCurrentPath()); });
 
     QAction *fileMapAction = toolsMenu->addAction("Project File &Map...");
     connect(fileMapAction, &QAction::triggered, this, &MainWindow::showFileMap);
+
+    QAction *workflowAction = toolsMenu->addAction("&Workflow...");
+    workflowAction->setObjectName(QStringLiteral("toolsWorkflowAction"));
 
     // ANTS-1721 / ANTS-1722 — native AI review dialogs (no Claude tokens).
     QMenu *reviewMenu = toolsMenu->addMenu("&Review");
@@ -543,12 +547,14 @@ void MainWindow::setupToolsMenu() {
         dlg->show();
     });
     QAction *indieReviewAction = reviewMenu->addAction("&Independent Code Review...");
-    connect(indieReviewAction, &QAction::triggered, this, [this]() {
-        const QString cwd = focusedCwdOrCurrentPath();
+    const auto openReview = [this](const QString &cwd) {
         auto *dlg = new IndieReviewDialog(cwd, this, &m_config);
         dlg->setAttribute(Qt::WA_DeleteOnClose);
         dlg->show();
-    });
+    };
+    connect(indieReviewAction, &QAction::triggered, this, [this, openReview] { openReview(focusedCwdOrCurrentPath()); });
+    connect(workflowAction, &QAction::triggered, this,
+            [this, openAudit, openReview] { showWorkflow(openAudit, openReview); });
 
     toolsMenu->addSeparator();
 

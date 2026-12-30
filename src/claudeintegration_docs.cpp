@@ -1374,6 +1374,15 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             "op:set only. true: Ants starts this project's Claude "
                             "Code sessions with --chrome. Read at each launch.");
                     props["claude_chrome"] = ccProp;
+                    // ANTS-1108 — set-only: only the project knows its script.
+                    QJsonObject relProp; relProp["type"] = "object";
+                        relProp["properties"] = QJsonObject{
+                            {"rehearse", QJsonObject{{"type", "string"}, {"description", "Publishes nothing; runs first."}}},
+                            {"publish", QJsonObject{{"type", "string"}, {"description", "Makes the release."}}}};
+                        relProp["description"] = QStringLiteral(
+                            "op:set only. The release commands Tools > Workflow "
+                            "offers; {VERSION} is what the user types.");
+                    props["release"] = relProp;
                     // ANTS-5705 — set-only, the project's machine-made files.
                     QJsonObject genProp; genProp["type"] = "array";
                         genProp["items"] = QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}};

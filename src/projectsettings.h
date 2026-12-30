@@ -24,6 +24,15 @@ struct QuietRule {
     QString rule;
 };
 
+// ANTS-1108 — the project's own release script, for the Workflow window: a
+// rehearsal that publishes nothing, and the release. "{VERSION}" in either is
+// the version the user types.
+struct ReleaseCommands {
+    QString rehearse;
+    QString publish;
+};
+inline constexpr int kMaxReleaseCommandChars = 1000;
+
 // All keys optional. A nullopt field means "no override" → the consumer
 // uses its existing heuristic (so an absent / partial file is zero-change
 // for projects that don't ship one).
@@ -61,6 +70,8 @@ struct Settings {
     QList<QuietRule> auditQuietRules;
     QStringList languagesAdd;
     QStringList languagesRemove;
+    // ANTS-1108 — nullopt unless both commands are usable.
+    std::optional<ReleaseCommands> release;          // ReleaseBox
 };
 
 // ANTS-7977 — the most entries `audit_skip` and `audit_quiet_rules` may hold.

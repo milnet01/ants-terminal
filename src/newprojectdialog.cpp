@@ -10,7 +10,6 @@
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QCoreApplication>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -43,11 +42,7 @@ QString blankLabel(const QString &blank) {
 NewProjectDialog::Options NewProjectDialog::detect() {
     Options o;
     o.packDirs = WorkflowPackSwitch::defaultPackDirs();
-    // No AppImage path: this process already runs from its mount, where
-    // ants-mcpd is a plain file beside it.
-    const QStringList launch = ants::claude_setup::mcpLaunchCommand(
-        QString(), QCoreApplication::applicationDirPath());
-    if (!launch.isEmpty()) o.mcpd = launch.first();
+    o.mcpd = ants::claude_setup::ownMcpd();
     return o;
 }
 

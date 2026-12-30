@@ -69,8 +69,12 @@ TEST(McpVersionCheck, Ants5510DriftAndStraySuffix) {
     write(tmp, "version.txt", "VERSION 1.2.3\n");
     write(tmp, "a.txt", "first\nVersion: 1.2.2\n");
     write(tmp, "b.txt", "Version: 1.2.3-rc.1\n");
+    write(tmp, "c.txt", "Version: 1.2.3rc1\n");
+    write(tmp, "d.txt", "Version: 1.2.3.dev0\n");
+    write(tmp, "archive.txt", "Version: 1.2.3.tar.gz\n");
     write(tmp, ".claude/bump.json",
-          recipe({{"a.txt", "Version: {OLD}"}, {"b.txt", "Version: {OLD}"}}));
+          recipe({{"a.txt", "Version: {OLD}"}, {"b.txt", "Version: {OLD}"}, {"c.txt", "Version: {OLD}"},
+                  {"d.txt", "Version: {OLD}"}, {"archive.txt", "Version: {OLD}"}}));
     const QJsonObject env = VersionCheck::run(tmp.path(), {"a.txt"});
     const auto drift = ofKind(env, "version_drift");
     ASSERT_EQ(drift.size(), 1) << dump(env);
@@ -79,8 +83,10 @@ TEST(McpVersionCheck, Ants5510DriftAndStraySuffix) {
     EXPECT_EQ(drift.at(0).value("found").toString(), QStringLiteral("1.2.2"));
     EXPECT_EQ(drift.at(0).value("expected").toString(), QStringLiteral("1.2.3"));
     const auto stray = ofKind(env, "stray_suffix");
-    ASSERT_EQ(stray.size(), 1) << dump(env);
+    ASSERT_EQ(stray.size(), 3) << dump(env);
     EXPECT_EQ(stray.at(0).value("found").toString(), QStringLiteral("1.2.3-rc.1"));
+    EXPECT_EQ(stray.at(1).value("found").toString(), QStringLiteral("1.2.3rc1"));
+    EXPECT_EQ(stray.at(2).value("found").toString(), QStringLiteral("1.2.3.dev0"));
 }
 
 TEST(McpVersionCheck, Ants5510PatternOutcomes) {

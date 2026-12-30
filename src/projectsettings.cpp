@@ -225,6 +225,23 @@ QString languagesFault(const QJsonValue &v) {
     return seen.isEmpty() ? QStringLiteral("names no language") : QString();
 }
 
+// ANTS-1108 — a command is shown before it runs, so a second line, which a
+// one-line display would hide, is refused.
+QString releaseFault(const QJsonValue &v) {
+    if (!v.isObject()) return QStringLiteral("not an object");
+    const QJsonObject o = v.toObject();
+    for (const char *name : {"rehearse", "publish"}) {
+        const QString command = o.value(QLatin1String(name)).toString().trimmed();
+        if (command.isEmpty()) return QStringLiteral("%1 is missing").arg(QLatin1String(name));
+        if (command.size() > kMaxReleaseCommandChars) return QStringLiteral("%1 is too long").arg(QLatin1String(name));
+        for (const QChar ch : command)
+            if (!ch.isPrint() || (ch.isSpace() && ch != QLatin1Char(' '))) return QStringLiteral("%1 holds a character that cannot be shown").arg(QLatin1String(name));
+    }
+    if (o.value(QStringLiteral("rehearse")).toString().trimmed() == o.value(QStringLiteral("publish")).toString().trimmed())
+        return QStringLiteral("rehearse and publish are the same command");
+    return o.size() == 2 ? QString() : QStringLiteral("unknown member");
+}
+
 QStringList parseAuditSkip(const QJsonValue &v) {
     QStringList out;
     const QJsonArray arr = v.toArray();
@@ -355,6 +372,10 @@ Settings load(const QString &rootCanonical) {
     const QJsonValue languages = o.value(QStringLiteral("languages"));
     s.languagesAdd    = parseLanguages(languages, QStringLiteral("add"));
     s.languagesRemove = parseLanguages(languages, QStringLiteral("remove"));
+    const QJsonValue release = o.value(QStringLiteral("release"));     // ANTS-1108
+    if (releaseFault(release).isEmpty())
+        s.release = ReleaseCommands{release[QStringLiteral("rehearse")].toString().trimmed(),
+                                    release[QStringLiteral("publish")].toString().trimmed()};
     return s;
 }
 
@@ -888,6 +909,11 @@ std::optional<QJsonObject> applyWrite(const QJsonObject &existing,
             out[key] = arr;
         } else if (key == QLatin1String("languages")) {                  // ANTS-7977
             const QString fault = languagesFault(v);
+            if (!fault.isEmpty())
+                return fail(QStringLiteral("bad_args"), key, QLatin1Char('(') + fault + QLatin1Char(')'));
+            out[key] = v;
+        } else if (key == QLatin1String("release")) {                    // ANTS-1108
+            const QString fault = releaseFault(v);
             if (!fault.isEmpty())
                 return fail(QStringLiteral("bad_args"), key, QLatin1Char('(') + fault + QLatin1Char(')'));
             out[key] = v;

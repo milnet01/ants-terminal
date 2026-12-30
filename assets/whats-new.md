@@ -12,6 +12,7 @@ nothing under it. -->
 - **Claude gets a stand-in for your passwords and keys.** Ants swaps the ones in your project's `.env` files, and the usual kinds of key, out of what Claude reads in an Ants tab. Turn it off in Settings → General.
 - **Claude can ask you for a password without seeing it.** A small window opens, you type it there, and Ants saves it for the project.
 - **Start a new project without Claude.** File → New Project copies a ready-made template, fills in the name and saves a first version.
+- **Run a project's everyday steps without Claude.** Tools → Workflow builds and tests the project, adds to its roadmap and changelog, changes its version number and makes its release.
 - **A Claude panel at the side.** View → Claude Panel shows what Claude's helpers are doing, and which tabs are waiting for you. It also keeps the diagrams Claude drew, if you have an add-on that draws them.
 - **Answer Claude with one click.** On the panel's Waiting page, a question with simple answers gets a button for each.
 - **See every permission Claude asked for.** Right-click a tab, or use Tools → Claude Code → Permission History.

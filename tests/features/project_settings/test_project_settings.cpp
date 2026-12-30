@@ -519,6 +519,32 @@ TEST(ProjectSettings, Ants5728ClaudeChromeIsABool) {
     EXPECT_EQ(ec, QStringLiteral("bad_args"));
 }
 
+// ANTS-1108 — `release` is two commands that differ, each on one line, so
+// that what the Workflow window shows is all that runs.
+TEST(ProjectSettings, Ants1108ReleaseIsTwoCommands) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = canon(tmp);
+    const auto faulty = [&](const QString &release) {
+        const QJsonValue value = QJsonDocument::fromJson("{\"r\":" + release.toUtf8() + "}").object().value("r");
+        QString ec, ek, ev;
+        const bool refused = !ProjectSettings::applyWrite({}, {{QStringLiteral("release"), value}}, root, &ec, &ek, &ev);
+        writeFile(root + "/.ants/project.json", "{\"release\":" + release + "}");
+        EXPECT_EQ(ProjectSettings::load(root).release.has_value(), !refused) << release.toStdString();
+        EXPECT_EQ(ec, refused ? QStringLiteral("bad_args") : QString());
+        return refused;
+    };
+    EXPECT_FALSE(faulty(QStringLiteral(R"({"rehearse":" ./r check ","publish":"./r go"})")));
+    EXPECT_EQ(ProjectSettings::load(root).release->rehearse, QStringLiteral("./r check"));
+    EXPECT_EQ(ProjectSettings::load(root).release->publish, QStringLiteral("./r go"));
+    for (const char *bad : {R"("./r")", R"({"publish":"b"})", R"({"rehearse":"a","publish":" "})",
+                            R"({"rehearse":"a","publish":"a "})", R"({"rehearse":"a","publish":"b\nc"})",
+                            R"({"rehearse":"a","publish":3})", R"({"rehearse":"a","publish":"b","x":"c"})"})
+        EXPECT_TRUE(faulty(QString::fromUtf8(bad))) << bad;
+    EXPECT_TRUE(faulty(QStringLiteral(R"({"rehearse":"a","publish":"b%1c"})").arg(QChar(0x2028)))) << "a hidden line end";
+    EXPECT_TRUE(faulty(QStringLiteral(R"({"rehearse":"a","publish":"%1"})").arg(QString(1001, QLatin1Char('b')))));
+}
+
 // ANTS-5728 — a launch asks the NEAREST .ants/project.json at or above the
 // folder it starts in, so a terminal sitting in a subfolder still gets the
 // project's choice. A nearer file decides, even when it says false.

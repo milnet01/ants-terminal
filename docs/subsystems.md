@@ -318,6 +318,12 @@ Listed only where behavior isn't obvious from the name.
   Project: copies a template folder, fills its `{{NAME}}` blanks, runs git,
   turns on the template's hooks, registers the project through
   `ants-mcpd --call` and commits, on a worker thread. ANTS-1057.
+- `workflowdialog`, `mcpdrunner`, `releasebox`, `upkeepbox`
+  (`ants_dialogs_lib`) — Tools › Workflow: runs a project's checks, adds to its
+  roadmap and changelog and changes its version, each step one
+  `ants-mcpd --call` child process. `releasebox` runs the project's own release
+  commands; `upkeepbox` looks for leftovers and starts a test file from a
+  spec. ADR-0006, ANTS-1108.
 - `workflowpack` (`ants_dialogs_lib`) — `WorkflowPackSwitch`, the Settings
   switch that installs the Claude Code workflow pack Ants carries
   (`share/ants-terminal/claude-workflow/`) after a token-cost warning.
@@ -457,7 +463,8 @@ Listed only where behavior isn't obvious from the name.
   `githubfile` share for running `gh`.
 - `cireport` — the pure analyser: run history in, findings out.
 - `versioncheck` — `version_check`: does each file `.claude/bump.json` lists hold
-  the source's version; its handler is in `remotecontrol_docs` (ANTS-5510).
+  the source's version; `version_bump` changes it in all of them or none
+  (ANTS-1108). Their handlers are in `remotecontrol_docs` (ANTS-5510).
 - `remotecontrol_quotation_check` — thin handler for `quotation_check`, which
   checks many quotations in one call; the seam is `quotationcheckverb`
   (ANTS-5502).

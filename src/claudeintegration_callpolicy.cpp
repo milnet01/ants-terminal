@@ -439,6 +439,7 @@ ClaudeIntegration::callerCwdContractFor(const QString &toolName) {
     if (toolName == QStringLiteral("github_file")) return C::Required;
     // ANTS-5510 — version_check reads the bump recipe and what it lists.
     if (toolName == QStringLiteral("version_check"))      return C::Required;
+    if (toolName == QStringLiteral("version_bump"))       return C::Required;   // ANTS-1108
     // ANTS-5502 — quotation_check reads files under the caller's project root.
     if (toolName == QStringLiteral("quotation_check"))    return C::Required;
     // ANTS-5787 — function_sizes walks paths under the caller's project root.

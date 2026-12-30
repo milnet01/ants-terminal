@@ -804,6 +804,10 @@ void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc) {
     sink.registerToolProvider("version_check",
         ClaudeIntegration::CallerCwdContract::Required,
         rcDelegate(rc, &RemoteControl::cmdVersionCheck));
+    // ANTS-1108 — version_bump: writes what version_check reads.
+    sink.registerToolProvider("version_bump",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdVersionBump));
 
     // ANTS-5502 — quotation_check: a review's quotations verified in one call.
     // Required: paths resolve against the caller's project root.

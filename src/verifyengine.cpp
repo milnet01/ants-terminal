@@ -19,9 +19,15 @@
 #include <QSet>
 #include <QStringDecoder>
 
+#include <atomic>
+
 namespace VerifyEngine {
 
 namespace {
+
+// The process group of the gate running now, or 0 (stopRunningGate).
+std::atomic<qint64> s_runningGate{0};
+std::atomic<bool> s_stopGates{false};
 
 constexpr int kHardByteCap   = 16 * 1024;   // INV-3 byte ceiling
 constexpr int kMaxLogLinesHi = 500;
@@ -255,6 +261,10 @@ GateResult runOneGate(const QString &projectPath,
                       int timeoutMsForTest) {
     GateResult r;
     r.name = gc.name;
+    if (s_stopGates) {
+        r.skippedReason = QStringLiteral("stopped");
+        return r;
+    }
 
     QProcess p;
     p.setWorkingDirectory(projectPath);
@@ -294,6 +304,10 @@ GateResult runOneGate(const QString &projectPath,
         return r;
     }
 
+    s_runningGate = p.processId();
+    // Asked for while it was starting, when there was no group to signal yet.
+    if (s_stopGates) ProcessGroup::signalGroup(p.processId(), SIGTERM);
+
     // Floor enforcement happens at the caller (`runVerify` clamps via
     // `opts.minPerGateSec`); runOneGate trusts the value passed in so
     // tests can drive a sub-floor budget without a second clamp here.
@@ -327,6 +341,7 @@ GateResult runOneGate(const QString &projectPath,
             r.passed = (code == 0);
         }
     }
+    s_runningGate = 0;
     r.durationSec = wallClock.elapsed() / 1000.0;
 
     // Flush any remaining carry as a final line.
@@ -618,6 +633,13 @@ QStringList findUnreferencedSources(const QString &projectPath,
             orphaned.append(p);
     }
     return orphaned;
+}
+
+void stopGates() {
+    s_stopGates = true;
+    const qint64 pgid = s_runningGate;
+    ProcessGroup::signalGroup(pgid, SIGTERM);
+    if (!ProcessGroup::waitGroupGone(pgid, 2000)) ProcessGroup::signalGroup(pgid, SIGKILL);
 }
 
 }  // namespace VerifyEngine

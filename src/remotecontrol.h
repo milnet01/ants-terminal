@@ -1263,6 +1263,9 @@ public:
     // ANTS-5510 — version_check: lockstep against .claude/bump.json. Seam:
     // src/versioncheck.h.
     QJsonDocument cmdVersionCheck(const QJsonObject &req);
+    // ANTS-1108 — version_bump: changes that version in every listed file or in
+    // none. Same seam.
+    QJsonDocument cmdVersionBump(const QJsonObject &req);
 
     // ANTS-5502 — quotation_check: many quotations checked in one call.
     // Seam: src/quotationcheckverb.h.

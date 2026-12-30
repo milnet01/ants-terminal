@@ -8,11 +8,14 @@
 #include "terminalwidget.h"
 #include "diffviewer.h"
 #include "filemapdialog.h"
+#include "claudesetup.h"
+#include "workflowdialog.h"
 #include "futurecallback.h"
 #include "gitwrap.h"
 #include "remotecontrol.h"
 #include "roadmapdialog.h"
 #include "themes.h"             // ANTS-1325: include directly where Themes:: is called
+#include "shellutils.h"
 #include "hostexec.h"          // ANTS-5598 — git and gh run on the host inside a Flatpak
 #include "themedstylesheet.h"
 #include "selfupdate.h"           // ANTS-5560 — the self-updater
@@ -230,6 +233,36 @@ void MainWindow::showFileMap() {
     }
     auto *dlg = new FileMapDialog(root, m_currentTheme, this);
     dlg->setAttribute(Qt::WA_DeleteOnClose);
+    dlg->show();
+    dlg->raise();
+    dlg->activateWindow();
+}
+
+void MainWindow::showWorkflow(const OpenFor &openAudit, const OpenFor &openReview) {
+    const TerminalWidget *t = focusedTerminal();
+    const QString root = t ? GitRepo::rootOf(t->shellCwd()) : QString();
+    if (root.isEmpty()) {
+        showStatusMessage(QStringLiteral("The workflow needs a folder in a git repository"), 4000);
+        return;
+    }
+    // One window a project: a second would run the same checks beside the first.
+    WorkflowDialog *dlg = nullptr;
+    for (WorkflowDialog *open : findChildren<WorkflowDialog *>())
+        if (open->root() == root) dlg = open;
+    if (!dlg) {
+        dlg = new WorkflowDialog(root, ants::claude_setup::ownMcpd(), this);
+        dlg->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dlg, &WorkflowDialog::auditRequested, this, [openAudit, root] { openAudit(root); });
+        connect(dlg, &WorkflowDialog::reviewRequested, this, [openReview, root] { openReview(root); });
+        connect(dlg, &WorkflowDialog::releaseRequested, this, [this, root](const QString &command) {
+            // Through sh, as it was rehearsed: the tab's own shell may read it otherwise.
+            bool started = false;
+            // The cd: a shell's start-up file may have moved it.
+            newTabForRemote(root, QStringLiteral("cd ") + shellQuote(root) + QStringLiteral(" && /bin/sh -c ")
+                                      + shellQuote(command) + QLatin1Char('\n'), &started);
+            if (!started) showStatusMessage(QStringLiteral("The release did not run: the new tab has no shell"), 8000);
+        });
+    }
     dlg->show();
     dlg->raise();
     dlg->activateWindow();

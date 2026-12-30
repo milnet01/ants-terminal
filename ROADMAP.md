@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8142 -->
+<!-- ants-roadmap-id-high-water: ANTS=8143 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -71490,6 +71490,12 @@ minor tag (next: pre-0.8.0).
   Kind: fix.
   Source: filming the website clips, 2026-12-30.
 
+- ✅ [ANTS-8143] **roadmap_query mode:"ledger" reads a newly imported project's commits for ANTS numbers**
+  A project brought in by roadmap_migrate has no id_prefix row until an item is allocated, and `rcLedgerEnvelope` then used "ANTS". `cited_ids` came back empty and every commit was listed in `commits_without_id`. Use `rlStoreCounterPrefix`, as the store-sync check does.
+  **Layman:** For a project just added to the roadmap store, the check for forgotten items missed every one of them. It now looks for that project's own item numbers.
+  Kind: fix.
+  Source: ANTS-1108 workflow window test, 2026-12-30.
+
 ### 🐛 Regressions + UX gaps reported post-0.7.55 (user, 2026-04-28)
 
 - ✅ [ANTS-1885] **Status-bar + tab-dot both stuck on "Claude: idle" while Claude is actively working.**
@@ -71775,7 +71781,7 @@ minor tag (next: pre-0.8.0).
   Source: user-2026-04-30.
   Lanes: docs.
 
-- 📋 [ANTS-1108] **Native App-Build runner inside Ants Terminal — the strategic token-saver.**
+- ✅ [ANTS-1108] **Native App-Build runner inside Ants Terminal — the strategic token-saver.**
   **Deferred — needs design pass
   before scoping.** This is a multi-release feature (Workflow
   panel + step buttons + roadmap-fold templating + per-step state

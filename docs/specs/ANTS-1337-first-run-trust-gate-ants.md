@@ -147,8 +147,8 @@ Modal text:
 
 > **Trust `.ants/verify.json` in this repo?**
 >
-> A Claude Code session in `<repo-path>` wants to run
-> `verify_changes`, which executes commands defined in this repo's
+> Claude Code or the Workflow window wants to check `<repo-path>`,
+> which runs the commands in this repo's
 > `.ants/verify.json`. The first time you trust a `verify.json`,
 > Ants asks for confirmation.
 >

@@ -1984,6 +1984,7 @@ QString kindForName(const QString &name) {
         // sentence occur in the file it names.
         name == QLatin1String("quotation_check") ||
         name == QLatin1String("version_check") ||   // ANTS-5510
+        name == QLatin1String("version_bump") ||   // ANTS-1108
         name == QLatin1String("dependency_inventory") ||   // ANTS-5515
         name == QLatin1String("ci_report") ||   // ANTS-6399
         name == QLatin1String("github_file") ||   // ANTS-5347

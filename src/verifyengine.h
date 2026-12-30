@@ -114,6 +114,12 @@ struct VerifyReport {
     bool              verifyUntrusted = false;
 };
 
+// ANTS-1108 — for a process about to exit. Ends the gate running now with
+// everything it started, giving it two seconds to stop by itself, and lets no
+// other gate start. A gate leads its own process group, so it would otherwise
+// outlive the process that ran it.
+void stopGates();
+
 // ANTS-5464 — the anchored read of `<projectPath>/.ants/verify.json` that
 // loadGateConfig and the terminal's trust-prompt handler share. False when
 // the file is absent, resolves outside the root (INV-4), or is unreadable.

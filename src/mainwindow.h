@@ -748,6 +748,10 @@ private:
     // repository, and opens the map of that repository.
     void refreshFileMapButton();
     void showFileMap();
+    // ANTS-1108 — the Workflow window for the focused tab's project. Its two
+    // buttons call these with that project's folder.
+    using OpenFor = std::function<void(const QString &root)>;
+    void showWorkflow(const OpenFor &openAudit, const OpenFor &openReview);
     // 0.7.45 — Probe the active tab's cwd for a `.git` ancestor,
     // parse `[remote "origin"]` from `.git/config` to extract
     // owner/repo, and show a "Public" / "Private" badge resolved via
@@ -873,7 +877,6 @@ private:
     // ANTS-5558 — the open welcome dialog, if any (it deletes on close).
     QPointer<class WelcomeDialog> m_welcomeDialog;
     QPointer<class QDialog> m_whatsNewDialog;
-
     // KWin D-Bus position tracker (Qt's pos()/moveEvent broken for frameless windows on KWin)
     KWinPositionTracker *m_posTracker = nullptr;
 

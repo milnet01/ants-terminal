@@ -194,7 +194,7 @@ TEST(McpUndeclaredArgsSurvey, Inv5NoPathOrNothingUndeclaredWritesNothing) {
 // INV-6
 TEST(McpUndeclaredArgsSurvey, Inv6BothProcessesSetThePath) {
     const std::string mcpd = ants_test::slurpFile(ANTS_SOURCE_DIR "/src/mcpdmain.cpp");
-    const size_t callReturn = mcpd.find("if (callRequest.isCall) return");
+    const size_t callReturn = mcpd.find("return runCallOrExit(callRequest");
     const size_t setPath = mcpd.find("setUndeclaredArgsLedgerPath(");
     ASSERT_NE(callReturn, std::string::npos);
     ASSERT_NE(setPath, std::string::npos);

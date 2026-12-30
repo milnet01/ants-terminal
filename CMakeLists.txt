@@ -1256,6 +1256,11 @@ add_library(ants_dialogs_lib STATIC
     src/newprojectdialog.cpp
     # ANTS-2171 — Help → What's New, opened once after an update.
     src/whatsnew.cpp
+    # ANTS-1108 — Tools → Workflow, and the ants-mcpd calls it makes.
+    src/mcpdrunner.cpp
+    src/releasebox.cpp
+    src/upkeepbox.cpp
+    src/workflowdialog.cpp
     # ANTS-5560 — the AppImage self-updater.
     src/selfupdate.cpp
     src/updatedialog.cpp
@@ -3254,6 +3259,8 @@ if(ANTS_TESTS)
                 tests/features/new_project/test_new_project.cpp
                 # ANTS-2171 — What's New opens once after an update.
                 tests/features/whats_new/test_whats_new.cpp
+                # ANTS-1108 — Tools → Workflow.
+                tests/features/workflow_window/test_workflow_window.cpp
                 # ANTS-7307 — inject-key reaches window shortcuts.
                 tests/features/remote_control_inject_key/test_remote_control_inject_key.cpp
                 # ANTS-4932 — ants-mcpd, run as a child process.
@@ -3934,6 +3941,8 @@ if(ANTS_TESTS)
                 tests/features/mcp_schema_canonical_enums/test_mcp_schema_canonical_enums.cpp
                 # ANTS-5510 — version_check: the seam, and its handler through RemoteControl.
                 tests/features/mcp_version_check/test_mcp_version_check.cpp
+                # ANTS-1108 — version_bump, over the same seam.
+                tests/features/mcp_version_bump/test_mcp_version_bump.cpp
                 # ANTS-1299 build_status MCP tool.
                 tests/features/mcp_build_status/test_mcp_build_status.cpp
                 # ANTS-1300 test_results MCP tool.
@@ -4139,6 +4148,8 @@ if(ANTS_TESTS)
                         tests/features/mcpd_usage_snapshots/test_mcpd_usage_snapshots.cpp
                         # ANTS-1057 INV-7 — registers a project with the real one.
                         tests/features/new_project/test_new_project.cpp
+                        # ANTS-1108 — the window's steps against the real one.
+                        tests/features/workflow_window/test_workflow_window.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         ANTS_MCPD_BIN="$<TARGET_FILE:ants-mcpd>"
         ANTS_TERMINAL_BIN="$<TARGET_FILE:ants-terminal>")
