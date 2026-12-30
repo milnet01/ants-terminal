@@ -554,7 +554,7 @@ QJsonArray rlCorrectBulletSource(QJsonObject &bullet);
 // ANTS-8039 — reads `priority` and `priority_reason` into `out` (band 0 when
 // neither is given), the reason on one line without its stop. Returns why a
 // value is refused, else an empty string.
-QString rlReadPriorityArgs(const QJsonObject &args, RoadmapParse::Priority *out);
+QString rlReadPriorityArgs(const QJsonObject &args, RoadmapParse::Priority *out, QString *code);
 // The same check for one new bullet; `code` takes the refusal's code. A given
 // priority also takes any `Priority:` line out of the bullet's body, so the
 // line is written once.
@@ -588,6 +588,14 @@ QJsonObject rlEvidenceAdvisoryForReq(const QJsonObject &bulletReq);
 // holds them: each sanitised, its newlines and commas made spaces, blanks
 // dropped. The render, the store fill and the evidence advisory share it.
 QStringList rlSanitisedListArg(const QJsonArray &elements);
+// The most characters the store takes for a bullet's one-line field, or for
+// one element of its `lanes` or `evidence`; 0 for any other field.
+int rlFieldCap(const QString &field);
+// ANTS-8135 — why `value` is over `field`'s cap, or empty. A field is refused
+// `too_large`, never cut: the caller is not there to see what was lost.
+QString rlFieldOverCap(const QString &field, const QString &value);
+// The same for every capped field of one bullet; the first one over its cap.
+QString rlBulletFieldOverCap(const QJsonObject &bullet);
 bool rlFillItemBody(const QJsonObject &bulletReq, RoadmapStore::ItemWrite &w, QStringList &scrubbedNames, QString *error, int *unnamedRemovals = nullptr, QStringList *evidenceNotPathShaped = nullptr, QStringList *removedFragments = nullptr);  // ANTS-4938
 QString changelogMalformedAdvisory(int line, bool plural, bool applied);
 QStringList rcShortBareAltTerms(const QString &pattern);

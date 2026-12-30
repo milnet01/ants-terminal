@@ -14,7 +14,8 @@ design spec's INV-1..16 and from the format-mismatch test's INVs).
   `format:"pass-headings"`. The written block re-parses through the
   reader to the intended id/status/headline (round-trip, INV-12).
 - **INV-3** — `op:append` refuses `bad_args` when `pass` is absent, when
-  `pass` is malformed, or when `status` is absent; the file is untouched.
+  `pass` is malformed, or when `status` is absent, and `too_large` for
+  a headline over its cap; the file is untouched.
 - **INV-4** — `op:flip` by `PASS-N-M` id rewrites the located pass's
   `- **Status**:` line to the new keyword; every other byte is identical.
 - **INV-5** — flip preserves the Status line's style: keyword-only stays

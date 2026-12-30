@@ -684,21 +684,29 @@ TEST(RoadmapLogAmendField, Ants5094ValuesSanitisedLikeAppend) {
     ASSERT_EQ(item->evidence.size(), 1)
         << "a comma inside one evidence element split it";
 
-    // layman and source lose control characters and are capped.
-    resp = rc.cmdRoadmapLogAmendFieldForTest(
-        fieldReq(fx.root, QStringLiteral("DEMO-0003"), QStringLiteral("layman"),
-                 QString(1500, QLatin1Char('l')))).object();
-    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
-        << QJsonDocument(resp).toJson().toStdString();
+    // ANTS-8135 — a value over append's cap is refused, not cut.
+    const QString before = item->layman;
+    const QJsonObject tooLong{
+        {QStringLiteral("layman"),   QString(1001, QLatin1Char('l'))},
+        {QStringLiteral("source"),   QString(201, QLatin1Char('s'))},
+        {QStringLiteral("lanes"),    QJsonArray{QString(501, QLatin1Char('n'))}},
+        {QStringLiteral("evidence"), QStringLiteral("a.log,") + QString(501, QLatin1Char('e'))}};
+    for (auto it = tooLong.constBegin(); it != tooLong.constEnd(); ++it) {
+        resp = rc.cmdRoadmapLogAmendFieldForTest(
+            fieldReq(fx.root, QStringLiteral("DEMO-0003"), it.key(), it.value())).object();
+        EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("too_large"))
+            << it.key().toStdString() << QJsonDocument(resp).toJson().toStdString();
+    }
+    // At the cap it is stored whole; control characters are dropped first.
     resp = rc.cmdRoadmapLogAmendFieldForTest(
         fieldReq(fx.root, QStringLiteral("DEMO-0003"), QStringLiteral("source"),
-                 QStringLiteral("a\001b\n") + QString(300, QLatin1Char('s')))).object();
+                 QStringLiteral("a\001b\n") + QString(197, QLatin1Char('s')))).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
     item = itemOf(QStringLiteral("DEMO-0003"), fx.projectId);
     ASSERT_TRUE(item.has_value());
-    EXPECT_LE(item->layman.size(), 1001);
-    EXPECT_LE(item->source.size(), 201);
+    EXPECT_EQ(item->layman, before);
+    EXPECT_EQ(item->source.size(), 200);
     EXPECT_FALSE(item->source.contains(QChar(1)));
     EXPECT_FALSE(item->source.contains(QChar('\n')));
 }

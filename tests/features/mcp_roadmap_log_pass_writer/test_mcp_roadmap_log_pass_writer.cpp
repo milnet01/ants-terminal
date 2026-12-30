@@ -210,6 +210,12 @@ TEST(McpRoadmapLogPassWriter, Inv3AppendRefusals) {
     EXPECT_EQ(code(rc.cmdRoadmapLogAppendForTest(noStatus).object()),
               QStringLiteral("bad_args"));
 
+    QJsonObject longHeadline = base();
+    longHeadline[QStringLiteral("pass")]     = QStringLiteral("1.9");
+    longHeadline[QStringLiteral("headline")] = QString(501, QLatin1Char('h'));
+    EXPECT_EQ(code(rc.cmdRoadmapLogAppendForTest(longHeadline).object()),
+              QStringLiteral("too_large"));
+
     EXPECT_EQ(ants_test::slurpBytes(rmPath(tmp.path())), before) << "file untouched";
 }
 

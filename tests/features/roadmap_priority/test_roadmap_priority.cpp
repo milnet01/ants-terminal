@@ -158,6 +158,11 @@ TEST(RoadmapPriority, Inv2BadValuesRefuse) {
             const QJsonObject out = p.append(args);
             EXPECT_EQ(codeOf(out), QStringLiteral("bad_args")) << dump(args) << dump(out);
         }
+        const QString tooLong(301, QLatin1Char('r'));
+        EXPECT_EQ(codeOf(p.append({{kPriority, 2}, {kReason, tooLong}})), QStringLiteral("too_large"));
+        EXPECT_EQ(p.text(), before);
+        if (!migrated) continue;   // amend_field needs a store
+        EXPECT_EQ(codeOf(p.amend("DEMO-0008", 2, {{kReason, tooLong}})), QStringLiteral("too_large"));
         EXPECT_EQ(p.text(), before);
     }
 }

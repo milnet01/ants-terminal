@@ -146,7 +146,7 @@ sequence must remain contiguous — see INV-6).
   first bullet).
 - `bad_args` — `id_hint` more than 10^6 above the highest existing id;
   the bullet is skipped (ANTS-6640).
-- `headline_empty`, `bad_status`, `bad_kind` — per-bullet validation
+- `headline_empty`, `bad_status`, `bad_kind`, `too_large` — per-bullet validation
   failure surfaces in `skipped[]` (not a hard refusal).
 - `roadmap_write_failed` / `counter_write_failed` — atomic-commit
   faults; ROADMAP.md is rolled back on counter-commit failure.

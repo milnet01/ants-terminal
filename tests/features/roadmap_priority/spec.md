@@ -14,7 +14,7 @@ on one the store serves. `test_priority_line.cpp` drives the parser.
   item without one.
 - **INV-2** — a value that is not a whole number from 1 to 5, a reason with no
   priority, and a reason that would not read back refuse `bad_args` and write
-  nothing.
+  nothing. A reason over its cap refuses `too_large`.
 - **INV-3** — in `append_batch` a bullet with neither argument takes the call's
   pair. A bullet with a bad value lands in `skipped[]` alone.
 - **INV-4** — `amend_field` `priority` sets, replaces and clears (`null`) the

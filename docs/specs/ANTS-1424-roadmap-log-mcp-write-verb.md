@@ -159,6 +159,7 @@ is the file's last).
 - `bad_kind` — kind not in enum.
 - `bad_section` — section slug not found in ROADMAP.md.
 - `headline_empty` — headline arg present but empty.
+- `too_large` — a one-line field over its cap; nothing is cut (ANTS-8135).
 - `id_taken` — `id_hint` ≤ current counter.
 - `bad_args` — `id_hint` more than 10^6 above the highest existing id
   (ANTS-6640).

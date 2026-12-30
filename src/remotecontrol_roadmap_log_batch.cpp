@@ -1431,7 +1431,7 @@ QString RemoteControl::formatRoadmapBullet(
     bullet += QStringLiteral("- ") + statusEmoji + QChar(' ') +
               QChar('[') + idStr + QChar(']') + QChar(' ') +
               QStringLiteral("**") +
-              rcSanitizeBulletField(headline, 500) +
+              rcSanitizeBulletField(headline, rlFieldCap(QStringLiteral("headline"))) +
               QStringLiteral("**\n");
 
     // ANTS-1551 — defensive scrub of leaked tool-call XML.
@@ -1451,7 +1451,7 @@ QString RemoteControl::formatRoadmapBullet(
         // ANTS-4955 — the same line the store's render would publish.
         bullet += QStringLiteral("  **Layman:** ") +
                   RoadmapRender::laymanRendered(RoadmapRender::laymanForStore(
-                      rcSanitizeBulletField(layman, 1000))) +
+                      rcSanitizeBulletField(layman, rlFieldCap(QStringLiteral("layman"))))) +
                   QChar('\n');
     }
     bullet += QStringLiteral("  Kind: ") + kind + QStringLiteral(".\n");
@@ -1479,7 +1479,7 @@ QString RemoteControl::formatRoadmapBullet(
                       QChar('\n');
     }
     bullet += QStringLiteral("  Source: ") +
-              rcSanitizeBulletField(source, 200) +
+              rcSanitizeBulletField(source, rlFieldCap(QStringLiteral("source"))) +
               QStringLiteral(".\n");
     // ANTS-8039 — checked by rlTakeBulletPriority().
     if (const int band = bulletReq.value(QStringLiteral("priority")).toInt())
@@ -2591,7 +2591,8 @@ QJsonDocument rlAppendBatchToStore(AppendBatchPlan &p) {
             w.idOrigin  = QStringLiteral("synthesised");
             w.status    = a.bulletReq.value(QStringLiteral("status")).toString();
             w.headline  = rcSanitizeBulletField(
-                a.bulletReq.value(QStringLiteral("headline")).toString(), 500);
+                a.bulletReq.value(QStringLiteral("headline")).toString(),
+                rlFieldCap(QStringLiteral("headline")));
             // ANTS-5344 — the bullet's own section, or the call-level one.
             const QString bs = a.bulletReq.value(QStringLiteral("section")).toString();
             SecSlot &slot = nextPos[bs.isEmpty() ? p.section : bs];
@@ -3186,6 +3187,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         if (source.isEmpty()) {
             skip(QStringLiteral("missing_field"),
                  QStringLiteral("source is required"));
+            continue;
+        }
+        if (const QString why = rlBulletFieldOverCap(b); !why.isEmpty()) {
+            skip(QStringLiteral("too_large"), why);
             continue;
         }
         // ANTS-5344 — this bullet's own section, resolved once per slug with

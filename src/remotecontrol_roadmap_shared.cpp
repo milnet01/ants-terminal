@@ -132,6 +132,11 @@ static PassAppendItem rcRenderPassBullet(const QJsonObject &sent,
     const QString headline = b.value(QStringLiteral("headline")).toString();
     const QString perBullet = b.value(QStringLiteral("pass")).toString();
     const QString pass = perBullet.isEmpty() ? fallbackPass : perBullet;
+    if (const QString why = rlFieldOverCap(QStringLiteral("headline"), headline); !why.isEmpty()) {
+        it.code = QStringLiteral("too_large");
+        it.error = why;
+        return it;
+    }
     QString body           = b.value(QStringLiteral("body")).toString();
     // INV-3 — status / pass / headline are required; bad_args is the
     // documented missing/ill-shaped-arg code (ANTS-2128 keeps the GFM
@@ -2140,14 +2145,20 @@ bool rcdetail::rlWritePriority(RoadmapStore &store, qint64 itemPk,
     return true;
 }
 
-QString rcdetail::rlReadPriorityArgs(const QJsonObject &args, RoadmapParse::Priority *out) {
+QString rcdetail::rlReadPriorityArgs(const QJsonObject &args, RoadmapParse::Priority *out,
+                                     QString *code) {
     *out = {};
+    *code = QStringLiteral("bad_args");
     const QJsonValue band   = args.value(QStringLiteral("priority"));
     const QJsonValue reason = args.value(QStringLiteral("priority_reason"));
     if (!reason.isUndefined() && !reason.isNull() && !reason.isString())
         return QStringLiteral("`priority_reason` takes one line of text");
     const QString text = RoadmapRender::withoutStop(
-        rcSanitizeBulletField(reason.toString(), 300).simplified());
+        rcSanitizeBulletField(reason.toString(), 0).simplified());
+    if (const QString why = rlFieldOverCap(QStringLiteral("priority_reason"), text); !why.isEmpty()) {
+        *code = QStringLiteral("too_large");
+        return why;
+    }
     if (band.isUndefined() || band.isNull())
         return text.isEmpty() ? QString()
                               : QStringLiteral("`priority_reason` needs `priority` beside it");
@@ -2165,8 +2176,9 @@ QString rcdetail::rlReadPriorityArgs(const QJsonObject &args, RoadmapParse::Prio
 
 QString rcdetail::rlTakeBulletPriority(QJsonObject &bullet, QString *code) {
     RoadmapParse::Priority p;
-    if (const QString why = rlReadPriorityArgs(bullet, &p); !why.isEmpty()) {
-        *code = QStringLiteral("bad_args");
+    QString refusal;
+    if (const QString why = rlReadPriorityArgs(bullet, &p, &refusal); !why.isEmpty()) {
+        *code = refusal;
         return why;
     }
     bullet.remove(QStringLiteral("priority_reason"));
@@ -2911,10 +2923,44 @@ void rcdetail::rlAddWarningsById(QJsonObject &env,
     }
 }
 
+int rcdetail::rlFieldCap(const QString &field) {
+    if (field == QLatin1String("source")) return 200;
+    if (field == QLatin1String("priority_reason")) return 300;
+    if (field == QLatin1String("layman")) return 1000;
+    if (field == QLatin1String("headline") || field == QLatin1String("lanes")
+        || field == QLatin1String("evidence"))
+        return 500;
+    return 0;
+}
+
+QString rcdetail::rlFieldOverCap(const QString &field, const QString &value) {
+    const int cap = rlFieldCap(field);
+    const qsizetype size = rcSanitizeBulletField(value, 0).size();
+    if (cap == 0 || size <= cap) return {};
+    const bool isList = field == QLatin1String("lanes") || field == QLatin1String("evidence");
+    return QStringLiteral("%1 is %2 characters, over the %3 cap. Shorten it, or put "
+                          "the detail in the body")
+        .arg(isList ? QStringLiteral("one `%1` element").arg(field)
+                    : QStringLiteral("`%1`").arg(field))
+        .arg(size).arg(cap);
+}
+
+QString rcdetail::rlBulletFieldOverCap(const QJsonObject &bullet) {
+    for (const char *name : {"headline", "layman", "source", "lanes", "evidence"}) {
+        const QString field = QLatin1String(name);
+        const QJsonValue v = bullet.value(field);
+        const QJsonArray values = v.isArray() ? v.toArray() : QJsonArray{v};
+        for (const QJsonValue &one : values)
+            if (const QString why = rlFieldOverCap(field, one.toString()); !why.isEmpty())
+                return why;
+    }
+    return {};
+}
+
 QStringList rcdetail::rlSanitisedListArg(const QJsonArray &elements) {
     QStringList out;
     for (const auto &v : elements) {
-        QString p = rcSanitizeBulletField(v.toString(), 500);
+        QString p = rcSanitizeBulletField(v.toString(), rlFieldCap(QStringLiteral("evidence")));
         p.replace(QChar('\n'), QChar(' '));
         p.replace(QChar(','), QChar(' '));
         p = p.trimmed();
@@ -2995,8 +3041,7 @@ bool rcdetail::rlFillItemBody(const QJsonObject &bulletReq,
             if (!v.isEmpty())
                 scalar = (field == QLatin1String("kind"))
                              ? v
-                             : rcSanitizeBulletField(
-                                   v, field == QLatin1String("source") ? 200 : 1000);
+                             : rcSanitizeBulletField(v, rlFieldCap(field));
             // ANTS-4955 — the column holds a Layman value without its stop.
             if (field == QLatin1String("layman"))
                 scalar = RoadmapRender::laymanForStore(scalar);

@@ -75,3 +75,7 @@ migrates its fixture into that sandboxed store first.
 - **INV-22** (ANTS-6734 L09-25) — a body `Kind:` line naming the requested kind
   in another spelling does not shadow it. Case
   `BodyKindInAnotherSpellingDoesNotShadow`.
+- **INV-23** (ANTS-8135) — a `headline`, `layman`, `source`, or one `lanes` or
+  `evidence` element over its cap refuses `too_large` on `append` and is skipped
+  `too_large` on `append_batch`, on the file and the store. One at its cap is
+  stored whole. Case `AFieldOverItsCapIsRefusedNotCut`.

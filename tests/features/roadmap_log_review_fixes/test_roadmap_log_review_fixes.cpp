@@ -913,6 +913,63 @@ TEST(RoadmapQueryPaging, FractionalOrHugeOffsetIsNotZero) {
 // ANTS-6734 (L09-25) — a body `Kind:` line that names the requested kind in
 // another spelling (`Fix`, or the alias `bug`) does not shadow it: the column
 // stores the canonical form, so the two agree.
+// ANTS-8135 — append refuses a field over its cap and append_batch skips that
+// bullet, on the store and on the file; the same field at its cap is stored
+// whole. Nothing is cut.
+TEST(RoadmapLogAppendStore, AFieldOverItsCapIsRefusedNotCut) {
+    for (const bool onStore : {true, false}) {
+        SCOPED_TRACE(onStore ? "store" : "file");
+        ants_test::XdgGuard guard;
+        QTemporaryDir tmp;
+        ASSERT_TRUE(tmp.isValid());
+        qint64 projectId = 0;
+        const QString root = seed(guard, tmp, antsV1(), onStore, &projectId);
+        ASSERT_FALSE(root.isEmpty());
+        if (!onStore) {
+            ASSERT_TRUE(writeFile(root + QStringLiteral("/.roadmap-counter"), "7\n"));
+        }
+        RemoteControl rc(nullptr);
+        const QJsonObject good{
+            {QStringLiteral("status"), QStringLiteral("planned")},
+            {QStringLiteral("headline"), QString(500, QLatin1Char('h'))},
+            {QStringLiteral("kind"), QStringLiteral("fix")},
+            {QStringLiteral("source"), QString(200, QLatin1Char('s'))},
+            {QStringLiteral("layman"), QStringLiteral("A thing.")}};
+        const QList<QPair<QString, QJsonValue>> tooLong{
+            {QStringLiteral("headline"), QString(501, QLatin1Char('h'))},
+            {QStringLiteral("source"), QString(201, QLatin1Char('s'))},
+            {QStringLiteral("layman"), QString(1001, QLatin1Char('l'))},
+            {QStringLiteral("lanes"), QJsonArray{QString(501, QLatin1Char('n'))}},
+            {QStringLiteral("evidence"), QJsonArray{QStringLiteral("a"), QString(501, QLatin1Char('e'))}}};
+        const auto request = [&](QJsonObject r, const char *op) {
+            r[QStringLiteral("caller_cwd")] = root;
+            r[QStringLiteral("op")]         = QLatin1String(op);
+            r[QStringLiteral("section")]    = QStringLiteral("work");
+            return r;
+        };
+        QJsonArray bullets;
+        for (const auto &[field, value] : tooLong) {
+            QJsonObject bad = good;
+            bad[field] = value;
+            bullets.append(bad);
+            const QJsonObject resp = rc.cmdRoadmapLogAppendForTest(request(bad, "append")).object();
+            EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("too_large"))
+                << field.toStdString() << QJsonDocument(resp).toJson().toStdString();
+        }
+        bullets.append(good);
+        const QJsonObject batch = rc.cmdRoadmapLogAppendBatchForTest(
+            request({{QStringLiteral("bullets"), bullets}}, "append_batch")).object();
+        const QJsonArray skipped = batch.value(QStringLiteral("skipped")).toArray();
+        ASSERT_EQ(skipped.size(), tooLong.size()) << QJsonDocument(batch).toJson().toStdString();
+        for (const QJsonValue &s : skipped)
+            EXPECT_EQ(s.toObject().value(QStringLiteral("code")).toString(),
+                      QStringLiteral("too_large"));
+        QFile f(root + QStringLiteral("/ROADMAP.md"));
+        ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+        EXPECT_TRUE(f.readAll().contains(QByteArray(500, 'h'))) << "stored whole";
+    }
+}
+
 TEST(RoadmapLogAppendStore, BodyKindInAnotherSpellingDoesNotShadow) {
     ants_test::XdgGuard guard;
     QTemporaryDir tmp;

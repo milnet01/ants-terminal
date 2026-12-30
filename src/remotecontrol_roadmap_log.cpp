@@ -408,7 +408,7 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
     // last). The column CHECKs exactly these three.
     w.idOrigin  = QStringLiteral("synthesised");
     w.status    = status;
-    w.headline  = rcSanitizeBulletField(headline, 500);
+    w.headline  = rcSanitizeBulletField(headline, rlFieldCap(QStringLiteral("headline")));
     w.sectionId = *sectionId;
     // ANTS-5379 — promote_element puts the item where the narration was.
     w.position  = replaceNarrationAt >= 0 ? replaceNarrationAt : maxPos + 1;
@@ -884,6 +884,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &sentReq,
                            "docs/standards/roadmap-format.md § 3.5.3 "
                            "for recognised values").arg(rcdetail::sanitiseEcho(kind)));
     }
+    if (const QString why = rlBulletFieldOverCap(req); !why.isEmpty())
+        return rlErr(QStringLiteral("too_large"), QStringLiteral("roadmap_log: %1").arg(why));
 
     if (!located.ok())
         return rlErr(located.code, located.error);
@@ -3356,7 +3358,7 @@ QJsonDocument rlAmendHeadlineInStore(const RlAmendCall &c, const RlAmendTarget &
     // characters dropped. Never cut: the text past a cut is lost from the
     // store, so an amend that takes a headline past append's 500 characters is
     // refused (ANTS-8134). An imported one already past them stays amendable.
-    constexpr int kHeadlineCap = 500;
+    const int kHeadlineCap = rlFieldCap(QStringLiteral("headline"));
     const QString newHeadline = rcSanitizeBulletField(
         QString(beforeHeadline).replace(oldText, newText), 0);
     if (newHeadline.size() > kHeadlineCap && beforeHeadline.size() <= kHeadlineCap)
@@ -4035,8 +4037,9 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
         const QJsonObject args{
             {field, src.value(QStringLiteral("value"))},
             {QStringLiteral("priority_reason"), src.value(QStringLiteral("priority_reason"))}};
-        if (const QString why = rlReadPriorityArgs(args, &out->priority); !why.isEmpty())
-            return mcp::refusal(QStringLiteral("bad_args"),
+        QString code;
+        if (const QString why = rlReadPriorityArgs(args, &out->priority, &code); !why.isEmpty())
+            return mcp::refusal(code,
                 QStringLiteral("roadmap_log: %1").arg(why));
         out->id    = id;
         out->field = field;
@@ -4062,12 +4065,14 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
     if (isList) {
         QStringList items;
         // ANTS-5094 — each element gets append's sanitising (rlFillItemBody):
-        // control characters dropped, a newline or comma folded to a space,
-        // 500 characters. Stored raw, a newline published an extra line in
+        // control characters dropped, a newline or comma folded to a space;
+        // one over the cap is refused below. Stored raw, a newline published an extra line in
         // ROADMAP.md and a comma split the element in two. ANTS-6641 — lanes
         // as well as evidence.
+        QString overCap;
         const auto addItem = [&](const QString &raw) {
-            QString t = rcSanitizeBulletField(raw, 500);
+            if (overCap.isEmpty()) overCap = rlFieldOverCap(field, raw);
+            QString t = rcSanitizeBulletField(raw, 0);
             t.replace(QChar('\n'), QChar(' '));
             t.replace(QChar(','), QChar(' '));
             t = t.trimmed();
@@ -4087,6 +4092,9 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
             for (const QString &t : parts)
                 addItem(t);
         }
+        if (!overCap.isEmpty())
+            return mcp::refusal(QStringLiteral("too_large"),
+                QStringLiteral("roadmap_log: %1").arg(overCap));
         QJsonArray arr;
         for (const QString &t : std::as_const(items)) arr.append(t);
         stored  = QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
@@ -4101,10 +4109,13 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
         // ANTS-5094 — append's caps and control-character strip for the two
         // prose columns (rlFillItemBody); kind stays verbatim for its enum
         // check. A raw newline in layman published an extra ROADMAP.md line.
+        if (const QString why = rlFieldOverCap(field, stored); !why.isEmpty())
+            return mcp::refusal(QStringLiteral("too_large"),
+                QStringLiteral("roadmap_log: %1").arg(why));
         if (field == QLatin1String("layman"))
-            stored = RoadmapRender::laymanForStore(rcSanitizeBulletField(stored, 1000));
+            stored = RoadmapRender::laymanForStore(rcSanitizeBulletField(stored, 0));
         else if (field == QLatin1String("source")) {
-            stored = rcSanitizeBulletField(stored, 200);
+            stored = rcSanitizeBulletField(stored, 0);
             sourceWarning = rlSourceAdvisory(stored);
             stored = RoadmapParse::correctedSource(stored);
         }
