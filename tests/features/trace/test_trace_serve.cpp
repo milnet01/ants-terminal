@@ -1,6 +1,6 @@
 // ANTS-5734 § 3, § 7 — the trace engine against the fixture project. One case
 // per ship-1 invariant that trace::serve decides on its own: INV-1 to INV-12,
-// INV-14 to INV-16 and INV-18. Each case copies tests/features/trace/fixture/
+// INV-14 to INV-16, and ship 2's INV-19 and INV-20. Each case copies tests/features/trace/fixture/
 // into a temporary directory outside any repository and serves from there:
 // inside this repository the spec's own text would match the fixture names.
 // Contract: docs/specs/ANTS-5734-trace-verb.md.
@@ -406,16 +406,16 @@ TEST_F(TraceServe, Inv7SpecInvariantAndRoadmapItemById) {
 }
 
 // INV-30 (ANTS-7368) — a symbol call with no include returns the code
-// sections and names the three it left out; a path call keeps every section.
+// sections and names the four it left out; a path call keeps every section.
 TEST_F(TraceServe, Inv30DefaultSymbolCallLeavesDocSectionsOut) {
     const QJsonObject r = traceSymbol(QStringLiteral("docProbe"));
     for (const char *key : {"definitions", "callers", "references", "tests"})
         EXPECT_TRUE(r.contains(QLatin1String(key))) << key << " missing: " << dump(r);
-    for (const char *key : {"docs", "spec_invariants", "roadmap_items"})
+    for (const char *key : {"callees", "docs", "spec_invariants", "roadmap_items"})
         EXPECT_FALSE(r.contains(QLatin1String(key))) << key << " sent by default: " << dump(r);
     const QJsonArray left = arr(r, "not_included");
-    EXPECT_EQ(left, (QJsonArray{QStringLiteral("docs"), QStringLiteral("spec_invariants"),
-                                QStringLiteral("roadmap_items")}))
+    EXPECT_EQ(left, (QJsonArray{QStringLiteral("callees"), QStringLiteral("docs"),
+                                QStringLiteral("spec_invariants"), QStringLiteral("roadmap_items")}))
         << dump(r);
 
     const QJsonObject p = call({{QStringLiteral("path"), QStringLiteral("docs/guide.md")}});
@@ -686,19 +686,226 @@ TEST_F(TraceServe, Inv25OversizeFilesFoldPerTopLevelDirectory) {
     EXPECT_FALSE(row.contains(QStringLiteral("file"))) << dump(rows);
 }
 
-// INV-18 — ship 1 refuses depth above 1 and callees, rather than answering
-// at depth 1.
-TEST_F(TraceServe, Inv18ShipOneRefusesDepthAndCallees) {
-    for (const QJsonObject &args :
-         {QJsonObject{{QStringLiteral("symbol"), QStringLiteral("callee")},
-                      {QStringLiteral("depth"), 2}},
-          QJsonObject{{QStringLiteral("symbol"), QStringLiteral("callee")},
-                      {QStringLiteral("include"), QJsonArray{QStringLiteral("callees")}}}}) {
-        SCOPED_TRACE(dump(args));
-        const QJsonObject r = call(args);
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool(true));
-        EXPECT_EQ(r.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+// "caller>called@depth" of each caller row, in the reply's order.
+QStringList callerPairs(const QJsonObject &r) {
+    QStringList out;
+    for (const QJsonValue &v : arr(r, "callers")) {
+        const QJsonObject o = v.toObject();
+        out << QStringLiteral("%1>%2@%3").arg(
+            o.value(QStringLiteral("caller")).toObject().value(QStringLiteral("name")).toString(),
+            o.value(QStringLiteral("calls")).toString(QStringLiteral("traced")),
+            QString::number(o.value(QStringLiteral("depth")).toInt()));
     }
+    return out;
+}
+
+// "caller>callee xN@depth=file:line,..." of each callee row, in the reply's order.
+QStringList calleePairs(const QJsonObject &r) {
+    QStringList out;
+    for (const QJsonValue &v : arr(r, "callees")) {
+        const QJsonObject o = v.toObject();
+        QStringList at;
+        for (const QJsonValue &d : o.value(QStringLiteral("definitions")).toArray())
+            at << QStringLiteral("%1:%2").arg(d[QStringLiteral("file")].toString()).arg(d[QStringLiteral("line")].toInt());
+        out << QStringLiteral("%1>%2 x%3@%4=%5").arg(
+            o.value(QStringLiteral("caller")).toObject().value(QStringLiteral("name")).toString(),
+            o.value(QStringLiteral("callee")).toString(),
+            QString::number(o.value(QStringLiteral("calls")).toInt()),
+            QString::number(o.value(QStringLiteral("depth")).toInt()), at.join(QLatin1Char(',')));
+    }
+    return out;
+}
+
+// INV-19 — callers of callers, each name once, so recursion ends.
+TEST_F(TraceServe, Inv19CallersOfCallersTerminateOnRecursion) {
+    const auto at = [&](int depth) {
+        return callerPairs(call({{QStringLiteral("symbol"), QStringLiteral("leaf")},
+                                 {QStringLiteral("include"), QJsonArray{QStringLiteral("callers")}},
+                                 {QStringLiteral("depth"), depth}}));
+    };
+    EXPECT_EQ(at(1), (QStringList{"mid>traced@1", "mid>traced@1"}));
+    const QStringList two{"leaf>mid@2", "mid>traced@1", "mid>traced@1", "top>mid@2"};
+    EXPECT_EQ(at(2), two);
+    EXPECT_EQ(at(3), two) << "leaf is the traced definition, so it is not walked again";
+
+    ASSERT_TRUE(write(QStringLiteral("far.py"), "def a1():\n    pass\n\ndef a2():\n    a1()\n\n"
+                                                "def a3():\n    a2()\n\ndef a4():\n    a3()\n\n"
+                                                "def a5():\n    a4()\n"));
+    EXPECT_EQ(callerPairs(call({{QStringLiteral("symbol"), QStringLiteral("a1")},
+                                {QStringLiteral("include"), QJsonArray{QStringLiteral("callers")}},
+                                {QStringLiteral("depth"), 3}})),
+              (QStringList{"a2>traced@1", "a3>a2@2", "a4>a3@3"}));
+
+    ASSERT_TRUE(write(QStringLiteral("self.py"), "def s1():\n    pass\n\ndef s2():\n    s1()\n    s2()\n"));
+    EXPECT_EQ(callerPairs(call({{QStringLiteral("symbol"), QStringLiteral("s1")},
+                                {QStringLiteral("include"), QJsonArray{QStringLiteral("callers")}},
+                                {QStringLiteral("depth"), 3}})),
+              (QStringList{"s2>traced@1", "s2>s2@2"}))
+        << "a caller that calls itself is walked once";
+}
+
+// INV-20 — callees are the calls inside a definition's own range, each with
+// where the name is defined.
+TEST_F(TraceServe, Inv20CalleesAreTheCallsInsideTheDefinition) {
+    const auto at = [&](const char *symbol, int depth) {
+        return calleePairs(call({{QStringLiteral("symbol"), QLatin1String(symbol)},
+                                 {QStringLiteral("include"), QJsonArray{QStringLiteral("callees")}},
+                                 {QStringLiteral("depth"), depth}}));
+    };
+    EXPECT_EQ(at("mid", 1), (QStringList{"mid>leaf x2@1=chain.py:1", "mid>unknownHelper x1@1="}));
+    EXPECT_EQ(at("top", 1), (QStringList{"top>mid x1@1=chain.py:6"}));
+    EXPECT_EQ(at("top", 2), (QStringList{"mid>leaf x2@2=chain.py:1", "mid>unknownHelper x1@2=",
+                                         "top>mid x1@1=chain.py:6"}));
+    EXPECT_EQ(at("top", 3), (QStringList{"leaf>mid x1@3=chain.py:6", "mid>leaf x2@2=chain.py:1",
+                                         "mid>unknownHelper x1@2=", "top>mid x1@1=chain.py:6"}))
+        << "leaf calls mid, whose calls are already listed";
+}
+
+// INV-20 — a call means a definition in its own language, and one with a body,
+// where there is one.
+TEST_F(TraceServe, Inv20CalleeDefinitionsPreferLanguageAndBody) {
+    ASSERT_TRUE(write(QStringLiteral("deep/a.h"), "int shared(int);\nint onlyDeclared(int);\n"));
+    ASSERT_TRUE(write(QStringLiteral("deep/a.cpp"), "int shared(int n) {\n    return n;\n}\n"
+                                                    "int deepUser() {\n    return shared(1) + onlyDeclared(2) + pyOnly(3);\n}\n"));
+    ASSERT_TRUE(write(QStringLiteral("deep/b.py"), "def shared(n):\n    return n\n\ndef pyOnly(n):\n    return n\n"));
+    EXPECT_EQ(calleePairs(traceSymbol(QStringLiteral("deepUser"), {QStringLiteral("callees")})),
+              (QStringList{"deepUser>shared x1@1=deep/a.cpp:1", "deepUser>onlyDeclared x1@1=deep/a.h:2",
+                           "deepUser>pyOnly x1@1=deep/b.py:4"}));
+
+    // Python's `shared` is reached through pyOnly2, one level below C++'s.
+    ASSERT_TRUE(write(QStringLiteral("deep/a.cpp"), "int shared(int n) {\n    return n;\n}\n"
+                                                    "int deepUser() {\n    return shared(1) + pyOnly2(3);\n}\n"));
+    ASSERT_TRUE(write(QStringLiteral("deep/b.py"), "def shared(n):\n    return farHelper(n)\n\n"
+                                                   "def pyOnly2(n):\n    return shared(n)\n"));
+    EXPECT_EQ(calleePairs(call({{QStringLiteral("symbol"), QStringLiteral("deepUser")},
+                                {QStringLiteral("include"), QJsonArray{QStringLiteral("callees")}},
+                                {QStringLiteral("depth"), 3}})),
+              (QStringList{"deepUser>shared x1@1=deep/a.cpp:1", "deepUser>pyOnly2 x1@1=deep/b.py:4",
+                           "shared>farHelper x1@3=", "pyOnly2>shared x1@2=deep/b.py:1"}));
+}
+
+// A callee row lists five definitions and says how many there are; two
+// definitions on one line are two.
+TEST_F(TraceServe, CalleeDefinitionsAreCappedAndCounted) {
+    for (int i = 0; i < 6; ++i)
+        ASSERT_TRUE(write(QStringLiteral("many%1.py").arg(i), "def manyDefs():\n    pass\n"));
+    ASSERT_TRUE(write(QStringLiteral("caps.py"), "def capUser():\n    manyDefs()\n"));
+    const QJsonObject r = traceSymbol(QStringLiteral("capUser"), {QStringLiteral("callees")});
+    ASSERT_EQ(arr(r, "callees").size(), 1) << dump(r);
+    const QJsonObject row = arr(r, "callees").at(0).toObject();
+    EXPECT_EQ(row.value(QStringLiteral("definitions")).toArray().size(), 5);
+    EXPECT_EQ(row.value(QStringLiteral("definitions_total")).toInt(), 6);
+
+    ASSERT_TRUE(write(QStringLiteral("line.cpp"), "struct A { void run1() { alpha(); } }; struct B { void run1() { beta(); } };\n"
+                                                  "void lineUser() {\n    run1();\n}\n"));
+    EXPECT_EQ(calleePairs(call({{QStringLiteral("symbol"), QStringLiteral("lineUser")},
+                                {QStringLiteral("include"), QJsonArray{QStringLiteral("callees")}},
+                                {QStringLiteral("depth"), 2}})),
+              (QStringList{"run1>alpha x1@2=", "run1>beta x1@2=", "lineUser>run1 x1@1=line.cpp:1,line.cpp:1"}));
+}
+
+// A file read only for the depth walk is counted, never named: it holds no
+// reference to the symbol.
+TEST_F(TraceServe, DepthParseErrorsFoldToOneRow) {
+    for (const char *name : {"bad1.cpp", "bad2.cpp"})
+        ASSERT_TRUE(write(QLatin1String(name), "int brokenHelper(int n) {\n    return n + ;\n}\n)))\n"));
+    ASSERT_TRUE(write(QStringLiteral("good.cpp"), "int errUser() {\n    return brokenHelper(1);\n}\n"));
+    const QJsonObject r = traceSymbol(QStringLiteral("errUser"), {QStringLiteral("callees")});
+    const auto row = notCovered(r, QStringLiteral("parse_error"));
+    ASSERT_TRUE(row.has_value()) << dump(r);
+    EXPECT_FALSE(row->contains(QStringLiteral("file"))) << dump(*row);
+    EXPECT_EQ(row->value(QStringLiteral("files")).toInt(), 2);
+}
+
+// `lang`, and a qualified symbol's own languages, hold at every depth.
+TEST_F(TraceServe, DepthKeepsTheAskedLanguages) {
+    ASSERT_TRUE(write(QStringLiteral("fam/store.cpp"), "struct Vault { void openIt(); };\nvoid Vault::openIt() {\n}\n"
+                                                       "void runVault(Vault &v) {\n    v.openIt();\n}\n"
+                                                       "void outerVault(Vault &v) {\n    runVault(v);\n}\n"));
+    ASSERT_TRUE(write(QStringLiteral("fam/other.py"), "def pyVault():\n    runVault(1)\n"));
+    const auto callers = [&](const char *symbol, const QString &lang) {
+        QJsonObject args{{QStringLiteral("symbol"), QLatin1String(symbol)},
+                         {QStringLiteral("include"), QJsonArray{QStringLiteral("callers")}},
+                         {QStringLiteral("depth"), 2}};
+        if (!lang.isEmpty()) args.insert(QStringLiteral("lang"), lang);
+        return callerPairs(call(args));
+    };
+    const QStringList cppOnly{"runVault>traced@1", "outerVault>runVault@2"};
+    EXPECT_EQ(callers("Vault::openIt", {}), cppOnly);
+    EXPECT_EQ(callers("openIt", QStringLiteral("cpp")), cppOnly);
+    EXPECT_EQ(callers("openIt", {}), cppOnly) << "Python's runVault is another function";
+    ASSERT_TRUE(write(QStringLiteral("fam/far.py"), "def pyOpen():\n    openIt()\n\ndef pyOuter():\n    pyOpen()\n"));
+    EXPECT_EQ(callers("openIt", {}), (QStringList{"pyOpen>traced@1", "pyOuter>pyOpen@2"}) + cppOnly)
+        << "at depth 1 an unqualified symbol keeps every language";
+}
+
+// INV-34 — a level is walked only while fewer than 200 rows came before it, and
+// the reply says where it stopped.
+TEST_F(TraceServe, Inv34DepthStopsAt200Rows) {
+    const auto project = [&](int callers) {
+        QByteArray py = "def hub():\n    pass\n\ndef outer():\n    user0()\n\n";
+        for (int i = 0; i < callers; ++i) py += "def user" + QByteArray::number(i) + "():\n    hub()\n\n";
+        return write(QStringLiteral("many.py"), py);
+    };
+    const auto depthTwo = [&] {
+        return call({{QStringLiteral("symbol"), QStringLiteral("hub")},
+                     {QStringLiteral("include"), QJsonArray{QStringLiteral("callers")}},
+                     {QStringLiteral("depth"), 2}});
+    };
+    ASSERT_TRUE(project(199));
+    QJsonObject r = depthTwo();
+    EXPECT_EQ(arr(r, "callers").size(), 200);
+    EXPECT_FALSE(notCovered(r, QStringLiteral("depth_stopped")).has_value());
+    ASSERT_TRUE(project(200));
+    r = depthTwo();
+    EXPECT_EQ(arr(r, "callers").size(), 200) << "no depth-2 row";
+    const auto stopped = notCovered(r, QStringLiteral("depth_stopped"));
+    ASSERT_TRUE(stopped.has_value()) << dump(arr(r, "not_covered"));
+    EXPECT_EQ(stopped->value(QStringLiteral("section")).toString(), QStringLiteral("callers"));
+    EXPECT_EQ(stopped->value(QStringLiteral("depth")).toInt(), 1);
+
+    // Callees stop on their own, while the callers above them are still walked.
+    const auto wide = [&](const QByteArray &helperBody) {
+        QByteArray py = "def wide():\n";
+        for (int i = 0; i < 200; ++i) py += "    help" + QByteArray::number(i) + "()\n";
+        py += "\ndef help0():\n    " + helperBody + "\n\ndef up1():\n    wide()\n\ndef up2():\n    up1()\n";
+        return write(QStringLiteral("many.py"), py);
+    };
+    const auto both = [&] {
+        return call({{QStringLiteral("symbol"), QStringLiteral("wide")},
+                     {QStringLiteral("include"), QJsonArray{QStringLiteral("callers"), QStringLiteral("callees")}},
+                     {QStringLiteral("depth"), 3}});
+    };
+    ASSERT_TRUE(wide("leaf(1)"));
+    r = both();
+    EXPECT_EQ(callerPairs(r), (QStringList{"up1>traced@1", "up2>up1@2"}));
+    EXPECT_EQ(arr(r, "callees").size(), 200);
+    const auto calleesStopped = notCovered(r, QStringLiteral("depth_stopped"));
+    ASSERT_TRUE(calleesStopped.has_value()) << dump(arr(r, "not_covered"));
+    EXPECT_EQ(calleesStopped->value(QStringLiteral("section")).toString(), QStringLiteral("callees"));
+    EXPECT_EQ(calleesStopped->value(QStringLiteral("depth")).toInt(), 1);
+    ASSERT_TRUE(wide("pass"));
+    EXPECT_FALSE(notCovered(both(), QStringLiteral("depth_stopped")).has_value()) << "nothing deeper was left out";
+}
+
+// § 2.9 — a caller whose text never names the traced symbol is still found, its
+// parse is counted, and a call at file scope has no caller to walk on from.
+TEST_F(TraceServe, DepthReachesFilesThatDoNotNameTheSymbol) {
+    ASSERT_TRUE(write(QStringLiteral("far.py"), "mid(1)\n"));
+    const QJsonObject r = call({{QStringLiteral("symbol"), QStringLiteral("leaf")},
+                                {QStringLiteral("include"), QJsonArray{QStringLiteral("callers")}},
+                                {QStringLiteral("depth"), 3}});
+    EXPECT_TRUE(callerPairs(r).contains(QStringLiteral(">mid@2"))) << dump(r);
+    EXPECT_EQ(r.value(QStringLiteral("scanned")).toObject().value(QStringLiteral("files_parsed")).toInt(), 2);
+}
+
+// INV-35 — a qualified symbol keeps callers from a language that shares its family: a
+// TSX file calls TypeScript.
+TEST_F(TraceServe, Inv35QualifiedTypeScriptKeepsItsTsxCallers) {
+    ASSERT_TRUE(write(QStringLiteral("fam/store.ts"), "export class Store {\n  loadAll() {\n    return 1;\n  }\n}\n"));
+    ASSERT_TRUE(write(QStringLiteral("fam/view.tsx"), "export function View() {\n  return Store.loadAll();\n}\n"));
+    const QJsonObject r = traceSymbol(QStringLiteral("Store.loadAll"), {QStringLiteral("callers")});
+    ASSERT_EQ(arr(r, "callers").size(), 1) << dump(r);
 }
 
 // ANTS-6628 — a `depth` far outside int's range is refused before any cast
@@ -1038,12 +1245,12 @@ TEST_F(TraceServe, Ants6503HeldRowsAreTheFirstInOrder) {
 TEST(TraceSource, Ants6505FileReadIsBounded) {
     const std::string body = ants_test::slurpFunctionBody(
         ants_test::stripComments(ants_test::slurpFile(TRACE_ENGINE_SOURCE)),
-        "QJsonObject serve(");
-    ASSERT_FALSE(body.empty()) << "serve's body did not scrape";
+        "std::optional<QByteArray> readText(");
+    ASSERT_FALSE(body.empty()) << "readText's body did not scrape";
     EXPECT_EQ(body.find("f.readAll()"), std::string::npos)
-        << "serve reads a walked file with no bound";
+        << "readText reads a walked file with no bound";
     EXPECT_NE(body.find("f.read(kMaxFileBytes + 1"), std::string::npos)
-        << "serve must read one byte past the limit at most";
+        << "readText must read one byte past the limit at most";
 }
 
 // ANTS-5798 — a named lambda inside a function is a function definition; one at

@@ -32,6 +32,11 @@ bool hasLineReader(const QString &id);
 // True when `id` names a § 2.3 language of any ship, vendored or not.
 bool isKnownLanguage(const QString &id);
 
+// The family `lang` belongs to: languages whose files call each other's code by
+// name, such as TypeScript and TSX, or a C header and C++. A language alone in
+// its family is its own.
+QString langFamily(const QString &lang);
+
 // The § 2.3 language of a file, by its extension, else (a file with no
 // extension) by the shebang on its first line, `head`. Empty when the file
 // is in no § 2.3 language. `.c` is c; every other extension SymbolQuery maps

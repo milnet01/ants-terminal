@@ -15,6 +15,7 @@
 #include "projectsettings.h"
 #include "readregion.h"
 #include "specparse.h"
+#include "trace/depth.h"
 #include "trace/extract.h"
 #include "trace/languages.h"
 #include "trace/queries.h"
@@ -235,11 +236,6 @@ qint64 pageRows(int maxBytes) {
     return qBound(qint64(1), qint64(maxBytes) / kRowBytesFloor + 1, kMaxPageRows);
 }
 
-// A C header's language is C++'s for matching definitions to their uses.
-QString langFamily(const QString &lang) {
-    return lang == QLatin1String("c") ? QStringLiteral("cpp") : lang;
-}
-
 // What the per-file pass gathers.
 struct Gathered {
     explicit Gathered(qint64 keepRows) : keep(keepRows), defRows(keep), docRows(keep) {}
@@ -250,6 +246,8 @@ struct Gathered {
     // Callers and references by language family, so narrowByQualifier can
     // drop a family whole and still hold each other family's first rows.
     QMap<QString, RowWindow> callersByFamily, refsByFamily;
+    NamesByFamily callerNames;                  // depth 1's, for the depth walk
+    QVector<CalleeHit> callees;                 // depth 1's; filled when asked for
     QSet<QString> defFamilies;
     QSet<QString> testFiles;
     QStringList defFiles;
@@ -259,7 +257,9 @@ struct Gathered {
     QSet<QString> grammarLangs;                 // languages read, with files
     QMap<QString, QString> limitsByLang;        // ... of those, the ones with a hit
     QStringList tooLarge, timedOut, parseErrors;
-    int filesParsed = 0, filesWithErrors = 0;
+    QSet<QString> parsed;                       // every file parsed, by any pass
+    int filesWithErrors = 0;
+    int depthErrors = 0;                        // of those, read by the depth walk alone
 
     void add(RowWindow &w, Row r) {
         r.seq = nextSeq++;
@@ -358,6 +358,7 @@ struct Request {
     QSet<QString> include;
     QStringList notIncluded;   // ANTS-7368 — sections left out by default, named in the reply
     QString langFilter;
+    int depth = 1;
     int maxBytes = kDefaultMaxBytes;
     int offset = 0;
     QString pathRel;       // path mode: the project-relative path
@@ -396,20 +397,18 @@ std::optional<QJsonObject> parseRequest(const QJsonObject &args, const QString &
             if (!e.isString() || !allSections().contains(s))
                 return refuse("bad_args", QStringLiteral("unknown \"include\" member \"%1\"")
                                               .arg(e.toVariant().toString()));
-            if (s == QLatin1String("callees"))
-                return refuse("bad_args", QStringLiteral("\"callees\" arrives with ship 2"));
             req.include.insert(s);
         }
     } else {
         // ANTS-7368 — a symbol gets the code sections by default. Doc, spec
         // and roadmap rows are opt-in: on a common symbol they were most of a
-        // reply of a few hundred KB. The reply names what it left out. A path
+        // reply of a few hundred KB. Callees are too, since they cost another
+        // pass over the files. The reply names what it left out. A path
         // keeps every section: the docs naming a file are what it asks for.
         static const QStringList kDefault = {
             QStringLiteral("definitions"), QStringLiteral("callers"),
             QStringLiteral("references"), QStringLiteral("tests")};
         for (const QString &s : allSections()) {
-            if (s == QLatin1String("callees")) continue;
             if (!req.hasSymbol || kDefault.contains(s)) req.include.insert(s);
             else req.notIncluded << s;
         }
@@ -427,8 +426,7 @@ std::optional<QJsonObject> parseRequest(const QJsonObject &args, const QString &
         // is undefined.
         if (!d.isDouble() || dv < 1 || dv > 3 || dv != int(dv))
             return refuse("bad_args", QStringLiteral("\"depth\" must be 1, 2 or 3"));
-        if (dv > 1)
-            return refuse("bad_args", QStringLiteral("\"depth\" above 1 arrives with ship 2"));
+        req.depth = int(dv);
     }
     if (args.contains(QStringLiteral("max_bytes"))) {
         req.maxBytes = args.value(QStringLiteral("max_bytes")).toInt(-1);
@@ -546,6 +544,13 @@ CallScope callScope(const CallRow &c, const Request &req, const QString &lang, c
                ? CallScope::Match : CallScope::Other;
 }
 
+// Where a caller is, as `callers` and `callees` rows give it.
+QJsonValue placeJson(const QString &name, const QString &file, int line) {
+    return QJsonObject{{QStringLiteral("name"), name},
+                       {QStringLiteral("file"), file},
+                       {QStringLiteral("line"), line}};
+}
+
 // The symbol's definitions and calls in one parsed file. Returns their name
 // ranges, which addReferenceRows must not count as references.
 QVector<ByteRange> addSymbolRows(const FileRows &rows, const Request &req, const QString &rel,
@@ -576,25 +581,19 @@ QVector<ByteRange> addSymbolRows(const FileRows &rows, const Request &req, const
                                       {QStringLiteral("is_declaration"), d.isDeclaration},
                                       {QStringLiteral("lang"), lang}}});
         if (!g.defFiles.contains(rel)) g.defFiles << rel;
+        if (!d.isDeclaration && req.include.contains(QStringLiteral("callees")))
+            g.callees += calleesOf(d, rows, rel, lang);
     }
     for (const CallRow &c : rows.calls) {
         if (c.name != req.name) continue;
         skip.append(c.nameRange);
         const CallScope scope = callScope(c, req, lang, rel, text);
         if (scope == CallScope::Other) continue;
-        const DefRow *enclosing = nullptr;
-        for (const DefRow &d : rows.defs) {
-            if (d.isDeclaration || !d.node.contains(c.nameRange.start)) continue;
-            if (!enclosing || d.node.end - d.node.start <
-                                  enclosing->node.end - enclosing->node.start)
-                enclosing = &d;
-        }
-        const QJsonValue caller = enclosing
-            ? QJsonValue(QJsonObject{{QStringLiteral("name"), enclosing->name},
-                                     {QStringLiteral("file"), rel},
-                                     {QStringLiteral("line"), enclosing->line}})
-            : QJsonValue();
-        QJsonObject callerRow{{QStringLiteral("caller"), caller},
+        const DefRow *enclosing = rows.enclosing(c.nameRange.start);
+        if (enclosing) g.callerNames[langFamily(lang)].insert(enclosing->name);
+        QJsonObject callerRow{{QStringLiteral("caller"), enclosing
+                                   ? placeJson(enclosing->name, rel, enclosing->line)
+                                   : QJsonValue()},
                               {QStringLiteral("file"), rel},
                               {QStringLiteral("call_line"), c.line},
                               {QStringLiteral("call_text"), lines.textOf(text, c.line)},
@@ -670,8 +669,144 @@ void narrowByQualifier(const Request &req, Gathered &g, QJsonArray &notCovered) 
     };
     for (QMap<QString, RowWindow> *byFamily : {&g.callersByFamily, &g.refsByFamily})
         byFamily->removeIf([&](QMap<QString, RowWindow>::iterator it) { return foreign(it.key()); });
+    g.callerNames.removeIf([&](NamesByFamily::iterator it) { return foreign(it.key()); });
     for (auto it = g.testFiles.begin(); it != g.testFiles.end();)
         it = foreign(langFamily(g.fileLang.value(*it))) ? g.testFiles.erase(it) : ++it;
+}
+
+// A walked file's text. nullopt when it cannot be read, is binary, or is over
+// kMaxFileBytes, which sets `*tooLarge`.
+std::optional<QByteArray> readText(const QFileInfo &fi, bool *tooLarge) {
+    QFile f(fi.absoluteFilePath());
+    if (!f.open(QIODevice::ReadOnly)) return std::nullopt;
+    // ANTS-5748 — binary first, so a large binary is skipped, not reported.
+    QByteArray text = f.read(8000);
+    if (std::memchr(text.constData(), '\0', size_t(text.size()))) return std::nullopt;
+    // ANTS-6505 — the walk's size can be stale: read one byte past the
+    // limit at most, so a file that grew since is caught, not read whole.
+    if (fi.size() <= kMaxFileBytes) text += f.read(kMaxFileBytes + 1 - text.size());
+    if (fi.size() <= kMaxFileBytes && text.size() <= kMaxFileBytes) return text;
+    *tooLarge = true;
+    return std::nullopt;
+}
+
+// ANTS-7321 — each language's query loads once per call, not per file. The
+// next call loads it again, so an edited query file still takes effect.
+class CallQueries {
+public:
+    // The query for `lang`; one that cannot read when no reader exists.
+    Query get(const QString &lang) {
+        if (!hasReader(lang)) return {};
+        auto it = m_queries.constFind(lang);
+        if (it == m_queries.constEnd()) it = m_queries.insert(lang, queryFor(lang));
+        return *it;
+    }
+    static bool hasReader(const QString &lang) {
+        return !lang.isEmpty() && (hasLineReader(lang) || languageFor(lang) != nullptr);
+    }
+
+private:
+    QHash<QString, Query> m_queries;
+};
+
+// The file's rows, or null when the parse ran out of time. A file more than
+// one pass parses is counted once. `namesSymbol` is false for a file only the
+// depth walk reads: its language's limits and its name stay out of not_covered.
+std::shared_ptr<const FileRows> parseCounted(const QFileInfo &fi, const QString &rel,
+                                             const QString &lang, const Query &q,
+                                             const QByteArray &text, bool namesSymbol, Gathered &g) {
+    // ANTS-5799 — a language's limits bear on the answer only where it matched.
+    if (namesSymbol && !q.limits.isEmpty()) g.limitsByLang.insert(lang, q.limits);
+    std::shared_ptr<const FileRows> rows =
+        rowsFor(fi.absoluteFilePath(), fi.lastModified().toMSecsSinceEpoch(), fi.size(), lang,
+                q.query.get(), q.hash, text);
+    if (rows->timedOut) {
+        g.timedOut << rel;
+        return nullptr;
+    }
+    if (!g.parsed.contains(rel)) {
+        g.parsed.insert(rel);
+        if (rows->hasErrors) {
+            ++g.filesWithErrors;
+            if (namesSymbol) g.parseErrors << rel; else ++g.depthErrors;
+        }
+    }
+    return rows;
+}
+
+QJsonObject calleeRow(const CalleeHit &c) {
+    QJsonArray definitions;
+    for (const DefSite &d : c.definitions)
+        definitions.append(QJsonObject{{QStringLiteral("file"), d.file},
+                                       {QStringLiteral("line"), d.line},
+                                       {QStringLiteral("kind"), d.kind}});
+    QJsonObject row{{QStringLiteral("callee"), c.name},
+                    {QStringLiteral("caller"), placeJson(c.caller.name, c.caller.file, c.caller.line)},
+                    {QStringLiteral("call_line"), c.line},
+                    {QStringLiteral("calls"), c.calls},
+                    {QStringLiteral("depth"), c.depth},
+                    {QStringLiteral("definitions"), definitions}};
+    if (c.definitionsTotal > c.definitions.size())
+        row.insert(QStringLiteral("definitions_total"), c.definitionsTotal);
+    return row;
+}
+
+// § 2.9 — callers past depth 1 into `callers`, and what the traced definitions
+// call into `callees`, each where the request asks for it.
+void addDepthRows(const QVector<QFileInfo> &files, int prefixLen, const Request &req,
+                  CallQueries &queries, Gathered &g, RowWindow &callers, RowWindow &callees,
+                  QJsonArray &notCovered) {
+    DepthStart start;
+    start.symbol = req.name;
+    start.depth = req.depth;
+    start.callerRows = callers.total();
+    start.callees = std::move(g.callees);
+    if (req.include.contains(QStringLiteral("callers"))) start.callerNames = std::move(g.callerNames);
+    start.onCaller = [&](const CallerHit &c) {
+        g.add(callers, {c.file, c.line, c.column, QString(), QJsonObject{
+            {QStringLiteral("caller"), c.caller ? placeJson(c.caller->name, c.file, c.caller->line)
+                                                : QJsonValue()},
+            {QStringLiteral("calls"), c.calls},
+            {QStringLiteral("file"), c.file},
+            {QStringLiteral("call_line"), c.line},
+            {QStringLiteral("call_text"), c.text},
+            {QStringLiteral("depth"), c.depth}}});
+    };
+    start.onCallee = [&](const CalleeHit &c) {
+        // Nested definitions share a call site: the outer one's row comes first.
+        const QString tie = QStringLiteral("%1").arg(c.caller.start, 10, 10, QLatin1Char('0'));
+        g.add(callees, {c.caller.file, c.line, c.column, tie, calleeRow(c)});
+    };
+
+    const FilePass pass = [&](const QSet<QByteArray> &names,
+                              const std::function<void(const WalkedFile &)> &visit) {
+        for (const QFileInfo &fi : files) {
+            if (isMarkdown(fi.fileName())) continue;
+            bool tooLarge = false;   // the first pass reported it
+            const std::optional<QByteArray> text = readText(fi, &tooLarge);
+            if (!text) continue;
+            const QString lang = languageForFile(fi.fileName(), text->left(256));
+            if (!req.langFilter.isEmpty() && lang != req.langFilter) continue;
+            const Query q = queries.get(lang);
+            if (!q.canRead() || !holdsAnyWord(*text, names)) continue;
+            const QString rel = fi.absoluteFilePath().mid(prefixLen);
+            if (g.timedOut.contains(rel)) continue;   // it would only time out again
+            const auto rows = parseCounted(fi, rel, lang, q, *text, false, g);
+            if (!rows) continue;
+            const LineIndex lines(*text);
+            visit({rel, lang, *rows, [&](int line) { return lines.textOf(*text, line); }});
+        }
+    };
+    const DepthStops stops = walkDepth(std::move(start), pass);
+    for (const auto &[section, depth] : {std::pair{"callers", stops.callers},
+                                         std::pair{"callees", stops.callees}})
+        if (depth > 0)
+            notCovered.append(QJsonObject{
+                {QStringLiteral("reason"), QStringLiteral("depth_stopped")},
+                {QStringLiteral("section"), QLatin1String(section)},
+                {QStringLiteral("depth"), depth},
+                {QStringLiteral("detail"), QStringLiteral("%1 or more rows by this depth, so no deeper one was walked")
+                                               .arg(kDepthRows)}});
 }
 
 // Spec invariants (§ 2.7) whose body names the symbol or path.
@@ -793,6 +928,13 @@ void appendCoverageGaps(Gathered &g, QJsonArray &notCovered) {
             {QStringLiteral("file"), t},
             {QStringLiteral("detail"),
              QStringLiteral("callers in this file may be missing; check its references rows.")}});
+    // The depth walk can read many more files than name the symbol, so theirs fold.
+    if (g.depthErrors > 0)
+        notCovered.append(QJsonObject{
+            {QStringLiteral("reason"), QStringLiteral("parse_error")},
+            {QStringLiteral("files"), g.depthErrors},
+            {QStringLiteral("detail"),
+             QStringLiteral("read for depth or callees only; rows from these files may be missing.")}});
     for (auto it = g.limitsByLang.constBegin(); it != g.limitsByLang.constEnd(); ++it)
         notCovered.append(QJsonObject{{QStringLiteral("reason"), QStringLiteral("limits")},
                                       {QStringLiteral("lang"), it.key()},
@@ -910,75 +1052,39 @@ QJsonObject serve(const QJsonObject &args, const QString &rootCanonical, const E
 
     // ---- per file ----
     Gathered g(qint64(req.offset) + pageRows(req.maxBytes));
-    // ANTS-7321 — each language's query loads once per call, not per file. The
-    // next call loads it again, so an edited query file still takes effect.
-    QHash<QString, Query> queries;
+    CallQueries queries;
     for (const QFileInfo &fi : files) {
         const QString rel = fi.absoluteFilePath().mid(prefixLen);
         const bool md = isMarkdown(fi.fileName());
         if (md && !req.include.contains(QStringLiteral("docs"))) continue;
-        QFile f(fi.absoluteFilePath());
-        if (!f.open(QIODevice::ReadOnly)) continue;
-        // ANTS-5748 — binary first, so a large binary is skipped, not reported.
-        QByteArray text = f.read(8000);
-        if (std::memchr(text.constData(), '\0', size_t(text.size())))
-            continue;   // binary
-        // ANTS-6505 — the walk's size can be stale: read one byte past the
-        // limit at most, so a file that grew since is caught, not read whole.
-        if (fi.size() <= kMaxFileBytes) text += f.read(kMaxFileBytes + 1 - text.size());
-        if (fi.size() > kMaxFileBytes || text.size() > kMaxFileBytes) {
-            g.tooLarge << rel;
-            continue;
-        }
+        bool tooLarge = false;
+        const std::optional<QByteArray> read = readText(fi, &tooLarge);
+        if (tooLarge) g.tooLarge << rel;
+        if (!read) continue;
+        const QByteArray &text = *read;
         if (md) {
             scanMarkdown(rel, text, pathMode, req.needle, req.relNeedle, req.baseNeedle, g);
             continue;
         }
 
         const QString lang = languageForFile(fi.fileName(), text.left(256));
-        const bool readable = !lang.isEmpty() &&
-            (hasLineReader(lang) || languageFor(lang) != nullptr);
         if (!req.langFilter.isEmpty() && !lang.isEmpty() && lang != req.langFilter) continue;
 
-        Query q;
-        if (readable) {
-            auto cached = queries.constFind(lang);
-            if (cached == queries.constEnd()) cached = queries.insert(lang, queryFor(lang));
-            q = *cached;
-            if (q.canRead()) {
-                g.grammarLangs.insert(lang);
-            } else {
-                ++g.noGrammarFiles[lang];
-                g.noGrammarDetail.insert(lang, q.error);
-            }
+        const Query q = queries.get(lang);
+        if (q.canRead()) {
+            g.grammarLangs.insert(lang);
         } else if (!lang.isEmpty()) {
             ++g.noGrammarFiles[lang];
+            if (CallQueries::hasReader(lang)) g.noGrammarDetail.insert(lang, q.error);
         }
 
         const QVector<int> hits = pathMode ? pathHits(text, req.relNeedle, req.baseNeedle)
                                            : wholeWordHits(text, req.needle);
         if (hits.isEmpty()) continue;
-        // ANTS-5799 — a language's limits bear on the answer only where it matched.
-        if (q.canRead() && !q.limits.isEmpty()) g.limitsByLang.insert(lang, q.limits);
         const bool test = CodeWalk::isTestPath(rel, testRoots);
         const LineIndex lines(text);
-
-        std::shared_ptr<const FileRows> rows;
-        if (q.canRead()) {
-            rows = rowsFor(fi.absoluteFilePath(), fi.lastModified().toMSecsSinceEpoch(),
-                           fi.size(), lang, q.query.get(), q.hash, text);
-            if (rows->timedOut) {
-                g.timedOut << rel;
-                rows.reset();
-            } else {
-                ++g.filesParsed;
-                if (rows->hasErrors) {
-                    ++g.filesWithErrors;
-                    g.parseErrors << rel;
-                }
-            }
-        }
-
+        const std::shared_ptr<const FileRows> rows =
+            q.canRead() ? parseCounted(fi, rel, lang, q, text, true, g) : nullptr;
         const QVector<ByteRange> skip = rows && req.hasSymbol
             ? addSymbolRows(*rows, req, rel, lang, test, lines, text, g)
             : QVector<ByteRange>();
@@ -986,6 +1092,10 @@ QJsonObject serve(const QJsonObject &args, const QString &rootCanonical, const E
         g.fileLang.insert(rel, lang);
     }
     narrowByQualifier(req, g, notCovered);
+    RowWindow callers(g.keep), refs(g.keep), callees(g.keep);
+    for (RowWindow &w : g.callersByFamily) callers.absorb(std::move(w));
+    for (RowWindow &w : g.refsByFamily) refs.absorb(std::move(w));
+    if (req.hasSymbol) addDepthRows(files, prefixLen, req, queries, g, callers, callees, notCovered);
 
     QVector<Row> specRows;
     if (req.include.contains(QStringLiteral("spec_invariants")))
@@ -1016,9 +1126,6 @@ QJsonObject serve(const QJsonObject &args, const QString &rootCanonical, const E
     appendCoverageGaps(g, notCovered);
 
     // ---- the reply ----
-    RowWindow callers(g.keep), refs(g.keep);
-    for (RowWindow &w : g.callersByFamily) callers.absorb(std::move(w));
-    for (RowWindow &w : g.refsByFamily) refs.absorb(std::move(w));
     QVector<Section> sections;
     const auto addHeld = [&](const QString &key, RowWindow &w) {
         sections.append({key, w.total(), w.takeSorted()});
@@ -1030,6 +1137,8 @@ QJsonObject serve(const QJsonObject &args, const QString &rootCanonical, const E
         addHeld(QStringLiteral("definitions"), g.defRows);
     if (req.hasSymbol && req.include.contains(QStringLiteral("callers")))
         addHeld(QStringLiteral("callers"), callers);
+    if (req.hasSymbol && req.include.contains(QStringLiteral("callees")))
+        addHeld(QStringLiteral("callees"), callees);
     if (req.include.contains(QStringLiteral("references")))
         addHeld(QStringLiteral("references"), refs);
     if (req.include.contains(QStringLiteral("tests")))
@@ -1053,7 +1162,7 @@ QJsonObject serve(const QJsonObject &args, const QString &rootCanonical, const E
                       {QStringLiteral("not_covered"), notCovered},
                       {QStringLiteral("scanned"),
                        QJsonObject{{QStringLiteral("files"), int(files.size())},
-                                   {QStringLiteral("files_parsed"), g.filesParsed},
+                                   {QStringLiteral("files_parsed"), int(g.parsed.size())},
                                    {QStringLiteral("files_with_parse_errors"), g.filesWithErrors},
                                    {QStringLiteral("languages"), langs},
                                    {QStringLiteral("walk_capped"), walkCapped}}}};

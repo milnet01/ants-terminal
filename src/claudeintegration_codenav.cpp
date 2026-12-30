@@ -2265,18 +2265,19 @@ void appendToolSchemasTrace(QJsonArray &tools) {
                         "defined, who calls it, and which tests and documents "
                         "name it.");
                     t["description"] = QStringLiteral(
-                        "One call for a symbol: definitions with end_line, depth-1 "
-                        "callers, references by kind and tests; doc lines, spec "
+                        "One call for a symbol: definitions with end_line, callers "
+                        "(depth 1-3), references by kind and tests; callees, doc lines, spec "
                         "invariants and roadmap items via include. path= traces a file instead. "
                         "Syntactic; not_covered says what it missed. Refusals: "
                         "bad_args, bad_path, no_project. caller_cwd Required.");
                     t["detail"] = QStringLiteral(
                         "One call for a symbol: definitions (file, line, end_line, "
-                        "signature, kind, scope, is_declaration), depth-1 callers "
+                        "signature, kind, scope, is_declaration), callers "
                         "with the calling line, every other reference by kind "
                         "(import, code, comment, string_or_config, test, unparsed), "
                         "the test files that hit it with ctest patterns; with "
-                        "include, doc lines with their nearest heading, spec "
+                        "include, callees (each name a definition calls, how often, and "
+                        "where it is defined), doc lines with their nearest heading, spec "
                         "invariants and roadmap items naming it (not_included names "
                         "the sections a default symbol call left out). With path "
                         "instead of symbol, every section: the tests, "
@@ -2286,8 +2287,12 @@ void appendToolSchemasTrace(QJsonArray &tools) {
                         "grammar, files too large or timed out, an ambiguous "
                         "basename, an unreadable roadmap or spec, and each "
                         "language's limits. Rows page under max_bytes: pass "
-                        "next_offset back as offset. depth above 1 and "
-                        "include:[\"callees\"] refuse bad_args until ship 2. "
+                        "next_offset back as offset. depth 2 or 3 adds the callers of "
+                        "each caller, and with callees what each of them calls; "
+                        "such a row's depth says how far away it is, and a caller "
+                        "row's calls names which caller it reaches. A deeper level is "
+                        "walked only while fewer than 200 rows came before it; "
+                        "not_covered says depth_stopped where it was not. "
                         "Refusals: bad_args, bad_path, no_project. caller_cwd "
                         "Required. Spec: docs/specs/ANTS-5734-trace-verb.md.");
                     QJsonObject schema;
@@ -2308,7 +2313,7 @@ void appendToolSchemasTrace(QJsonArray &tools) {
                         "Parse only this language id (cpp, python, ...).");
                     {
                         QJsonArray members;
-                        for (const char *m : {"definitions", "callers", "references",
+                        for (const char *m : {"definitions", "callers", "callees", "references",
                                               "tests", "docs", "spec_invariants",
                                               "roadmap_items"})
                             members.append(QString::fromLatin1(m));
@@ -2321,7 +2326,7 @@ void appendToolSchemasTrace(QJsonArray &tools) {
                     props["depth"] = QJsonObject{
                         {"type", "integer"}, {"minimum", 1}, {"maximum", 3},
                         {"default", 1},
-                        {"description", QStringLiteral("Caller depth; only 1 is served yet.")}};
+                        {"description", QStringLiteral("How far to follow callers and callees (default 1).")}};
                     props["max_bytes"] = QJsonObject{
                         {"type", "integer"}, {"minimum", 1},
                         {"description", QStringLiteral("Reply cap (default 512 KiB, at most 4 MiB).")}};

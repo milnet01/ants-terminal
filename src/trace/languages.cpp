@@ -153,6 +153,16 @@ bool isKnownLanguage(const QString &id) {
     return false;
 }
 
+QString langFamily(const QString &lang) {
+    static const QHash<QString, QString> k = {
+        {QStringLiteral("c"), QStringLiteral("cpp")},
+        {QStringLiteral("objc"), QStringLiteral("cpp")},
+        {QStringLiteral("typescript"), QStringLiteral("javascript")},
+        {QStringLiteral("tsx"), QStringLiteral("javascript")},
+        {QStringLiteral("ocaml_interface"), QStringLiteral("ocaml")}};
+    return k.value(lang, lang);
+}
+
 QString languageForFile(const QString &fileName, const QByteArray &head) {
     if (fileName == QLatin1String("CMakeLists.txt")) return QStringLiteral("cmake");
     if (fileName == QLatin1String("Makefile") || fileName == QLatin1String("makefile") ||

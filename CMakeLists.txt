@@ -1556,6 +1556,7 @@ add_library(ants_trace_lib STATIC
     src/trace/languages.cpp
     src/trace/queries.cpp
     src/trace/extract.cpp
+    src/trace/depth.cpp
     src/trace/trace.cpp
     src/trace/traceverb.cpp
 )

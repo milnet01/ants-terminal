@@ -57,6 +57,8 @@ struct FileRows {
     bool hasErrors = false;
     bool timedOut = false;     // the parse or the query ran out of time; nothing else is set
     qint64 bytes() const;      // the cache's size estimate
+    // The innermost definition with a body around byte `b`, or nullptr.
+    const DefRow *enclosing(uint32_t b) const;
 };
 
 // Parses `text` as `langId` with `query` (compiled for that language) and

@@ -153,6 +153,15 @@ bool strictlyInside(const ByteRange &inner, const ByteRange &outer) {
 
 }  // namespace
 
+const DefRow *FileRows::enclosing(uint32_t b) const {
+    const DefRow *found = nullptr;
+    for (const DefRow &d : defs) {
+        if (d.isDeclaration || !d.node.contains(b)) continue;
+        if (!found || d.node.end - d.node.start < found->node.end - found->node.start) found = &d;
+    }
+    return found;
+}
+
 qint64 FileRows::bytes() const {
     qint64 b = sizeof(FileRows);
     for (const DefRow &d : defs)
