@@ -41,3 +41,7 @@ drives `roadmap_log`, `roadmap_query` and `feedback_query` through
 
 ANTS-8072: `contentDigest()` covers the link rows, and a target stored both as a
 row and in `unresolved_links` is listed once.
+
+ANTS-7960: `contentDigest()` reads the rows again only when this connection or
+another has written since the last one. A digest taken inside a transaction is
+never kept, because a rollback undoes the rows.

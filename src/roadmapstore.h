@@ -487,9 +487,12 @@ public:
     // project row, sections, items and elements, each column in table order.
     // Equal digests mean the store has not changed for that project, so a
     // drifted file whose store digest still matches its publish stamp was moved
-    // by the renderer. nullopt on an SQL error.
+    // by the renderer. nullopt on an SQL error. The last digest taken outside a
+    // transaction is returned again while writeMark() has not moved (ANTS-7960).
     std::optional<QByteArray> contentDigest(qint64 projectId,
                                             QString *error = nullptr) const;
+    // How many digests were read from the rows. For tests.
+    int contentDigestReads() const { return m_digestReads; }
     // ANTS-6916 — moves whenever the store may have changed: PRAGMA
     // data_version for another connection's commit, total_changes() for a row
     // this connection wrote (data_version ignores those, and one process
@@ -1546,6 +1549,10 @@ private:
     // commit(), rollback() and any delete that bypasses appendHistory().
     mutable int m_historyMeasures = 0;
     mutable std::optional<qint64> m_historyTotal;
+    // ANTS-7960 — see contentDigest().
+    struct KnownDigest { qint64 projectId; WriteMark at; QByteArray digest; };
+    mutable std::optional<KnownDigest> m_knownDigest;
+    mutable int m_digestReads = 0;
 };
 
 // ANTS-3796 § 2.2 — the section sort key, (position, slug). A free function

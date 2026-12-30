@@ -802,6 +802,39 @@ TEST(RoadmapItemLinks, Ants5873DigitLedPrefixLinks) {
     EXPECT_TRUE(lines.body.isEmpty());
 }
 
+// ANTS-7960 — the digest is read again only when something was written since.
+TEST(RoadmapItemLinks, Ants7960AnUnchangedStoreIsNotDigestedTwice) {
+    Fx fx; ASSERT_TRUE(fx.ok());
+    auto store = openStore(RoadmapStore::Access::Bulk);
+    ASSERT_TRUE(store);
+    const auto demo = store->readProjectByRoot(fx.root);
+    ASSERT_TRUE(demo);
+    const auto item = store->findItem(demo->projectId, QStringLiteral("DEMO-0002"));
+    ASSERT_TRUE(item);
+    const auto digest = [&] { return store->contentDigest(demo->projectId).value_or(QByteArray()); };
+
+    const QByteArray first = digest();
+    ASSERT_FALSE(first.isEmpty());
+    EXPECT_EQ(digest(), first);
+    EXPECT_EQ(store->contentDigestReads(), 1);
+
+    // A rolled-back write is seen while it lasts and gone after it.
+    ASSERT_TRUE(store->begin());
+    ASSERT_TRUE(store->setItemField(*item, QStringLiteral("layman"), QStringLiteral("undone")));
+    EXPECT_NE(digest(), first);
+    ASSERT_TRUE(store->rollback());
+    EXPECT_EQ(digest(), first);
+
+    // This connection's write, then another's.
+    ASSERT_TRUE(store->setItemField(*item, QStringLiteral("layman"), QStringLiteral("one")));
+    const QByteArray second = digest();
+    EXPECT_NE(second, first);
+    auto other = openStore(RoadmapStore::Access::Bulk);
+    ASSERT_TRUE(other);
+    ASSERT_TRUE(other->setItemField(*item, QStringLiteral("layman"), QStringLiteral("two")));
+    EXPECT_NE(digest(), second);
+}
+
 // ANTS-8072 — the digest covers the link rows the render reads, and a target
 // stored both ways is listed once.
 TEST(RoadmapItemLinks, Ants8072LinksAreInTheDigestAndListedOnce) {

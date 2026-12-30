@@ -610,6 +610,7 @@ bool RoadmapStore::snapshotTo(const QString &destPath, QString *error) {
 bool RoadmapStore::open(QString *error) {
     static std::atomic<quint64> openSerials{0};
     m_openSerial = ++openSerials;   // ANTS-7392 — a reopen is a new witness
+    m_knownDigest.reset();          // ANTS-7960 — and a new connection's marks
     const QFileInfo fi(m_path);
     if (!QDir().mkpath(fi.absolutePath())) {
         if (error)
@@ -2040,6 +2041,12 @@ std::optional<RoadmapStore::WriteMark> RoadmapStore::writeMark(QString *error) c
 
 std::optional<QByteArray> RoadmapStore::contentDigest(qint64 projectId,
                                                       QString *error) const {
+    // Read before the rows: a commit in between moves the next mark past it.
+    const auto mark = writeMark();
+    if (mark && m_knownDigest && m_knownDigest->projectId == projectId
+        && m_knownDigest->at == *mark)
+        return m_knownDigest->digest;
+    ++m_digestReads;
     // SELECT * so a column added later is covered without touching this. A
     // NULL is hashed apart from an empty string, and every value is length-
     // prefixed, so no two different row sets can serialise alike.
@@ -2084,22 +2091,24 @@ std::optional<QByteArray> RoadmapStore::contentDigest(qint64 projectId,
         if (!rowsEnded(q, error))
             return std::nullopt;
     }
-    return h.result();
+    const QByteArray digest = h.result();
+    // Not inside a transaction: a rollback takes the rows back and leaves
+    // writeMark() where it was.
+    if (mark && !m_inTransaction)
+        m_knownDigest = KnownDigest{projectId, *mark, digest};
+    return digest;
 }
 
 std::optional<RoadmapStore::ChangeWitness> RoadmapStore::changeWitness() const {
     if (!m_db.isOpen())
         return std::nullopt;
-    QSqlQuery q(const_cast<QSqlDatabase &>(m_db));
-    q.setForwardOnly(true);
+    const auto mark = writeMark();
+    if (!mark)
+        return std::nullopt;
     ChangeWitness w;
-    w.openSerial = m_openSerial;
-    if (!q.exec(QStringLiteral("PRAGMA data_version")) || !q.next())
-        return std::nullopt;
-    w.dataVersion = q.value(0).toLongLong();
-    if (!q.exec(QStringLiteral("SELECT total_changes()")) || !q.next())
-        return std::nullopt;
-    w.totalChanges = q.value(0).toLongLong();
+    w.openSerial   = m_openSerial;
+    w.dataVersion  = mark->first;
+    w.totalChanges = mark->second;
     return w;
 }
 
