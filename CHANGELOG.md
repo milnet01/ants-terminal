@@ -14,6 +14,8 @@ for security-relevant changes.
 
 ### Added
 
+- **Previous Prompt and Next Prompt (Ctrl+Shift+Up and Down, the View menu and the round arrow buttons) also jump between the prompts you typed to Claude Code.** (ANTS-1331)
+
 - **Tools → Claude Code → Reconnect Ants MCP in Every Session: one click makes every Claude session use a newly built Ants MCP server. A busy session does it when its reply ends.** (ANTS-6727)
 
 - **Import a theme file made for another terminal: View → Themes → Import Theme. The new theme is used at once and appears in the Themes menu.** (ANTS-7878)

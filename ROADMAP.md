@@ -130318,7 +130318,7 @@ expected token-leverage per implementation hour.
 
 #### 🔌 Terminal-as-context-source (UI affordances)
 
-- 📋 [ANTS-1331] **Prev/next prompt-history navigation on Claude tabs.**
+- ✅ [ANTS-1331] **Prev/next prompt-history navigation on Claude tabs.**
   When Claude has been running unattended for a while and
   the user comes back to a long scrollback, finding "what was the
   prompt I sent before this one?" means manually scrolling /
