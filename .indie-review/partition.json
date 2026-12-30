@@ -141,7 +141,9 @@
         "src/verifytrustprompt.cpp",
         "src/verifytrustprompt.h",
         "src/welcomedialog.cpp",
-        "src/welcomedialog.h"
+        "src/welcomedialog.h",
+        "src/whatsnew.cpp",
+        "src/whatsnew.h"
       ]
     },
     {

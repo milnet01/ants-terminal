@@ -15,8 +15,8 @@
 #   release   In this order:
 #               1. check the tree (on main, clean, no version drift)
 #               2. merge [Unreleased] into "## [X.Y.Z] - <today>", date the
-#                  metainfo and debian entries, pin the OBS recipe to vX.Y.Z,
-#                  and commit
+#                  metainfo and debian entries, give the What's New notes the
+#                  version, pin the OBS recipe to vX.Y.Z, and commit
 #               3. build and test
 #               4. push main
 #               5. build that commit on every distro in the OBS staging
@@ -83,6 +83,7 @@ done
 [ -n "$SUBCMD" ] || usage
 
 CHANGELOG_FILE="CHANGELOG.md"
+WHATS_NEW_FILE="assets/whats-new.md"
 METAINFO_FILE="packaging/linux/za.co.antsprojectshub.AntsTerminal.metainfo.xml"
 DEBIAN_CHANGELOG_FILE="packaging/debian/changelog"
 OBS_SERVICE_FILE="packaging/obs/_service"
@@ -192,6 +193,28 @@ section_has_theme() {
         inseg && /^\*\*Theme:\*\*/ { found=1; exit }
         END { exit (found ? 0 : 1) }
     ' "$1"
+}
+
+# Print the What's New notes with the lines under "## Unreleased" moved into
+# "## X.Y.Z", above any it already has. Exits 1 when that leaves "## X.Y.Z"
+# with no "- " line: the window would open after the update with nothing new.
+stamp_whats_new() {
+    awk -v ver="$1" '
+        function trimmed(s) { sub(/^\n+/, "", s); sub(/\n+$/, "", s); return s }
+        { sub(/\r$/, "") }
+        /^## / { at = ($0 == "## Unreleased") ? "U" : ($0 == "## " ver) ? "T" : ""
+                 if (at == "U") { rest = rest "\001"; next }
+                 if (at == "T") next }
+        at != "" { body[at] = body[at] $0 "\n"; next }
+        { rest = rest $0 "\n" }
+        END {
+            u = trimmed(body["U"]); t = trimmed(body["T"])
+            notes = u ((u != "" && t != "") ? "\n" : "") t
+            if (("\n" notes) !~ /\n- / || rest !~ /\001/) exit 1
+            split(rest, part, "\001")
+            printf "%s## Unreleased\n\n## %s\n\n%s\n%s%s", part[1], ver, notes, (part[2] == "" ? "" : "\n"), part[2]
+        }
+    ' "$WHATS_NEW_FILE"
 }
 
 # Print CHANGELOG.md with the "## [Unreleased]" body merged into "## [X.Y.Z]",
@@ -586,7 +609,7 @@ cmd_status() {
 # Step 2 of the header: write the release notes' final form and commit it.
 # Every refusal here happens before the first write.
 prepare_release_commit() {
-    local base=$1 tag=$2 today=$3 merged
+    local base=$1 tag=$2 today=$3 merged whats_new
     if ! unreleased_has_content && ! section_has_content "$base"; then
         echo "release: nothing to release — neither '## [Unreleased]' nor" >&2
         echo "         '## [${base}]' has any entries." >&2
@@ -606,18 +629,28 @@ prepare_release_commit() {
         echo "         which the project website shows." >&2
         exit 1
     fi
+    whats_new=$(mktemp "${WHATS_NEW_FILE}.XXXXXX")
+    RELEASE_TMPS+=("$whats_new")
+    if ! stamp_whats_new "$base" > "$whats_new"; then
+        rm -f "$merged" "$whats_new"
+        echo "release: ${WHATS_NEW_FILE} has nothing for ${base}." >&2
+        echo "         Write a few '- ' lines under '## Unreleased': what a user can" >&2
+        echo "         now do, in plain words. Ants shows them after the update." >&2
+        exit 1
+    fi
 
     if [ "$DO_PUSH" != 1 ]; then
-        rm -f "$merged"
+        rm -f "$merged" "$whats_new"
         echo "  [rehearsal] would merge [Unreleased] into '## [${base}] - ${today}', date the"
-        echo "  [rehearsal]   metainfo and debian entries, pin ${OBS_SERVICE_FILE} to ${tag}, and commit"
+        echo "  [rehearsal]   metainfo and debian entries, version ${WHATS_NEW_FILE}, pin ${OBS_SERVICE_FILE} to ${tag}, and commit"
         return 0
     fi
 
     replace_atomically "$merged" "$CHANGELOG_FILE"
+    replace_atomically "$whats_new" "$WHATS_NEW_FILE"
     stamp_release_date "$base" "$today"
     pin_obs_service_revision "$tag"
-    git add "$CHANGELOG_FILE" "$METAINFO_FILE" "$DEBIAN_CHANGELOG_FILE"
+    git add "$CHANGELOG_FILE" "$WHATS_NEW_FILE" "$METAINFO_FILE" "$DEBIAN_CHANGELOG_FILE"
     [ -f "$OBS_SERVICE_FILE" ] && git add "$OBS_SERVICE_FILE"
     git diff --cached --quiet || commit_or_abort \
         "chore: release ${base} (notes dated ${today})" \

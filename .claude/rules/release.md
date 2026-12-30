@@ -37,6 +37,10 @@ paths:
 - Before releasing, put a `**Theme:**` line at the top of `[Unreleased]`: a
   plain-language summary of what is new. `release` refuses without one. It
   becomes the GitHub release text, which the project website shows.
+- As a feature a user would notice lands, add a plain line under
+  `## Unreleased` in `assets/whats-new.md`. What's New shows it after the
+  update (ANTS-2171). `release` gives the heading the version, and refuses
+  with nothing under it.
 - `release` builds, and with `--push` also waits on OBS and GitHub: run it
   through `cc-job`, never under a short timeout, with or without `--push`. It
   is safe to re-run after a failure. After a killed ninja, run

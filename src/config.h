@@ -132,6 +132,10 @@ public:
     QString claudeAutoModelHomeTier() const;
     void setClaudeAutoModelHomeTier(const QString &tier);
 
+    // ANTS-2171 — the newest version that has started with this config; empty
+    // before that was recorded. What's New opens when a newer one starts.
+    QString lastSeenVersion() const;
+    void setLastSeenVersion(const QString &version);
     // ANTS-5558 — the welcome dialog opened automatically once. Absent reads
     // false, so an upgrading user whose config lacks it sees it once too.
     bool welcomeShown() const;

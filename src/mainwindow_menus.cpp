@@ -1,5 +1,6 @@
 // ANTS-1677 mainwindow piece 2/9 — the menu bar
 #include "mainwindow.h"
+#include "antsversion.h"
 #include "mainwindow_internal.h"
 #include "claudesessionrequest.h"  // ANTS-7912 — ReplyPagesSwitch
 #include "coloredtabbar.h"
@@ -1068,6 +1069,13 @@ void MainWindow::setupHelpMenu() {
     QAction *welcomeAction = helpMenu->addAction(tr("Show &Welcome..."));
     welcomeAction->setObjectName(QStringLiteral("helpShowWelcomeAction"));
     connect(welcomeAction, &QAction::triggered, this, &MainWindow::showWelcome);
+
+    // ANTS-2171 — every release's highlights, up to this one.
+    QAction *whatsNewAction = helpMenu->addAction(tr("What's &New..."));
+    whatsNewAction->setObjectName(QStringLiteral("helpWhatsNewAction"));
+    connect(whatsNewAction, &QAction::triggered, this, [this]() {
+        showWhatsNew(WhatsNew::releases(QString(), QStringLiteral(ANTS_VERSION)));
+    });
 
     helpMenu->addSeparator();
     // ANTS-6911 — a pre-filled GitHub issue, sent from the person's own account.

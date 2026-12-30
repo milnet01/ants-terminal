@@ -174,7 +174,7 @@ esac
 )sh", true));
     guard.setEnv("PATH", tmp.filePath(QStringLiteral("bin")).toUtf8() + ':' + qgetenv("PATH"));
     ASSERT_TRUE(writeFile(tmp.filePath(QStringLiteral("config/ants-terminal/config.json")),
-        R"({"shell_command": "/bin/sh", "session_persistence": false, "ui.welcome_shown": true,
+        R"({"shell_command": "/bin/sh", "session_persistence": false, "ui.welcome_shown": true, "ui.last_seen_version": "9999",
             "update.check_on_startup": false})"));
     ASSERT_TRUE(writeFile(tmp.filePath(QStringLiteral("busy/.git/HEAD")), "ref: refs/heads/main\n"));
     for (const char *repo : {"busy", "private"})

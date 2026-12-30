@@ -1,0 +1,39 @@
+# What's new in Ants Terminal
+
+<!-- Help → What's New, and the window that opens once after an update
+(ANTS-2171). For someone who is not a programmer: what they can now do and
+where to find it, one line each, no jargon, the best first, about ten lines at
+most. Leave out tools only Claude uses. Write under "Unreleased" as work lands;
+packaging/release.sh gives that heading the version and refuses a release with
+nothing under it. -->
+
+## Unreleased
+
+- **Claude gets a stand-in for your passwords and keys.** Ants swaps the ones in your project's `.env` files, and the usual kinds of key, out of what Claude reads in an Ants tab. Turn it off in Settings → General.
+- **Claude can ask you for a password without seeing it.** A small window opens, you type it there, and Ants saves it for the project.
+- **Start a new project without Claude.** File → New Project copies a ready-made template, fills in the name and saves a first version.
+- **A Claude panel at the side.** View → Claude Panel shows what Claude's helpers are doing, and which tabs are waiting for you. It also keeps the diagrams Claude drew, if you have an add-on that draws them.
+- **Answer Claude with one click.** On the panel's Waiting page, a question with simple answers gets a button for each.
+- **See every permission Claude asked for.** Right-click a tab, or use Tools → Claude Code → Permission History.
+- **A one-line summary after each reply.** The bottom bar shows how long it took, how many files changed and what it would cost.
+- **See whether your latest checks on GitHub passed.** The bottom bar shows it, and a click opens the one that failed. It needs GitHub's `gh` tool.
+- **Safer copy and paste.** A program in another tab can no longer replace what you copied.
+
+## 0.7.118
+
+- **A map of your project.** Tools → Project File Map lists every file and folder, how big each one is and what it is for.
+- **See how long Claude remembers the chat cheaply.** The bottom bar counts down. After that, the next message costs more.
+- **Open pull requests and issues are counted.** The bottom bar shows how many are open on GitHub, and a click opens the list.
+- **Start fresh with the words you selected.** Right-click a prompt in a Claude tab to clear the chat and send only that text.
+- **Easier to read.** Colours are readable in every built-in theme, and text and pictures stay in place when the window changes size.
+
+## 0.7.117
+
+- **Claude sessions are named after their project.** They also update themselves before they start.
+- **Pictures show in the terminal.** Diagrams and images that Claude Code and its add-ons draw now appear in the tab.
+- **Report a problem more easily.** Help → Report an Issue fills in your system details for you.
+
+## 0.7.116
+
+- **Long tabs use far less memory.** The window also resizes faster.
+- **Choose the window's size in columns and rows.** The tab list can sit on the right as well.

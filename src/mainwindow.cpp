@@ -814,6 +814,16 @@ MainWindow::~MainWindow() {
     m_remoteControl = nullptr;
 }
 
+void MainWindow::showWhatsNew(const QList<WhatsNew::Release> &releases) {
+    // One at a time: the menu's window lists more than the one after an update.
+    delete m_whatsNewDialog;
+    m_whatsNewDialog = WhatsNew::createDialog(this, releases);
+    QDialog *dlg = m_whatsNewDialog;
+    dlg->show();
+    dlg->raise();
+    dlg->activateWindow();
+}
+
 // ANTS-5558 — one welcome dialog at a time: a second request raises it.
 void MainWindow::showWelcome() {
     if (m_welcomeDialog) {
@@ -1240,6 +1250,9 @@ void MainWindow::showEvent(QShowEvent *event) {
         });
         // ANTS-5558 — once per config, after the window has settled.
         QTimer::singleShot(600, this, [this]() {
+            // ANTS-2171 — before the welcome, which marks a first start as past.
+            WhatsNew::maybeAutoShow(m_config, QStringLiteral(ANTS_VERSION),
+                                    [this](const QList<WhatsNew::Release> &fresh) { showWhatsNew(fresh); });
             welcome::maybeAutoShow(m_config, [this] { showWelcome(); });
         });
     }

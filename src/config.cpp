@@ -606,6 +606,15 @@ void Config::setClaudeAutoModelHomeTier(const QString &tier) {
     save();
 }
 
+QString Config::lastSeenVersion() const {
+    return m_data.value("ui.last_seen_version").toString();
+}
+
+void Config::setLastSeenVersion(const QString &version) {
+    if (!storeIfChanged("ui.last_seen_version", version)) return;
+    save();
+}
+
 bool Config::welcomeShown() const {
     return m_data.value("ui.welcome_shown").toBool(false);
 }

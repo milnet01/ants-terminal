@@ -47,7 +47,7 @@ double launchOnce(const QString &bin) {
     // The welcome dialog would open on a first launch (ANTS-5558).
     QFile cfg(d.filePath(QStringLiteral("cfg/ants-terminal/config.json")));
     if (!cfg.open(QIODevice::WriteOnly)) return -1;
-    cfg.write("{\"ui.welcome_shown\": true}\n");
+    cfg.write("{\"ui.welcome_shown\": true, \"ui.last_seen_version\": \"9999\"}\n");
     cfg.close();
 
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();

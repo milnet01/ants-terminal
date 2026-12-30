@@ -41,6 +41,7 @@ class ClaudeIntegration;
 #include "rootprovider.h"   // ANTS-4932 — complete type for m_rootProvider
 #include "tokenusageengine.h"   // ANTS-5311 — PeerUsage in tokenSavingsSummary()
 #include "updatedialog.h"       // ANTS-5560 — UpdateDialog::Release member
+#include "whatsnew.h"           // ANTS-2171 — QList<WhatsNew::Release> parameter
 #include "dialogfocus.h"        // ANTS-7331 — ShownDialogs member
 #include "sessionmanager.h"     // ANTS-7934 — SleepingTab's decode future
 class ClaudeTabTracker;
@@ -143,6 +144,8 @@ private:
     void setupSettingsMenu();
     void setupHelpMenu();
     void setupDonateMenu();
+    // ANTS-2171 — opens What's New with these releases.
+    void showWhatsNew(const QList<WhatsNew::Release> &releases);
     // ANTS-5558 — opens the welcome dialog, or raises the open one.
     void showWelcome();
     // ANTS-6489 — Unsaved shows a theme without writing it to config.json:
@@ -869,6 +872,7 @@ private:
     QSize m_appliedFixedSize;
     // ANTS-5558 — the open welcome dialog, if any (it deletes on close).
     QPointer<class WelcomeDialog> m_welcomeDialog;
+    QPointer<class QDialog> m_whatsNewDialog;
 
     // KWin D-Bus position tracker (Qt's pos()/moveEvent broken for frameless windows on KWin)
     KWinPositionTracker *m_posTracker = nullptr;

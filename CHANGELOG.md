@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **Help → What's New shows what an update brought, in plain words.** (ANTS-2171)
+  It opens by itself once after an update that has something to show.
+
 - **File → New Project starts a project from a template.** (ANTS-1057)
   It asks for the name and folder, copies the template with your answers filled
   in, starts git, and opens the project in a new tab. A folder of your own can be

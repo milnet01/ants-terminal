@@ -13,7 +13,7 @@ Test surfaces:
 - `release_behaviour_test.sh`, ctest `release_behaviour`: drives the real
   `release.sh` and `release-notes.sh` against throwaway git repos with a
   bare origin and stubbed `gh`, `obs-submit.sh`, `obs-status.sh` and
-  drift check. Covers INV-1 to INV-16 and INV-19 to INV-21.
+  drift check. Covers INV-1 to INV-16, INV-19 to INV-21 and INV-27.
 - `obs_status_behaviour_test.sh`, ctest `obs_status_behaviour`: drives the
   real `packaging/obs/obs-status.sh` against an `osc` shim serving canned
   XML. Covers INV-18.
@@ -181,6 +181,10 @@ Test surfaces:
   `secrets.ANTS_UPDATE_SIGNING_KEY`, and that job names neither
   `linuxdeploy`, `curl` nor `apt-get` outside comments, and uses no local
   action, whose steps this check would not see (ANTS-7048).
+- **INV-27** What's New notes (ANTS-2171). The release commit moves the lines
+  under `## Unreleased` in `assets/whats-new.md` into `## X.Y.Z`, above any
+  already there, and leaves `## Unreleased` empty. When `## X.Y.Z` would
+  have no `- ` line, `release` refuses and writes nothing.
 
 ## Rationale
 

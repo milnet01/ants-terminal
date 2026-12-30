@@ -81,7 +81,7 @@ TEST(McpTerminalVerbsLive, EachReadsTheCallersTab) {
     guard.setEnv("DBUS_SESSION_BUS_ADDRESS",
                  "unix:path=" + tmp.filePath(QStringLiteral("no-bus")).toUtf8());
     ASSERT_TRUE(writeFile(tmp.filePath(QStringLiteral("config/ants-terminal/config.json")),
-                          R"({"shell_command": "/bin/sh", "ui.welcome_shown": true,
+                          R"({"shell_command": "/bin/sh", "ui.welcome_shown": true, "ui.last_seen_version": "9999",
                               "update.check_on_startup": false})"));
     // One command as a shell with the OSC 133 hook marks it, ending with exit 3.
     ASSERT_TRUE(writeFile(tmp.filePath(QStringLiteral("proj/marked.sh")),

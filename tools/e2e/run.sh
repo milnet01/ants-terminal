@@ -130,10 +130,11 @@ call_e2e() {
 #   instance reachable, so the gate test proves the inject gate is --e2e and
 #   not the open socket: config opens the socket, only --e2e sets m_e2eMode.
 #   ANTS-5558 — the welcome dialog opens on a first launch and would take
-#   keyboard focus from the injected keystrokes; mark it already shown.
+#   keyboard focus from the injected keystrokes; mark it already shown. What's
+#   New (ANTS-2171) would too, so say a later version has been seen.
 e2e_write_config() {
     local f="${_E2E_DIR[$1]}/cfg/ants-terminal/config.json"
-    printf '{"remote_control_enabled": true, "ui.welcome_shown": true%s}\n' "${2:+, $2}" > "$f"
+    printf '{"remote_control_enabled": true, "ui.welcome_shown": true, "ui.last_seen_version": "9999"%s}\n' "${2:+, $2}" > "$f"
     chmod 600 "$f"
 }
 

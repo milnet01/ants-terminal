@@ -71904,7 +71904,7 @@ minor tag (next: pre-0.8.0).
   2026-12-26: closed. The welcome window with one-click Claude Code
   setup shipped as ANTS-5558.
 
-- 📋 [ANTS-2171] **Post-update "What's New" popup — show a layman-friendly changelog on first launch after an upgrade.**
+- ✅ [ANTS-2171] **Post-update "What's New" popup — show a layman-friendly changelog on first launch after an upgrade.**
   Detection: store the last-seen version in config (e.g.
   `ui.last_seen_version`); on launch compare to `ANTS_VERSION`. If the
   running version is newer, show the dialog once, then write the new

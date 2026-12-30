@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Behavioural conformance for tests/features/release_pipeline/spec.md
-# (INV-1 to INV-16, INV-19 to INV-21): drives the real packaging/release.sh and
+# (INV-1 to INV-16, INV-19 to INV-21, INV-27): drives the real packaging/release.sh and
 # packaging/release-notes.sh against throwaway git repos. INV-17's tag check
 # runs release.yml's own tag step.
 #
@@ -57,7 +57,9 @@ seed_repo() {                       # $1 = repo dir
     local d=$1
     rm -rf "$d" "${d}-bin" "${d}-log" "${d}-hooks" "${d}-origin.git"
     mkdir -p "$d/packaging/linux" "$d/packaging/debian" "$d/packaging/obs" \
-             "${d}-bin" "${d}-log"
+             "$d/assets" "${d}-bin" "${d}-log"
+    printf '# What is new\n\n## Unreleased\n\n- **A new thing.** Try it.\n\n## 0.7.97\n\n- An older thing.\n' \
+        > "$d/assets/whats-new.md"
     printf '<services>\n  <service name="obs_scm">\n    <param name="revision">v0.7.97</param>\n  </service>\n</services>\n' \
         > "$d/packaging/obs/_service"
     git init -q -b main "$d"
@@ -224,7 +226,7 @@ snap() {                            # everything a refusal or rehearsal must not
          "status=$(git -C "$d" status --porcelain | md5sum)" \
          "origin=$(git -C "${d}-origin.git" rev-parse main 2>/dev/null)" \
          "otags=$(git -C "${d}-origin.git" tag -l | tr '\n' ,)" \
-         "files=$(cd "$d" && cat CHANGELOG.md CMakeLists.txt packaging/linux/*.xml packaging/debian/changelog packaging/obs/_service | md5sum)"
+         "files=$(cd "$d" && cat CHANGELOG.md assets/whats-new.md CMakeLists.txt packaging/linux/*.xml packaging/debian/changelog packaging/obs/_service | md5sum)"
 }
 has_tag()  { git -C "$1" tag -l | grep -qx "$2"; }
 has_otag() { git -C "${1}-origin.git" tag -l | grep -qx "$2"; }
@@ -303,6 +305,28 @@ D=$TMPROOT/inv4c; std_repo "$D"; run "$D" "${NOSTAGE[@]}"
 sec=$(section "$D" 0.7.98)
 { [ "$RC" -eq 0 ] && grep -qF '**Theme:**' <<<"$sec"; } \
     && ok "INV-4 Theme from [Unreleased] ends up in the version section" || bad "INV-4 theme moved (rc=$RC): $OUT"
+
+# ── INV-27 — the What's New notes ───────────────────────────────────────────
+D=$TMPROOT/inv27a; std_repo "$D"; run "$D" "${NOSTAGE[@]}"
+expect "INV-27 the notes get the version, and Unreleased is left empty" \
+    "$(printf '# What is new\n\n## Unreleased\n\n## 0.7.98\n\n- **A new thing.** Try it.\n\n## 0.7.97\n\n- An older thing.')" \
+    "$(cat "$D/assets/whats-new.md")"
+expect "INV-27 the versioned notes are in the tagged commit" \
+    "$(cat "$D/assets/whats-new.md")" "$(git -C "$D" show v0.7.98:assets/whats-new.md)"
+D=$TMPROOT/inv27b; std_repo "$D"
+printf '# What is new\n\n## Unreleased\n\n## 0.7.97\n\n- An older thing.\n' > "$D/assets/whats-new.md"; commit_all "$D"
+S0=$(snap "$D"); run "$D" "${NOSTAGE[@]}"
+{ [ "$RC" -ne 0 ] && grep -qF 'whats-new.md has nothing for 0.7.98' <<<"$OUT" && [ "$(snap "$D")" = "$S0" ]; } \
+    && ok "INV-27 no notes: refused, nothing written" || bad "INV-27 no notes (rc=$RC): $OUT"
+# A re-run after a stopped release: notes already versioned, one more since.
+D=$TMPROOT/inv27c; std_repo "$D"
+printf '## Unreleased\n\n- Newer.\n\n## 0.7.98\n\n- Older.\n' > "$D/assets/whats-new.md"; commit_all "$D"
+run "$D" "${NOSTAGE[@]}"
+expect "INV-27 a re-run keeps both sets of notes under one heading" \
+    "$(printf '## Unreleased\n\n## 0.7.98\n\n- Newer.\n- Older.')" "$(cat "$D/assets/whats-new.md")"
+D=$TMPROOT/inv27d; std_repo "$D"; S0=$(snap "$D"); run "$D" release --skip-build --skip-staging
+{ [ "$RC" -eq 0 ] && [ "$(snap "$D")" = "$S0" ]; } \
+    && ok "INV-27 a rehearsal leaves the notes alone" || bad "INV-27 rehearsal (rc=$RC): $OUT"
 
 # ── INV-5 — merge, including a version section that already has entries ─────
 D=$TMPROOT/inv5a; seed_repo "$D"; write_cmake "$D" 0.7.98
@@ -395,8 +419,8 @@ if [ "$RC" -eq 0 ]; then
     HEAD1=$(git -C "$D" rev-parse HEAD)
     expect "INV-7 exactly one new commit" 1 "$(git -C "$D" rev-list --count "$BASE..HEAD")"
     files=$(git -C "$D" diff --name-only "$BASE" HEAD | sort | tr '\n' ' ')
-    exp_files="CHANGELOG.md packaging/debian/changelog packaging/linux/za.co.antsprojectshub.AntsTerminal.metainfo.xml packaging/obs/_service "
-    expect "INV-7 commit touches only the four carriers (no version edit)" "$exp_files" "$files"
+    exp_files="assets/whats-new.md CHANGELOG.md packaging/debian/changelog packaging/linux/za.co.antsprojectshub.AntsTerminal.metainfo.xml packaging/obs/_service "
+    expect "INV-7 commit touches only the five carriers (no version edit)" "$exp_files" "$files"
     expect "INV-7 main pushed to origin" "$HEAD1" "$(git -C "${D}-origin.git" rev-parse main)"
     sub=$(obs_log "$D" | grep 'submit args=\[--staging ' || true)
     expect "INV-7 one staging submit call" 1 "$(grep -c . <<<"$sub")"

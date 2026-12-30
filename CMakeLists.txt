@@ -1254,6 +1254,8 @@ add_library(ants_dialogs_lib STATIC
     # ANTS-1057 — File → New Project: a project from a template.
     src/projecttemplate.cpp
     src/newprojectdialog.cpp
+    # ANTS-2171 — Help → What's New, opened once after an update.
+    src/whatsnew.cpp
     # ANTS-5560 — the AppImage self-updater.
     src/selfupdate.cpp
     src/updatedialog.cpp
@@ -1279,6 +1281,11 @@ target_link_libraries(ants_dialogs_lib
 # the Help → About build line. Values live in build_info_values.cpp compiled
 # into mcpcore; no generated include dir or per-build target dependency needed.
 set_target_properties(ants_dialogs_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# ANTS-2171 — the release highlights What's New shows, as :/whats-new.md.
+qt_add_resources(ants_dialogs_lib "whats_new"
+    PREFIX "/"
+    BASE "assets"
+    FILES assets/whats-new.md)
 # ANTS-5560 — the self-updater's generated key header and optional libsodium.
 target_include_directories(ants_dialogs_lib PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 if(SODIUM_FOUND)
@@ -3245,6 +3252,8 @@ if(ANTS_TESTS)
                 tests/features/claude_workflow_pack/test_claude_workflow_pack.cpp
                 # ANTS-1057 — File → New Project, from a template folder.
                 tests/features/new_project/test_new_project.cpp
+                # ANTS-2171 — What's New opens once after an update.
+                tests/features/whats_new/test_whats_new.cpp
                 # ANTS-7307 — inject-key reaches window shortcuts.
                 tests/features/remote_control_inject_key/test_remote_control_inject_key.cpp
                 # ANTS-4932 — ants-mcpd, run as a child process.
