@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "commandblockfile.h"      // ANTS-5180
 #include "terminalgrid.h"
 #include "scrollbackexporter.h"
 #include "vtstream.h"
@@ -385,6 +386,8 @@ public:
     int promptRegionIndexAtLine(int globalLine) const;
     QString commandTextAt(int index) const;
     QString outputTextAt(int index) const;
+    // The block with this id (PromptRegion::id); none once it is gone.
+    std::optional<CommandBlock> commandBlock(quint64 id) const;
     void rerunCommandAt(int index);
     void toggleFoldAt(int index);
 
@@ -472,6 +475,8 @@ signals:
     // actions that need to know what runs in the tab. The menu lives only for
     // the call, so connect directly.
     void contextMenuOpening(QMenu *menu);
+    // ANTS-5180 — the same, at the actions of a finished command with output.
+    void commandMenuOpening(QMenu *menu, quint64 blockId);
     // ANTS-7882 — the user opened a commit hash or a roadmap id. MainWindow
     // checks that it names something and shows it.
     void referenceActivated(const terminalref::Reference &reference);

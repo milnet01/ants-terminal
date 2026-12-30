@@ -75,6 +75,9 @@ Listed only where behavior isn't obvious from the name.
   `requests.js` does what `claudeaddon` asks of a session, and its `context.js`
   writes how big a chat's window is and what fills it. Its `repeats.js` tells
   Claude and `claudeaddon` when Claude goes round in circles (ANTS-5164).
+- `commandblockfile` (`ants_core_lib`) — a finished command's output in a private
+  file, and the line that names it in a chat. `MainWindow::giveOutputToClaude`
+  uses it. ANTS-5180.
 - `claudeaddon` (`ants_claude_lib`) — asks Claude Code sessions to do something, by
   adding a line to a file the add-on listens to: compact one chat (the status
   bar's Compact button, ANTS-7212), reconnect Ants MCP in every session (Tools →

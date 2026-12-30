@@ -9,6 +9,7 @@
 #include "claudesessionrequest.h"  // ANTS-7912 — --claude-session
 #include "sessionmanager.h"
 #include "claudeupdatewrapper.h"
+#include "commandblockfile.h"
 #include "quitsignals.h"
 #include "remotecontrol.h"
 #include "terminalaccessible.h"  // ANTS-1078 — screen-reader factory
@@ -510,6 +511,7 @@ int main(int argc, char *argv[]) {
     // build's files in the running terminal's place.
     ClaudeUpdateWrapper::installForTabs();
     ClaudeAddon::tidyContexts();   // ANTS-5174
+    CommandBlockFile::tidy();      // ANTS-5180
 
     // Application icon (taskbar, window manager, dialogs)
     QIcon appIcon = QIcon::fromTheme("ants-terminal");

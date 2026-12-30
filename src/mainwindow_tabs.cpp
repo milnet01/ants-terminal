@@ -409,6 +409,8 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
 
     connect(terminal, &TerminalWidget::contextMenuOpening, this,
             [this, terminal](QMenu *menu) { offerFreshClaudeStart(terminal, menu); });
+    connect(terminal, &TerminalWidget::commandMenuOpening, this,
+            [this, terminal](QMenu *menu, quint64 blockId) { offerOutputToClaude(terminal, blockId, menu); });
     connect(terminal, &TerminalWidget::referenceActivated, this,
             [this, terminal](const terminalref::Reference &reference) {
         openReference(terminal, reference);
@@ -1402,6 +1404,55 @@ QJsonArray MainWindow::tabsAsJson() const {
 
 const QString &MainWindow::roadmapPathForRemote() const {
     return m_roadmapPath;
+}
+
+void MainWindow::offerOutputToClaude(TerminalWidget *from, quint64 blockId, QMenu *menu) {
+    QList<TerminalWidget *> chats = liveTerminals();
+    chats.removeIf([this](TerminalWidget *t) {
+        return !tabPageOf(m_tabWidget, t) || !m_claudeTabTracker || m_claudeTabTracker->claudePid(t->shellPid()) <= 0;
+    });
+    const QString label = tr("Give Output to Claude");
+    const bool isOnlyOne = chats.size() == 1;
+    QMenu *choices = chats.size() > 1 ? menu->addMenu(label) : menu;
+    QHash<QString, int> panes;   // how many entries have a name so far: a split tab can hold two chats
+    for (TerminalWidget *to : std::as_const(chats)) {
+        QWidget *page = tabPageOf(m_tabWidget, to);
+        QString name = m_tabFullTitles.value(page, m_tabWidget->tabText(m_tabWidget->indexOf(page)));
+        if (const int nth = ++panes[name]; nth > 1) name += QStringLiteral(" (%1)").arg(nth);
+        QAction *give = choices->addAction(isOnlyOne ? label : name.replace('&', QLatin1String("&&")));
+        connect(give, &QAction::triggered, this,
+                [this, blockId, from = QPointer<TerminalWidget>(from), to = QPointer<TerminalWidget>(to)] {
+            if (from && to) giveOutputToClaude(from, blockId, to);
+        });
+    }
+}
+
+void MainWindow::giveOutputToClaude(TerminalWidget *from, quint64 blockId, TerminalWidget *to) {
+    const claudestate::Display shown = claudestate::display(claudestate::forPid(m_claudeTabTracker, to->shellPid()));
+    if (shown == claudestate::Display::Hidden) {
+        showStatusMessage(tr("Nothing was given: Claude has ended in that tab"), 8000);
+        return;
+    }
+    goToTerminal(to);
+    if (shown == claudestate::Display::AwaitingInput || to->claudeQuestionActive()) {
+        // What is pasted now would go to the question.
+        showStatusMessage(tr("Nothing was given: answer Claude's question first, then try again"), 8000);
+        return;
+    }
+    std::optional<CommandBlock> block = from->commandBlock(blockId);
+    if (!block) {
+        showStatusMessage(tr("Nothing was given: the command is no longer in the tab's history"), 8000);
+        return;
+    }
+    const bool hideSecrets = m_config.claudeMcpRedactSecrets();
+    block->command = RemoteControl::redactForClaude(block->command, hideSecrets).text;
+    block->output = RemoteControl::redactForClaude(block->output, hideSecrets).text;
+    const QString path = CommandBlockFile::save(*block);
+    if (path.isEmpty()) {
+        showStatusMessage(tr("Nothing was given: the output could not be saved to a file"), 8000);
+        return;
+    }
+    to->pasteToTerminal(CommandBlockFile::mention(*block, path).toUtf8());
 }
 
 void MainWindow::offerFreshClaudeStart(TerminalWidget *terminal, QMenu *menu) {

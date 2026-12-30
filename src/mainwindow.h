@@ -749,6 +749,10 @@ private:
     // ANTS-7883 — adds "Start Fresh Claude Session With Selection" to a tab's
     // context menu when Claude Code runs in it and text is selected.
     void offerFreshClaudeStart(TerminalWidget *terminal, QMenu *menu);
+    // ANTS-5180 — adds "Give Output to Claude" for one command of `from`: the
+    // output goes into a file, and a line naming it into the chat, unsent.
+    void offerOutputToClaude(TerminalWidget *from, quint64 blockId, QMenu *menu);
+    void giveOutputToClaude(TerminalWidget *from, quint64 blockId, TerminalWidget *to);
     // Re-check git diff state and enable/disable the Review Changes
     // button accordingly. Async (QProcess) so it never blocks the UI
     // thread. Called on fileChanged events, tab switches, and after

@@ -6672,6 +6672,8 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
                     clipboardguard::Source::Trusted);
         });
 
+        if (pr.hasOutput && pr.commandEndMs > 0) emit commandMenuOpening(&menu, blockId);
+
         QAction *rerun = menu.addAction("Re-run Command");
         // Not mid-execution, nor when the command is not known.
         rerun->setEnabled(pr.commandEndMs > 0 && !pr.commandText.isEmpty());
@@ -7333,11 +7335,23 @@ QString TerminalWidget::outputTextAt(int index) const {
     QString text;
     for (int gl = outStart; gl < outEnd; ++gl) {
         QString line = lineText(gl);
-        chopTrailingWhitespace(line);
+        // A row that goes on in the next one is part of the same line.
+        const bool goesOn = gl + 1 < outEnd && rowWrapped(gl);
+        if (!goesOn) {
+            chopTrailingWhitespace(line);
+            line += '\n';
+        }
         text += line;
-        text += '\n';
     }
     return text;
+}
+
+std::optional<CommandBlock> TerminalWidget::commandBlock(quint64 id) const {
+    const int index = m_grid->promptRegionIndexById(id);
+    if (index < 0) return std::nullopt;
+    const PromptRegion &pr = m_grid->promptRegions()[index];
+    return CommandBlock{commandTextAt(index), outputTextAt(index),
+                        exitStatusShown(pr) ? std::optional(pr.exitCode) : std::nullopt};
 }
 
 void TerminalWidget::rerunCommandAt(int index) {

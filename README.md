@@ -201,6 +201,9 @@ Even with Claude out of the picture, it's a fast, capable terminal:
   (Ctrl+Alt+R). This needs shell integration, which the welcome window sets
   up for bash or zsh. Jumping also finds what you asked Claude Code, which
   needs no setup.
+- **Give a command's output to Claude** — right-click a finished command in a tab
+  and choose Give Output to Claude. Your chat gets one short line naming a file
+  with the output, so long output is not pasted in. Add your question and send.
 - **See what a program is doing** — a program can put a dot on its tab: blue
   while it works, red when it needs you, green when it is done. It must send the
   code for that ([OSC 7501](docs/escape-sequences.md)), and your own scripts can.

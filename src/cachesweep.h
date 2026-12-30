@@ -9,16 +9,17 @@
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QString>
+#include <QStringList>
 
 namespace CacheSweep {
 
-// Removes `folder`'s *.json files last written more than `maxAgeSec` ago, and
-// the temporaries a killed QSaveFile left beside them. A *.json.lock stays: a
-// process can hold it.
-inline void removeOlderThan(const QString &folder, qint64 maxAgeSec) {
+// Removes the files in `folder` last written more than `maxAgeSec` ago: by default
+// *.json, and the temporaries a killed QSaveFile left beside them. A *.lock
+// stays: a process can hold it.
+inline void removeOlderThan(const QString &folder, qint64 maxAgeSec,
+                            const QStringList &names = {QStringLiteral("*.json"), QStringLiteral("*.json.*")}) {
     const QDateTime now = QDateTime::currentDateTimeUtc();
-    const QFileInfoList entries = QDir(folder).entryInfoList(
-        {QStringLiteral("*.json"), QStringLiteral("*.json.*")}, QDir::Files);
+    const QFileInfoList entries = QDir(folder).entryInfoList(names, QDir::Files);
     for (const QFileInfo &fi : entries)
         if (fi.suffix() != QLatin1String("lock")
             && fi.lastModified().toUTC().secsTo(now) > maxAgeSec)

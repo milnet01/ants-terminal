@@ -7,6 +7,8 @@
       "sourcePaths": [
         "src/claudeupdatewrapper.cpp",
         "src/claudeupdatewrapper.h",
+        "src/commandblockfile.cpp",
+        "src/commandblockfile.h",
         "src/ptyhandler.cpp",
         "src/ptyhandler.h",
         "src/vtparser.cpp",

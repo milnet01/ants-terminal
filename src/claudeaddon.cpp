@@ -1,5 +1,7 @@
 #include "claudeaddon.h"
 
+#include "cachesweep.h"
+
 #include <QByteArray>
 #include <QDateTime>
 #include <QDir>
@@ -89,11 +91,8 @@ std::optional<QString> takeRepeatedTool(const QString &sessionId) {
 }
 
 void tidyContexts() {
-    constexpr int kKeptDays = 30;
-    const QDateTime oldest = QDateTime::currentDateTime().addDays(-kKeptDays);
-    const QFileInfoList reports = QDir(contextsDir()).entryInfoList(QDir::Files);
-    for (const QFileInfo &report : reports)
-        if (report.lastModified() < oldest) QFile::remove(report.filePath());
+    constexpr qint64 kKeptSecs = 30 * 24 * 60 * 60;
+    CacheSweep::removeOlderThan(contextsDir(), kKeptSecs, {QStringLiteral("*")});
 }
 
 bool askToReconnect() {
