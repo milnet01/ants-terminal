@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **A warning when Claude goes round in circles** (ANTS-5164)
+  When Claude does the very same thing three times and gets the same answer each time, Ants tells Claude to try another way, and tells you. Settings, General turns it off.
+
 - **A Stop button for a running AI review** (ANTS-7014)
   Stop sends no more requests, hangs up on those still out, and keeps the answers that already came. The next Dispatch of a stopped test audit sends only what is left.
 

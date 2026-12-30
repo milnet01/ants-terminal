@@ -132449,7 +132449,7 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5164] **Warn when Claude repeats the same tool call or the same failing command with unchanged output.**
+- ✅ [ANTS-5164] **Warn when Claude repeats the same tool call or the same failing command with unchanged output.**
   Research rank 3 of 24. Ants serves every MCP call and, with the
   command ledger, sees every shell command. Three identical calls, or
   the same failing command with the same output fingerprint, raise a
