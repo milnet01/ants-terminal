@@ -420,15 +420,6 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
         "fails, for example offline, the session starts anyway. On by default.");
     layout->addRow(m_claudeUpdateBeforeSession);
 
-    // ANTS-5754 — the model-suggestion chip, on its own. Independent of the
-    // auto-switcher below, which hides the chip anyway while it is on.
-    m_claudeModelSuggestionChip = new QCheckBox(
-        "Show model suggestions in the status bar", tab);
-    m_claudeModelSuggestionChip->setToolTip(
-        "When on, a button such as \"→ Haiku\" appears in the status bar "
-        "when Ants thinks a different Claude model suits the current work. "
-        "Clicking it switches; nothing switches on its own. On by default.");
-    layout->addRow(m_claudeModelSuggestionChip);
     // ANTS-7225 — running sessions follow this too: the add-on re-reads it.
     m_claudeMaskSecrets = new QCheckBox(
         "Hide passwords and keys from Claude", tab);
@@ -441,6 +432,15 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
         "On by default.");
     layout->addRow(m_claudeMaskSecrets);
 
+    // ANTS-5754 — the model-suggestion chip, on its own. Independent of the
+    // auto-switcher below, which hides the chip anyway while it is on.
+    m_claudeModelSuggestionChip = new QCheckBox(
+        "Show model suggestions in the status bar", tab);
+    m_claudeModelSuggestionChip->setToolTip(
+        "When on, a button such as \"→ Haiku\" appears in the status bar "
+        "when Ants thinks a different Claude model suits the current work. "
+        "Clicking it switches; nothing switches on its own. On by default.");
+    layout->addRow(m_claudeModelSuggestionChip);
 
     // ANTS-1735 §2.7 — single prominent toggle for the autonomous
     // model switcher. Quietly swaps Claude Code between Haiku /
@@ -1177,6 +1177,7 @@ void SettingsDialog::populatePluginsTab() {
 
         if (!info.description.isEmpty()) {
             auto *desc = new QLabel(info.description, group);
+            desc->setTextFormat(Qt::PlainText);   // the plugin's text, not ours
             desc->setWordWrap(true);
             groupLayout->addWidget(desc);
         }
@@ -1185,7 +1186,6 @@ void SettingsDialog::populatePluginsTab() {
             auto *none = new QLabel(
                 "<i>This plugin declared no permissions.</i>", group);
             none->setTextFormat(Qt::RichText);
-            desc->setTextFormat(Qt::PlainText);   // the plugin's text, not ours
             groupLayout->addWidget(none);
         } else {
             QStringList granted = m_config->pluginGrants(info.name);
@@ -1320,6 +1320,7 @@ std::span<const SettingsDialog::GeneralCheck> SettingsDialog::generalChecks() {
          &C::setClaudeTokensSavedChipEnabled},
         {&D::m_claudeUpdateBeforeSession, &C::claudeUpdateBeforeSession,
          &C::setClaudeUpdateBeforeSession},
+        {&D::m_claudeMaskSecrets, &C::claudeMaskSecrets, &C::setClaudeMaskSecrets},
         // ANTS-1897 — add or remove the hook entry now, not at the next launch.
         {&D::m_claudeMcpOrientation, &C::claudeMcpOrientationEnabled,
          &C::setClaudeMcpOrientationEnabled,
@@ -1331,7 +1332,6 @@ std::span<const SettingsDialog::GeneralCheck> SettingsDialog::generalChecks() {
         // ANTS-2085, ANTS-2094 — push these to the dispatcher directly: the
         // config watcher skips Ants' own writes. The offload threshold and
         // head size stay config-file-only.
-        {&D::m_claudeMaskSecrets, &C::claudeMaskSecrets, &C::setClaudeMaskSecrets},
         {&D::m_claudeMcpTerse, &C::claudeMcpTerseResponses, &C::setClaudeMcpTerseResponses,
          [](const Config &, bool, bool now) { mcp::setTerseDefault(now); }},
         {&D::m_claudeMcpOffload, &C::claudeMcpOffloadLargeResults,
