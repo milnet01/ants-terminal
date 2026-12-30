@@ -293,6 +293,19 @@ std::optional<QJsonObject> applyWrite(const QJsonObject &existing,
                                       QString *errCode, QString *errKey,
                                       QString *errVal);
 
+// ANTS-8106 — put entries into, or take them out of, the list settings:
+// source_roots, test_roots, generated, audit_skip, audit_quiet_rules, and
+// `languages`' two lists. `changes` holds the entries under their key; any
+// other key but `_comment` refuses. An entry already there is left as it is, a
+// missing one is not an error, and a list left empty is cleared. Adding to
+// undeclared source_roots or test_roots keeps the default folder where the
+// project has one. Refuses as
+// applyWrite() does.
+enum class ListEdit { Add, Remove };
+std::optional<QJsonObject> applyListEdit(const QJsonObject &existing, const QJsonObject &changes,
+                                         ListEdit how, const QString &rootCanonical,
+                                         QString *errCode, QString *errKey, QString *errVal);
+
 }  // namespace ProjectSettings
 
 #endif  // ANTS_PROJECTSETTINGS_H

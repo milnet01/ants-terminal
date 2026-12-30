@@ -705,7 +705,10 @@ which heading you expect it under.
   when nothing to suggest), `set` (create-or-update; raw-JSON merge
   preserving unknown keys; a `null` value clears a key; refuses
   `bad_args` when no key is supplied, `unrecognised_format` on a
-  malformed existing file). Both writes refuse `settings_linked` when
+  malformed existing file), `add` and `remove` (single entries of a list
+  key, ANTS-8106; contract
+  [`tests/features/project_settings_verb/spec.md`](../../tests/features/project_settings_verb/spec.md)
+  INV-31 and INV-32). Every write refuses `settings_linked` when
   `.ants` or the file is a link (ANTS-8105). Validation is **STRICT at write-time**
   (`bad_path` on an escaping / non-existent / wrong-type declared path) —
   deliberately unlike the ANTS-2160 reader's lenient read-time drop. The

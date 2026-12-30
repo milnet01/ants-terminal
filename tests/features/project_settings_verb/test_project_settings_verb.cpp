@@ -8,10 +8,13 @@
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
 #include "codebaseindex.h"
+#include "fileturn.h"
 #include "projectsettings.h"
 #include "remotecontrol.h"
 
 #include <string>
+#include <thread>
+#include <vector>
 
 #include <gtest/gtest.h>
 #include <QDir>
@@ -1233,4 +1236,185 @@ TEST(ProjectSettingsVerb, Ants8105RefusesALinkedSettingsFile) {
     ASSERT_TRUE(f.open(QIODevice::ReadOnly));
     EXPECT_EQ(f.readAll(), before) << "the write went through the link";
     EXPECT_FALSE(QFile::exists(missing)) << "the write created the link's target";
+}
+
+namespace {
+
+QJsonObject listEdit(const QString &root, const char *op, const char *key, const char *json,
+                     bool dryRun = false) {
+    RemoteControl rc(nullptr);
+    QJsonObject req{{"caller_cwd", root}, {"op", op}, {key, parsed(json)}};
+    if (dryRun) req["dry_run"] = true;
+    return rc.cmdProjectSettings(req).object();
+}
+
+QJsonValue storedValue(const QString &root, const char *key) {
+    return settingsCall(root, QStringLiteral("get")).value("declared").toObject().value(QLatin1String(key));
+}
+
+std::string text(const QJsonValue &v) {
+    return QJsonDocument(QJsonArray{v}).toJson(QJsonDocument::Compact).toStdString();
+}
+
+}  // namespace
+
+// INV-31
+TEST(ProjectSettingsVerb, Ants8106AddAndRemoveChangeOneEntry) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    writeFile(root + "/.ants/project.json", QStringLiteral(
+        R"({"_comment":"why","audit_skip":[{"path":"a/","by":"owner","at":"2026-12-18"}]})"));
+
+    const QJsonObject added = listEdit(root, "add", "audit_skip",
+        R"([{"path":"b/","by":"claude","at":"2026-12-20"},{"path":"a/","by":"claude","at":"2026-12-20"}])");
+    EXPECT_TRUE(added.value("written").toBool()) << QJsonDocument(added).toJson().constData();
+    EXPECT_EQ(text(storedValue(root, "audit_skip")),
+              R"([[{"at":"2026-12-18","by":"owner","path":"a/"},{"at":"2026-12-20","by":"claude","path":"b/"}]])")
+        << "the stored a/ keeps its owner";
+
+    const QJsonObject again = listEdit(root, "add", "audit_skip", R"([{"path":"b/","by":"owner","at":"2026-12-21"}])");
+    EXPECT_TRUE(again.value("ok").toBool());
+    EXPECT_FALSE(again.value("written").toBool(true));
+
+    // An entry is removed by its name alone, and the last one clears the key.
+    EXPECT_TRUE(listEdit(root, "remove", "audit_skip", R"([{"path":"a/"}])").value("written").toBool());
+    EXPECT_EQ(storedValue(root, "audit_skip").toArray().size(), 1);
+    EXPECT_FALSE(listEdit(root, "remove", "audit_skip", R"([{"path":"gone/"}])").value("written").toBool(true));
+    EXPECT_FALSE(listEdit(root, "remove", "generated", R"(["gone/"])").value("written").toBool(true));
+    EXPECT_TRUE(listEdit(root, "remove", "generated", R"(["gone/"])", true).value("dry_run").toBool());
+    EXPECT_TRUE(listEdit(root, "remove", "audit_skip", R"([{"path":"b/"}])").value("written").toBool());
+    EXPECT_TRUE(storedValue(root, "audit_skip").isUndefined());
+
+    listEdit(root, "add", "audit_quiet_rules",
+             R"([{"checker":"ruff","rule":"E1","by":"owner","at":"2026-12-18"},{"checker":"ruff","rule":"E2","by":"owner","at":"2026-12-18"}])");
+    listEdit(root, "remove", "audit_quiet_rules", R"([{"checker":"ruff","rule":"E1"}])");
+    EXPECT_EQ(text(storedValue(root, "audit_quiet_rules")),
+              R"([[{"at":"2026-12-18","by":"owner","checker":"ruff","rule":"E2"}]])");
+
+    listEdit(root, "add", "languages", R"({"add":["lua"],"remove":["go"]})");
+    listEdit(root, "add", "languages", R"({"add":["c++"]})");
+    EXPECT_EQ(text(storedValue(root, "languages")), R"([{"add":["lua","c++"],"remove":["go"]}])");
+    listEdit(root, "remove", "languages", R"({"add":["lua","c++"]})");
+    EXPECT_EQ(text(storedValue(root, "languages")), R"([{"remove":["go"]}])");
+    listEdit(root, "remove", "languages", R"({"remove":["go"]})");
+    EXPECT_TRUE(storedValue(root, "languages").isUndefined());
+
+    // A preview writes nothing, and the note survived every write above.
+    EXPECT_FALSE(listEdit(root, "add", "generated", R"(["out/"])", true).value("written").toBool(true));
+    EXPECT_TRUE(storedValue(root, "generated").isUndefined());
+    EXPECT_EQ(settingsCall(root, QStringLiteral("get")).value("note").toString(), QStringLiteral("why"));
+}
+
+// INV-31 — a declared source_roots replaces the default src/.
+TEST(ProjectSettingsVerb, Ants8106AddKeepsTheDefaultFolder) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    for (const char *sub : {"/src/a.cpp", "/tools/b.cpp", "/old/c.cpp"})
+        writeFile(root + QLatin1String(sub), QStringLiteral("int a;\n"));
+    listEdit(root, "add", "source_roots", R"(["tools"])");
+    EXPECT_EQ(text(storedValue(root, "source_roots")), R"([["src","tools"]])");
+    listEdit(root, "add", "test_roots", R"(["tools"])");
+    EXPECT_EQ(text(storedValue(root, "test_roots")), R"([["tools"]])") << "no tests folder to keep";
+
+    // A stored folder that is gone blocks neither op, and "src/" is "src".
+    listEdit(root, "add", "source_roots", R"(["old"])");
+    ASSERT_TRUE(QDir(root + "/old").removeRecursively());
+    listEdit(root, "remove", "source_roots", R"(["src/"])");
+    EXPECT_EQ(text(storedValue(root, "source_roots")), R"([["tools","old"]])");
+    EXPECT_TRUE(listEdit(root, "add", "source_roots", R"(["src"])").value("ok").toBool());
+}
+
+// INV-31
+TEST(ProjectSettingsVerb, Ants8106ListEditRefusals) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    const QString file = root + "/.ants/project.json";
+    writeFile(file, QStringLiteral(R"({"generated":"out/","languages":{"remove":["lua"]},"audit_skip":[{"path":"a/","by":"owner","at":"2026-12-18"}]})"));
+    const QString before = ants_test::slurpQString(file);
+    struct { const char *op, *key, *json, *code; } const cases[] = {
+        {"add", "docs_dir", R"("docs")", "bad_args"},
+        {"add", "claude_chrome", "true", "bad_args"},
+        {"add", "audit_skip", "null", "bad_args"},
+        {"remove", "audit_skip", "null", "bad_args"},
+        {"remove", "audit_skip", "[]", "bad_args"},
+        {"remove", "audit_skip", R"([{"by":"owner"}])", "bad_args"},
+        {"remove", "audit_quiet_rules", R"([{"checker":"ruff"}])", "bad_args"},
+        {"add", "audit_skip", R"([{"path":"b/"}])", "bad_args"},
+        {"add", "source_roots", R"(["gone"])", "bad_path"},
+        {"add", "generated", R"(["build/"])", "bad_args"},
+        {"add", "languages", R"({"add":["lua"]})", "bad_args"},
+        {"add", "languages", R"({"only":["go"]})", "bad_args"},
+        {"remove", "languages", R"({"ad":["lua"]})", "bad_args"},
+        {"remove", "languages", R"({})", "bad_args"},
+    };
+    for (const auto &c : cases)
+        EXPECT_EQ(listEdit(root, c.op, c.key, c.json).value("code").toString().toStdString(), c.code)
+            << c.op << " " << c.key << " " << c.json;
+    EXPECT_EQ(ants_test::slurpQString(file), before);
+
+    // A stored member that is no list is left for op:set, not dropped.
+    writeFile(file, QStringLiteral(R"({"languages":{"add":"lua"}})"));
+    EXPECT_EQ(listEdit(root, "remove", "languages", R"({"add":["go"]})").value("code").toString().toStdString(),
+              "bad_args");
+    EXPECT_EQ(text(storedValue(root, "languages")), R"([{"add":"lua"}])");
+
+    // The most entries a list may hold counts the stored ones too.
+    QJsonArray many;
+    for (int i = 0; i < ProjectSettings::kMaxAuditEntries; ++i)
+        many.append(QJsonObject{{"path", QStringLiteral("d%1/").arg(i)}, {"by", "owner"}, {"at", "2026-12-18"}});
+    QString code;
+    EXPECT_FALSE(ProjectSettings::applyListEdit(
+        {{"audit_skip", many}}, {{"audit_skip", parsed(R"([{"path":"one-more/","by":"owner","at":"2026-12-18"}])")}},
+        ProjectSettings::ListEdit::Add, root, &code, nullptr, nullptr).has_value());
+    EXPECT_EQ(code, QStringLiteral("bad_args"));
+}
+
+// INV-32
+TEST(ProjectSettingsVerb, Ants8106CallersAddingAtOnceAllLand) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    constexpr int kCallers = 8, kEach = 5;
+    std::vector<QJsonObject> replies(kCallers * kEach);
+    std::vector<std::thread> callers;
+    for (int c = 0; c < kCallers; ++c)
+        callers.emplace_back([&root, &replies, c] {
+            for (int i = 0; i < kEach; ++i)
+                replies[c * kEach + i] = listEdit(
+                    root, "add", "generated", qPrintable(QStringLiteral("[\"g%1-%2/\"]").arg(c).arg(i)));
+        });
+    for (std::thread &t : callers) t.join();
+    for (const QJsonObject &r : replies)
+        ASSERT_TRUE(r.value("written").toBool()) << QJsonDocument(r).toJson().constData();
+    EXPECT_EQ(storedValue(root, "generated").toArray().size(), kCallers * kEach);
+}
+
+// INV-33
+TEST(ProjectSettingsVerb, Ants8106GetShowsEveryDeclaredKey) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    const QString stored = QStringLiteral(
+        R"({"claude_chrome":false,"generated":["out/"],"id_format":{"prefix":"FOO"},"languages":{"add":["lua"]}})");
+    QDir(root).mkpath(QStringLiteral(".ants"));
+    writeFile(root + QStringLiteral("/.ants/project.json"), stored);
+    EXPECT_EQ(settingsCall(root, QStringLiteral("get")).value("declared").toObject(),
+              QJsonDocument::fromJson(stored.toUtf8()).object());
+}
+
+// INV-32
+TEST(ProjectSettingsVerb, Ants8106AHeldTurnRefusesFileBusy) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    FileTurn::setWaitMsForTest(20);
+    {
+        const FileTurn held(QStringLiteral("file-turns"), root + QStringLiteral("/.ants/project.json"));
+        ASSERT_TRUE(held.held());
+        for (const char *op : {"init", "set", "add", "remove"}) {
+            const QJsonObject r = listEdit(root, op, "generated", R"(["out/"])");
+            EXPECT_EQ(r.value("code").toString().toStdString(), "file_busy") << op;
+            EXPECT_GT(r.value("retry_after_ms").toInt(), 0);
+        }
+        EXPECT_TRUE(listEdit(root, "add", "generated", R"(["out/"])", true).value("ok").toBool()) << "a preview";
+    }
+    FileTurn::setWaitMsForTest(0);
+    EXPECT_FALSE(QFileInfo::exists(root + "/.ants"));
 }

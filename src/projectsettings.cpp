@@ -954,6 +954,135 @@ std::optional<QJsonObject> applyWrite(const QJsonObject &existing,
     return out;
 }
 
+namespace {
+
+// What makes two entries of a list setting the same entry; empty when `e`
+// does not say. "src" and "src/" are one folder.
+QString entryId(const QString &key, const QJsonValue &e) {
+    const QJsonObject o = e.toObject();
+    if (key == QLatin1String("audit_skip")) return o.value(QStringLiteral("path")).toString();
+    if (key == QLatin1String("audit_quiet_rules")) {
+        const QString checker = o.value(QStringLiteral("checker")).toString();
+        const QString rule = o.value(QStringLiteral("rule")).toString();
+        return checker.isEmpty() || rule.isEmpty() ? QString() : checker + QLatin1Char('\n') + rule;
+    }
+    QString id = e.toString().trimmed();
+    while (id.endsWith(QLatin1Char('/'))) id.chop(1);
+    return id;
+}
+
+// `stored` with `entries` put in or taken out. An entry already there stays
+// as it is, so whoever recorded it first keeps its `by` and `at`.
+QJsonArray editedList(const QString &key, const QJsonArray &stored, const QJsonArray &entries,
+                      ListEdit how) {
+    QSet<QString> named;
+    for (const QJsonValue &e : entries) named.insert(entryId(key, e));
+    QJsonArray out;
+    QSet<QString> there;
+    for (const QJsonValue &e : stored) {
+        const QString id = entryId(key, e);
+        if (how == ListEdit::Remove && named.contains(id)) continue;
+        out.append(e);
+        there.insert(id);
+    }
+    if (how == ListEdit::Remove) return out;
+    for (const QJsonValue &e : entries) {
+        const QString id = entryId(key, e);
+        if (there.contains(id)) continue;
+        out.append(e);
+        there.insert(id);
+    }
+    return out;
+}
+
+// The most entries a list setting may hold; 0 for one with no limit.
+int listLimit(const QString &key) {
+    if (key == QLatin1String("generated")) return kMaxGeneratedGlobs;
+    if (key == QLatin1String("audit_skip") || key == QLatin1String("audit_quiet_rules"))
+        return kMaxAuditEntries;
+    return 0;
+}
+
+}  // namespace
+
+std::optional<QJsonObject> applyListEdit(const QJsonObject &existing, const QJsonObject &changes,
+                                         ListEdit how, const QString &rootCanonical,
+                                         QString *errCode, QString *errKey, QString *errVal) {
+    const auto fail = [&](const QString &key, const QString &why) -> std::optional<QJsonObject> {
+        if (errCode) *errCode = QStringLiteral("bad_args");
+        if (errKey)  *errKey  = key;
+        if (errVal)  *errVal  = QLatin1Char('(') + why + QLatin1Char(')');
+        return std::nullopt;
+    };
+    // Why `entries` cannot be used as they are, or empty.
+    const auto entriesFault = [how](const QString &key, const QJsonValue &entries) {
+        if (!entries.isArray() || entries.toArray().isEmpty())
+            return QStringLiteral("not a list of entries");
+        if (how == ListEdit::Remove)
+            for (const QJsonValue &e : entries.toArray())
+                if (entryId(key, e).isEmpty()) return QStringLiteral("an entry does not say which one it is");
+        return QString();
+    };
+    QJsonObject out = existing;
+    for (auto it = changes.begin(); it != changes.end(); ++it) {
+        const QString key = it.key();
+        const QJsonValue given = it.value();
+        const QJsonValue stored = existing.value(key);
+        if (key == QLatin1String("_comment")) {   // the verb's `note`, written as op:"set" writes it
+            if (given.isNull()) out.remove(key); else out[key] = given;
+            continue;
+        }
+        if (key == QLatin1String("languages")) {   // two lists in one setting
+            if (!given.isObject() || given.toObject().isEmpty()) return fail(key, QStringLiteral("not an object"));
+            if (!stored.isUndefined() && !stored.isObject())
+                return fail(key, QStringLiteral("the stored value is not an object; op:set replaces it"));
+            const QJsonObject lists = given.toObject();
+            QJsonObject merged = stored.toObject();
+            for (auto list = lists.begin(); list != lists.end(); ++list) {
+                const QString fault = entriesFault(key, list.value());
+                if (!fault.isEmpty()) return fail(key, list.key() + QStringLiteral(": ") + fault);
+                if (list.key() != QLatin1String("add") && list.key() != QLatin1String("remove"))
+                    return fail(key, QStringLiteral("unknown member %1").arg(list.key()));
+                if (merged.contains(list.key()) && !merged.value(list.key()).isArray())
+                    return fail(key, QStringLiteral("the stored %1 is not a list; op:set replaces it").arg(list.key()));
+                const QJsonArray after = editedList(key, merged.value(list.key()).toArray(),
+                                                    list.value().toArray(), how);
+                if (after.isEmpty()) merged.remove(list.key()); else merged[list.key()] = after;
+            }
+            const QString fault = merged.isEmpty() ? QString() : languagesFault(merged);
+            if (!fault.isEmpty()) return fail(key, fault);
+            if (merged.isEmpty()) out.remove(key); else out[key] = merged;
+            continue;
+        }
+        const PathKey *pathKey = findPathKey(key);
+        const bool dirs = pathKey && pathKey->kind == PathKind::DirArray;
+        if (!dirs && listLimit(key) == 0) return fail(key, QStringLiteral("not a list setting; op:set writes it"));
+        const QString fault = entriesFault(key, given);
+        if (!fault.isEmpty()) return fail(key, fault);
+        if (!stored.isUndefined() && !stored.isArray())
+            return fail(key, QStringLiteral("the stored value is not a list; op:set replaces it"));
+        QJsonArray before = stored.toArray();
+        QJsonArray entries = given.toArray();
+        if (how == ListEdit::Add) {
+            // Only the new entries are checked: a stored folder that is gone
+            // must not block adding another.
+            const auto checked = applyWrite({}, QJsonObject{{key, given}}, rootCanonical,
+                                            errCode, errKey, errVal);
+            if (!checked) return std::nullopt;
+            entries = checked->value(key).toArray();
+            // A declared list replaces the default folder, so the first entry
+            // added keeps that folder in use.
+            if (dirs && stored.isUndefined())
+                before = QJsonArray::fromStringList(conventionalOnDisk(rootCanonical, key));
+        }
+        const QJsonArray after = editedList(key, before, entries, how);
+        if (how == ListEdit::Add && listLimit(key) > 0 && after.size() > listLimit(key))
+            return fail(key, QStringLiteral("at most %1 entries").arg(listLimit(key)));
+        if (after.isEmpty()) out.remove(key); else out[key] = after;
+    }
+    return applyWrite(out, {}, rootCanonical, errCode, errKey, errVal);   // its file-size check
+}
+
 UndeclaredSplit splitUndeclared(const QString &rootCanonical,
                                 const Suggestion &s,
                                 const QStringList &recognisedKeys,

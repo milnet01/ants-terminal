@@ -275,8 +275,9 @@ windows and the `~/.claude` tools read them.
 - `languages` — `{"add": [...], "remove": [...]}`, the owner's correction to
   the detected languages.
 
-Written with `project_settings op:"set"`, which refuses `bad_args` on a
-malformed entry; `ProjectSettings::load()` drops one. `op:"detect"` returns
+Written with `project_settings op:"set"`, or one entry at a time with
+`op:"add"` and `op:"remove"`; each refuses `bad_args` on a malformed entry.
+`ProjectSettings::load()` drops one. `op:"detect"` returns
 the detected languages, the list after `languages`, and any override that
 changes nothing, in `audit`. All are read on each call.
 

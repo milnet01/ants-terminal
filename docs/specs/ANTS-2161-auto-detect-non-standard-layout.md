@@ -263,6 +263,9 @@ absent-and-malformed" case, not a single wholly-absent required field.
   removes the key, INV-8; idempotent if the key was already absent →
   `written:true`), so a `null`-only call is a valid no-op write, not
   `bad_args`.
+- **`op:"add"` / `op:"remove"`** (ANTS-8106) — change single entries of a
+  list key; `tests/features/project_settings_verb/spec.md` INV-31 and INV-32
+  hold their contract.
 
 Input args: `op` (required), and for `init`/`set` the optional declared
 keys as FLAT top-level args — `source_roots` / `test_roots` (string

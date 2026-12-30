@@ -7,8 +7,8 @@
 // threads and other processes alike, and the kernel drops it when its holder
 // dies. The shape is RoadmapWriterTurn's (ANTS-5420). A caller that cannot
 // have the turn within its wait refuses `file_busy`
-// (docs/standards/mcp-error-codes.md § 2). Users: changelog_log (ANTS-6468),
-// run_trace finish (ANTS-6469).
+// (docs/standards/mcp-error-codes.md § 2). Users include changelog_log
+// (ANTS-6468), run_trace finish (ANTS-6469) and project_settings (ANTS-8106).
 //
 // No lock file (the folder cannot be made) means no ordering, as before the
 // turn existed: held() is true, so a broken data folder never blocks writes.

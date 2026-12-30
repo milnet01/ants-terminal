@@ -4,6 +4,7 @@
 #include "auditproject.h"        // ANTS-7977 — project_settings op:detect
 #include "codebaseindex.h"
 #include "docsindex.h"
+#include "fileturn.h"            // ANTS-8106
 #include "jsonpresentkeys.h"
 #include "speclint.h"            // ANTS-3662 — spec_lint verb
 #include "gitwrap.h"             // ANTS-5537 — spec_lint diff scope
@@ -2092,9 +2093,11 @@ QJsonDocument psDescribe(const QString &rootCanonical, const QString &settingsPa
         // but stays out of kKeys so it never lands in `undeclared`.
         QStringList echoed = kKeys;
         echoed << QStringLiteral("repo_root");
-        // ANTS-7977 — as stored; a skipped path that is gone is named too.
-        for (const QString &k : psAuditKeys())
+        // ANTS-8106 — a list that op:"add" and op:"remove" edit is one a
+        // caller must be able to read. As stored.
+        for (const QString &k : psSetOnlyKeys())
             if (stored.contains(k)) declared[k] = stored.value(k);
+        // ANTS-7977 — a skipped path that is gone is named.
         const QJsonArray skips = stored.value(QStringLiteral("audit_skip")).toArray();
         for (const QJsonValue &e : skips) {
             const QString path = e.toObject().value(QStringLiteral("path")).toString();
@@ -2205,6 +2208,31 @@ QJsonDocument psWrite(const QString &rootCanonical, const QString &settingsPath,
     return QJsonDocument(o);
 }
 
+// The settings file as stored, into `out`; an absent file leaves it empty.
+// Returns the refusal to send, or a null document.
+QJsonDocument psStored(const QString &settingsPath, QJsonObject *out) {
+    if (!QFileInfo::exists(settingsPath)) return {};
+    QFile f(settingsPath);
+    if (!f.open(QIODevice::ReadOnly))
+        return psErr(QStringLiteral("read_failed"),
+                     QStringLiteral("project_settings: cannot read %1").arg(settingsPath));
+    // ANTS-6509 — a file over the limit is malformed, as load() reads it.
+    const QByteArray raw = f.read(ProjectSettings::kMaxFileBytes + 1);
+    QJsonParseError pe{};
+    const QJsonDocument d = raw.size() > ProjectSettings::kMaxFileBytes
+        ? QJsonDocument() : QJsonDocument::fromJson(raw, &pe);
+    if (pe.error != QJsonParseError::NoError || !d.isObject()) {
+        QJsonObject o = psErr(QStringLiteral("unrecognised_format"), QStringLiteral(
+            "project_settings: existing .ants/project.json is not a JSON object")).object();
+        o[QStringLiteral("expected_format")] = QJsonArray{QStringLiteral("json-object")};
+        o[QStringLiteral("hint")] = QStringLiteral(
+            "existing .ants/project.json is not a JSON object — hand-edit or delete it");
+        return QJsonDocument(o);
+    }
+    *out = d.object();
+    return {};
+}
+
 // ANTS-5521 — op:init's reply names the recognised keys it left out, split as
 // op:get splits them, so the follow-up op:set is visible without a second call.
 QJsonDocument psWithUndeclared(const QJsonDocument &reply, const QString &rootCanonical,
@@ -2223,7 +2251,8 @@ QJsonDocument psWithUndeclared(const QJsonDocument &reply, const QString &rootCa
 // ANTS-2161 — project_settings: detect a misplaced layout + create/update
 // <root>/.ants/project.json. Ops get / detect (read-only) / init (write
 // the detected or explicit block, refuse settings_exists, no clobber) / set
-// (create-or-update; raw-JSON merge preserving unknown keys). caller_cwd
+// (create-or-update; raw-JSON merge preserving unknown keys) / add and remove
+// (single entries of a list setting, ANTS-8106). caller_cwd
 // Required. The file is written world-readable (0644) by design — it holds
 // only non-secret path declarations (contrast the 0600 global config). See
 // docs/specs/ANTS-2161-auto-detect-non-standard-layout.md.
@@ -2235,9 +2264,10 @@ QJsonDocument RemoteControl::cmdProjectSettings(const QJsonObject &req) {
 
     const QString op = req.value(QStringLiteral("op")).toString();
     if (op != QLatin1String("detect") && op != QLatin1String("init")
-        && op != QLatin1String("set") && op != QLatin1String("get"))
+        && op != QLatin1String("set") && op != QLatin1String("get")
+        && op != QLatin1String("add") && op != QLatin1String("remove"))
         return psErr(QStringLiteral("bad_mode"),
-                     QStringLiteral("project_settings: op must be get|detect|init|set"));
+                     QStringLiteral("project_settings: op must be get|detect|init|set|add|remove"));
 
     const QString settingsPath = rootCanonical + QStringLiteral("/.ants/project.json");
     if (op == QLatin1String("detect") || op == QLatin1String("get"))
@@ -2255,8 +2285,20 @@ QJsonDocument RemoteControl::cmdProjectSettings(const QJsonObject &req) {
         }
     }
 
-    // ANTS-2227 — dry_run preview for the write ops (init/set).
+    // ANTS-2227 — dry_run preview for the write ops.
     const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
+
+    // ANTS-8106 — one writer at a time from the read to the write, so two
+    // sessions changing this file at once both land.
+    std::optional<FileTurn> turn;
+    if (!dryRun) turn.emplace(QStringLiteral("file-turns"), settingsPath);
+    if (turn && !turn->held()) {
+        QJsonObject o = psErr(QStringLiteral("file_busy"),
+            QStringLiteral("project_settings: another call is writing this project's settings; "
+                           "retry shortly")).object();
+        o[QStringLiteral("retry_after_ms")] = 250;
+        return QJsonDocument(o);
+    }
 
     // Recognised keys → a `changes` object (a present JSON-null is retained so
     // set can clear a key — INV-8). Without the set-only keys here they would
@@ -2303,34 +2345,9 @@ QJsonDocument RemoteControl::cmdProjectSettings(const QJsonObject &req) {
                                 rootCanonical, merged->keys());
     }
 
-    // ---- set (create-or-update; merge preserves unknown keys) ----
+    // ---- set / add / remove (merge preserves unknown keys) ----
     QJsonObject existing;
-    if (QFileInfo::exists(settingsPath)) {
-        QFile f(settingsPath);
-        if (!f.open(QIODevice::ReadOnly))
-            return psErr(QStringLiteral("read_failed"),
-                         QStringLiteral("project_settings: cannot read %1")
-                             .arg(settingsPath));
-        // ANTS-6509 — a file over the limit is malformed, as load() reads it.
-        const QByteArray raw = f.read(ProjectSettings::kMaxFileBytes + 1);
-        f.close();
-        QJsonParseError pe{};
-        const QJsonDocument d = raw.size() > ProjectSettings::kMaxFileBytes
-            ? QJsonDocument() : QJsonDocument::fromJson(raw, &pe);
-        if (pe.error != QJsonParseError::NoError || !d.isObject()) {
-            QJsonObject o;
-            o[QStringLiteral("ok")]              = false;
-            o[QStringLiteral("code")]            = QStringLiteral("unrecognised_format");
-            o[QStringLiteral("expected_format")] =
-                QJsonArray{QStringLiteral("json-object")};
-            o[QStringLiteral("hint")] = QStringLiteral(
-                "existing .ants/project.json is not a JSON object — hand-edit or delete it");
-            o[QStringLiteral("error")] = QStringLiteral(
-                "project_settings: existing .ants/project.json is not a JSON object");
-            return QJsonDocument(o);
-        }
-        existing = d.object();
-    }
+    if (const QJsonDocument bad = psStored(settingsPath, &existing); !bad.isNull()) return bad;
     // ANTS-4978 — `note` records WHY the settings are what they are. It is
     // written as `_comment`, which load() and applyWrite() already pass over
     // as an unknown key; an empty string clears it.
@@ -2345,13 +2362,31 @@ QJsonDocument RemoteControl::cmdProjectSettings(const QJsonObject &req) {
     }
     if (changes.isEmpty())
         return psErr(QStringLiteral("bad_args"),
-                     QStringLiteral("project_settings set: supply at least one of %1")
-                         .arg(accepted.join(QLatin1Char('/'))));
+                     QStringLiteral("project_settings %1: supply at least one of %2")
+                         .arg(op, accepted.join(QLatin1Char('/'))));
     QString ec, ek, ev;
-    const auto merged = ProjectSettings::applyWrite(
-        existing, changes, rootCanonical, &ec, &ek, &ev);
+    const bool wholeValues = op == QLatin1String("set");
+    const auto merged = wholeValues
+        ? ProjectSettings::applyWrite(existing, changes, rootCanonical, &ec, &ek, &ev)
+        : ProjectSettings::applyListEdit(existing, changes,
+                                         op == QLatin1String("add") ? ProjectSettings::ListEdit::Add
+                                                                    : ProjectSettings::ListEdit::Remove,
+                                         rootCanonical, &ec, &ek, &ev);
     if (!merged)
         return psErr(ec, QStringLiteral("project_settings: invalid %1=%2").arg(ek, ev));
+    if (!wholeValues && *merged == existing) {
+        QJsonObject o{
+            {QStringLiteral("ok"), true}, {QStringLiteral("written"), false},
+            {QStringLiteral("path"), settingsPath}, {QStringLiteral("settings"), existing},
+            {QStringLiteral("reason"), op == QLatin1String("add")
+                 ? QStringLiteral("every entry was already there")
+                 : QStringLiteral("no such entry was there")}};
+        if (dryRun) {
+            o[QStringLiteral("dry_run")]     = true;
+            o[QStringLiteral("would_write")] = false;
+        }
+        return QJsonDocument(o);
+    }
     return psWrite(rootCanonical, settingsPath, *merged, dryRun);
 }
 

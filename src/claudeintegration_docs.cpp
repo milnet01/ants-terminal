@@ -1191,8 +1191,9 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "`suggestion` (source_roots, test_roots, docs_dir, specs_dir, "
                     "roadmap, changelog) and the project's languages in `audit`. op:\"init\" writes the detected keys. "
                     "op:\"set\" creates or updates keys (null clears), including "
-                    "id_format {prefix?, pattern?} and repo_root. Refusals: bad_args, bad_path, "
-                    "settings_exists, settings_linked, unrecognised_format, id_format_mismatch. "
+                    "id_format {prefix?, pattern?} and repo_root. op:\"add\" and op:\"remove\" "
+                    "change single entries of a list key. Refusals: bad_args, bad_path, "
+                    "settings_exists, settings_linked, unrecognised_format, id_format_mismatch, file_busy. "
                     "caller_cwd required.");
                 psTool["detail"] = QStringLiteral(
                     "Detect a non-standard project layout and create/update the "
@@ -1275,12 +1276,24 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "override that changes nothing. `audit_skip` adds paths every "
                     "audit tool treats as third-party, and `audit_quiet_rules` "
                     "names rules the owner does not want shown. "
+                    "ANTS-8106 — op:\"set\" replaces a list whole, so two callers "
+                    "that each read it and wrote it back lost one change. "
+                    "op:\"add\" and op:\"remove\" take the same keys "
+                    "(source_roots, test_roots, generated, audit_skip, "
+                    "audit_quiet_rules, languages) and change only the entries "
+                    "given. An entry already there is left as it is, matched by "
+                    "its path, or by checker and rule. Removing one that is not "
+                    "there is no error; when nothing changes, nothing is written "
+                    "(written:false). A list left empty is cleared. Adding to "
+                    "undeclared source_roots or test_roots keeps the default "
+                    "folder where the project has one. Every write waits its turn, or refuses file_busy. "
                     "caller_cwd required.");
                 psTool["selection_hint"] = QStringLiteral(
                     "Use op:get to read what this project declares; op:detect "
                     "when codebase_index comes back near-empty; op:init to "
                     "accept the suggestion, op:set to declare "
-                    "source_roots/docs_dir/roadmap explicitly.");
+                    "source_roots/docs_dir/roadmap explicitly, op:add/remove "
+                    "for one entry of a list.");
                 {
                     QJsonObject schema;
                     schema["type"] = "object";
@@ -1288,13 +1301,14 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     QJsonObject opProp; opProp["type"] = "string";
                         opProp["enum"] = QJsonArray{QStringLiteral("get"),
                             QStringLiteral("detect"),
-                            QStringLiteral("init"), QStringLiteral("set")};
+                            QStringLiteral("init"), QStringLiteral("set"),
+                            QStringLiteral("add"), QStringLiteral("remove")};
                         opProp["description"] = QStringLiteral(
                             "get (the READ: what IS declared, and what is "
                             "still unset — no proposal, ANTS-4903) | detect "
                             "(what SHOULD be declared; also read-only) | init "
-                            "(create, no clobber) | set (create-or-update). "
-                            "Required.");
+                            "(create, no clobber) | set (create-or-update) | "
+                            "add / remove (entries of a list key). Required.");
                     const auto dirArrayProp = []() {
                         QJsonObject p; p["type"] = "array";
                         QJsonObject items; items["type"] = "string"; p["items"] = items;
@@ -1302,7 +1316,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     };
                     QJsonObject srProp = dirArrayProp();
                         srProp["description"] = QStringLiteral(
-                            "Source root dirs (repo-relative) for init/set; "
+                            "Source root dirs (repo-relative); "
                             "replaces the src/ default. Must exist.");
                     QJsonObject trProp = dirArrayProp();
                         trProp["description"] = QStringLiteral(
@@ -1383,15 +1397,17 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             "op:set only. The release commands Tools > Workflow "
                             "offers; {VERSION} is what the user types.");
                     props["release"] = relProp;
-                    // ANTS-5705 — set-only, the project's machine-made files.
+                    // ANTS-5705 — never detected: the project's machine-made files.
                     QJsonObject genProp; genProp["type"] = "array";
                         genProp["items"] = QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}};
                         genProp["description"] = QStringLiteral(
-                            "op:set only. Globs naming machine-made files; "
+                            "op:set/add/remove. Globs naming machine-made files; "
                             "workspace_search and codebase_index skip them.");
                     props["generated"] = genProp;
-                    // ANTS-7977 — set-only, for every audit tool.
-                    const auto auditEntries = [](const QStringList &members) {
+                    // ANTS-7977 — never detected; for every audit tool.
+                    // The first `identity` members name an entry, which is all
+                    // op:remove needs; op:set and op:add want every member.
+                    const auto auditEntries = [](const QStringList &members, int identity) {
                         QJsonObject fields;
                         for (const QString &m : members)
                             fields[m] = QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}};
@@ -1401,19 +1417,19 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                                 {QStringLiteral("type"), QStringLiteral("object")},
                                 {QStringLiteral("additionalProperties"), false},
                                 {QStringLiteral("properties"), fields},
-                                {QStringLiteral("required"), QJsonArray::fromStringList(members)}}}};
+                                {QStringLiteral("required"), QJsonArray::fromStringList(members.first(identity))}}}};
                     };
                     QJsonObject skipProp = auditEntries({QStringLiteral("path"),
-                        QStringLiteral("by"), QStringLiteral("at")});
+                        QStringLiteral("by"), QStringLiteral("at")}, 1);
                         skipProp["description"] = QStringLiteral(
-                            "op:set only. Third-party or generated paths; a folder ends "
-                            "in \"/\". by: owner|claude. at: YYYY-MM-DD.");
+                            "op:set/add/remove. Third-party or generated paths; a folder ends "
+                            "in \"/\". set/add need by (owner|claude) and at (YYYY-MM-DD).");
                     props["audit_skip"] = skipProp;
                     QJsonObject quietProp = auditEntries({QStringLiteral("checker"),
-                        QStringLiteral("rule"), QStringLiteral("by"), QStringLiteral("at")});
+                        QStringLiteral("rule"), QStringLiteral("by"), QStringLiteral("at")}, 2);
                         quietProp["description"] = QStringLiteral(
-                            "op:set only. Rules not shown, e.g. ruff UP031. by: owner, "
-                            "with their OK only. at: YYYY-MM-DD.");
+                            "op:set/add/remove. Rules not shown, e.g. ruff UP031. set/add need "
+                            "by (owner, with their OK) and at (YYYY-MM-DD).");
                     props["audit_quiet_rules"] = quietProp;
                     QJsonObject langProp; langProp["type"] = "object";
                         langProp["additionalProperties"] = false;
@@ -1421,13 +1437,13 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             {QStringLiteral("add"), dirArrayProp()},
                             {QStringLiteral("remove"), dirArrayProp()}};
                         langProp["description"] = QStringLiteral(
-                            "op:set only. The owner's correction to the detected "
+                            "op:set/add/remove. The owner's correction to the detected "
                             "languages, lower case: \"c++\", \"shell\".");
                     props["languages"] = langProp;
-                    // ANTS-4978 — set-only, the reason behind the settings.
+                    // ANTS-4978 — never detected: the reason behind the settings.
                     QJsonObject noteProp; noteProp["type"] = "string";
                         noteProp["description"] = QStringLiteral(
-                            "op:set only. Why the settings are as they are; "
+                            "op:set/add/remove. Why the settings are as they are; "
                             "stored as `_comment`, echoed by get as `note`. "
                             "\"\" clears it.");
                     props["note"] = noteProp;

@@ -150,6 +150,27 @@ the ANTS-2160 suite used for its consumer-wiring check.
   dry run and dangling link included. Nothing is written.
   *Test:* `Ants8105RefusesALinkedSettingsFile`.
 
+- **INV-31** (ANTS-8106) — `op:"add"` and `op:"remove"` change only the
+  entries given of `source_roots`, `test_roots`, `generated`, `audit_skip`,
+  `audit_quiet_rules` and `languages`. An entry is known by its path, by
+  checker and rule, or by its text, a trailing `/` aside for a plain string.
+  One already there is left as it is. When nothing changes, nothing is written
+  and the reply says `written:false`. A list left empty is cleared. An added
+  entry is checked as `op:"set"` checks it; a stored folder that is gone blocks
+  neither op. Adding to undeclared `source_roots` or `test_roots` keeps the
+  default folder where the project has one; without one, the added folder is
+  the whole list. A key that is no list refuses `bad_args`.
+  *Test:* `Ants8106AddAndRemoveChangeOneEntry`,
+  `Ants8106AddKeepsTheDefaultFolder`, `Ants8106ListEditRefusals`.
+- **INV-32** (ANTS-8106) — the four writing ops take turns from the read to the
+  write (`src/fileturn.h`), so callers adding at once all land. One that cannot
+  have its turn refuses `file_busy`; a dry run needs no turn.
+  *Test:* `Ants8106CallersAddingAtOnceAllLand`,
+  `Ants8106AHeldTurnRefusesFileBusy`.
+- **INV-33** (ANTS-8106) — `op:"get"` returns every declared key in
+  `declared`, as stored, the set-only ones included.
+  *Test:* `Ants8106GetShowsEveryDeclaredKey`.
+
 - **INV-5/6/10/13 (wiring)** — `project_settings` registered
   `CallerCwdContract::Required` in `claudeintegration.cpp`'s
   `callerCwdContractFor()` + `registerToolProvider`; the handler writes

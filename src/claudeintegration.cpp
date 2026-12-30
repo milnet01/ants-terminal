@@ -2682,7 +2682,7 @@ const QHash<QString, QString> kDeferredArgSummary = {
     {QStringLiteral("spec_conformance/path"), QStringLiteral("Project-relative path to ONE markdown document to execute. Required.")},
     {QStringLiteral("doc_dedup/min_similarity"), QStringLiteral("Jaccard threshold for a reported pair (default 0.40, 0-1). Raising it drops true positives.")},
     {QStringLiteral("doc_dedup/min_words"), QStringLiteral("Minimum words in a compared paragraph (default 15, 1-1000). Keep it low: real duplicates were 19-31 words.")},
-    {QStringLiteral("project_settings/op"), QStringLiteral("Required: get (what is declared and unset), detect (what should be; read-only), init (create, no clobber) or set.")},
+    {QStringLiteral("project_settings/op"), QStringLiteral("Required: get (what is declared and unset), detect (what should be; read-only), init (create, no clobber), set, add/remove (list entries).")},
     {QStringLiteral("project_settings/repo_root"), QStringLiteral("op:set. For an outer folder that is not a git repo: its existing child folder holding the clone, which then owns the roadmap.")},
     {QStringLiteral("feedback_query/include_tracking"), QStringLiteral("Add tracking[]: each maintainer tracking-table row {item, ids, status, notes?}, to see which of your suggestions shipped.")},
     {QStringLiteral("feedback_query/max_bytes"), QStringLiteral("Cap on the delta bytes (default 512 KiB, max 4 MiB); keeps the head and sets truncated:true.")},
