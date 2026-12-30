@@ -2379,11 +2379,25 @@ static QString pyprojectVersion(const QString &rootCanonical) {
     return pep621.isEmpty() ? byTable.value(QStringLiteral("tool.poetry")) : pep621;
 }
 
+// ANTS-8137 — a Node project's version: package.json's top-level `version`.
+// 0.0.0 marks a package nobody publishes, not a version its documents state.
+static QString packageJsonVersion(const QString &rootCanonical) {
+    const auto check = PathValidation::validatePath(
+        QStringLiteral("package.json"), rootCanonical, QStringLiteral("doc_lint"),
+        QStringLiteral("version_source"));
+    if (check.bad || check.resolved.isEmpty()) return {};
+    QFile f(check.resolved);
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    const QString v = QJsonDocument::fromJson(f.read(1 << 20)).object()
+                          .value(QStringLiteral("version")).toString().trimmed();
+    return v == QLatin1String("0.0.0") ? QString() : v;
+}
+
 // ANTS-5506 — doc_facts' version truth (spec § 2.6). `.claude/bump.json` wins
 // because it is the recipe the release tooling bumps from; the root
 // CMakeLists.txt's project(... VERSION ...) is the fallback, then
-// pyproject.toml (ANTS-7182). None → empty, and version_drift reports itself
-// unavailable rather than guessing.
+// pyproject.toml (ANTS-7182), then package.json (ANTS-8137). None → empty, and
+// version_drift reports itself unavailable rather than guessing.
 static QString docLintProjectVersion(const QString &rootCanonical) {
     const QDir root(rootCanonical);
     const auto firstMatch = [&rootCanonical](const QString &rel,
@@ -2414,7 +2428,9 @@ static QString docLintProjectVersion(const QString &rootCanonical) {
     const QString cmake = firstMatch(
         QStringLiteral("CMakeLists.txt"),
         QStringLiteral(R"(project\s*\([^)]*\bVERSION\s+([0-9]+\.[0-9]+\.[0-9]+))"));
-    return cmake.isEmpty() ? pyprojectVersion(rootCanonical) : cmake;
+    if (!cmake.isEmpty()) return cmake;
+    const QString python = pyprojectVersion(rootCanonical);
+    return python.isEmpty() ? packageJsonVersion(rootCanonical) : python;
 }
 
 // ANTS-5294 — staged:true's document set and texts (spec § 2.7). Either the

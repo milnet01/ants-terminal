@@ -444,6 +444,35 @@ TEST(DocLintVerb, Ants7182PyprojectVersion) {
     }
 }
 
+// ANTS-8137 — with none of those, the version is package.json's. 0.0.0 is what
+// an unpublished package carries, not a version its documents could claim.
+TEST(DocLintVerb, Ants8137PackageJsonVersion) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const auto facts = [&tmp](const QString &name, const QByteArray &json) {
+        const QString dir = tmp.filePath(name);
+        QDir().mkpath(dir + QStringLiteral("/docs"));
+        QFile p(dir + QStringLiteral("/package.json"));
+        QFile c(dir + QStringLiteral("/docs/claim.md"));
+        if (!p.open(QIODevice::WriteOnly) || !c.open(QIODevice::WriteOnly)) return QJsonObject();
+        p.write(json);
+        c.write("# Claim\n\nVersion <strong>0.5.0</strong> is what this says.\n");
+        p.close();
+        c.close();
+        const QString proj = QFileInfo(dir).canonicalFilePath();
+        ants_test::McpdSession s(proj, tmp.filePath(name + QStringLiteral(".sock")));
+        if (!s.started()) return QJsonObject();
+        return s.call(QStringLiteral("doc_lint"),
+            QJsonObject{{"caller_cwd", proj}, {"checks", QJsonArray{QStringLiteral("doc_facts")}}});
+    };
+    const QJsonObject node = facts(QStringLiteral("node"),
+        "{\"dependencies\": {\"x\": {\"version\": \"9.9.9\"}}, \"version\": \"0.6.0\"}");
+    ASSERT_TRUE(wireDocFactsVersionUnavailable(node).isBool()) << QJsonDocument(node).toJson().toStdString();
+    EXPECT_FALSE(wireDocFactsVersionUnavailable(node).toBool());
+    EXPECT_EQ(1, wireVersionDriftFindings(node)) << QJsonDocument(node).toJson().toStdString();
+    EXPECT_TRUE(wireDocFactsVersionUnavailable(facts(QStringLiteral("zero"), "{\"version\": \"0.0.0\"}")).toBool());
+}
+
 // ANTS-7183 — doc_symbols honours the project's .ants_doc_drift_allow.txt
 // (ANTS-3600 § 2.6): a name the docs mention on purpose but the code never
 // defines, an X11 atom say, is no unresolved_symbol once listed there.

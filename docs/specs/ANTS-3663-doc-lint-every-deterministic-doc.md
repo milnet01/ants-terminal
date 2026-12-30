@@ -671,7 +671,7 @@ the verb layer supplies it and this composer forwards it unchanged:
 | `doc_symbols` | `rootCanonical` | the resolved project root |
 | `spec_lint` | `requiredSections` | the format standard's `<!-- required-sections -->` block, read once per run |
 | `doc_dedup` | `excludedPathGlobs`, and the caller's `exclude_headings` | ANTS-3660 § 2.4 |
-| `doc_facts` | `projectVersion` | `.claude/bump.json`, else `CMakeLists.txt`, else `pyproject.toml` (§ 2.6) |
+| `doc_facts` | `projectVersion` | `.claude/bump.json`, else `CMakeLists.txt`, else `pyproject.toml`, else `package.json` (§ 2.6) |
 | `doc_facts` | `verbArgs` | the per-verb schema provider (§ 2.6) |
 
 A composer that drops these does not fail — it produces exactly the
@@ -767,7 +767,8 @@ order. That is the producer order INV-7's tiebreak needs.
   and `version_pattern` when present, else the `VERSION` argument of
   `project(` in the root `CMakeLists.txt`, else (ANTS-7182) the `version` key
   of the root `pyproject.toml`'s `[project]` table, else of its
-  `[tool.poetry]` table. None → empty, `version_drift` does not run, and `check_stats.doc_facts.version_unavailable` is `true`.
+  `[tool.poetry]` table, else (ANTS-8137) the `version` of the root
+  `package.json`, unless it is `0.0.0`. None → empty, `version_drift` does not run, and `check_stats.doc_facts.version_unavailable` is `true`.
 - `verbArgs`: verb name → its `inputSchema` property names plus the dispatch
   arguments the dispatcher accepts for that verb without refusing:
   `caller_cwd`, `encoding`, `fields`, and each conditional one the verb honours

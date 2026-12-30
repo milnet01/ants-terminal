@@ -14,6 +14,8 @@ for security-relevant changes.
 
 ### Added
 
+- **`doc_lint` reads a project's version from `package.json` when it has no other version file, so it can check the version numbers a Node project's documents state.** (ANTS-8137)
+
 - **Claude can ask you for a password or key without ever seeing it** (ANTS-7223)
   A small window names the project, the value and why Claude wants it. You type it there, and Ants saves it in the project's `.env` file after making git ignore that file. Claude is told only the name.
 
