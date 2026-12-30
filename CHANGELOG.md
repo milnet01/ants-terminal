@@ -59,6 +59,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`source_scrapes` follows a Python test that opens a file with `with open(...) as f` and reads `f`.** (ANTS-8133)
+
 - **Saving to a large roadmap is quicker when several changes are made in a row** (ANTS-7960)
   The check that nothing else changed the roadmap is remembered between saves, instead of being worked out from every item each time.
 

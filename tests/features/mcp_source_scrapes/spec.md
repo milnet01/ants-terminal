@@ -35,7 +35,9 @@ agreed with claude-config (CFG-0830, 2026-10-19). The seam is
   reads the existing file it names. So a test that runs a script shows too.
   `Path("src/a.py").read_text()`, `open("src/a.py")` and a join from
   `Path("src")` read from the root, where the test runner starts, unless
-  `open` is given a mode that writes (ANTS-8131).
+  `open` is given a mode that writes (ANTS-8131). `with open(P) as f:` and
+  `with P.open() as f:` give `f` the file `P` names, so `f.read()` reads it
+  (ANTS-8133).
   Beside a name holding a directory other than the root, a string literal that
   names an existing file under it reads that file (ANTS-7837), unless it follows
   `/` or `,` as a piece of a join.
@@ -89,6 +91,7 @@ agreed with claude-config (CFG-0830, 2026-10-19). The seam is
 | 28 | (ANTS-6280) An anchor whose test reads several files is a row only for those holding it, matched as written or with its C escapes decoded; `scanned.held_elsewhere` counts the requested files passed over. Held by none, it is a row for each. A reader's `scrapes` still counts every anchor its test searches that path for. | `SourceScrapes.Ants6280ListAnchorIsChargedToItsHolder` |
 | 29 | (ANTS-6280) `lost_since: <revision>` returns a row only for an anchor a tracked file held at that revision, where the file has changed or gone and no longer holds it. Where another file its test reads holds it now, the row is given only if that file held it then too, and names it as `still_in`: a test that looks in each file fails, one that looks in them together does not. `readers` is left out, the reply's `lost_since` is the commit's full id, and `scanned` gives `changed_files` and `undecided_anchors` (a regex that does not compile here, or a file not read whole). A malformed or unknown revision refuses `bad_args`, a root outside a repository `not_a_git_repo`, and a failed git `git_failed`. | `SourceScrapes.Ants6280LostSinceNamesRemovedAnchors` |
 | 30 | (ANTS-8131) In a Python test, `Path("…")` read, opened, joined to or given to a name, and `open("…")`, read the file from the root as "A Python test" says. A Path joined after `/` and a mode that writes read nothing. | `SourceScrapes.Ants8131PythonReadsFromTheRoot` |
+| 31 | (ANTS-8133) In a Python test, `f.read()` reads the file a `with open(P) as f` or `with P.open() as f` opened, `P` being any path the rows above follow. A name read inside a top-level `with` holds its text for the whole module. A mode that writes, and any other call after `with`, leave `f` unknown, and so does a parameter or a `for` name `f`. | `SourceScrapes.Ants8133PythonWithOpenHoldsTheFile` |
 
 ## Not covered
 

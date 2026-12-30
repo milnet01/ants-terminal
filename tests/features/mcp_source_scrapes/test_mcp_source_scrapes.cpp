@@ -1348,6 +1348,73 @@ TEST(SourceScrapes, Ants8131PythonReadsFromTheRoot) {
         << "a file outside the source roots";
 }
 
+// ANTS-8133 — the name `with open(P) as f` binds reads P's file.
+TEST(SourceScrapes, Ants8133PythonWithOpenHoldsTheFile) {
+    QTemporaryDir dir;
+    for (const char *f : {"src/a.py", "src/b.py"})
+        writeFile(dir.filePath(QLatin1String(f)), "x = 1\n");
+    writeFile(dir.filePath("tests/test_a.py"),
+              "import os\n"
+              "from pathlib import Path\n"
+              "ROOT = Path(__file__).parent.parent\n"
+              "HERE = os.path.dirname(os.path.dirname(__file__))\n"
+              "A = ROOT / \"src/a.py\"\n"
+              "with open(A) as f:\n"
+              "    MODULE = f.read()\n"
+              "def test_module():\n"
+              "    assert \"module\" in MODULE\n"
+              "def test_literal():\n"
+              "    with open(\"src/a.py\", encoding=\"utf-8\") as f:\n"
+              "        src = f.read()\n"
+              "    assert \"literal\" in src\n"
+              "def test_inline():\n"
+              "    with open(os.path.join(HERE, \"src\", \"a.py\")) as f:\n"
+              "        assert \"inline\" in f.read()\n"
+              "def test_path_open():\n"
+              "    with (ROOT / \"src/a.py\").open() as f:\n"
+              "        assert \"path open\" in f.read()\n"
+              "def test_held_open():\n"
+              "    with A.open(\"r\") as f: src = f.read()\n"
+              "    assert \"held open\" in src\n"
+              "def test_two():\n"
+              "    with open(\"src/b.py\") as g, open(A) as f:\n"
+              "        assert \"second\" in f.read()\n"
+              "        assert \"first\" in g.read()\n"
+              "def test_none(tmp_path):\n"
+              "    with open(A) as f:\n"
+              "        assert \"the handle\" in f\n"
+              "    with open(tmp_path / \"a.py\") as f:\n"
+              "        assert \"fixture\" in f.read()\n"
+              "    with open(A, \"w+\") as f:\n"
+              "        assert \"written\" in f.read()\n"
+              "    with gzip.open(A) as f:\n"
+              "        assert \"unpacked\" in f.read()\n"
+              "def test_after():\n"
+              "    f = make()\n"
+              "    assert \"rebound\" in f.read()\n"
+              "def test_param(f, *A):\n"
+              "    assert \"parameter\" in f.read()\n"
+              "def test_loop(files):\n"
+              "    for i, f in enumerate(files):\n"
+              "        assert \"looped\" in f.read()\n"
+              "def test_quoted(d):\n"
+              "    with open(d / \"smile(.txt\") as f:\n"
+              "        assert \"bracket\" in f.read()\n"
+              "    with open(\"notes as draft, v2.txt\") as f:\n"
+              "        assert \"as\" in f.read()\n");
+    const auto anchors = [&dir](const char *path) {
+        QStringList out;
+        for (const QJsonValue v : forPath(dir, path).value(QStringLiteral("scrapes")).toArray())
+            out << v[QStringLiteral("test")].toString() + QLatin1Char(':') + v[QStringLiteral("anchor")].toString();
+        return out;
+    };
+    EXPECT_EQ(anchors("src/a.py"),
+              (QStringList{QStringLiteral("test_module:module"), QStringLiteral("test_literal:literal"),
+                           QStringLiteral("test_inline:inline"), QStringLiteral("test_path_open:path open"),
+                           QStringLiteral("test_held_open:held open"), QStringLiteral("test_two:second")}));
+    EXPECT_EQ(anchors("src/b.py"), QStringList{QStringLiteral("test_two:first")});
+}
+
 // ANTS-7859 — a gate script at the root, which goes to its own folder and then
 // names files bare, on a grep, sed or awk command or in Python it carries.
 TEST(SourceScrapes, Ants7859RootGateScriptIsRead) {

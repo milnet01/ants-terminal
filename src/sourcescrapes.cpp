@@ -946,7 +946,7 @@ struct PythonPathPatterns {
     QRegularExpression join, whole, assign, def, source, climb, piece;
     // ANTS-6338 — os.path's forms of the same joins.
     QRegularExpression osHereOnly, osJoin;
-    QRegularExpression walkCall, osWalk, moduleBase, forIn, readTail, rootRead;
+    QRegularExpression walkCall, osWalk, moduleBase, forIn, readTail, rootRead, with;
 };
 
 const PythonPathPatterns &pythonPathPatterns() {
@@ -982,6 +982,7 @@ const PythonPathPatterns &pythonPathPatterns() {
         r.osWalk = QRegularExpression(QStringLiteral("(?<![\\w.])os\\.walk\\(\\s*([A-Za-z_]\\w*)\\s*\\)"));
         r.moduleBase = QRegularExpression(QStringLiteral("Path\\(\\s*([\\w.]+)\\.__file__"));
         r.forIn = QRegularExpression(QStringLiteral("\\bfor\\s+(\\w+)\\s+in\\s+(\\w+)\\b"));
+        r.with = QRegularExpression(QStringLiteral("^\\s*(?:async\\s+)?with\\s+"));
         r.readTail = QRegularExpression(QStringLiteral("^\\s*\\)*\\s*\\.read(?:_text|_bytes)?\\("));
         // An `open` whose mode writes, appends or creates reads nothing.
         const QString writes = QStringLiteral("(?:mode\\s*=\\s*)?[\"'][^\"']*[wax][^\"']*[\"']");
@@ -1012,6 +1013,7 @@ public:
             if (line.trimmed().isEmpty()) continue;
             enterLine(line);
             QSet<QString> lineText;   // files whose text this line reads inline
+            shadowNames(line);
             collectLoopRoots(line);
             scanJoins(line, i + 1, lineText);
             scanOsJoins(line, i + 1, lineText);
@@ -1019,10 +1021,11 @@ public:
             scanWalks(line, i + 1);
             scanOsWalks(line, i + 1);
             scanSources(line, i + 1, lineText);
+            const QString body = scanWith(line);
             scanHeldReads(line, lineText);
             pythonAnchors(line, lines.value(i + 1), i + 1, m_test,
                           [this](const QString &name) { return textOf(name); }, lineText, m_out);
-            scanAssignment(line, lineText);
+            scanAssignment(body, lineText);
             scanDirLiterals(line, i + 1);
         }
     }
@@ -1035,10 +1038,34 @@ private:
             m_test = d.captured(2);
         else if (topLevel)
             m_test.clear();
+        m_moduleScope = topLevel || m_moduleWith;
         if (topLevel) {
+            m_moduleWith = m_re.with.match(line).hasMatch();
             m_locals.clear();
             m_loopRoots.clear();
             m_textLocals.clear();
+        }
+    }
+
+    // ANTS-8133 — a parameter or a loop's name is not the outer file or path of
+    // the same name.
+    void shadowNames(const QString &line) {
+        static const QRegularExpression loop(QStringLiteral("^\\s*(?:async\\s+)?for\\s+(.+?)\\s+in\\b"));
+        static const QRegularExpression name(QStringLiteral("^[\\s(*]*([A-Za-z_]\\w*)"));
+        if (const auto d = m_re.def.match(line); d.hasMatch()) {
+            int end = 0;
+            const qsizetype open = line.indexOf(QLatin1Char('('), d.capturedEnd(0));
+            if (open < 0) return;
+            for (const QString &arg : callArgs(line, int(open), &end)) {
+                const QString param = name.match(arg).captured(1);
+                m_locals.insert(param, std::nullopt);
+                m_textLocals.insert(param, {});
+            }
+        } else if (const auto l = loop.match(line); l.hasMatch()) {
+            for (const QString &each : l.captured(1).split(QLatin1Char(','))) {
+                bindPath(name.match(each).captured(1), std::nullopt);
+                bindText(name.match(each).captured(1), {});
+            }
         }
     }
 
@@ -1152,6 +1179,48 @@ private:
         }
     }
 
+    // ANTS-8133 — `with open(P) as f:` gives f the file P names, so `f.read()`
+    // is a read of it; any other context manager makes f unknown. Returns the
+    // statement after the colon, or the line itself where it is no `with`.
+    QString scanWith(const QString &line) {
+        static const QRegularExpression as(QStringLiteral("\\s+as\\s+([A-Za-z_]\\w*)\\s*[,:]"));
+        const auto w = m_re.with.match(line);
+        if (!w.hasMatch()) return line;
+        qsizetype from = w.capturedEnd(0);
+        if (!as.match(line, from).hasMatch()) return line.section(QStringLiteral(": "), 1);
+        for (auto it = as.globalMatch(line, from); it.hasNext();) {
+            const auto m = it.next();
+            bindPath(m.captured(1), openedFile(line.mid(from, m.capturedStart(0) - from)));
+            bindText(m.captured(1), {});
+            from = m.capturedEnd(0);
+        }
+        return line.mid(from);
+    }
+
+    // The existing file `expr` opens to read, where it is `open(P)` or
+    // `P.open()` and nothing more.
+    std::optional<QString> openedFile(const QString &expr) const {
+        static const QRegularExpression call(QStringLiteral("^\\s*(?:(?:io\\.)?open|(.+)\\.open)\\("));
+        static const QRegularExpression writes(
+            QStringLiteral("^\\s*(?:mode\\s*=\\s*)?[\"'][rbt+]*[wax][rbt+]*[\"']\\s*$"));
+        const auto m = call.match(expr);
+        if (!m.hasMatch()) return std::nullopt;
+        int end = 0;
+        QStringList args = callArgs(expr, int(m.capturedEnd(0)) - 1, &end);
+        if (!expr.mid(end + 1).trimmed().isEmpty()) return std::nullopt;
+        if (args.isEmpty()) return std::nullopt;   // a bracket inside a string: never closed
+        QString path = (took(m, 1) ? m.captured(1) : args.takeFirst()).trimmed();
+        if (std::any_of(args.cbegin(), args.cend(),
+                        [](const QString &a) { return writes.match(a).hasMatch(); }))
+            return std::nullopt;
+        if (path.startsWith(QLatin1Char('(')) && path.endsWith(QLatin1Char(')'))) path = path.mid(1, path.size() - 2);
+        const auto lit = m_re.piece.match(path);
+        const std::optional<QString> p = lit.hasMatch() && lit.capturedLength(0) == path.size()
+                                             ? under(QString(), took(lit, 1) ? lit.captured(1) : lit.captured(2))
+                                             : pathValue(path);
+        return p && m_existing(*p) ? p : std::nullopt;
+    }
+
     // ANTS-7834 — `P.read_text()`, where P holds a file, reads its text.
     void scanHeldReads(const QString &line, QSet<QString> &lineText) const {
         static const QRegularExpression re(
@@ -1192,18 +1261,28 @@ private:
         }
     }
 
+    // The repository path an expression is, in any of the forms above.
+    std::optional<QString> pathValue(const QString &value) const {
+        if (const auto w = m_re.whole.match(value); w.hasMatch()) return evaluate(w);
+        if (const auto j = m_re.osJoin.match(value); j.hasMatch()) return evaluateOs(j);
+        if (const auto h = m_re.osHereOnly.match(value); h.hasMatch()) return osBase(h.captured(0));
+        return std::nullopt;
+    }
+
+    void bindPath(const QString &name, const std::optional<QString> &path) {
+        (m_moduleScope ? m_globals : m_locals).insert(name, path);
+    }
+
+    void bindText(const QString &name, const QSet<QString> &files) {
+        (m_moduleScope ? m_textGlobals : m_textLocals).insert(name, files);
+    }
+
     // What an assignment binds: a path, a file's text, or a tuple of roots.
     void scanAssignment(const QString &line, const QSet<QString> &lineText) {
         const auto a = m_re.assign.match(line);
         if (!a.hasMatch()) return;
-        const bool topLevel = !line.at(0).isSpace();
-        const auto w = m_re.whole.match(a.captured(2));
         const QString value = a.captured(2);
-        std::optional<QString> held;
-        if (w.hasMatch()) held = evaluate(w);
-        else if (const auto j = m_re.osJoin.match(value); j.hasMatch()) held = evaluateOs(j);
-        else if (const auto h = m_re.osHereOnly.match(value); h.hasMatch()) held = osBase(h.captured(0));
-        (topLevel ? m_globals : m_locals).insert(a.captured(1), held);
+        bindPath(a.captured(1), pathValue(value));
         // A read binds the name to its file's text; `b = a` copies a's, and
         // so does `b = part_of(a, …)` (ANTS-7872).
         const QSet<QString> holds = !lineText.isEmpty() && pythonReadCall().match(value).hasMatch()
@@ -1211,9 +1290,9 @@ private:
                                         : textOf(value.trimmed()) + pythonCallText(value, [this](const QString &n) {
                                               return textOf(n);
                                           });
-        (topLevel ? m_textGlobals : m_textLocals).insert(a.captured(1), holds);
+        bindText(a.captured(1), holds);
         const QString tuple = value.trimmed();
-        if (topLevel && tuple.size() > 2 && tuple.contains(QLatin1Char(','))
+        if (m_moduleScope && tuple.size() > 2 && tuple.contains(QLatin1Char(','))
             && (tuple.startsWith(QLatin1Char('(')) || tuple.startsWith(QLatin1Char('[')))) {
             QStringList roots;
             for (const QString &member : tuple.mid(1, tuple.size() - 2).split(QLatin1Char(','))) {
@@ -1295,6 +1374,9 @@ private:
     const ListFiles &m_listFiles;
     FileResult *m_out;
     QString m_test;
+    // Whether this line binds module names: a top-level line, or one inside a
+    // top-level `with`, whose names outlive it.
+    bool m_moduleScope = true, m_moduleWith = false;
     QHash<QString, std::optional<QString>> m_globals, m_locals;
     QHash<QString, QStringList> m_rootTuples, m_loopRoots;
     // ANTS-6782 — names holding a file's text; an empty set shadows a global.
