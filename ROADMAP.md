@@ -132625,7 +132625,7 @@ command ledger is the foundation several others read from.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5180] **Send a command block to Claude as a short handle instead of pasted output.**
+- ✅ [ANTS-5180] **Send a command block to Claude as a short handle instead of pasted output.**
   Research rank 19 of 24. Command blocks (ANTS-4146) exist; a Send to
   Claude action inserts a handle such as @block:42, which a verb reads
   back in summary or full form.
@@ -132692,7 +132692,7 @@ command ledger is the foundation several others read from.
   Kind: security.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5185] **A per-project notes pane the user types into and Claude reads through session_memory.**
+- ✅ [ANTS-5185] **A per-project notes pane the user types into and Claude reads through session_memory.**
   Research rank 24 of 24. session_memory and session_message exist;
   only the pane is new.
   Research links — https://cline.bot/blog/memory-bank-how-to-make-cline-an-ai-agent-that-never-forgets

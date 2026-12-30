@@ -14,6 +14,12 @@ for security-relevant changes.
 
 ### Added
 
+- **Notes for Claude, per project** (ANTS-5185)
+  The Claude panel has a Notes page. Write what Claude should always do in this project, and Claude reads it with your next message, and again when you change it. Not in the Flatpak version.
+
+- **Give a command's output to Claude** (ANTS-5180)
+  Right-click a finished command and choose Give Output to Claude. Your chat gets one short line naming a private file with the output, so long output is not pasted in. Secrets are hidden first.
+
 - **A warning when Claude goes round in circles** (ANTS-5164)
   When Claude does the very same thing three times and gets the same answer each time, Ants tells Claude to try another way, and tells you. Settings, General turns it off.
 
@@ -121,6 +127,9 @@ for security-relevant changes.
   For example `Context 43% · 2×`.
 
 ### Changed
+
+- **Copied output keeps long lines whole** (ANTS-5180)
+  Copy Output gives a line that goes over several rows on the screen as one line.
 
 - **Reload User Themes repaints every open window at once when the theme in use has changed on disk.**
 
