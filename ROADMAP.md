@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8138 -->
+<!-- ants-roadmap-id-high-water: ANTS=8142 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -71348,7 +71348,7 @@ minor tag (next: pre-0.8.0).
   Kind: feature.
   Source: claude-code-mods secret-box review, user 2026-12-02.
 
-- 📋 [ANTS-7225] **Replace any secret that appears in a command's output with a stand-in before Claude reads it.**
+- ✅ [ANTS-7225] **Replace any secret that appears in a command's output with a stand-in before Claude reads it.**
   Needs a Claude Code mod to rewrite tool results, so it waits on ANTS-7208's test of what an Ants mod can do.
   Scan for known key shapes, high-entropy tokens and every .env value; restore real values in commands that need them.
   See secret-box's stated gaps (transformed keys, keys sent off-machine) before designing.
@@ -71446,7 +71446,7 @@ minor tag (next: pre-0.8.0).
   Source: ANTS-4906 sibling review 2026-12-14.
   Lanes: build.
 
-- 📋 [ANTS-8132] **A cancelled request_secret call loses the answer the user then gives in its window.**
+- ✅ [ANTS-8132] **A cancelled request_secret call loses the answer the user then gives in its window.**
   ants-mcpd does not read notifications/cancelled, so SecretRequests
   still counts the cancelled call as waiting: the answer goes to a call
   nobody reads and is not kept for the next same call. Drop a cancelled
@@ -71465,6 +71465,30 @@ minor tag (next: pre-0.8.0).
   Kind: enhancement.
   Source: in-session-2026-12-27.
   Lanes: mcp-infra.
+
+- ✅ [ANTS-8140] **SecretRedact finds the assignments and URL passwords the Claude add-on now finds.**
+  `packaging/claude-mod/hooks/rules.js` had these faults and fixed them; `src/secretredact.h` holds the older patterns.
+  Its `url_credentials` takes the text between a port and a later e-mail address in compact JSON, and misses a password or user name with an @ in it.
+  Check its `generic_secret` and `bearer` rules against the cases in `tests/features/secret_masking/test_secrets.mjs` too.
+  **Layman:** Ants also hides keys in its own logs and reports. Two kinds of web address confuse it, so it can hide the wrong text or miss a password.
+  Kind: fix.
+  Source: review-code on ANTS-7225, 2026-12-30.
+
+- ✅ [ANTS-8141] **In the AppImage, lists with columns draw black text on a dark theme.**
+  Seen in the published 0.7.118 AppImage (Qt 6.2.4) on a display with no desktop theme: every row of the File Map is black on the dark theme. The same source built with Qt 6.12 draws them in the theme's colour.
+  `src/themedstylesheet.cpp` sets `color` on `QTreeView`; Qt 6.2 seems to drop it once a `QTreeView::item` rule exists. Unproven.
+  Check Projects & Sessions, the tab list and Permissions there too. A `QTreeView::item { color }` rule may override rows that set their own colour.
+  Reproduce: `demoreel shot` with the AppImage extracted, click File Map.
+  **Layman:** People who use the AppImage download with a dark theme cannot read the File Map, because its text is black on dark.
+  Kind: fix.
+  Source: filming the website clips, 2026-12-30.
+
+- ✅ [ANTS-8142] **The Plugins page in Settings draws each plugin's description in a colour nobody can read on a dark theme.**
+  Seen in the published 0.7.118 openSUSE package with the Dark theme and no desktop theme. `src/settingsdialog.cpp` gives the description label `color: palette(mid)`, which is the platform palette and not the theme.
+  Use the theme's muted text colour, as `themedstylesheet.cpp` does for other secondary text. `src/terminalwidget.cpp` also uses `palette(mid)` and `palette(alternate-base)` for a border and background; check it in the same change.
+  **Layman:** What each plugin does is written on its Settings page, but in dark grey on dark, so it looks empty.
+  Kind: fix.
+  Source: filming the website clips, 2026-12-30.
 
 ### 🐛 Regressions + UX gaps reported post-0.7.55 (user, 2026-04-28)
 
@@ -72387,7 +72411,7 @@ extends an existing item, that item carries it instead.
   Source: code-quality-review-2026-09-11 perf pass (lane mainwindow-a), split from ANTS-5079.
   Lanes: mainwindow, sessions.
 
-- 📋 [ANTS-5228] **On a project with more findings than the audit cap, a chain of since-last-run audits never reports a delta.**
+- ✅ [ANTS-5228] **On a project with more findings than the audit cap, a chain of since-last-run audits never reports a delta.**
   docs/specs/ANTS-1870-audit-run-precise-since-last.md section 2.5 bounds the recorded findings
   sidecar at kSarifFindingsMax and marks a cut sidecar truncated;
   section 2.7 then withholds the delta while the prior sidecar is
@@ -96693,7 +96717,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: vestige-feedback-2026-12-29.
   Lanes: mcp-infra.
 
-- 📋 [ANTS-8135] **roadmap_log cuts an over-long headline, layman, source or list value and says nothing.**
+- ✅ [ANTS-8135] **roadmap_log cuts an over-long headline, layman, source or list value and says nothing.**
   Found beside the amend_headline fix. append, append_batch and amend_field pass these fields through rcSanitizeBulletField, which cuts at its cap and adds an ellipsis; the reply says ok. The caller still holds the text, but is not told. Refuse too_large, or report the cut in `warnings`. Check first which of these the input schema already refuses.
   **Layman:** A roadmap entry that is too long gets shortened without telling the session that wrote it.
   Kind: fix.
@@ -96720,6 +96744,12 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: hearth-message-2026-12-29.
   Lanes: mcp-infra.
+
+- 💭 [ANTS-8139] **Show when a Claude Code session runs without the add-on that hides secrets**
+  ANTS-7225 § 6: a session whose Claude Code cannot load the mod runs unprotected and nothing in Ants shows it. Raised by the ANTS-7225 spec review, 2026-12-30.
+  **Layman:** If a session starts without the protection that hides your keys, Ants would tell you, so you know it is unprotected.
+  Kind: feature.
+  Source: ANTS-7225 spec review 2026-12-30.
 
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
 
@@ -109946,7 +109976,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: session-458.
 
-- 📋 [ANTS-7960] **Replace the per-write store content digest with a cheaper store-changed witness.**
+- ✅ [ANTS-7960] **Replace the per-write store content digest with a cheaper store-changed witness.**
   Measured 2026-12-16 (ANTS-7390) on a copy of the store: contentDigest hashes about 10 MB for this project and takes 75 ms (after the forward-only change). A roadmap_log write runs it twice (step 0 and the publish stamp), about 150 ms of a 700 ms annotate. A per-project revision counter bumped by every write would make the check near-free. But it needs a new column or table, and a kSchemaVersion bump locks every older build out of every project, so this needs the user's yes first. Ask first whether the value can be derived instead.
   User decision 2026-12-16 (session 458): leave this as an idea; bundle
   it with the next schema change made for another reason.
@@ -132982,7 +133012,7 @@ that extend an earlier perf-pass bundle name it.
   Source: memory-perf-pass-2026-09-14.
   Lanes: chrome, dialogs, claude.
 
-- 📋 [ANTS-5635] **The per-project cache files under ~/.cache/ants-terminal are never removed once their project is gone.**
+- ✅ [ANTS-5635] **The per-project cache files under ~/.cache/ants-terminal are never removed once their project is gone.**
   Moved out of ANTS-2205 part (5). codebase-index, docs-index,
   mcp-state and the test-results cache keep one file per project
   root and never delete one. docs/standards/mcp-caches.md
@@ -134679,7 +134709,7 @@ are left out.
   Kind: feature.
   Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
 
-- 📋 [ANTS-8108] **Let a program write to the clipboard (OSC 52) only while its pane has the focus.**
+- ✅ [ANTS-8108] **Let a program write to the clipboard (OSC 52) only while its pane has the focus.**
   Windows Terminal 1.25 made this its rule. Ants limits OSC 52 by size
   and rate, but a program in a background tab can still replace what the
   user copied. Offer a setting for people who rely on background writes.
