@@ -318,7 +318,9 @@ call made before dispatching verbs in parallel.
 - **`duplicate_blocks` counts compared lines, not file lines** (ANTS-5785).
   Blank, comment, bracket-only and import lines are dropped before matching,
   so `lines` is smaller than a site's `end - start + 1`. A seed run found in
-  more than 30 places is treated as boilerplate and skipped. Contract:
+  more than 30 places is treated as boilerplate and skipped. `max_diff: 0`
+  leaves the changed lines out, which are most of a big reply (ANTS-8138).
+  Contract:
   [`tests/features/mcp_duplicate_blocks/spec.md`](../../tests/features/mcp_duplicate_blocks/spec.md).
 
 - **`roadmap_query` `mode:"section_index"` — the counts of a LEVEL-2

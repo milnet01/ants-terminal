@@ -625,7 +625,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         QJsonObject p;
                         p["type"] = "boolean";
                         p["description"] = QStringLiteral(
-                            "Match copies whose names, numbers and strings differ (default false).");
+                            "Match copies whose names, numbers and strings differ (default false); "
+                            "leaves TypeScript types out.");
                         props["normalise_names"] = p;
                     }
                     props["ignore"] = makeWalkPathsProp(QStringLiteral(
@@ -637,6 +638,15 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         p["maximum"] = 500;
                         p["description"] = QStringLiteral("How many groups to return (default 50).");
                         props["top"] = p;
+                    }
+                    {
+                        QJsonObject p;
+                        p["type"] = "integer";
+                        p["minimum"] = 0;
+                        p["maximum"] = 20;
+                        p["description"] = QStringLiteral(
+                            "Most changed lines listed per group (default 20); 0 keeps the reply short.");
+                        props["max_diff"] = p;
                     }
                     props["include_tests"] = makeWalkIncludeProp(QStringLiteral("test files"));
                     props["include_generated"] = makeWalkIncludeProp(QStringLiteral("generated files such as moc_*"));

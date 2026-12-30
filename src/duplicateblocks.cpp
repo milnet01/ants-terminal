@@ -11,6 +11,7 @@
 #include "pathvalidation.h"
 
 #include "codewalk.h"
+#include "fileoutline.h"   // netBraceDelta
 #include "mcprefusal.h"
 #include "digitseparator.h"
 
@@ -165,6 +166,60 @@ QString normaliseNames(const QString &t) {
     return out;
 }
 
+// The line that ends the TypeScript interface or type alias opening on line
+// `first`, or -1 when none is found within kMaxTypeLines.
+int typeDeclarationEnd(const QStringList &lines, int first) {
+    constexpr int kMaxTypeLines = 1000;
+    static const QRegularExpression interfaceHead(QStringLiteral("\\binterface\\s"));
+    static const QRegularExpression templateText(QStringLiteral("`(?:\\\\.|[^`\\\\])*`"));
+    // An alias with no `;` goes on while one line ends, or the next begins, so.
+    static const QRegularExpression goesOn(QStringLiteral("(?:[=|&<,(\\[:?]|=>)$"));
+    static const QRegularExpression continues(QStringLiteral("^[=|&<>,()\\[\\]:?{}]"));
+    const bool isInterface = interfaceHead.match(lines.at(first)).hasMatch();
+    bool inComment = false, opened = false;
+    QString rawClose;
+    int depth = 0;
+    QString last;   // the declaration's last code so far, trimmed
+    int lastLine = first;
+    for (int i = first; i < lines.size() && i - first < kMaxTypeLines; ++i) {
+        QString line = lines.at(i);
+        line.remove(templateText);
+        int lastCode = -1;
+        const int delta = FileOutline::netBraceDelta(line, inComment, rawClose, nullptr, &lastCode);
+        const QString code = line.left(lastCode + 1).trimmed();
+        if (code.isEmpty()) continue;
+        if (i > first && depth == 0 && !isInterface && !goesOn.match(last).hasMatch()
+            && !continues.match(code).hasMatch())
+            return lastLine;
+        depth += delta;
+        opened = opened || code.contains(QLatin1Char('{'));
+        if (depth < 0) return -1;
+        last = code;
+        lastLine = i;
+        if (depth == 0 && (isInterface ? opened : code.endsWith(QLatin1Char(';')))) return i;
+    }
+    return !isInterface && depth == 0 ? lastLine : -1;
+}
+
+// ANTS-8138 — true for each line of a TypeScript interface or type alias
+// written over several lines: with names ignored, one looks like any other. A
+// declaration whose end is not found marks nothing, so no code is lost to a
+// shape typeDeclarationEnd() does not know.
+QList<bool> typeDeclarationLines(const QStringList &lines) {
+    static const QRegularExpression head(QStringLiteral(
+        "^\\s*(?:export\\s+)?(?:default\\s+)?(?:declare\\s+)?"
+        "(?:interface\\s+\\w|type\\s+\\w+\\s*(?:[=<]|$))"));
+    QList<bool> isType(lines.size(), false);
+    for (int i = 0; i < lines.size(); ++i) {
+        if (!head.match(lines.at(i)).hasMatch()) continue;
+        const int end = typeDeclarationEnd(lines, i);
+        if (end <= i) continue;
+        std::fill(isType.begin() + i, isType.begin() + end + 1, true);
+        i = end;
+    }
+    return isType;
+}
+
 File load(const QString &rel, const QString &text, bool names,
           const QList<QRegularExpression> &ignore, QHash<QString, int> *vocab) {
     static const QRegularExpression ws(QStringLiteral("\\s+"));
@@ -177,9 +232,12 @@ File load(const QString &rel, const QString &text, bool names,
                            [&t](const QRegularExpression &re) { return re.match(t).hasMatch(); });
     };
     const QStringList lines = text.split(QLatin1Char('\n'));
+    static const QRegularExpression typeScript(QStringLiteral("\\.[cm]?tsx?$"));
+    const QList<bool> isType = names && typeScript.match(rel).hasMatch()
+        ? typeDeclarationLines(lines) : QList<bool>(lines.size(), false);
     for (int i = 0; i < lines.size(); ++i) {
         const QString t = dropTrailingComment(lines.at(i).trimmed());
-        if (lists.skips(t) || !compared(t, style) || ignored(t)) continue;
+        if (isType.at(i) || lists.skips(t) || !compared(t, style) || ignored(t)) continue;
         QString n = QString(t).replace(ws, QStringLiteral(" "));
         if (names) n = normaliseNames(n);
         f.raw.append(t);
@@ -395,6 +453,7 @@ struct Options {
     int minLines = kDefaultMinLines;
     double similarity = kDefaultSimilarity;
     int top = kDefaultTop;
+    int maxDiff = kMaxDiffLinesReported;
     bool names = false;
     QList<QRegularExpression> ignore;
 };
@@ -409,6 +468,9 @@ QJsonObject parseOptions(const QJsonObject &args, const QString &verb, Options *
         return mcp::refusal(QStringLiteral("bad_args"),
                             QStringLiteral("duplicate_blocks: \"similarity\" must be 0.5 to 1"));
     bad = mcp::boundedInt(args, verb, QStringLiteral("top"), kDefaultTop, 1, 500, &o->top);
+    if (!bad.isEmpty()) return bad;
+    bad = mcp::boundedInt(args, verb, QStringLiteral("max_diff"), kMaxDiffLinesReported, 0,
+                          kMaxDiffLinesReported, &o->maxDiff);
     if (!bad.isEmpty()) return bad;
     o->names = args.value(QStringLiteral("normalise_names")).toBool(false);
     QStringList ignore;
@@ -509,7 +571,8 @@ QList<Group> mergeSites(QHash<int, Group> &groups, const Grouper &g,
     return ordered;
 }
 
-QJsonObject groupJson(const Group &gr, const QList<Site> &merged, const QList<File> &files) {
+QJsonObject groupJson(const Group &gr, const QList<Site> &merged, const QList<File> &files,
+                      int maxDiff) {
     QJsonArray sites;
     for (int si : gr.mergedSites) {
         const Site &s = merged.at(si);
@@ -524,7 +587,7 @@ QJsonObject groupJson(const Group &gr, const QList<Site> &merged, const QList<Fi
     const QString text = files.at(first.file).norm.mid(first.start, first.end - first.start)
                              .join(QLatin1Char('\n'));
     QJsonArray diff;
-    for (const DiffLine &d : gr.diff) {
+    for (const DiffLine &d : gr.diff.first(qMin<qsizetype>(maxDiff, gr.diff.size()))) {
         QJsonObject o;
         o[QStringLiteral("file")] = files.at(d.file).rel;
         o[QStringLiteral("line")] = files.at(d.file).lineNo.at(d.index);
@@ -564,7 +627,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
 
     QJsonArray out;
     for (int i = 0; i < ordered.size() && i < opt.top; ++i)
-        out.append(groupJson(ordered.at(i), merged, files));
+        out.append(groupJson(ordered.at(i), merged, files, opt.maxDiff));
 
     QJsonObject scanned = CodeWalk::scannedSummary(walked);
     scanned[QStringLiteral("lines_compared")] = linesCompared;

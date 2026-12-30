@@ -56,6 +56,6 @@ QJsonDocument RemoteControl::cmdDuplicateBlocks(const QJsonObject &req) {
     if (root.isEmpty()) return QJsonDocument(refusal);
     return QJsonDocument(DuplicateBlocks::run(
         root, ants::pickPresentKeys(req, {"paths", "exclude", "ignore", "min_lines",
-                                          "similarity", "normalise_names", "top", "include_tests",
-                                          "include_generated"})));
+                                          "similarity", "normalise_names", "top", "max_diff",
+                                          "include_tests", "include_generated"})));
 }

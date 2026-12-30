@@ -380,15 +380,10 @@ const QRegularExpression &rxCppTypeOnly() {
     static const QRegularExpression rx = cppre::optimized(QStringLiteral(R"(^\s*(?!(?:return|co_return|else|do|case|default|break|continue|goto|public|private|protected|using|namespace|typedef|friend|template|class|struct|enum|union)\b)[\w:<>*&]+(?:\s+[\w:<>*&]+)*\s*$)"));
     return rx;
 }
-// ANTS-2159 — net `{` minus `}` on a line, ignoring braces inside string /
-// char literals, line comments, and block comments, so the scope counter
-// doesn't drift on `"{"` or `// {`. `inBlock` carries block-comment state
-// across lines, and `rawClose` the text that ends an open raw string.
-// ANTS-3735 — `lastCodeIdxOut` optionally reports the index of the line's
-// last non-space CODE character (comments excluded), which is what the
-// declaration-vs-definition terminator test needs.
+}  // namespace
+
 int netBraceDelta(const QString &line, bool &inBlock, QString &rawClose,
-                  int *parenDeltaOut = nullptr, int *lastCodeIdxOut = nullptr) {
+                  int *parenDeltaOut, int *lastCodeIdxOut) {
     int delta = 0;
     if (parenDeltaOut) *parenDeltaOut = 0;
     if (lastCodeIdxOut) *lastCodeIdxOut = -1;
@@ -463,6 +458,9 @@ int netBraceDelta(const QString &line, bool &inBlock, QString &rawClose,
     }
     return delta;
 }
+
+namespace {
+
 // ANTS-4361 — an element's `id="…"` attribute: the anchor a caller navigates
 // to. Single or double quoted, since a hand-written page uses both.
 const QRegularExpression &rxHtmlId() {

@@ -309,6 +309,73 @@ TEST(DuplicateBlocks, Inv12IgnoreDropsMatchingLines) {
     EXPECT_EQ(code(QStringLiteral("total")), QStringLiteral("bad_args"));
 }
 
+// ANTS-8138 — with names ignored, one type's members look like any other's.
+TEST(DuplicateBlocks, Inv14TypeMembersLookAlike) {
+    const QByteArray fn = "export function run(values: number[]) {\n  let total = 0;\n  total += values.length;\n"
+                          "  store(total);\n  notify(total);\n  return total;\n}\n";
+    const QByteArray a = "export interface Star<T = string> extends Body {\n  name: string;\n  mass?: number;\n"
+                         "  // a stray }\n  at: { ra: number; dec: number };\n  mark: '}';\n  rows: {\n    one: T;\n"
+                         "    two: T;\n  }[];\n}\n";
+    QByteArray b = a;
+    b.replace("Star", "Moon").replace("name", "title").replace("mass", "glow").replace("one", "left");
+    QByteArray alias = a;
+    alias.replace("export interface Star<T = string> extends Body {", "type Comet<T = string> = Body & {");
+    const QJsonObject names{{QStringLiteral("normalise_names"), true}};
+
+    std::unique_ptr<QTemporaryDir> types(dirWith({{"src/a.ts", a}, {"src/b.tsx", b}, {"src/c.ts", alias}}));
+    EXPECT_TRUE(groups(call(*types, names)).isEmpty()) << QJsonDocument(call(*types, names)).toJson().constData();
+    std::unique_ptr<QTemporaryDir> copied(dirWith({{"src/a.ts", a}, {"src/b.ts", a}}));
+    EXPECT_EQ(groups(call(*copied)).size(), 1) << "a type copied word for word";
+
+    // Heads and unions spread over lines, and shapes that leave a brace open:
+    // the code after each is still compared.
+    const char *const shapes[] = {
+        "export interface Props\n  extends A,\n    B {\n  one: string;\n  two: number;\n}\n",
+        "interface Props\n{\n  one: string;\n  two: number;\n}\n",
+        "export type Reply =\n  | { kind: \"a\"; one: string }\n  | { kind: \"b\"; two: number }\n  | { kind: \"c\" };\n",
+        "type Reply =\n  | {\n      one: string\n      two: number\n    }\n  | string\n",
+        "export type Picked = Pick<\n  Query,\n  \"one\" | \"two\"\n>;\n",
+        "type Fn = (\n  one: string,\n  two: number\n) => void;\n",
+        "type Open = `{${string}`;\n",
+        "interface Odd {\n  one: string; /* form: {org */\n  two: number;\n}\n",
+        "interface Odd {\n  /* a note\n     { left open\n  */\n  two: number;\n}\n"};
+    for (const char *shape : shapes) {
+        std::unique_ptr<QTemporaryDir> d(dirWith({{"src/a.ts", QByteArray(shape) + fn}, {"src/b.ts", fn}}));
+        const QJsonArray found = groups(call(*d, names));
+        ASSERT_EQ(found.size(), 1) << shape;
+        EXPECT_EQ(found.first().toObject().value(QStringLiteral("lines")).toInt(), 6) << shape;
+        const QByteArray other = QByteArray(shape).replace("one", "uno").replace("two", "dos");
+        std::unique_ptr<QTemporaryDir> same(dirWith({{"src/a.ts", shape}, {"src/b.ts", other}}));
+        EXPECT_TRUE(groups(call(*same, {{QStringLiteral("normalise_names"), true}, {QStringLiteral("min_lines"), 2}})).isEmpty()) << shape;
+    }
+    // A brace that never closes hides nothing.
+    std::unique_ptr<QTemporaryDir> open(dirWith({{"src/a.ts", "interface Odd {\n" + fn}, {"src/b.ts", "interface Odd {\n" + fn}}));
+    EXPECT_EQ(groups(call(*open, names)).size(), 1);
+
+    // The code after a type is compared, and a one-line type opens no body.
+    std::unique_ptr<QTemporaryDir> code(dirWith({{"src/a.ts", a + "type Id = { n: number };\n" + fn}, {"src/b.ts", b + fn}}));
+    const QJsonArray g = groups(call(*code, names));
+    ASSERT_EQ(g.size(), 1);
+    const QJsonArray sites = g.first().toObject().value(QStringLiteral("sites")).toArray();
+    EXPECT_EQ(sites.at(0).toObject().value(QStringLiteral("start")).toInt(), 13);
+    EXPECT_EQ(sites.at(1).toObject().value(QStringLiteral("start")).toInt(), 12);
+}
+
+// ANTS-8138 — the changed lines are most of a reply over a big tree.
+TEST(DuplicateBlocks, Inv15MaxDiff) {
+    std::unique_ptr<QTemporaryDir> dir(dirWith({{"src/a.cpp", wrap("a", kBlock)}, {"src/e.cpp", wrap("e", kRenamed)}}));
+    const auto diffOf = [&](const QJsonValue &most) {
+        const QJsonObject r = call(*dir, {{QStringLiteral("normalise_names"), true}, {QStringLiteral("max_diff"), most}});
+        const QJsonObject group = groups(r).first().toObject();
+        return group.value(QStringLiteral("diverged")).toBool() ? int(group.value(QStringLiteral("diff")).toArray().size()) : -1;
+    };
+    EXPECT_EQ(diffOf(20), 18);
+    EXPECT_EQ(diffOf(3), 3);
+    EXPECT_EQ(diffOf(0), 0);
+    for (const int bad : {-1, 21})
+        EXPECT_EQ(call(*dir, {{QStringLiteral("max_diff"), bad}}).value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+}
+
 // ANTS-7869 — `exclude` leaves files out, and a directory walk reads CSS.
 TEST(DuplicateBlocks, Inv13ExcludeAndStyleSheets) {
     const QByteArray css = "#panel {\n  color: red;\n  --gap: 4px;\n  margin: 0 auto;\n  padding: 2px;\n  border: 0;\n}\n";

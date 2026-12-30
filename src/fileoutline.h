@@ -30,6 +30,16 @@ namespace FileOutline {
 // file-local in fileoutline.cpp; two copies of a cap is how they diverge.
 constexpr int kMaxSymbolsCap = 1000;
 
+// ANTS-2159 — net `{` minus `}` on a line, ignoring braces inside string /
+// char literals, line comments, and block comments, so the scope counter
+// doesn't drift on `"{"` or `// {`. `inBlock` carries block-comment state
+// across lines, and `rawClose` the text that ends an open raw string.
+// ANTS-3735 — `lastCodeIdxOut` optionally reports the index of the line's
+// last non-space CODE character (comments excluded), which is what the
+// declaration-vs-definition terminator test needs.
+int netBraceDelta(const QString &line, bool &inBlock, QString &rawClose,
+                  int *parenDeltaOut = nullptr, int *lastCodeIdxOut = nullptr);
+
 // Mode hint matches the MCP tool surface — "auto" + the explicit
 // languages. Unknown extensions fall through to a byte-count-only
 // envelope (still useful for orientation).
