@@ -374,6 +374,16 @@ TEST(ClaudeUpdateWrapper, CommandClaudeThroughPathSkipsItsOwnFolder) {
     check(log.endsWith("update\nrun:--chrome|X=\n"), "ANTS-7844-INV-6",
           "command claude must reach the wrapper on PATH, which must find the "
           "real claude after it", log);
+
+    // An Ants started in another Ants's tab: both wrappers are on PATH.
+    const QString outer = s.tmp.path() + "/outer/claude-wrapper";
+    ASSERT_TRUE(QDir().mkpath(outer));
+    ASSERT_TRUE(ClaudeUpdateWrapper::install(outer));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", outer.toLocal8Bit() + ':' + qgetenv("PATH"));
+    log = runCase(s, "--chrome", "path");
+    check(log.endsWith("update\nrun:--chrome|X=\n"), "ANTS-7844-INV-6",
+          "two wrappers must not run each other", log);
     EXPECT_EQ(0, expect_finish());
 }
 

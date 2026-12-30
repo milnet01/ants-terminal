@@ -18,14 +18,22 @@
 
 self_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 
-# The real claude: the first one on PATH outside this file's folder.
+# Whether the file $1 is this script, or another Ants's copy of it.
+is_wrapper() {
+    { read -r _ && read -r line; } < "$1" 2>/dev/null || return 1
+    case $line in "# Ants Terminal — the "*) return 0 ;; esac
+    return 1
+}
+
+# The real claude: the first one on PATH that is no wrapper. Two Ants, one
+# started in the other's tab, put two of them there.
 real=
 set -f
 old_ifs=$IFS
 IFS=:
 for d in $PATH; do
     [ -n "$d" ] && [ -f "$d/claude" ] && [ -x "$d/claude" ] || continue
-    [ "$(CDPATH='' cd -- "$d" 2>/dev/null && pwd -P)" = "$self_dir" ] && continue
+    is_wrapper "$d/claude" && continue
     real=$d/claude
     break
 done

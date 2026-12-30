@@ -35,8 +35,9 @@ real claude.
 **INV-5 — variables pass through.** `X=1 claude` gives the real claude
 `X=1`.
 
-**INV-6 — the wrapper finds the real claude.** It skips its own folder on
-PATH, so it never runs itself.
+**INV-6 — the wrapper finds the real claude.** It skips every copy of
+itself on PATH, so it runs neither itself nor the one of another Ants, whose tab
+this Ants was started in.
 
 **INV-7 — every tab reaches the wrapper.** While `ANTS_CLAUDE_WRAPPER_DIR`
 is set, a tab's shell starts with that folder first on PATH and an exported
