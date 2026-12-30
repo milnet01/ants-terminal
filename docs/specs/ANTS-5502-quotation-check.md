@@ -31,17 +31,19 @@ A request whose shape is wrong refuses the whole call with `bad_args`, naming th
 
 ### 2.2 Normalisation: the script is the source of truth
 
-The verb reproduces `quotation-check.sh` as of `~/.claude` commit `60fd0be`. The maintainer named `d46646e`; the script changed that same day (CR and tab as whitespace, bold and code marks dropped), and the later version is the one the skills run. Both sides, subject and quotation, pass through the script's steps in the script's order:
+The verb reproduces `quotation-check.sh` as of `~/.claude` commit `2b5d1e4`. The maintainer named `d46646e`; the script changed that same day (CR and tab as whitespace, bold and code marks dropped), and the later version is the one the skills run. Both sides, subject and quotation, pass through the script's steps in the script's order:
 
 1. `STRIP`, on each line: `s/^[[:space:]]*>\{1,\} \?//` (POSIX basic syntax).
 2. Replace each CR, tab and newline with a space.
 3. Squeeze each run of spaces to one.
-4. `LINK`: `s/\[([^]]*)\]\([^)]*\)/\1/g` (POSIX extended syntax): leftmost, global, non-overlapping.
+4. `LINK`: `s/(^|[^[:alnum:]_])\[([^][]*)\]\([^)]*\)/\1\2\x01/g` (POSIX extended syntax): leftmost, global, non-overlapping, run twice, then every `\x01` is deleted. A bracket after a letter, digit or underscore is code, not a link.
 5. `MARK`: delete every `**`, then every backquote.
 
 The script's own patterns are the definition; the vectors in INV-1 check this verb against them.
 
 The quotation is then trimmed of leading and trailing spaces. It is found when it occurs as a byte substring of the normalised subject, as `grep -F` finds it. Matching is case-sensitive and honours no pattern syntax.
+
+After a miss it is looked for once more without comment markers, a line's leading `#` or `//` run followed by a space or the line's end, taken after `STRIP`. The quotation loses the marker on every line; the subject only on a line whose previous line has the same one, which is a wrapped comment's continuation. A quotation of nothing but markers stays a miss.
 
 ### 2.3 Results
 
@@ -81,7 +83,7 @@ A subject is read once per call for each distinct `(ref, path)` pair, and its no
 ```
 {ok:true,
  items_checked, counts:{hit, hit_displaced, miss, not_run, outside_allowed}, files_read,
- normaliser:"quotation-check.sh 60fd0be",
+ normaliser:"quotation-check.sh 2b5d1e4",
  results:[{index, result}],
  findings:[{index, path, ref?, kind, reason?, matched_prefix_chars?, line?, nearest?}],
  check_errors:[{index, reason}],
@@ -109,7 +111,7 @@ A subject is read once per call for each distinct `(ref, path)` pair, and its no
 
 ## 3. Invariants
 
-- **INV-1** — For every vector in `tests/features/mcp_quotation_check/vectors/`, the verb's result equals the script's: HIT to `hit`, MISS to `miss`, ERROR to `not_run`. The vectors cover a plain hit, a plain miss, a blockquote, a `[text](url)` link, a link wrapped across lines, tabs, a CRLF file, bold and code marks, and a quotation wrapped at a line break. Three pin the order of § 2.2: a subject `a \nb` (a space before a line break) against the quotation `a b`, a HIT because line breaks become spaces before the squeeze; a subject `a ** b` against `a b`, a MISS because spaces are squeezed before marks go; and a subject `[a]**(b) x` against `a x`, a MISS because links are rendered before marks go. One pins `LINK`'s pattern: a subject `x [a [b](c) y` against `x a [b y`, a HIT. Each expected result was measured with the script. Broken by dropping or reordering any step of § 2.2. *Test:* the expected results are committed beside the vectors and checked on every run. Where the script is installed at `~/.claude/skills/_shared/quotation-check.sh`, the same test also runs it over the vectors and requires the committed expectations to match; elsewhere, that half skips and says so.
+- **INV-1** — For every vector in `tests/features/mcp_quotation_check/vectors/`, the verb's result equals the script's: HIT to `hit`, MISS to `miss`, ERROR to `not_run`. The vectors cover a plain hit, a plain miss, a blockquote, a `[text](url)` link, a link wrapped across lines, tabs, a CRLF file, bold and code marks, and a quotation wrapped at a line break. Three pin the order of § 2.2: a subject `a \nb` (a space before a line break) against the quotation `a b`, a HIT because line breaks become spaces before the squeeze; a subject `a ** b` against `a b`, a MISS because spaces are squeezed before marks go; and a subject `[a]**(b) x` against `a x`, a MISS because links are rendered before marks go. The `link_*` vectors pin `LINK`'s pattern: link text holds no bracket, a bracket after a word stays as it is, and joined and nested links all render. The `comment_*` vectors pin the retry. Each expected result was measured with the script. Broken by dropping or reordering any step of § 2.2. *Test:* the expected results are committed beside the vectors and checked on every run. Where the script is installed at `~/.claude/skills/_shared/quotation-check.sh`, the same test also runs it over the vectors and requires the committed expectations to match; elsewhere, that half skips and says so.
 - **INV-2** — Every item gets exactly one result, in input order, and `counts` sums to `items_checked`. Broken by dropping an item that could not be read. *Test:* one item of each result kind in one call. (ANTS-5732: `hit_displaced` is one of the kinds.)
 - **INV-3** — An item that could not be checked is `not_run` with its reason, never `miss`. Broken by treating a failed read as an empty subject. *Test:* one fixture per `reason` in § 2.3.
 - **INV-4** — Every non-`hit` item is in `findings`, and `max_bytes` never removes one. Broken by capping the whole envelope. *Test:* a `miss`, a `not_run` and an `outside_allowed` item with `max_bytes` small enough to trim `results`: `truncated` is set, `findings` still holds three, and `check_errors` holds the one `not_run`.

@@ -11,7 +11,7 @@ restate them.
 - `vectors/<name>.subject` and `vectors/<name>.quote` — one check each.
 - `vectors/expected.tsv` — `<name>` TAB `HIT|MISS|ERROR`, one row per
   vector, measured with `quotation-check.sh` at `~/.claude` commit
-  `60fd0be`.
+  `2b5d1e4`.
 
 Every other fixture is built in a `QTemporaryDir` by the test itself.
 

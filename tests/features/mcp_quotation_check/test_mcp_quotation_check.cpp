@@ -443,6 +443,18 @@ TEST(QuotationCheck, Inv11DisplacedQuoteNearestOccurrenceDecides)
     const QJsonObject callOnly = call(dir.path(), QJsonArray{cited(q, 10)},
                                       QJsonObject{{"tolerance", 6}});
     EXPECT_EQ(resultAt(callOnly, 0), "hit") << "the call-level tolerance is not read";
+
+    // ANTS-8147 — found on the retry, it is measured in the text searched then.
+    ASSERT_TRUE(writeFile(dir.filePath("c.cpp"), QByteArray("// a\n").repeated(20) + "// one two\n// three four\n"));
+    QJsonObject wrapped = item("c.cpp", "two three");
+    wrapped["line"] = 21;
+    wrapped["tolerance"] = 0;
+    QJsonObject far = wrapped;
+    far["line"] = 2;
+    const QJsonObject retried = call(dir.path(), QJsonArray{wrapped, far});
+    EXPECT_EQ(resultAt(retried, 0), "hit");
+    EXPECT_EQ(resultAt(retried, 1), "hit_displaced");
+    EXPECT_EQ(findingFor(retried, 1).value("line").toInt(), 21);
 }
 
 // INV-12 (ANTS-5732)

@@ -18,6 +18,7 @@
 #include <climits>
 #include <cstdlib>
 #include <map>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -37,10 +38,26 @@ void keep(Normalised &out, const Normalised &in, qsizetype i)
     out.source.push_back(in.source[i]);
 }
 
-// Step 1, STRIP: s/^[[:space:]]*>\{1,\} \?// on each line.
-Normalised strip(const QByteArray &raw)
+// Where the comment marker that starts raw[from, end) ends, and which one it is:
+// '#', '/', or 0 for none.
+std::pair<qsizetype, char> commentMark(const QByteArray &raw, qsizetype from, qsizetype end)
+{
+    while (from < end && isPosixSpace(raw[from]))
+        ++from;
+    const char kind = from < end ? raw[from] : '\0';
+    const qsizetype start = from;
+    while (from < end && raw[from] == kind)
+        ++from;
+    const bool marker = (kind == '#' || (kind == '/' && from - start >= 2)) && (from == end || raw[from] == ' ');
+    return marker ? std::pair(qMin(from + 1, end), kind) : std::pair(start, '\0');
+}
+
+// Step 1, STRIP: s/^[[:space:]]*>\{1,\} \?// on each line, and then the comment
+// markers `marks` names.
+Normalised strip(const QByteArray &raw, CommentMarks marks)
 {
     Normalised out;
+    char previous = '\0';   // the marker of the line before
     out.text.reserve(raw.size());
     out.source.reserve(raw.size());
     qsizetype i = 0;
@@ -60,6 +77,11 @@ Normalised strip(const QByteArray &raw)
                 ++p;
             from = p;
         }
+        const auto [text, kind] = commentMark(raw, from, end);
+        if (kind && (marks == CommentMarks::DropAll
+                     || (marks == CommentMarks::DropRepeated && kind == previous)))
+            from = text;
+        previous = kind;
         for (qsizetype k = from; k < end; ++k) {
             out.text.append(raw[k]);
             out.source.push_back(k);
@@ -91,26 +113,45 @@ Normalised flatten(const Normalised &in)
     return out;
 }
 
-// Step 4, LINK: s/\[([^]]*)\]\([^)]*\)/\1/g. From a `[`, `[^]]*` cannot
-// pass the first `]`, so a match exists exactly when that `]` is followed by
-// `(` and a `)` follows somewhere after it.
+// Whether the character ending before text[end] is a letter, digit or underscore.
+bool endsInWord(const QByteArray &text, qsizetype end)
+{
+    qsizetype from = end - 1;
+    while (from > 0 && end - from < 4 && (uchar(text[from]) & 0xC0) == 0x80)
+        --from;   // the later bytes of one UTF-8 character
+    const QList<uint> c = QString::fromUtf8(text.mid(from, end - from)).toUcs4();
+    return !c.isEmpty() && (c.back() == '_' || QChar::isLetterOrNumber(c.back()));
+}
+
+constexpr char kRendered = '\x01';   // ends a rendered link between LINK's two passes
+
+// One pass of step 4, LINK:
+// s/(^|[^[:alnum:]_])\[([^][]*)\]\([^)]*\)/\1\2\x01/g. A bracket after a word is
+// code, x["y"](z). The character before a bracket must be outside the match
+// before it, so of two links with nothing between them the second waits for the
+// next pass, as does a link round a link.
 Normalised renderLinks(const Normalised &in)
 {
     Normalised out;
+    qsizetype matched = 0;   // the end of the last match
     out.text.reserve(in.text.size());
     out.source.reserve(in.text.size());
     const QByteArray &t = in.text;
     const qsizetype n = t.size();
     qsizetype i = 0;
     while (i < n) {
-        if (t[i] == '[') {
-            const qsizetype close = t.indexOf(']', i + 1);
-            if (close >= 0 && close + 1 < n && t[close + 1] == '(') {
+        if (t[i] == '[' && (i == 0 || (i > matched && !endsInWord(t, i)))) {
+            qsizetype close = i + 1;
+            while (close < n && t[close] != ']' && t[close] != '[')
+                ++close;
+            if (close + 1 < n && t[close] == ']' && t[close + 1] == '(') {
                 const qsizetype paren = t.indexOf(')', close + 2);
                 if (paren >= 0) {
                     for (qsizetype k = i + 1; k < close; ++k)
                         keep(out, in, k);
-                    i = paren + 1;
+                    out.text.append(kRendered);
+                    out.source.push_back(in.source[paren]);
+                    i = matched = paren + 1;
                     continue;
                 }
             }
@@ -121,8 +162,7 @@ Normalised renderLinks(const Normalised &in)
     return out;
 }
 
-// Step 5, MARK: delete every `**` (dropBold), then every backquote
-// (dropTicks).
+// Step 5, MARK: delete every `**` (dropBold), then every backquote (drop).
 Normalised dropBold(const Normalised &in)
 {
     Normalised out;
@@ -139,13 +179,13 @@ Normalised dropBold(const Normalised &in)
     return out;
 }
 
-Normalised dropTicks(const Normalised &in)
+Normalised drop(char unwanted, const Normalised &in)
 {
     Normalised out;
     out.text.reserve(in.text.size());
     out.source.reserve(in.text.size());
     for (qsizetype i = 0; i < in.text.size(); ++i) {
-        if (in.text[i] != '`')
+        if (in.text[i] != unwanted)
             keep(out, in, i);
     }
     return out;
@@ -194,20 +234,22 @@ bool globMatchAt(const QString &g, qsizetype gi, const QString &p, qsizetype pi,
 
 } // namespace
 
-Normalised normalise(const QByteArray &raw)
+Normalised normalise(const QByteArray &raw, CommentMarks marks)
 {
     // ANTS-7361 — one step at a time: each assignment frees the step's input,
     // so two copies are held at most, where one expression held them all.
-    Normalised n = strip(raw);
+    Normalised n = strip(raw, marks);
     n = flatten(n);
     n = renderLinks(n);
+    n = renderLinks(n);
+    n = drop(kRendered, n);
     n = dropBold(n);
-    return dropTicks(n);
+    return drop('`', n);
 }
 
-QByteArray normaliseQuotation(const QByteArray &raw)
+QByteArray normaliseQuotation(const QByteArray &raw, CommentMarks marks)
 {
-    QByteArray q = normalise(raw).text;
+    QByteArray q = normalise(raw, marks).text;
     qsizetype b = 0;
     qsizetype e = q.size();
     while (b < e && q[b] == ' ')
@@ -241,6 +283,7 @@ struct Subject {
     QString reason;  // non-empty: the read failed, and this is the not_run reason
     QByteArray raw;
     Normalised norm;
+    std::optional<Normalised> unmarked;  // without a wrapped comment's markers, once a miss needs it
     std::vector<qsizetype> newlines;  // ANTS-5732: offsets of '\n' in raw, for lineOf
 };
 
@@ -375,13 +418,13 @@ void describeMiss(QJsonObject &f, const QByteArray &needle, const Subject &s)
 // walk stops at the first one on or past `cited`: later ones are farther.
 // `first` is the needle's first offset, which the caller already found.
 std::pair<int, bool> nearestOccurrence(const QByteArray &needle, qsizetype first,
-                                       const Subject &s, int cited, int tolerance)
+                                       const Subject &s, const Normalised &in, int cited, int tolerance)
 {
     int best = 0;
     int bestDistance = INT_MAX;
     for (qsizetype at = first; at >= 0;
-         at = s.norm.text.indexOf(needle, at + 1)) {
-        const int line = lineOf(s, s.norm.source[size_t(at)]);
+         at = in.text.indexOf(needle, at + 1)) {
+        const int line = lineOf(s, in.source[size_t(at)]);
         const int distance = std::abs(line - cited);
         if (distance <= tolerance)
             return {line, true};
@@ -407,7 +450,7 @@ struct SubjectCache {
 
     // The subject for `rel` at `ref` (the working tree without one), read
     // on first use. `item` marks it most recently used.
-    const Subject &fetch(const QString &root, bool hasRef, const QString &ref,
+    Subject &fetch(const QString &root, bool hasRef, const QString &ref,
                          const QString &rel, const QString &abs, qsizetype item)
     {
         const auto key = std::make_pair(hasRef ? ref : QString(), rel);
@@ -500,21 +543,31 @@ ItemOutcome evaluateItem(const QJsonObject &o, qsizetype i, const CallScope &sco
     const QByteArray utf8 = o.value(QStringLiteral("text")).toString().toUtf8();
     if (utf8.size() > kMaxTextBytes)
         return notRun(QStringLiteral("text_too_long"));
-    const QByteArray needle = normaliseQuotation(utf8);
+    QByteArray needle = normaliseQuotation(utf8);
     if (needle.isEmpty())
         return notRun(QStringLiteral("empty_text"));
     if (hasRef && badRef(ref))
         return notRun(QStringLiteral("bad_ref"));
 
-    const Subject &s = cache.fetch(scope.root, hasRef, ref, rel, abs, i);
+    Subject &s = cache.fetch(scope.root, hasRef, ref, rel, abs, i);
     if (!s.reason.isEmpty())
         return notRun(s.reason);
     ItemOutcome out;
-    const qsizetype first = s.norm.text.indexOf(needle);
+    const Normalised *in = &s.norm;
+    qsizetype first = in->text.indexOf(needle);
     if (first < 0) {
-        out.result = QStringLiteral("miss");
-        describeMiss(out.finding, needle, s);
-        return out;
+        const QByteArray unmarked = normaliseQuotation(utf8, CommentMarks::DropAll);
+        if (!unmarked.isEmpty()) {
+            if (!s.unmarked) s.unmarked = normalise(s.raw, CommentMarks::DropRepeated);
+            first = s.unmarked->text.indexOf(unmarked);
+        }
+        if (first < 0) {
+            out.result = QStringLiteral("miss");
+            describeMiss(out.finding, needle, s);
+            return out;
+        }
+        needle = unmarked;
+        in = &*s.unmarked;
     }
     out.result = QStringLiteral("hit");
     if (o.contains(QStringLiteral("line"))) {
@@ -522,7 +575,7 @@ ItemOutcome evaluateItem(const QJsonObject &o, qsizetype i, const CallScope &sco
                                   ? o.value(QStringLiteral("tolerance")).toInt()
                                   : scope.tolerance;
         const auto [line, near] = nearestOccurrence(
-            needle, first, s, o.value(QStringLiteral("line")).toInt(), tolerance);
+            needle, first, s, *in, o.value(QStringLiteral("line")).toInt(), tolerance);
         if (!near) {
             out.result = QStringLiteral("hit_displaced");
             out.finding[QStringLiteral("line")] = line;
