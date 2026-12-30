@@ -131584,7 +131584,7 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Source: user-request-2026-10-16.
   Lanes: claude-integration.
 
-- 📋 [ANTS-6838] **Set Claude Code's model and effort per project from the terminal, with a timed global override.**
+- ✅ [ANTS-6838] **Set Claude Code's model and effort per project from the terminal, with a timed global override.**
   User, 2026-11-19: changing the model today changes it for all projects.
   Wants a GUI per project, a temporary global override for a set period or
   session, and suggests the entry points: click the tab's model/effort
