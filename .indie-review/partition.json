@@ -565,6 +565,7 @@
         "src/functionsizes.cpp",
         "src/functionsizes.h",
         "src/indexcache.h",
+        "src/cachesweep.h",
         "src/sourcescrapes.cpp",
         "src/sourcescrapes.h",
         "src/anchorhold.cpp",

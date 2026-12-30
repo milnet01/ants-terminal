@@ -1,4 +1,5 @@
 #include "mcpspill.h"
+#include "cachesweep.h"
 #include "mcpprojection.h"   // isProtectedCompactKey — ANTS-4692 floor
 
 #include "secureio.h"   // ensurePrivateDir (0700) + setOwnerOnlyPerms (0600)
@@ -765,16 +766,7 @@ void setSpillDirOverride(const QString &dir) {
 }
 
 void spillSweep() {
-    QDir dir(spillDir());
-    if (!dir.exists()) return;
-    const QDateTime now = QDateTime::currentDateTimeUtc();
-    const QFileInfoList entries =
-        // The second name is QSaveFile's temporary, left by a killed process.
-        dir.entryInfoList({QStringLiteral("*.json"), QStringLiteral("*.json.*")}, QDir::Files);
-    for (const QFileInfo &fi : entries) {
-        if (fi.lastModified().toUTC().secsTo(now) > kSweepMaxAgeSec)
-            QFile::remove(fi.absoluteFilePath());
-    }
+    CacheSweep::removeOlderThan(spillDir(), kSweepMaxAgeSec);
 }
 
 }  // namespace mcp

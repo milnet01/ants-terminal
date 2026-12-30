@@ -59,6 +59,9 @@ for security-relevant changes.
 
 ### Changed
 
+- **Ants removes its index files for projects you have not used for a month** (ANTS-5635)
+  They are rebuilt when you use the project again. Notes that Claude saved for a project stay.
+
 - **The bundled demoreel recorder is version 1.1.0** (ANTS-5617)
   It can record an app from a window (`demoreel window`, which needs PySide6), speaks sixteen more languages, and gives each recorded app a message bus of its own. That last part needs `dbus-daemon`, which the packages now recommend.
 

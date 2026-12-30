@@ -13,6 +13,7 @@
 #include "claudeintegration.h"
 #include "antsversion.h"
 #include "appimageenv.h"
+#include "cachesweep.h"
 #include "config.h"
 #include "debuglog.h"
 #include "mcpdcall.h"
@@ -305,6 +306,7 @@ int main(int argc, char **argv) {
                           config.claudeMcpOffloadThresholdBytes(),
                           config.claudeMcpOffloadHeadBytes());
     mcp::spillSweep();
+    CacheSweep::sweepDerivedProjectCaches();
     const mcp::ProjectQueryConfig projectQuery{
         config.claudeMcpProjectQueryEnabled(),
         config.claudeMcpProjectQueryTimeoutMs(),

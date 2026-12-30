@@ -53,7 +53,7 @@ are project-scoped.
 | `roadmap_query` parse cache | ANTS-1117 | In-process | `(path, mtime)` + 100 ms TTL | **Cold.** Keyed on the absolute path + mtime; a moved file is a new key. |
 | `cold_eyes` partition cache | ANTS-1319 | In-process | `(path, scope, stamp)` + 5 s TTL | **Cold.** In-process; path-keyed. |
 | `audit_run` `.audit_cache/` | ANTS-1555 | Disk: `<root>/.audit_cache/` | Lives *inside* the project tree | **Moves with the tree.** Relocating the directory carries the cache with it; paths inside are relative to the moved root. No external stale key. |
-| `mcp-spill` | ANTS-2094 | Disk: `~/.cache/ants-terminal/mcp-spill/<sha256(body)>.json` | `sha256(response body)` — **content-addressed, NOT project-scoped** (one global store) | **Cold/Orphan, never Shadow.** Keyed on body content, not a path, so a relocation is irrelevant; two projects with byte-identical output legitimately share one file. Disposable: oldest-mtime eviction (cap 64 files / 64 MiB) + a 24 h session-start sweep (`mcp::spillSweep`). GC-sweep candidate. |
+| `mcp-spill` | ANTS-2094 | Disk: `~/.cache/ants-terminal/mcp-spill/<sha256(body)>.json` | `sha256(response body)` — **content-addressed, NOT project-scoped** (one global store) | **Cold/Orphan, never Shadow.** Keyed on body content, not a path, so a relocation is irrelevant; two projects with byte-identical output legitimately share one file. Disposable: oldest-mtime eviction (cap 64 files / 64 MiB) + a 24 h session-start sweep (`mcp::spillSweep`). |
 
 Net of the audit: every entry above is **Cold** or **Orphan** — none
 **Shadow**. The two defensive gaps that remain are cosmetic, not
@@ -61,7 +61,10 @@ correctness:
 
 1. **Orphaned bytes accumulate** — one dead `session_memory` file per
    abandoned path. Bounded by how often the user relocates projects
-   (rare); each file is small JSON.
+   (rare); each file is small JSON. The `codebase_index`, `docs_index` and
+   `ci_report` files do not: `ants-mcpd` removes one nothing has written for
+   30 days as it starts (`CacheSweep`, ANTS-5635), and it is rebuilt if
+   needed.
 2. **Cold-start cost** — the new path recomputes on first use. A
    one-time, sub-second cost per tool.
 
@@ -73,7 +76,8 @@ complaint:
 
 - **Stale-entry GC.** A `session_memory` sweep at session start that
   drops on-disk buckets last-touched more than N days ago. Closes
-  gap (1).
+  gap (1). Those files hold notes nothing can rebuild, so `CacheSweep`
+  leaves them.
 - **`migrate-cwd <old> <new>` MCP verb.** An explicit, opt-in
   re-key of a project's `session_memory` bucket from the old path's
   SHA to the new one, for users who *want* their stored notes to
@@ -89,5 +93,5 @@ complaint:
 2. Where does it live — in-process (Cold on restart) or on disk
    (Orphan on relocation)? State which in the cache's own spec.
 3. Add a row to the inventory table above in the same commit.
-4. If it stores on disk under `~/.cache`, consider whether the GC
-   sweep should cover it.
+4. If it stores on disk under `~/.cache` and can be rebuilt, add its folder
+   to `CacheSweep::sweepDerivedProjectCaches`.

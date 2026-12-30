@@ -4986,6 +4986,8 @@ if(ANTS_TESTS)
                 # mcpspill.cpp is in ants_mcpcore_lib (linked); the wiring INVs
                 # source-scrape claudeintegration / mainwindow / remotecontrol.
                 tests/features/mcp_result_offload/test_mcp_result_offload.cpp
+                # ANTS-5635 — old per-project cache files are removed.
+                tests/features/cache_sweep/test_cache_sweep.cpp
                 # ANTS-2175 — which MCP arguments a verb does not declare.
                 # mcp::ignoredArgs is in ants_mcpcore_lib (linked); the dispatch
                 # wiring INVs source-scrape claudeintegration.cpp.
