@@ -130627,7 +130627,7 @@ partition (11 lanes) is documented in this fold-in for reuse.
   Kind: feature.
   Source: user-request-2026-06-27.
 
-- 📋 [ANTS-3563] **Investigate an Ants-MCP path to compact the live Claude Code chat, plus a safe read-only compaction advisor.**
+- ✅ [ANTS-3563] **Investigate an Ants-MCP path to compact the live Claude Code chat, plus a safe read-only compaction advisor.**
   User question 2026-07-17: can Ants MCP compact a chat? Assessment:
   no safe path exists TODAY. The only mechanism to trigger CC's
   `/compact` from outside is keystroke injection into the focused
@@ -130709,6 +130709,10 @@ partition (11 lanes) is documented in this fold-in for reuse.
   context disposable; demoed 69k tokens offloaded → 250-word result) +
   durable state + fresh-invocation-per-task for the literal work→reset
   loop. Un-park this item only when Anthropic ships a compaction trigger.
+  2026-12-30: answered. (a) An add-on inside the session can compact it
+  ($.session.compact), with nothing typed into the terminal; ANTS-7212
+  is the button that asks for it. (b) ANTS-7207 is the read-only advice,
+  on the cache pill.
 
 - ✅ [ANTS-5310] **workspace_search gives also_at rows no enclosing symbol, so a dedup group reads as one function.**
   Seen 2026-09-24 in the ANTS-4932 review gate. With enclosing_symbol:true and
@@ -131756,7 +131760,7 @@ TypeSafe judge (sends prompts to a third party), and helper effort
   Kind: feature.
   Source: user-request-2026-12-02 (effortless mod review).
 
-- 📋 [ANTS-7207] **Warn when a big chat's cache has gone cold, and suggest /compact or a fresh session.**
+- ✅ [ANTS-7207] **Warn when a big chat's cache has gone cold, and suggest /compact or a fresh session.**
   ANTS-3563's read-only advisor (b): nothing is typed for the user.
   Rules, no model call: cache cold and context above a size, or context
   above a share of the window (effortless uses 70%). The chip says in
@@ -131847,7 +131851,7 @@ TypeSafe judge (sends prompts to a third party), and helper effort
   Source: user-request-2026-12-02 (effortless mod review).
   Blocked-by: ANTS-7210.
 
-- 📋 [ANTS-7212] **Add a status-bar Compact button that asks the Ants mod to compact the chat.**
+- ✅ [ANTS-7212] **Add a status-bar Compact button that asks the Ants mod to compact the chat.**
   Needs the mods test's point 4. The button writes a request the mod
   hears, and the mod calls $.session.compact(); nothing is typed, so
   ANTS-3563's input race does not apply, and its part (a) can be

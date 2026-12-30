@@ -14,6 +14,12 @@ for security-relevant changes.
 
 ### Added
 
+- **Advice when a big Claude chat has gone cold** (ANTS-7207)
+  The cache pill in the status bar shows the size of a big chat whose cache has run out, and its hover text says what costs least from there.
+
+- **Compact button in the status bar** (ANTS-7212)
+  Once a Claude chat passes 100,000 tokens, the status bar offers Compact. It asks Claude to replace the chat with a summary, at once or when the current reply ends. Every message sends the whole chat again, so a smaller chat uses less of your plan. claude.compact_offer_tokens in config.json changes the size; 0 hides the button.
+
 - **The status bar shows how much of your Claude plan is used: the five-hour limit and the week, with when each starts again.** (ANTS-5182)
 
 - **A desktop notice says when a background tab's Claude is waiting for you or has finished, and the window title counts the tabs that wait.** (ANTS-5181)
@@ -122,6 +128,9 @@ for security-relevant changes.
   It was off unless you turned it on. The status bar still suggests a model that fits the work, and a click still switches; the tip now says that a switch makes the new model re-read the whole conversation, which costs tokens. Your home model setting stays. The `model_switch_stats` tool is gone.
 
 ### Fixed
+
+- **Claude Code starts in an Ants opened from a tab of another Ants**
+  Each copy of Ants skips the other's claude starter and finds the real program.
 
 - **A tab's red waiting dot goes out when its Claude process ends.** (ANTS-5181)
 
