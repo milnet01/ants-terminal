@@ -418,8 +418,8 @@ run "$D" "${FULL[@]}"
 if [ "$RC" -eq 0 ]; then
     HEAD1=$(git -C "$D" rev-parse HEAD)
     expect "INV-7 exactly one new commit" 1 "$(git -C "$D" rev-list --count "$BASE..HEAD")"
-    files=$(git -C "$D" diff --name-only "$BASE" HEAD | sort | tr '\n' ' ')
-    exp_files="assets/whats-new.md CHANGELOG.md packaging/debian/changelog packaging/linux/za.co.antsprojectshub.AntsTerminal.metainfo.xml packaging/obs/_service "
+    files=$(git -C "$D" diff --name-only "$BASE" HEAD | LC_ALL=C sort | tr '\n' ' ')
+    exp_files="CHANGELOG.md assets/whats-new.md packaging/debian/changelog packaging/linux/za.co.antsprojectshub.AntsTerminal.metainfo.xml packaging/obs/_service "
     expect "INV-7 commit touches only the five carriers (no version edit)" "$exp_files" "$files"
     expect "INV-7 main pushed to origin" "$HEAD1" "$(git -C "${D}-origin.git" rev-parse main)"
     sub=$(obs_log "$D" | grep 'submit args=\[--staging ' || true)
