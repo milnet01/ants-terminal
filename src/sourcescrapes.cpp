@@ -1432,13 +1432,15 @@ int regexEnd(const QString &line, int open) {
 }
 
 // A JavaScript or TypeScript file's lines; line numbers hold. A block comment
-// or template literal running past its line is blanked to its end. A slash
-// starts a regex at the line's start, after an operator, an opening bracket, a
-// separator or `return`/`typeof`; after a name, a number or a closing
-// bracket it divides.
+// running past its line is blanked to its end. A template literal's text is
+// masked, on every line it runs over, and the code in its ${…} is code
+// (ANTS-8136). A slash starts a regex at the line's start, after an operator,
+// an opening bracket, a separator or `return`/`typeof`; after a name, a number
+// or a closing bracket it divides.
 QList<JsLine> jsLines(const QString &text) {
     QList<JsLine> out;
-    QString closing;   // "*/" or "`" while a comment or template runs on
+    bool inComment = false;   // a block comment runs on
+    QList<int> templates;     // each open template literal: the braces open in its ${…}, or -1 in its text
     for (const QString &line : text.split(QLatin1Char('\n'))) {
         JsLine l;
         QChar last;    // the last code character before this one
@@ -1447,27 +1449,47 @@ QList<JsLine> jsLines(const QString &text) {
             l.masked += line.at(from) + QString(to - from - 1, kJsMask) + line.at(to);
         };
         for (int i = 0; i < line.size();) {
-            if (!closing.isEmpty()) {
-                const int end = closing.size() == 1 ? closingQuote(line, i, closing.at(0)) : int(line.indexOf(closing, i));
+            if (inComment) {
+                const int end = int(line.indexOf(QLatin1String("*/"), i));
                 if (end < 0) break;
-                i = end + int(closing.size());
-                closing.clear();
+                i = end + 2;
+                inComment = false;
                 continue;
             }
             const QChar c = line.at(i);
             const QString two = line.mid(i, 2);
+            if (!templates.isEmpty() && templates.last() < 0) {
+                if (c == QLatin1Char('`')) {
+                    templates.removeLast();
+                    l.code += c;
+                    l.masked += c;
+                    last = c;
+                    ++i;
+                } else if (two == QLatin1String("${")) {
+                    templates.last() = 1;
+                    l.code += two;
+                    l.masked += kJsMask;
+                    l.masked += QLatin1Char('{');
+                    ++l.depthChange;
+                    last = QLatin1Char('{');
+                    i += 2;
+                } else {
+                    const QString chars = c == QLatin1Char('\\') ? two : QString(c);
+                    l.code += chars;
+                    l.masked += QString(chars.size(), kJsMask);
+                    i += int(chars.size());
+                }
+                continue;
+            }
             if (two == QLatin1String("//")) break;
             if (two == QLatin1String("/*")) {
-                closing = QStringLiteral("*/");
+                inComment = true;
                 i += 2;
                 continue;
             }
-            if (c == QLatin1Char('"') || c == QLatin1Char('\'') || c == QLatin1Char('`')) {
+            if (c == QLatin1Char('"') || c == QLatin1Char('\'')) {
                 const int end = closingQuote(line, i + 1, c);
-                if (end < 0) {
-                    if (c == QLatin1Char('`')) closing = c;
-                    break;
-                }
+                if (end < 0) break;
                 keep(i, end);
                 i = end + 1;
                 last = c;
@@ -1484,8 +1506,10 @@ QList<JsLine> jsLines(const QString &text) {
                     continue;
                 }
             }
-            if (c == QLatin1Char('{')) ++l.depthChange;
-            else if (c == QLatin1Char('}')) --l.depthChange;
+            const int braces = c == QLatin1Char('{') ? 1 : c == QLatin1Char('}') ? -1 : 0;
+            l.depthChange += braces;
+            if (c == QLatin1Char('`')) templates.append(-1);
+            else if (!templates.isEmpty() && (templates.last() += braces) == 0) templates.last() = -1;
             l.code += c;
             l.masked += c;
             if (!c.isSpace()) last = c;
@@ -1662,19 +1686,23 @@ private:
     // `expect(S).toContain("x")` or `.toMatch("x")` are literal anchors;
     // `S.match/matchAll/search/replace(/x/)`, `/x/.test(S)`, `/x/.exec(S)` and
     // `expect(S).toMatch(/x/)` are regex anchors. S is a name holding a file's
-    // text, or, inside expect(), a read written on this line.
+    // text, or, inside expect(), test() or exec(), a read written on this line.
     void scanAnchors(const JsLine &l, int lineNo, const QSet<QString> &lineText) {
         static const QString subject = QStringLiteral("(?<![\\w$.])([A-Za-z_$][\\w$]*)");
         static const QRegularExpression method(
             subject + QStringLiteral("\\.(?:includes|indexOf|lastIndexOf|startsWith|endsWith|replace|replaceAll)\\(\\s*") + lit());
         static const QRegularExpression search(
             subject + QStringLiteral("\\.(?:match|matchAll|search|replace|replaceAll)\\(\\s*") + regexLit());
-        static const QRegularExpression test(regexLit() + QStringLiteral("\\.(?:test|exec)\\(\\s*([A-Za-z_$][\\w$]*)\\s*\\)"));
+        static const QRegularExpression test(regexLit() + QStringLiteral("\\.(?:test|exec)\\("));
         static const QRegularExpression expect(QStringLiteral("(?<![\\w$.])expect\\s*\\("));
         static const QRegularExpression matcher(QStringLiteral("^\\s*(?:\\.\\s*not)?\\s*\\.\\s*(toContain|toMatch)\\(\\s*(?:")
                                                 + lit() + QStringLiteral("|") + regexLit() + QStringLiteral(")\\s*[,)]"));
         const auto add = [&](const QString &anchor, bool regex, const QSet<QString> &paths) {
             if (!paths.isEmpty()) m_out->anchors.append({m_test, lineNo, anchor, regex, paths});
+        };
+        const auto argText = [&](int open, int *end) {
+            const QString arg = jsArgs(l, open, end).value(0);
+            return readCall().match(arg).hasMatch() ? lineText : textOf(arg);
         };
         for (auto it = method.globalMatch(l.code); it.hasNext();) {
             const auto m = it.next();
@@ -1688,16 +1716,16 @@ private:
             const auto m = it.next();
             // The opening slash is code and the next character masked: a regex
             // literal jsLines lexed, not a division.
+            int end = 0;
             if (inCode(l, m.capturedStart(0)) && !inCode(l, m.capturedStart(0) + 1))
-                add(m.captured(1), true, textOf(m.captured(2)));
+                add(m.captured(1), true, argText(int(m.capturedEnd(0)) - 1, &end));
         }
         for (auto it = expect.globalMatch(l.masked); it.hasNext();) {
             const auto m = it.next();
             int end = 0;
-            const QString arg = jsArgs(l, int(m.capturedEnd(0)) - 1, &end).value(0);
+            const QSet<QString> text = argText(int(m.capturedEnd(0)) - 1, &end);
             const auto t = matcher.match(l.code.mid(end + 1));
             if (!t.hasMatch()) continue;
-            const QSet<QString> text = readCall().match(arg).hasMatch() ? lineText : textOf(arg);
             if (took(t, 2)) add(unquote(t.captured(2)), false, text);
             else add(t.captured(3), true, text);
         }

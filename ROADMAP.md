@@ -96700,14 +96700,14 @@ measured Ants adding about 5,250 tokens to every request.
   Source: in-session-2026-12-30.
   Lanes: mcp-infra.
 
-- 📋 [ANTS-8136] **source_scrapes misses a JavaScript or TypeScript test that searches a read file with a regular expression's exec.**
+- ✅ [ANTS-8136] **source_scrapes misses a JavaScript or TypeScript test that searches a read file with a regular expression's exec.**
   Hearth's tests/unit/scripts.test.ts holds `/^NODE_VERSION=.../m.exec(readFileSync("scripts/local-ci.sh", "utf8"))`; source_scrapes for scripts/local-ci.sh returned no readers and unresolved_reads 0 (2026-12-30). The path is a plain literal, so the read should be found and the pattern listed as its anchor.
   **Layman:** A tool that warns when an edit will break a test misses one common way of writing that test.
   Kind: fix.
   Source: hearth-message-2026-12-29.
   Lanes: mcp-infra.
 
-- 📋 [ANTS-8137] **doc_lint reads the project version from package.json when there is no .claude/bump.json.**
+- ✅ [ANTS-8137] **doc_lint reads the project version from package.json when there is no .claude/bump.json.**
   docLintProjectVersion tries .claude/bump.json, then CMakeLists.txt, then pyproject.toml. A Node project gets version_unavailable although package.json holds the version.
   **Layman:** Checks of version numbers in documents work in web projects without extra setup.
   Kind: enhancement.

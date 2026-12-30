@@ -1048,6 +1048,43 @@ TEST(SourceScrapes, Ants8010JavaScriptTestsAreRead) {
     EXPECT_EQ(r.value(QStringLiteral("scanned")).toObject().value(QStringLiteral("test_files")).toInt(), 1);
 }
 
+// ANTS-8136 — code inside a template literal's ${…} is code: a read there is a
+// reader, and a regex's exec() or test() may take the read itself.
+TEST(SourceScrapes, Ants8136ReadInsideATemplateLiteral) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath(".ants/project.json"), "{\"source_roots\": [\"scripts\"], \"test_roots\": [\"tests\"]}\n");
+    writeFile(dir.filePath("scripts/ci.sh"), "NODE_VERSION='24'\n");
+    writeFile(dir.filePath("scripts/b.sh"), "b\n");
+    writeFile(dir.filePath("tests/a.test.ts"),
+              "const v = `echo ${/^V='(\\d+)'$/m.exec(readFileSync(\"scripts/ci.sh\", \"utf8\"))![1]} and }`;\n"  // 1
+              "const n = `a ${`b ${readFileSync(\"scripts/b.sh\")}`} c`;\n"                                   // 2
+              "expect(/b/.test(readFileSync(\"scripts/b.sh\", \"utf8\"))).toBe(true);\n"                         // 3
+              "const s = `readFileSync(\"scripts/ci.sh\") \\${readFileSync(\"scripts/ci.sh\")}`;\n"             // 4
+              "const long = `one ${1}\n"                                                                        // 5
+              "readFileSync(\"scripts/ci.sh\")`; readFileSync(\"scripts/b.sh\", \"latin1\");\n");              // 6
+    const QJsonObject r = call(dir, {{QStringLiteral("paths"), QJsonArray{QStringLiteral("scripts")}}});
+    QStringList got;
+    for (const QJsonValue v : r.value(QStringLiteral("readers")).toArray()) {
+        const QJsonObject o = v.toObject();
+        got << QStringLiteral("reader:%1:%2").arg(o.value(QStringLiteral("path")).toString())
+                   .arg(o.value(QStringLiteral("line")).toInt());
+    }
+    for (const QJsonValue v : r.value(QStringLiteral("scrapes")).toArray()) {
+        const QJsonObject o = v.toObject();
+        got << QStringLiteral("scrape:%1:%2:%3").arg(o.value(QStringLiteral("path")).toString())
+                   .arg(o.value(QStringLiteral("line")).toInt()).arg(o.value(QStringLiteral("anchor")).toString());
+    }
+    got.sort();
+    EXPECT_EQ(got.join(QLatin1Char('\n')).toStdString(), (QStringList{
+        QStringLiteral("reader:scripts/b.sh:2"),
+        QStringLiteral("reader:scripts/b.sh:3"),
+        QStringLiteral("reader:scripts/b.sh:6"),
+        QStringLiteral("reader:scripts/ci.sh:1"),
+        QStringLiteral("scrape:scripts/b.sh:3:b"),
+        QStringLiteral("scrape:scripts/ci.sh:1:^V='(\\d+)'$")}).join(QLatin1Char('\n')).toStdString())
+        << QJsonDocument(r).toJson().constData();
+}
+
 // ANTS-8010 — more files under test_roots in languages the verb does not read
 // than files it reads gives a notice naming their suffixes; fewer gives none.
 TEST(SourceScrapes, Ants8010NoticeWhenMostTestFilesAreUnread) {

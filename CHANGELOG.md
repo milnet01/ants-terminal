@@ -14,6 +14,8 @@ for security-relevant changes.
 
 ### Added
 
+- **`source_scrapes` follows a file read written inside a JavaScript or TypeScript template string, and one passed straight to a pattern's `exec()` or `test()`.** (ANTS-8136)
+
 - **`doc_lint` reads a project's version from `package.json` when it has no other version file, so it can check the version numbers a Node project's documents state.** (ANTS-8137)
 
 - **Claude can ask you for a password or key without ever seeing it** (ANTS-7223)
