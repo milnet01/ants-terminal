@@ -63,6 +63,7 @@ void MainWindow::applyConfigToTerminal(TerminalWidget *terminal) {
     terminal->setSessionLogging(m_config.sessionLogging());
     terminal->setAutoCopyOnSelect(m_config.autoCopyOnSelect());
     terminal->setConfirmDangerousPaste(m_config.confirmDangerousPaste());
+    terminal->setBackgroundClipboardWrites(m_config.backgroundClipboardWrites());
     terminal->setEditorCommand(m_config.editorCommand());
     terminal->setImagePasteDir(m_config.imagePasteDir());
     terminal->setBackgroundOpacity(m_config.opacity());
@@ -394,6 +395,10 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
     // at it when they switch capture on.
     connect(terminal, &TerminalWidget::captureFailed, this,
             [this](const QString &message) { showStatusMessage(message, 8000); });
+    connect(terminal, &TerminalWidget::clipboardWriteBlocked, this, [this] {
+        showStatusMessage(QStringLiteral("A program tried to change your clipboard from a pane you "
+                                         "were not in, so Ants left it as it was"), 8000);
+    });
 
     connect(terminal, &TerminalWidget::contextMenuOpening, this,
             [this, terminal](QMenu *menu) { offerFreshClaudeStart(terminal, menu); });

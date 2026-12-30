@@ -258,6 +258,15 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
         "Confirm multi-line / dangerous pastes (sudo, curl | sh, control chars)", tab);
     layout->addRow(m_confirmDangerousPaste);
 
+    m_backgroundClipboardWrites = new QCheckBox(
+        "Let programs in other tabs and panes change the clipboard", tab);
+    m_backgroundClipboardWrites->setToolTip(
+        "When off, a program can put text on the clipboard only while you are\n"
+        "in its pane, so nothing in another tab can swap what you copied.\n"
+        "Off by default. Turn it on if you start a long job that copies its\n"
+        "result while you work elsewhere.");
+    layout->addRow(m_backgroundClipboardWrites);
+
     m_confirmCloseWithProcesses = new QCheckBox(
         "Confirm before closing tabs running non-shell processes "
         "(vim, top, claude, tail -f, ...)", tab);
@@ -1291,6 +1300,8 @@ std::span<const SettingsDialog::GeneralCheck> SettingsDialog::generalChecks() {
         {&D::m_autoCopy, &C::autoCopyOnSelect, &C::setAutoCopyOnSelect},
         {&D::m_menuAccessKeys, &C::menuAccessKeys, &C::setMenuAccessKeys},
         {&D::m_confirmDangerousPaste, &C::confirmDangerousPaste, &C::setConfirmDangerousPaste},
+        {&D::m_backgroundClipboardWrites, &C::backgroundClipboardWrites,
+         &C::setBackgroundClipboardWrites},
         {&D::m_confirmCloseWithProcesses, &C::confirmCloseWithProcesses,
          &C::setConfirmCloseWithProcesses},
         {&D::m_updateCheckOnStartup, &C::updateCheckOnStartup, &C::setUpdateCheckOnStartup},

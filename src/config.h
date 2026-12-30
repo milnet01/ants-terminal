@@ -394,6 +394,11 @@ public:
     bool confirmDangerousPaste() const;
     void setConfirmDangerousPaste(bool enabled);
 
+    // ANTS-8108 — let a program write the clipboard (OSC 52) from a pane that
+    // has no keyboard focus. Default off.
+    bool backgroundClipboardWrites() const;
+    void setBackgroundClipboardWrites(bool enabled);
+
     // Confirm before closing a tab whose shell has non-shell descendant
     // processes (vim, top, claude, tail -f, etc.). Default on.
     bool confirmCloseWithProcesses() const;

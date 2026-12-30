@@ -1166,6 +1166,15 @@ void Config::setConfirmDangerousPaste(bool enabled) {
     save();
 }
 
+bool Config::backgroundClipboardWrites() const {
+    return m_data.value("background_clipboard_writes").toBool(false);
+}
+
+void Config::setBackgroundClipboardWrites(bool enabled) {
+    if (!storeIfChanged("background_clipboard_writes", enabled)) return;
+    save();
+}
+
 bool Config::confirmCloseWithProcesses() const {
     return m_data.value("confirm_close_with_processes").toBool(true);  // default on
 }

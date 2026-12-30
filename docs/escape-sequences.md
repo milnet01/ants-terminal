@@ -59,7 +59,7 @@ the Paul Williams DEC model — no `libvterm`/`pyte` dependency.
 | 0/2 | Set window title |
 | 8 | Hyperlinks (open/close explicit links) |
 | 9 | Desktop notification (body only) |
-| 52 | Clipboard access (write only) |
+| 52 | Clipboard access (write only, from the pane with the keyboard focus; Settings → General can allow any pane) |
 | 133 | Shell integration (A/B/C/D markers) |
 | 777 | Desktop notification (title + body) |
 | 1337 | iTerm2 inline images |

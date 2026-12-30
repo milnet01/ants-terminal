@@ -9,8 +9,17 @@
 // Exit 0 = all invariants hold.
 
 #include "clipboardguard.h"
+#include "terminalgrid.h"
+#include "terminalwidget.h"
+#include "vtparser.h"
 
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QLineEdit>
 #include <QString>
+#include <QVBoxLayout>
+#include <QWidget>
 
 #include <cstdio>
 #include <string>
@@ -27,7 +36,55 @@ void fail(const char *label, const char *why) {
     ADD_FAILURE_AT(__FILE__, __LINE__) << "[" << label << "] " << why;
 }
 
+void feed(TerminalWidget &w, const std::string &bytes) {
+    VtParser parser([&w](const VtAction &a) { w.grid()->processAction(a); });
+    parser.feed(bytes.data(), static_cast<int>(bytes.size()));
+}
+
 }  // namespace
+
+// INV-11 (ANTS-8108) — OSC 52 writes only from the pane with the focus, unless
+// the setting allows it from any.
+TEST(ClipboardRedaction, Inv11OnlyTheFocusedPaneWritesTheClipboard) {
+    QWidget window;
+    auto *layout = new QVBoxLayout(&window);
+    auto *pane = new TerminalWidget;
+    auto *elsewhere = new QLineEdit;
+    layout->addWidget(pane);
+    layout->addWidget(elsewhere);
+    int blocked = 0;
+    QObject::connect(pane, &TerminalWidget::clipboardWriteBlocked, &window, [&blocked] { ++blocked; });
+    window.show();
+    window.activateWindow();
+    const auto focusOn = [](QWidget *w) {
+        w->setFocus();
+        QElapsedTimer t;
+        t.start();
+        while (!w->hasFocus() && t.elapsed() < 5000) QCoreApplication::processEvents();
+        return w->hasFocus();
+    };
+    const auto clipboard = [] { return QGuiApplication::clipboard()->text(); };
+    clipboardguard::writeText(QStringLiteral("mine"), clipboardguard::Source::Trusted);
+
+    ASSERT_TRUE(focusOn(elsewhere));
+    feed(*pane, "\x1b]52;c;dGhlaXJz\x07");   // "theirs"
+    feed(*pane, "\x1b]52;c;dGhlaXJz\x07");
+    EXPECT_EQ(clipboard(), QStringLiteral("mine"));
+    EXPECT_EQ(blocked, 1) << "told once until the pane has the focus again";
+
+    pane->setBackgroundClipboardWrites(true);
+    feed(*pane, "\x1b]52;c;YWxsb3dlZA==\x07");   // "allowed"
+    EXPECT_EQ(clipboard(), QStringLiteral("allowed"));
+
+    pane->setBackgroundClipboardWrites(false);
+    ASSERT_TRUE(focusOn(pane));
+    feed(*pane, "\x1b]52;c;dGhlaXJz\x07");
+    EXPECT_EQ(clipboard(), QStringLiteral("theirs"));
+    EXPECT_EQ(blocked, 1);
+    ASSERT_TRUE(focusOn(elsewhere));
+    feed(*pane, "\x1b]52;c;bWluZQ==\x07");
+    EXPECT_EQ(blocked, 2);
+}
 
 TEST(ClipboardRedaction, Main) {
     // INV-1: helper shape exists in the header (we're including

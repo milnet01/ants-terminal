@@ -173,7 +173,14 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
     // or 'p' (primary selection / X11 middle-click buffer); ANTS-1201
     // routes the selection the shell actually requested. Clipboard
     // mutation stays on the GUI thread.
-    m_grid->setClipboardCallback([](const std::string &data, char selChar) {
+    m_grid->setClipboardCallback([this](const std::string &data, char selChar) {
+        // ANTS-8108 — a program in a pane nobody is typing in must not swap
+        // what the user copied.
+        if (!m_backgroundClipboardWrites && !hasFocus()) {
+            if (!m_clipboardBlockTold) emit clipboardWriteBlocked();
+            m_clipboardBlockTold = true;
+            return;
+        }
         QClipboard::Mode mode = (selChar == 'p')
                                     ? QClipboard::Selection
                                     : QClipboard::Clipboard;
@@ -2427,6 +2434,7 @@ void TerminalWidget::resizeEvent(QResizeEvent *event) {
 
 void TerminalWidget::focusInEvent(QFocusEvent *) {
     m_hasFocus = true;
+    m_clipboardBlockTold = false;
     m_cursorBlinkOn = true;
     m_cursorTimer.start();
     if (m_grid->focusReporting() && hasPty())

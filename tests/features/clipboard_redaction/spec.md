@@ -48,6 +48,11 @@ Source-grep + behavioural drive of the pure `sanitize` helper.
 - **INV-10** (ANTS-6650) The rich copy in `src/terminalwidget.cpp`,
   which writes through `setMimeData`, passes its text through
   `clipboardguard::sanitize`. Asserted by source-grep.
+- **INV-11** (ANTS-8108) An OSC 52 write from a pane without the keyboard
+  focus leaves the clipboard as it was and emits `clipboardWriteBlocked`,
+  once until the pane next gains the focus.
+  With `background_clipboard_writes` on, it goes through. Behavioural drive
+  of a real `TerminalWidget`.
 
 ## CMake wiring
 

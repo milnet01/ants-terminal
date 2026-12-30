@@ -104,6 +104,7 @@ private:
     QCheckBox *m_autoCopy;
     QCheckBox *m_menuAccessKeys;  // ANTS-6813
     QCheckBox *m_confirmDangerousPaste;
+    QCheckBox *m_backgroundClipboardWrites;  // ANTS-8108
     QCheckBox *m_confirmCloseWithProcesses;
     QCheckBox *m_updateCheckOnStartup = nullptr;  // ANTS-5560
     QLineEdit *m_editorCmd;

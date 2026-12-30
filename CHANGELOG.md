@@ -81,6 +81,11 @@ for security-relevant changes.
   An edit that would make a headline longer than 500 characters is refused
   with a clear message, and nothing is cut.
 
+### Security
+
+- **A program in another tab or pane can no longer replace what you copied** (ANTS-8108)
+  It can write to the clipboard only while you are in its pane; Ants tells you when it stops one. To allow it from any pane, turn on "Let programs in other tabs and panes change the clipboard" in Settings → General.
+
 ## [0.7.118] - 2026-12-27
 
 **Theme:** A File Map window shows every file in a project and what it is

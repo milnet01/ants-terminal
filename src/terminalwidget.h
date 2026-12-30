@@ -461,6 +461,8 @@ signals:
     // owner-only; ANTS-5078, an export that failed. `message` is ready to
     // show the user.
     void captureFailed(const QString &message);
+    // ANTS-8108 — a clipboard write was refused: this pane has no focus.
+    void clipboardWriteBlocked();
     // ANTS-7883 — the context menu is about to open: MainWindow adds the
     // actions that need to know what runs in the tab. The menu lives only for
     // the call, so connect directly.
@@ -853,7 +855,12 @@ private:
 public:
     void setConfirmDangerousPaste(bool enabled) { m_confirmDangerousPaste = enabled; }
     bool confirmDangerousPaste() const { return m_confirmDangerousPaste; }
+    // ANTS-8108 — whether a program may write the clipboard (OSC 52) while
+    // this pane has no keyboard focus (bound from config).
+    void setBackgroundClipboardWrites(bool allowed) { m_backgroundClipboardWrites = allowed; }
 private:
+    bool m_backgroundClipboardWrites = false;
+    bool m_clipboardBlockTold = false;   // clipboardWriteBlocked sent since the last focus
 
     // Kitty keyboard protocol encoding
     QByteArray encodeKittyKey(const QKeyEvent *event) const;
