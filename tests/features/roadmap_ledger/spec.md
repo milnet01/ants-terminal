@@ -4,7 +4,7 @@
 `stale_days` (default 14) and commits in `range` (default: newest stable
 tag..HEAD) whose subject and body name no roadmap id (ANTS-7184). The pure
 half lives in `src/roadmapledger.cpp`. The `RoadmapLedger` tests cover it; the
-`RoadmapLedgerVerb` test drives the verb.
+`RoadmapLedgerVerb` tests drive the verb.
 
 - **`RoadmapLedger.StaleIsAtLeastStaleDaysUntouchedOldestFirstUndatedFirst`**
   — an item untouched exactly `stale_days` days is stale, one day fewer is
@@ -37,3 +37,6 @@ half lives in `src/roadmapledger.cpp`. The `RoadmapLedger` tests cover it; the
   a good range in the same repository answers. Outside a repository the
   commit half is still skipped and said, not refused. The commit half's
   `git log` has a 30 s budget rather than GitWrap's 5 s default (ANTS-7808).
+- **`RoadmapLedgerVerb.Ants8143MigratedProjectsIdsAreFound`** — in a project
+  migrated in with no item allocated since, the store holds no id prefix; the
+  commits are still read for the project's own ids.

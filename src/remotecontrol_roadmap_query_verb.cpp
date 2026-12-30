@@ -742,8 +742,10 @@ QJsonObject rcLedgerEnvelope(const QJsonObject &req, RoadmapStore *store,
             body.truncate(body.lastIndexOf('\0', body.size() - 2) + 1);
             checked = kCommitCap;
         }
-        const QString prefix = store->idPrefixFor(row->projectId, &err)
-                                   .value_or(QStringLiteral("ANTS"));
+        // The file is read only when neither the project nor the store says.
+        auto roadmap = RoadmapSource::RoadmapText::fromFile(rcdetail::findRoadmapUnder(root));
+        const QString prefix = rcdetail::rlStoreCounterPrefix(
+            *store, row->projectId, QString(), roadmap, root);
         QJsonArray rows;
         for (const RoadmapLedger::Commit &c : RoadmapLedger::commitsWithoutId(body, prefix)) {
             QJsonObject o;

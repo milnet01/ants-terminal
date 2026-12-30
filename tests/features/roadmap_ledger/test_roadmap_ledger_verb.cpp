@@ -13,6 +13,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
 #include <QStringList>
@@ -41,6 +43,18 @@ QString seedProject(const QTemporaryDir &tmp) {
     return ants_test::migrateDefaultStore(root) ? root : QString();
 }
 
+bool runGit(const QString &root, const QStringList &args) {
+    QProcess p;
+    p.setWorkingDirectory(root);
+    p.start(QStringLiteral("git"),
+            QStringList{QStringLiteral("-c"), QStringLiteral("user.name=t"),
+                        QStringLiteral("-c"), QStringLiteral("user.email=t@example.invalid"),
+                        QStringLiteral("-c"), QStringLiteral("core.hooksPath=/dev/null"),
+                        QStringLiteral("-c"), QStringLiteral("commit.gpgsign=false")} + args);
+    return p.waitForFinished(10000) && p.exitStatus() == QProcess::NormalExit &&
+           p.exitCode() == 0;
+}
+
 }  // namespace
 
 // ANTS-7808 — a range git rejects in a repository is the caller's mistake,
@@ -53,19 +67,8 @@ TEST(RoadmapLedgerVerb, Ants7808LedgerRefusesABadRange) {
     guard.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("xdg")).toUtf8());
     const QString root = seedProject(tmp);
     ASSERT_FALSE(root.isEmpty());
-    const auto git = [&root](const QStringList &args) {
-        QProcess p;
-        p.setWorkingDirectory(root);
-        p.start(QStringLiteral("git"),
-                QStringList{QStringLiteral("-c"), QStringLiteral("user.name=t"),
-                            QStringLiteral("-c"), QStringLiteral("user.email=t@example.invalid"),
-                            QStringLiteral("-c"), QStringLiteral("core.hooksPath=/dev/null"),
-                            QStringLiteral("-c"), QStringLiteral("commit.gpgsign=false")} + args);
-        return p.waitForFinished(10000) && p.exitStatus() == QProcess::NormalExit &&
-               p.exitCode() == 0;
-    };
-    ASSERT_TRUE(git({QStringLiteral("init"), QStringLiteral("-q")}));
-    ASSERT_TRUE(git({QStringLiteral("commit"), QStringLiteral("-q"),
+    ASSERT_TRUE(runGit(root, {QStringLiteral("init"), QStringLiteral("-q")}));
+    ASSERT_TRUE(runGit(root, {QStringLiteral("commit"), QStringLiteral("-q"),
                      QStringLiteral("--allow-empty"), QStringLiteral("-m"),
                      QStringLiteral("first")}));
 
@@ -90,4 +93,28 @@ TEST(RoadmapLedgerVerb, Ants7808LedgerRefusesABadRange) {
     EXPECT_EQ(bad.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
     EXPECT_TRUE(bad.value(QStringLiteral("error")).toString().contains(QStringLiteral("nosuchtag")))
         << "the refusal must be the range's, not another bad_args";
+}
+
+// ANTS-8143 — a project migrated in with no item allocated since has no stored
+// id prefix. Its commits are still read for its own ids, not for ANTS's.
+TEST(RoadmapLedgerVerb, Ants8143MigratedProjectsIdsAreFound) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    guard.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("xdg")).toUtf8());
+    const QString root = seedProject(tmp);
+    ASSERT_FALSE(root.isEmpty());
+    ASSERT_TRUE(runGit(root, {QStringLiteral("init"), QStringLiteral("-q")}));
+    ASSERT_TRUE(runGit(root, {QStringLiteral("commit"), QStringLiteral("-q"),
+                              QStringLiteral("--allow-empty"), QStringLiteral("-m"),
+                              QStringLiteral("DEMO-0007: begin")}));
+    RemoteControl rc(nullptr);
+    const QJsonObject reply = rc.cmdRoadmapQuery(
+        {{QStringLiteral("caller_cwd"), root},
+         {QStringLiteral("mode"), QStringLiteral("ledger")}}).object();
+    const QJsonArray cited = reply.value(QStringLiteral("cited_ids")).toArray();
+    ASSERT_EQ(cited.size(), 1) << QJsonDocument(reply).toJson().toStdString();
+    EXPECT_EQ(cited[0].toObject().value(QStringLiteral("id")).toString(),
+              QStringLiteral("DEMO-0007"));
+    EXPECT_TRUE(reply.value(QStringLiteral("commits_without_id")).toArray().isEmpty());
 }
