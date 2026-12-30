@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8147 -->
+<!-- ants-roadmap-id-high-water: ANTS=8148 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -132702,6 +132702,19 @@ command ledger is the foundation several others read from.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
 
+- 📋 [ANTS-8148] **Check that the Notes page and the add-on agree on the project in a submodule and outside git.**
+  The page takes ClaudeModelDialog::projectOf(the shell's folder); notes.js
+  takes session.repo().root, else session.cwd(). Read, not tried, for a git
+  submodule, and for a folder outside git after Claude has changed
+  directory. Also unread: whether zsh and fish tabs still reach the claude
+  wrapper after their startup files set PATH; without it a chat gets no
+  notes. Check: save a note on the page in each case and ask Claude to
+  quote it.
+  **Layman:** Make sure the notes you write for Claude reach it in a few unusual folder set-ups.
+  Kind: test.
+  Source: in-session-2026-12-31 (review of ANTS-5185).
+  Lanes: claude-integration.
+
 ## CI speed and memory (review 2026-09-14)
 
 User request 2026-09-14: performance improvements and memory optimisations for
@@ -134779,6 +134792,12 @@ are left out.
   tab, and route the answer to the tab that asked. Show the full command
   in the message, and offer no Allow when it does not fit. Builds on
   ANTS-5181.
+  Design to try first (2026-12-31, not tried): answer through Ants's
+  add-on, never by typing keys, so an answer reaches only the request it
+  was given for. The add-on hears the classic PermissionRequest event,
+  writes the request with an id, and waits for Ants's line naming that id.
+  Check that the event reaches an add-on while the prompt is on screen.
+  Touches permissions, so review-code before the commit.
   **Layman:** Approve or refuse what Claude wants to do from the pop-up, without finding the tab first.
   Kind: feature.
   Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
