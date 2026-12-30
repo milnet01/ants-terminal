@@ -824,7 +824,6 @@
         "claude-plugins/ants-intelligent-ui/hooks/register.tsx",
         "claude-plugins/ants-intelligent-ui/render/md.typ"
       ]
-    }
     },
     {
       "name": "claude-mod",
@@ -836,5 +835,6 @@
         "packaging/claude-mod/hooks/secrets.js",
         "packaging/claude-wrapper/claude"
       ]
+    }
   ]
 }
