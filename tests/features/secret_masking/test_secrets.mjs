@@ -10,7 +10,7 @@ const HEADER = new URL('../../../src/secretredact.h', import.meta.url)
 // Mixed letters and digits, n long, the same each time.
 const mixed = n => Array.from({ length: n }, (_, i) => 'aZ3kQ9xW7bN2mR5tY8cV1'[(i * 5 + (i >> 3)) % 21]).join('')
 const caps = n => mixed(n).toUpperCase()
-const PEM = '-----BEGIN OPENSSH PRIVATE KEY-----\n' + mixed(70) + '\n' + mixed(64) + '\n-----END OPENSSH PRIVATE KEY-----'
+const PEM = '-----BEGIN OPENSSH PRIVATE KEY-----\n' + mixed(70) + '\n' + mixed(64) + '\n-----END OPENSSH PRIVATE KEY-----'  // gitleaks:allow
 
 // kind -> [text, the part that must go]
 const SAMPLES = {
@@ -73,7 +73,7 @@ test('INV-3: ordinary text is not taken for a secret', () => {
     'see the basic src/layouts/Grid2Column file; the token type is bearer',
     'src/auth/v2/handler.ts:40 and bearer src/auth/v2/handler.ts:40',
     '{"api":"http://localhost:3000","contact":"dev@example.com"} http://localhost:3000?mail=dev@example.com',
-    'const BEGIN = "-----BEGIN PRIVATE KEY-----"; const n = 1',
+    'const BEGIN = "-----BEGIN PRIVATE KEY-----"; const n = 1',  // gitleaks:allow
     'function wrap(body) { return BEGIN + body + END }',
     'const END = "-----END PRIVATE KEY-----"',
   ].join('\n')
@@ -176,7 +176,7 @@ test('§ 11: at most 500 values are kept, those found by shape dropped first', (
 })
 
 test('§ 11: a megabyte of awkward text takes linear time', () => {
-  for (const text of [('eyJeyJeyJ-'.repeat(20) + '-----BEGIN X PRIVATE KEY-----' + '://a:' + ' key key key=').repeat(4000),
+  for (const text of [('eyJeyJeyJ-'.repeat(20) + '-----BEGIN X PRIVATE KEY-----' + '://a:' + ' key key key=').repeat(4000),  // gitleaks:allow
     'key='.repeat(250_000), 'key:' + '.'.repeat(1e6) + 'x', '://a:b@'.repeat(140_000), '-----BEGIN PRIVATE KEY-----' + '1:2-3\t'.repeat(150_000)]) {
     const from = performance.now()
     createVault().hide(text)
