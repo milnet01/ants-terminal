@@ -6,7 +6,8 @@ it waits for. A click on a card goes to that tab. Where the question has plain
 answers, the card has a button for each, and a click sends that answer to Claude.
 
 The other pages of the Claude panel are about the current tab; this one is about
-all of them. A message in the `session_message` inbox waits for a session, not
+all of them. A program that says it is blocked is listed too
+(`../program_status/spec.md` INV-8). A message in the `session_message` inbox waits for a session, not
 for the user, so it is not listed.
 
 The answers offered follow how Claude's questions read in real chats: nearly all

@@ -5,6 +5,7 @@
 
 #include "vtparser.h"
 #include "inlineimagedecode.h"  // ANTS-1061
+#include "programstatus.h"      // ANTS-8107
 #include "utf16append.h"
 #include <algorithm>
 #include <array>
@@ -679,6 +680,13 @@ public:
     ProgressState progressState() const { return m_progressState; }
     int progressValue() const { return m_progressValue; }
 
+    // ANTS-8107 — what programs say they are doing (OSC 7501). While there is
+    // any, it decides the progress strip and OSC 9;4 is not read.
+    const ProgramStatusBook &programStatus() const { return m_programStatus; }
+    void setProgramStatusCallback(std::function<void()> cb) { m_programStatusCallback = std::move(cb); }
+    void endProgram() { if (m_programStatus.endProgram()) noteProgramStatus(); }
+    void markProgramStatusSeen() { if (m_programStatus.markSeen()) noteProgramStatus(); }
+
     // Command-finished callback (OSC 133 D). Fires once per shell-emitted
     // command end with the parsed exit code and wall-clock duration in ms
     // (computed from the matching B marker; 0 if no B was seen).
@@ -1137,6 +1145,12 @@ private:
     ProgressCallback m_progressCallback;
     ProgressState m_progressState = ProgressState::None;
     int m_progressValue = 0;  // 0-100
+
+    // OSC 7501 (ANTS-8107)
+    void oscProgramStatus(std::string_view pairs);
+    void noteProgramStatus();
+    ProgramStatusBook m_programStatus;
+    std::function<void()> m_programStatusCallback;
 
     // Command-finished + user-var callbacks (0.6.9 trigger system bundle).
     // Both are owned-by-grid functions invoked synchronously from the OSC

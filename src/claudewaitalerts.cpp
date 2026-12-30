@@ -6,6 +6,10 @@
 #include <algorithm>
 #include <utility>
 
+// One that keeps changing its state holds up the notices of the others for no
+// longer than this many settling times.
+constexpr int kMostSettles = 3;
+
 ClaudeWaitAlerts::ClaudeWaitAlerts(std::function<QList<Tab>()> tabs, std::function<Mode()> mode,
                                    std::function<void(const QString &, const QString &)> show,
                                    Delays delays, QObject *parent)
@@ -38,9 +42,11 @@ void ClaudeWaitAlerts::look() {
         Seen now = before;
         now.state = tab.state;
         if (tab.state != before.state) {
-            // A chat first seen at rest did not finish just now.
+            // A chat first seen at rest did not finish just now. A program that
+            // says it is done has.
             now.owed = tab.state == State::Waiting
-                    || (tab.state == State::Finished && before.state != State::None);
+                    || tab.state == State::Failed
+                    || (tab.state == State::Finished && (before.state != State::None || !tab.program.isEmpty()));
             newlyOwed = newlyOwed || now.owed;
         }
         if (tab.state == State::Waiting) waiting.insert(tab.page);
@@ -48,7 +54,11 @@ void ClaudeWaitAlerts::look() {
     }
     m_seen = std::move(seen);
     // The newest wait settles too, and a longer pause between notices stands.
-    if (newlyOwed) m_tell.start(std::max(m_delays.settleMs, m_tell.remainingTime()));
+    if (newlyOwed) {
+        if (!m_tell.isActive()) m_settledBy.setRemainingTime(kMostSettles * m_delays.settleMs);
+        const int settle = std::min(m_delays.settleMs, int(m_settledBy.remainingTime()));
+        m_tell.start(std::max(settle, m_tell.remainingTime()));
+    }
     const int count = int(waiting.size());
     if (count != std::exchange(m_waiting, count)) emit waitingCountChanged(count);
 }
@@ -57,30 +67,41 @@ void ClaudeWaitAlerts::tell() {
     const qint64 early = m_sinceTold.isValid() ? m_delays.apartMs - m_sinceTold.elapsed() : 0;
     if (early > 0) {
         m_tell.start(int(early));
+        m_settledBy.setRemainingTime(early + kMostSettles * m_delays.settleMs);
         return;
     }
     const Mode mode = m_mode();
-    QStringList waiting, finished;
+    QStringList waiting, finished, failed;
+    QString who;
+    bool onlyClaude = true;
     QSet<const void *> named;   // a split tab is named once, as waiting if any pane is
     const auto collect = [&, tabs = m_tabs()](State state, QStringList &names) {
         for (const Tab &tab : tabs) {
             if (tab.state != state || tab.inView || !m_seen.value(tab.key).owed || named.contains(tab.page)) continue;
             named.insert(tab.page);
             names << tab.name;
+            who = tab.program.isEmpty() ? QStringLiteral("Claude") : tab.program;
+            onlyClaude = onlyClaude && tab.program.isEmpty();
         }
     };
     if (mode != Mode::Off) collect(State::Waiting, waiting);
-    if (mode == Mode::WaitingAndFinished) collect(State::Finished, finished);
+    if (mode == Mode::WaitingAndFinished) {
+        collect(State::Failed, failed);
+        collect(State::Finished, finished);
+    }
     for (Seen &seen : m_seen) seen.owed = false;
-    if (waiting.isEmpty() && finished.isEmpty()) return;
+    const QStringList all = waiting + failed + finished;
+    if (all.isEmpty()) return;
     m_sinceTold.start();
-    if (waiting.size() + finished.size() == 1) {
-        m_show(waiting.isEmpty() ? finished.first() : waiting.first(),
-               waiting.isEmpty() ? tr("Claude has finished.") : tr("Claude is waiting for your answer."));
+    if (all.size() == 1) {
+        m_show(all.first(), (!waiting.isEmpty()  ? tr("%1 is waiting for your answer.")
+                             : !failed.isEmpty() ? tr("%1 has failed.")
+                                                 : tr("%1 has finished.")).arg(who));
         return;
     }
     QStringList lines;
     if (!waiting.isEmpty()) lines << tr("Waiting for you: %1").arg(waiting.join(QStringLiteral(", ")));
+    if (!failed.isEmpty()) lines << tr("Failed: %1").arg(failed.join(QStringLiteral(", ")));
     if (!finished.isEmpty()) lines << tr("Finished: %1").arg(finished.join(QStringLiteral(", ")));
-    m_show(tr("Claude in %1 tabs").arg(waiting.size() + finished.size()), lines.join(u'\n'));
+    m_show((onlyClaude ? tr("Claude in %1 tabs") : tr("%1 tabs")).arg(all.size()), lines.join(u'\n'));
 }

@@ -158,8 +158,8 @@ TEST(TabListPanel, Inv3ClickSwitchesAndCurrentIsSelected) {
     EXPECT_EQ(activated.at(1), &p.b);
 }
 
-// ANTS-5717 — the rows are rebuilt whenever any tab's title, colour or
-// Claude state changes. A rebuild between press and release must not
+// ANTS-5717 — the rows are rebuilt whenever any tab's title or colour
+// changes. A rebuild between press and release must not
 // lose the click: the switch happens on the press.
 TEST(TabListPanel, Inv3ARebuildMidClickStillSwitches) {
     Pages p;
@@ -175,9 +175,9 @@ TEST(TabListPanel, Inv3ARebuildMidClickStillSwitches) {
     const QRect row = tree->visualItemRect(tabRows(tree).at(0));
     const QPoint at(row.left() + 20, row.center().y());
     QTest::mousePress(tree->viewport(), Qt::LeftButton, {}, at);
-    // Another tab's Claude state changes while the button is down.
+    // Another tab's title changes while the button is down.
     s.panel.setEntries({{&p.a, QStringLiteral("a"), QColor(), Glyph::None},
-                        {&p.b, QStringLiteral("b"), QColor(), Glyph::Thinking}},
+                        {&p.b, QStringLiteral("b2"), QColor(), Glyph::None}},
                        &p.b);
     QTest::mouseRelease(tree->viewport(), Qt::LeftButton, {}, at);
     ASSERT_EQ(activated.size(), 1) << "the click was lost to a rebuild";
@@ -819,7 +819,7 @@ TEST(TabListPanel, Inv12CloseMarkClosesAndDoesNotSwitch) {
 }
 
 // ANTS-6741 — a row under a still mouse keeps its hover colour, and its
-// close mark its wash, when another tab's state change rebuilds the rows.
+// close mark its wash, when another tab's new title rebuilds the rows.
 TEST(TabListPanel, Inv8HoverSurvivesARebuild) {
     Pages p;
     ShownPanel s;
@@ -842,11 +842,35 @@ TEST(TabListPanel, Inv8HoverSurvivesARebuild) {
     QCoreApplication::sendEvent(vp, &move);
     ASSERT_EQ(pixel(), hovered.rgb()) << "the row under the mouse is not hovered";
 
-    // Another tab's Claude state changes; the mouse does not move.
+    // Another tab's title changes; the mouse does not move.
     s.panel.setEntries({{&p.a, QStringLiteral("a"), QColor(), Glyph::Thinking},
-                        {&p.b, QStringLiteral("b"), QColor(), Glyph::Bash}},
+                        {&p.b, QStringLiteral("b2"), QColor(), Glyph::None}},
                        &p.b);
     EXPECT_EQ(pixel(), hovered.rgb()) << "a rebuild dropped the hover colour";
+}
+
+// ANTS-8107 — a program can change its state many times a second.
+TEST(TabListPanel, Inv12AStateChangeKeepsAClickOnTheCloseMark) {
+    Pages p;
+    ShownPanel s;
+    const QColor colour = paletteColor(0);   // rows under a header
+    s.panel.setEntries({{&p.a, QStringLiteral("a"), colour, Glyph::None},
+                        {&p.b, QStringLiteral("b"), colour, Glyph::Thinking, QStringLiteral("make: working")}},
+                       &p.a);
+    QTreeWidget *tree = s.panel.treeForTest();
+    QVector<QWidget *> closed;
+    QObject::connect(&s.panel, &TabListPanel::tabCloseRequested, [&closed](QWidget *page) { closed << page; });
+    const QPoint mark = TabListPanel::closeButtonRect(tree->visualItemRect(tabRows(tree).at(1))).center();
+    QTest::mousePress(tree->viewport(), Qt::LeftButton, {}, mark);
+    s.panel.setEntries({{&p.a, QStringLiteral("a"), colour, Glyph::Bash},
+                        {&p.b, QStringLiteral("b"), colour, Glyph::AwaitingInput, QStringLiteral("make: <b>?")}},
+                       &p.a);
+    const auto rows = tabRows(tree);
+    EXPECT_TRUE(rows.at(0)->toolTip(0).contains(TabListPanel::stateLabel(Glyph::Bash)));
+    EXPECT_EQ(rows.at(1)->data(0, Qt::AccessibleTextRole).toString(), "b, make: <b>?");
+    EXPECT_FALSE(rows.at(1)->toolTip(0).contains("<b>"));
+    QTest::mouseRelease(tree->viewport(), Qt::LeftButton, {}, mark);
+    EXPECT_EQ(closed, QVector<QWidget *>{&p.b});
 }
 
 TEST(TabListPanel, Inv12HeadersHaveNoCloseMark) {

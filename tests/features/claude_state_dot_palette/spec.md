@@ -83,7 +83,8 @@ yellow, so a tab reading files looked like one waiting on the user.
    aspirationally; the shipped name is `ClaudeTabIndicator::color`.)
 
 3. **NotRunning paints nothing.** Tabs without a Claude session leave
-   the leading gutter clean.
+   the leading gutter clean, unless another program reports what it is doing
+   (`../program_status/spec.md` INV-7).
 
 4. **Status-bar colour parity.** `ClaudeStatusBarController::apply`
    (post-ANTS-1146; pre-1146 it was `MainWindow::applyClaudeStatusLabel`)

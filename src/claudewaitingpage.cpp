@@ -37,7 +37,7 @@ void ClaudeWaitingPage::refresh() {
     readThenShow([reader = m_reader, tabs = m_idle()] {
         QList<Waiting> waiting;
         for (const ClaudeIdleTab &tab : tabs)
-            if (const auto wait = reader->read(tab.chat)) waiting.append({tab, *wait});
+            if (const auto wait = tab.wait ? tab.wait : reader->read(tab.chat)) waiting.append({tab, *wait});
         std::stable_sort(waiting.begin(), waiting.end(), [](const Waiting &a, const Waiting &b) {
             return a.wait.sinceMs < b.wait.sinceMs;
         });

@@ -23,10 +23,11 @@ struct TabListEntry {
     QString title;             // the whole title, never the cut tab text
     QColor color;              // the tab colour; invalid means none
     ClaudeTabIndicator::Glyph glyph = ClaudeTabIndicator::Glyph::None;
+    QString program = {};      // ClaudeTabIndicator::program
 
     bool operator==(const TabListEntry &o) const {
         return page == o.page && title == o.title && color == o.color
-            && glyph == o.glyph;
+            && glyph == o.glyph && program == o.program;
     }
 };
 
@@ -39,9 +40,9 @@ class TabListPanel : public QWidget {
 public:
     explicit TabListPanel(QWidget *parent = nullptr);
 
-    // Replace the rows. `current` is the selected tab's page. An unchanged
-    // call rebuilds nothing, so a frequent caller (Claude state changes)
-    // keeps the scroll position and costs a comparison.
+    // Replace the rows. `current` is the selected tab's page. A call that
+    // changes nothing, or only the tabs' states, rebuilds nothing: a frequent
+    // caller keeps the scroll position and a click in progress.
     void setEntries(const QVector<TabListEntry> &entries, QWidget *current);
 
     // The rows' font size, in points. MainWindow passes the terminal's.
@@ -67,6 +68,7 @@ public:
     // The Claude state in words, for the tooltip and screen readers.
     // Empty for Glyph::None.
     static QString stateLabel(ClaudeTabIndicator::Glyph glyph);
+    static QString stateLabel(const TabListEntry &e) { return e.program.isEmpty() ? stateLabel(e.glyph) : e.program; }
 
     // The colour stripe and Claude dot for one tab, `height` pixels tall,
     // the dot's contrast taken against `background`. Shared with the
@@ -114,6 +116,8 @@ public:
 
 private:
     void rebuild();
+    // The state of `e`'s tab, on its row: the colour, and the words for it.
+    static void setRowState(QTreeWidgetItem *item, const TabListEntry &e);
     void onItemActivated(QTreeWidgetItem *item);
     void onEditorClosed(bool submitted);
     // The tab row whose close mark is at `pos`, or null.

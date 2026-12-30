@@ -46,6 +46,10 @@ struct ClaudeTabIndicator {
         Background,      // pink — idle, background work still running (ANTS-5773)
     };
     Glyph glyph = Glyph::None;
+    // ANTS-8107 — what another program than Claude says it is doing. The dot
+    // then has the colour of the Claude state that asks the same of the user.
+    // From the program: never markup.
+    QString program;
 
     // Single source of truth for the state→colour palette. Same hex
     // values drive both the tab-bar dot fill and the bottom status-bar

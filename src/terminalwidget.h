@@ -201,6 +201,9 @@ public:
     bool claudeQuestionActive() const { return m_claudeQuestionActive; }
     void scanClaudePromptForTest() { checkForClaudePermissionPrompt(); }
 
+    // ANTS-8107 — what the program here says it is doing, where it says so.
+    std::optional<ProgramStatus> programStatus() const { return m_grid->programStatus().foremost(); }
+
     // Get the foreground process name (what's running in the shell)
     QString foregroundProcess() const;
 
@@ -475,6 +478,8 @@ signals:
     // ANTS-5078 — an export started by startExport has ended, written or not.
     void exportFinished(const QString &path, bool ok);
     void progressChanged(int state, int percent);  // OSC 9;4: state = ProgressState enum, percent = 0-100
+    // ANTS-8107 — programStatus() may have changed. At most every 50 ms.
+    void programStatusChanged();
     // 0.6.9 — trigger system bundle:
     //   commandFinished: emitted on OSC 133 D (after exit code parsed).
     //   userVarChanged:  emitted on OSC 1337;SetUserVar=NAME=base64(value).
@@ -511,6 +516,7 @@ protected:
 
 private slots:
     void onPtyFinished(int exitCode);
+    void onProgramExited();
     // Handler for VtStream::batchReady; applies the pre-parsed action
     // stream to m_grid, consumes the raw-byte side-data (selection-clear
     // hint, logging, asciicast), then acknowledges the batch so the
@@ -1201,6 +1207,7 @@ private:
     // repaints (blink, scroll, resize, selection) keep calling update()
     // directly so they stay immediate.
     QTimer m_paintPacer;
+    QTimer m_programStatusPacer;   // ANTS-8107
     bool m_coalescedUpdatePending = false;
     // ANTS-3464 — the output path's repaint. harvestOutputDamage() collects
     // the rows a batch changed; issueOutputDamage() is what

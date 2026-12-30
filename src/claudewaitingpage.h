@@ -17,11 +17,13 @@
 class ClaudeCardList;
 class QLabel;
 
-// A tab whose Claude shows a prompt or has ended its turn.
+// A tab whose Claude shows a prompt or has ended its turn, or whose program says
+// that it waits.
 struct ClaudeIdleTab {
     QPointer<QObject> terminal;
     QString name;
     ClaudeWaitReader::Chat chat;
+    std::optional<ClaudeWait> wait = {};   // of another program, which has no chat to read (ANTS-8107)
 };
 
 class ClaudeWaitingPage : public ClaudePanelPage {

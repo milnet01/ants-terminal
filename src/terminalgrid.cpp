@@ -1235,6 +1235,7 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             auto userVarCb         = std::move(m_userVarCallback);
             auto osc133ForgeryCb   = std::move(m_osc133ForgeryCallback);
             auto promptMarkerCb    = std::move(m_promptMarkerCallback);
+            auto programStatusCb   = std::move(m_programStatusCallback);
             // ANTS-5033, ANTS-5122 — the per-minute quotas survive, window
             // starts included: a zeroed start reads as an expired window and
             // would reset the count on the next write.
@@ -1253,6 +1254,7 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             const uint64_t contentRevision = m_contentRevision;
             const int forgeryCount = m_osc133ForgeryCount;
             const bool hadProgress = m_progressState != ProgressState::None;
+            const bool hadProgramStatus = !m_programStatus.empty();
             // ANTS-4456 — configuration pushed onto the grid from outside is
             // part of the INITIAL state RIS returns to, not something it
             // discards. xterm re-reads its resources on RIS rather than
@@ -1290,6 +1292,7 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             m_userVarCallback         = std::move(userVarCb);
             m_osc133ForgeryCallback   = std::move(osc133ForgeryCb);
             m_promptMarkerCallback    = std::move(promptMarkerCb);
+            m_programStatusCallback   = std::move(programStatusCb);
             m_quotas                  = quotas;
             m_queryRespQuota          = queryRespQuota;
             m_osc133LastForgeryNotifyMs = forgeryNotifyMs;
@@ -1310,6 +1313,7 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             setMaxScrollbackMib(cfgScrollbackMib);
             setCellPixelSize(cellPxW, cellPxH);
             if (hadProgress && m_progressCallback) m_progressCallback(ProgressState::None, 0);
+            if (hadProgramStatus && m_programStatusCallback) m_programStatusCallback();
             break;
         }
         default: break;  // unhandled: ignored, as xterm does
@@ -1402,6 +1406,9 @@ void TerminalGrid::handleOsc(const std::string &payload, bool truncated) {
         setPointerShapeFromOsc(semi == std::string::npos
             ? std::string_view{} : std::string_view(payload).substr(semi + 1));
     }
+    // ANTS-8107 — OSC 7501: what the program is doing.
+    else if (oscNum == "7501" && hasArg)
+        oscProgramStatus(std::string_view(payload).substr(semi + 1));
     // OSC 777 — Desktop notification (notify;title;body, foot/Ghostty/WezTerm style)
     else if (oscNum == "777" && hasArg && m_notifyCallback)
         oscNotify777(payload.substr(semi + 1));
@@ -1686,6 +1693,7 @@ void TerminalGrid::oscShellIntegration(const std::string &rest) {
         m_commandStartKnown = false;
         // ANTS-7239 — the program that set a pointer shape has ended.
         m_pointerShape.reset();
+        endProgram();
         // Regions are kept in line order; one below this prompt was erased.
         while (!m_promptRegions.empty() && m_promptRegions.back().startLine > globalLine)
             m_promptRegions.pop_back();
@@ -1833,10 +1841,32 @@ void TerminalGrid::oscProgress(const std::string &rest) {
         }
     }
     if (stateNum < 0 || stateNum > 4) return;
+    // OSC 7501 says more, and a program may send both.
+    if (const auto status = m_programStatus.foremost();
+        status && (status->state == ProgramStatus::State::Working || status->state == ProgramStatus::State::Blocked))
+        return;
     percent = std::clamp(percent, 0, 100);
     m_progressState = static_cast<ProgressState>(stateNum);
     m_progressValue = (stateNum == 0 || stateNum == 3) ? 0 : percent;
     if (m_progressCallback) m_progressCallback(m_progressState, m_progressValue);
+}
+
+void TerminalGrid::oscProgramStatus(std::string_view pairs) {
+    if (pairs == "?") sendQueryResponse(std::string(ProgramStatusBook::kAnswer));
+    else if (m_programStatus.report(pairs, QDateTime::currentMSecsSinceEpoch())) noteProgramStatus();
+}
+
+void TerminalGrid::noteProgramStatus() {
+    const std::optional<ProgramStatus> status = m_programStatus.foremost();
+    const int percent = status ? std::max(status->percent, 0) : 0;
+    const ProgressState progress = !status || status->percent < 0                 ? ProgressState::None
+                                   : status->state == ProgramStatus::State::Blocked ? ProgressState::Warning
+                                                                                    : ProgressState::Normal;
+    const bool moved = progress != m_progressState || percent != m_progressValue;
+    m_progressState = progress;
+    m_progressValue = percent;
+    if (moved && m_progressCallback) m_progressCallback(m_progressState, m_progressValue);
+    if (m_programStatusCallback) m_programStatusCallback();
 }
 
 // OSC 9 — Desktop notification. `text` is what follows "9;".

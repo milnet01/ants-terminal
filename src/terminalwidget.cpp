@@ -287,6 +287,11 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
         update();  // repaint to draw/hide the progress strip
     });
 
+    m_programStatusPacer.setSingleShot(true);
+    m_programStatusPacer.setInterval(50);
+    connect(&m_programStatusPacer, &QTimer::timeout, this, &TerminalWidget::programStatusChanged);
+    m_grid->setProgramStatusCallback([this] { if (!m_programStatusPacer.isActive()) m_programStatusPacer.start(); });
+
     // 0.6.9 — trigger system bundle: forward shell-integration + iTerm2 hooks
     // out as Qt signals so MainWindow can dispatch them as plugin events.
     m_grid->setCommandFinishedCallback([this](int exitCode, qint64 durationMs) {
@@ -864,6 +869,8 @@ bool TerminalWidget::startShell(const QString &workDir, const QString &shell) {
     connect(m_vtStream, &VtStream::batchReady, this, &TerminalWidget::onVtBatch,
             Qt::QueuedConnection);
     connect(m_vtStream, &VtStream::finished, this, &TerminalWidget::onPtyFinished,
+            Qt::QueuedConnection);
+    connect(m_vtStream, &VtStream::programExited, this, &TerminalWidget::onProgramExited,
             Qt::QueuedConnection);
     m_parseThread->start();
 
@@ -2263,6 +2270,7 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
         QWidget::keyPressEvent(event);
         return;
     }
+    m_grid->markProgramStatusSeen();
 
     // The Ctrl+Shift shortcuts. keepsView marks the ones that keep a
     // scrolled-up view where it is: prompt and bookmark navigation move from
@@ -2526,6 +2534,7 @@ void TerminalWidget::inputMethodEvent(QInputMethodEvent *event) {
     // selection clear and broadcast. No key event, so plugins see no keypress.
     if (!event->commitString().isEmpty() && hasPty()) {
         m_lastUserKeystrokeMs = QDateTime::currentMSecsSinceEpoch();
+        m_grid->markProgramStatusSeen();
         goToBottom();
         const QByteArray data = event->commitString().toUtf8();
         sendKeyData(data, nullptr);
@@ -2563,6 +2572,15 @@ QVariant TerminalWidget::inputMethodQuery(Qt::InputMethodQuery query) const {
 
 void TerminalWidget::onPtyFinished(int exitCode) {
     emit shellExited(exitCode);
+}
+
+// ANTS-8107 — for a shell that does not mark its prompts. A command line can run
+// several programs: only one that leaves the shell in front ends the reports.
+void TerminalWidget::onProgramExited() {
+    constexpr int kLastOutputMs = 100;   // the program's own last report is read first
+    QTimer::singleShot(kLastOutputMs, this, [this] {
+        if (foregroundProcess().isEmpty()) m_grid->endProgram();
+    });
 }
 
 void TerminalWidget::scheduleCoalescedUpdate() {
@@ -2678,8 +2696,8 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
     // side-effects.
     //
     // ANTS-1208 contract — no callback installed on m_grid (bell, notify,
-    // progress, commandFinished, userVar, osc133Forgery, lineCompletion,
-    // response) may pump the Qt event loop synchronously. Pre-fix worry
+    // progress, programStatus, commandFinished, userVar, osc133Forgery,
+    // lineCompletion, response) may pump the Qt event loop synchronously. Pre-fix worry
     // was that an event pump from inside processAction would re-enter
     // paintEvent which falls through to live grid cells when the snapshot
     // is empty (terminalwidget.cpp around the cellAtGlobal fallback) and

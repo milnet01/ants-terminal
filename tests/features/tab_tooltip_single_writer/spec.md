@@ -7,7 +7,8 @@ calls no `setTabToolTip`.
 
 **INV-2 — the status-bar controller writes them.**
 `ClaudeStatusBarController` sets the tab tooltip from the tracker's state,
-naming the tool in use.
+naming the tool in use. Where Claude does not run, it is what the tab's program
+reports (`../program_status/spec.md`).
 
 ## Rationale
 

@@ -200,6 +200,9 @@ Even with Claude out of the picture, it's a fast, capable terminal:
   (Ctrl+Alt+R). This needs shell integration, which the welcome window sets
   up for bash or zsh. Jumping also finds what you asked Claude Code, which
   needs no setup.
+- **See what a program is doing** — a program can put a dot on its tab: blue
+  while it works, red when it needs you, green when it is done. It must send the
+  code for that ([OSC 7501](docs/escape-sequences.md)), and your own scripts can.
 - **Tell tabs apart** — View → Give Each Tab a Different Colour, or
   right-click a tab to rename it, pick its colour or close it.
 - **Save your SSH connections** — File → SSH Manager.

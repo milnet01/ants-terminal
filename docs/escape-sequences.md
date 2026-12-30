@@ -64,6 +64,7 @@ the Paul Williams DEC model — no `libvterm`/`pyte` dependency.
 | 777 | Desktop notification (title + body) |
 | 1337 | iTerm2 inline images |
 | 9;4 | Progress indicator (state + percent) |
+| 7501 | [Program status](https://www.superlogical.com/rex/docs/build/program-status): working, blocked, done, error or idle, shown on the tab |
 
 ## DCS / APC sequences
 

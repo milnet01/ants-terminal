@@ -390,7 +390,8 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
     m_claudeTabStatusIndicator->setToolTip(
         "Renders a small coloured dot on each tab whose shell is running "
         "Claude Code. Red means Claude is waiting on you in that tab: a "
-        "permission prompt, a question, or a plan to approve.");
+        "permission prompt, a question, or a plan to approve. Another program "
+        "that tells Ants what it is doing gets a dot too.");
     layout->addRow(m_claudeTabStatusIndicator);
 
     // ANTS-5181
@@ -400,8 +401,8 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
     m_claudeWaitAlerts->addItem("When it waits or finishes", "finished");
     m_claudeWaitAlerts->addItem("Never", "off");
     m_claudeWaitAlerts->setToolTip(
-        "Shows a desktop notice for a Claude in a tab you are not looking at. "
-        "Several at once share one notice. The window title always shows how "
+        "Shows a desktop notice for a Claude in a tab you are not looking at, "
+        "or another program that tells Ants what it is doing. Several at once share one notice. The window title always shows how "
         "many tabs wait for your answer.");
     layout->addRow("Tell Me About Claude:", m_claudeWaitAlerts);
 

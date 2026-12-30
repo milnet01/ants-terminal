@@ -7,7 +7,8 @@ the red tab dot's rule (`src/claudestateresolver.h`).
 - **INV-1** — A Claude that starts to wait in a tab the user is not looking at
   is told once, by a notice titled with the tab's name. A wait that ends before
   the settling time is not told, and a new wait is told again. Prompts that
-  follow each other before the tab's dot clears are one wait.
+  follow each other before the tab's dot clears are one wait. New waits put a
+  notice off for three settling times at most.
 - **INV-2** — A tab in view is never told: the current tab of the active
   window.
 - **INV-3** — Waits that settle together share one notice naming each tab. A
@@ -16,7 +17,8 @@ the red tab dot's rule (`src/claudestateresolver.h`).
   and is told if still true.
 - **INV-4** — With the setting on "When it waits or finishes", a turn that ends
   is told too. A Claude first seen at rest is not. A turn that leaves
-  background work running ends when that work does.
+  background work running ends when that work does. Another program's failure
+  counts as an end (`../program_status/spec.md` INV-8).
 - **INV-5** — The `claude.wait_alerts` setting is `waiting` unless it holds
   `finished` or `off`. "Never" stops the notices at once, and not the count.
 - **INV-6** — The window title starts with "(N waiting)" while N tabs wait, the

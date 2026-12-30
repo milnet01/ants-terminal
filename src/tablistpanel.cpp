@@ -246,10 +246,26 @@ void TabListPanel::onEditorClosed(bool submitted) {
 }
 
 void TabListPanel::setEntries(const QVector<TabListEntry> &entries, QWidget *current) {
-    if (entries == m_entries && current == m_current && m_tree->topLevelItemCount() > 0)
+    const bool built = m_tree->topLevelItemCount() > 0;
+    if (entries == m_entries && current == m_current && built)
         return;
+    // ANTS-8107 — a state can change many times a second. It moves no row, so
+    // the rows stay, and with them a click in progress.
+    const bool sameRows = std::equal(entries.begin(), entries.end(), m_entries.begin(), m_entries.end(),
+                                     [](const TabListEntry &a, const TabListEntry &b) {
+                                         return a.page == b.page && a.title == b.title && a.color == b.color;
+                                     });
+    const bool inPlace = built && sameRows && current == m_current && !m_renaming;
     m_entries = entries;
     m_current = current;
+    if (inPlace) {
+        for (QTreeWidgetItemIterator it(m_tree); *it; ++it) {
+            const QWidget *page = pageOf(*it);
+            for (const TabListEntry &e : std::as_const(m_entries))
+                if (page && page == e.page) setRowState(*it, e);
+        }
+        return;
+    }
     // A rebuild would delete the row under the open editor; closing it
     // rebuilds.
     if (!m_renaming) rebuild();
@@ -319,6 +335,14 @@ QString TabListPanel::stateLabel(ClaudeTabIndicator::Glyph glyph) {
     return QString();
 }
 
+void TabListPanel::setRowState(QTreeWidgetItem *item, const TabListEntry &e) {
+    item->setData(0, kGlyphRole, static_cast<int>(e.glyph));
+    const QString state = stateLabel(e);
+    const QString tip = state.isEmpty() ? e.title : e.title + QStringLiteral(" — ") + state;
+    item->setToolTip(0, Qt::mightBeRichText(tip) ? Qt::convertFromPlainText(tip) : tip);
+    item->setData(0, Qt::AccessibleTextRole, state.isEmpty() ? e.title : e.title + QStringLiteral(", ") + state);
+}
+
 void TabListPanel::rebuild() {
     const int scroll = m_tree->verticalScrollBar() ? m_tree->verticalScrollBar()->value() : 0;
     // clear() deletes every row, so drop the pointers into them first.
@@ -336,15 +360,11 @@ void TabListPanel::rebuild() {
     m_tree->setIconSize(QSize(iconSide, iconSide));  // the header swatches
 
     // TabRowDelegate paints the stripe and the state colour from these roles.
-    auto makeRow = [](const TabListEntry &e) {
+    const auto makeRow = [](const TabListEntry &e) {
         auto *item = new QTreeWidgetItem(QStringList{e.title});
         item->setData(0, kPageRole, QVariant::fromValue(static_cast<QObject *>(e.page)));
-        item->setData(0, kGlyphRole, static_cast<int>(e.glyph));
         item->setData(0, kTabColorRole, e.color);
-        const QString state = stateLabel(e.glyph);
-        item->setToolTip(0, state.isEmpty() ? e.title : e.title + QStringLiteral(" — ") + state);
-        item->setData(0, Qt::AccessibleTextRole,
-                      state.isEmpty() ? e.title : e.title + QStringLiteral(", ") + state);
+        setRowState(item, e);
         item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         return item;
     };

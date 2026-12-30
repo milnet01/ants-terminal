@@ -61,6 +61,17 @@ using namespace claudestatuswidgetsdetail;
 
 namespace {
 
+// The colours say what they say for Claude: red needs the user, blue is busy.
+ClaudeTabIndicator indicatorOf(const ProgramStatus &status) {
+    using Glyph = ClaudeTabIndicator::Glyph;
+    using State = ProgramStatus::State;
+    const Glyph glyph = status.state == State::Working ? Glyph::Thinking
+                        : status.state == State::Done  ? Glyph::Bash
+                        : status.state == State::Idle  ? Glyph::Idle
+                                                       : Glyph::AwaitingInput;
+    return {glyph, status.text()};
+}
+
 // From this percentage the context meter turns red and its tooltip says
 // "Nearly full".
 constexpr int kContextNearlyFullPercent = 80;
@@ -514,6 +525,8 @@ void ClaudeStatusBarController::attach(ClaudeIntegration *integration,
             const claudestate::Resolved r =
                 claudestate::fromShell(m_tracker->shellState(pid));
             ind.glyph = stateFace(r).glyph;
+            if (ind.glyph != ClaudeTabIndicator::Glyph::None) return ind;
+            if (const auto status = term->programStatus()) return indicatorOf(*status);
             return ind;
         });
     }
@@ -525,21 +538,7 @@ void ClaudeStatusBarController::attach(ClaudeIntegration *integration,
     // "Claude: reading a file") without opening the tab.
     if (m_tracker) {
         connect(m_tracker, &ClaudeTabTracker::shellStateChanged,
-                this, [this](pid_t shellPid) {
-            if (m_coloredTabBar) m_coloredTabBar->update();
-            if (!m_tabWidget) return;
-            const int n = m_tabWidget->count();
-            for (int i = 0; i < n; ++i) {
-                auto *term = m_terminalAtTabProvider
-                    ? m_terminalAtTabProvider(i) : nullptr;
-                if (!term || term->shellPid() != shellPid) continue;
-                const StateFace face =
-                    stateFace(claudestate::fromShell(m_tracker->shellState(shellPid)));
-                const QString tip = face.tip.isEmpty() ? face.text : face.tip;
-                m_tabWidget->setTabToolTip(i, tip);
-                break;
-            }
-        });
+                this, &ClaudeStatusBarController::refreshTabStates);
     }
 
     // ANTS-1873 — repaint the status-bar label whenever the focused
@@ -1364,6 +1363,22 @@ void ClaudeStatusBarController::setCurrentTerminalProvider(
 void ClaudeStatusBarController::setFocusedTerminalProvider(
         std::function<TerminalWidget *()> p) {
     m_focusedTerminalProvider = std::move(p);
+}
+
+void ClaudeStatusBarController::refreshTabStates() {
+    if (m_coloredTabBar) m_coloredTabBar->update();
+    if (!m_tabWidget || !m_tracker || !m_terminalAtTabProvider) return;
+    const bool shown = !m_tabIndicatorEnabledProvider || m_tabIndicatorEnabledProvider();
+    for (int i = 0; i < m_tabWidget->count(); ++i) {
+        QString tip;
+        if (auto *term = shown ? m_terminalAtTabProvider(i) : nullptr) {
+            const StateFace face = stateFace(claudestate::fromShell(m_tracker->shellState(term->shellPid())));
+            tip = face.tip.isEmpty() ? face.text : face.tip;
+            if (const auto status = term->programStatus(); status && tip.isEmpty())
+                tip = Qt::convertFromPlainText(status->text());
+        }
+        m_tabWidget->setTabToolTip(i, tip);
+    }
 }
 
 void ClaudeStatusBarController::setTerminalAtTabProvider(

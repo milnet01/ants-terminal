@@ -211,6 +211,7 @@ bool VtStream::feedSgrResetIfAtGround(VtParser &parser, VtBatchBuilder &pending)
 }
 
 void VtStream::onForegroundProgramExited() {
+    emit programExited();
     if (!m_parser) return;
     m_sgrResetPending = !feedSgrResetIfAtGround(*m_parser, m_pending);
     if (!m_sgrResetPending) scheduleFlush();

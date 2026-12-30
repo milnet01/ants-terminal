@@ -42,6 +42,9 @@ Listed only where behavior isn't obvious from the name.
   keyboard protocol, Sixel/Kitty-APC/iTerm2 images, DA/CPR/DSR response
   callback, per-line `combining` side-table (zero cost when absent),
   soft-wrap reflow on resize.
+- `programstatus` (`ants_vt_lib`) — reads what a program says it is doing
+  (OSC 7501) and keeps the newest report per id. `terminalgrid` holds one per
+  terminal; the tab dot, the Waiting page and the notices show it. ANTS-8107.
 - `inlineimagedecode` (`ants_core_lib`) — decodes iTerm2 and Kitty PNG
   inline images, and reads a Kitty image sent as a file (`t=f`, `t=t`).
   `VtStream` runs it on the parse worker and ships each image beside its

@@ -260,6 +260,10 @@ public:
     // switched TO (0 during teardown → delete everything).
     void clearPromptAnchorsForTabSwitch(pid_t newlyFocusedPid);
 
+    // Repaints the tab dots and rewrites every tab's hover text from the pane
+    // that is active in it.
+    void refreshTabStates();
+
 private slots:
     // Recommender-chip click: sends the chip's tier, or queues it for
     // maybeFireDeferredChipSwitch while Claude is busy.

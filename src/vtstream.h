@@ -243,6 +243,9 @@ signals:
     // Mirror of Pty::finished, forwarded so TerminalWidget can keep its
     // existing onPtyFinished slot. Queued to GUI.
     void finished(int exitCode);
+    // Pty::foregroundProgramExited, forwarded. The program's last output may
+    // still be on its way (ANTS-8107).
+    void programExited();
 
 public slots:
     // Spawn the shell. Runs on the worker thread — invoke via

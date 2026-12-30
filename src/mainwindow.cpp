@@ -613,7 +613,10 @@ MainWindow::MainWindow(bool quakeMode, bool e2eMode, QWidget *parent)
     // 0.6.26 — focus that lands on chrome goes back to the terminal; see
     // redirectChromeFocus.
     connect(qApp, &QApplication::focusChanged, this,
-            [this](QWidget *, QWidget *now) { redirectChromeFocus(now); });
+            [this](QWidget *, QWidget *now) {
+        redirectChromeFocus(now);
+        if (qobject_cast<TerminalWidget *>(now)) noteProgramStatus();
+    });
 
     // Quake mode (from config or constructor flag)
     if (quakeMode || m_config.quakeMode()) {

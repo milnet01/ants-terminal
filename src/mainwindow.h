@@ -57,6 +57,7 @@ class ClaudeWaitingPage;
 class ClaudePanel;
 class ClaudeWaitAlerts;
 class TabListPanel;
+struct TabListEntry;
 class QSplitter;
 class QFrame;
 class KWinPositionTracker;
@@ -479,6 +480,8 @@ private:
     void updateTabBarVisibility();
     void scheduleTabListRefresh();
     void refreshTabList();
+    TabListEntry tabListEntry(int index) const;
+    void noteProgramStatus();   // ANTS-8107 — one changed, or another pane speaks for its tab
     // ANTS-5646 — the command palette in tab mode: type, Enter, switch.
     void showTabSwitcher();
     // Git branch cache — avoid synchronous .git/HEAD tree walk on every poll

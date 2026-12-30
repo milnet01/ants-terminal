@@ -19,7 +19,7 @@ cflags=($(pkg-config --cflags Qt6Gui Qt6Core)) libs=($(pkg-config --libs Qt6Gui 
 san=address,undefined
 objs=()
 for src in src/vtparser.cpp src/terminalgrid.cpp src/terminalgrid_images.cpp \
-           src/inlineimagedecode.cpp tests/fuzz/fuzz_terminal.cpp; do
+           src/programstatus.cpp src/inlineimagedecode.cpp tests/fuzz/fuzz_terminal.cpp; do
     obj="$out/$(basename "$src").o"
     objs+=("$obj")
     "$cxx" -std=c++20 -O1 -g -fPIC -fsanitize=fuzzer-no-link,$san -fno-sanitize-recover=all \

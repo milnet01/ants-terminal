@@ -1019,6 +1019,7 @@ add_library(ants_vt_lib STATIC
     src/vtparser.cpp
     src/terminalgrid.cpp
     src/terminalgrid_images.cpp
+    src/programstatus.cpp     # ANTS-8107
     src/scrollbackexporter.cpp
     src/terminalwidget.cpp
     src/terminalref.cpp       # ANTS-7882
@@ -2316,6 +2317,7 @@ if(ANTS_TESTS)
         tests/perf/bench_vt_throughput.cpp
         src/terminalgrid.cpp
         src/terminalgrid_images.cpp
+        src/programstatus.cpp
         src/inlineimagedecode.cpp
         src/vtparser.cpp
     )
@@ -2339,6 +2341,7 @@ if(ANTS_TESTS)
         tests/perf/bench_resize_reflow.cpp
         src/terminalgrid.cpp
         src/terminalgrid_images.cpp
+        src/programstatus.cpp
         src/inlineimagedecode.cpp
         src/vtparser.cpp
     )
@@ -2357,6 +2360,7 @@ if(ANTS_TESTS)
         tests/perf/bench_scrollback_memory.cpp
         src/terminalgrid.cpp
         src/terminalgrid_images.cpp
+        src/programstatus.cpp
         src/inlineimagedecode.cpp
         src/vtparser.cpp
     )
@@ -2768,6 +2772,8 @@ if(ANTS_TESTS)
                 tests/features/shell_history_tail/test_shell_history_tail.cpp
                 # ANTS-7239 — a program sets the mouse pointer shape with OSC 22.
                 tests/features/osc22_pointer_shape/test_osc22_pointer_shape.cpp
+                # ANTS-8107 — a program says what it is doing with OSC 7501.
+                tests/features/program_status/test_program_status.cpp
                 # ANTS-7405 — one blank-cell builder, pen reset and minute quota.
                 tests/features/terminalgrid_shared_helpers/test_terminalgrid_shared_helpers.cpp
                 # ANTS-7406 — saved-main-screen fields and the row writer say what they do.
@@ -4067,6 +4073,7 @@ if(ANTS_TESTS)
                 tests/features/claude_mcp_reconnect/test_claude_mcp_reconnect.cpp
                 tests/features/claude_model_choice/test_claude_model_choice.cpp
                 tests/features/claude_context_report/test_claude_context_report.cpp
+                tests/features/program_status/test_program_status_window.cpp
                 tests/features/claude_waiting/test_claude_waiting.cpp)
     # claude_status_bar et al. use QSignalSpy (Qt6::Test); also pulls
     # Qt6::Network for ClaudeIntegration's QLocalSocket/QLocalServer

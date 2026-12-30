@@ -18,6 +18,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QStandardPaths>
 
 #include <csignal>
@@ -165,6 +166,74 @@ TEST(ClaudeWaitAlerts, Inv4AFinishedTurnIsToldWhenAsked) {
     d.set(0, State::Finished);
     runFor(80);
     EXPECT_EQ(d.notices.size(), 1);
+}
+
+// ANTS-8107 — ../program_status/spec.md INV-8.
+TEST(ClaudeWaitAlerts, AnotherProgramIsToldByItsName) {
+    Desk d({10, 0});
+    d.set(0, State::Busy);
+    d.tabs[0].program = QStringLiteral("The program “brew”");
+    d.set(0, State::Failed);
+    runFor(80);
+    EXPECT_TRUE(d.notices.isEmpty()) << "failed is an end, not a wait";
+    const auto next = [&d](State state) {
+        const qsizetype before = d.notices.size();
+        d.set(0, State::Busy);
+        d.set(0, state);
+        waitUntil([&] { return d.notices.size() > before; });
+        return d.notices.value(before);
+    };
+    EXPECT_EQ(next(State::Waiting), QStringLiteral("a|The program “brew” is waiting for your answer."));
+    d.mode = Alerts::Mode::WaitingAndFinished;
+    EXPECT_EQ(next(State::Failed), QStringLiteral("a|The program “brew” has failed."));
+    EXPECT_EQ(next(State::Finished), QStringLiteral("a|The program “brew” has finished."));
+    d.set(1, State::Waiting);
+    d.tabs[0].state = State::Busy;
+    d.set(0, State::Failed);
+    ASSERT_TRUE(waitUntil([&d] { return d.notices.last().contains(QStringLiteral("Failed: a")); }));
+    EXPECT_FALSE(d.notices.last().startsWith(QStringLiteral("Claude in")));
+
+    // Its first report can be that it is done. Claude's first state is no news.
+    Desk first({10, 0});
+    first.mode = Alerts::Mode::WaitingAndFinished;
+    first.set(0, State::None);
+    first.tabs[0].program = QStringLiteral("A program");
+    first.set(0, State::Finished);
+    EXPECT_TRUE(waitUntil([&first] { return first.notices == QStringList{QStringLiteral("a|A program has finished.")}; }));
+}
+
+// One that keeps changing its state does not hold up what Claude has to say.
+TEST(ClaudeWaitAlerts, AFlutteringProgramHoldsUpNoNotice) {
+    Desk d({60, 100});
+    d.set(1, State::Busy);
+    d.tabs[1].program = QStringLiteral("A program");
+    const auto flutterUntil = [&d](qsizetype notices) {
+        return waitUntil([&] {
+            d.set(1, State::Waiting);
+            runFor(5);
+            d.set(1, State::Busy);
+            return d.notices.size() >= notices;
+        });
+    };
+    d.set(0, State::Waiting);
+    ASSERT_TRUE(flutterUntil(1));
+    EXPECT_TRUE(d.notices.last().contains(QRegularExpression("^a|: a"))) << d.notices.last().toStdString();
+    d.set(0, State::Busy);
+    d.set(0, State::Waiting);
+    EXPECT_TRUE(flutterUntil(2)) << "in the pause between two notices";
+
+    // A wait that comes near the end of that pause still settles.
+    Desk late({200, 1000});
+    late.set(0, State::Waiting);
+    ASSERT_TRUE(waitUntil([&late] { return late.notices.size() == 1; }));
+    late.set(0, State::Busy);
+    late.set(0, State::Waiting);
+    runFor(900);
+    QElapsedTimer since;
+    since.start();
+    late.set(1, State::Waiting);
+    ASSERT_TRUE(waitUntil([&late] { return late.notices.size() == 2; }));
+    EXPECT_GE(since.elapsed(), 150);
 }
 
 TEST(ClaudeWaitAlerts, Inv5NeverStopsTheNoticesOnly) {

@@ -38,17 +38,16 @@ TEST(TabTooltipSingleWriter, TabBarPaintWritesNoTooltip) {
 TEST(TabTooltipSingleWriter, ControllerWritesTheTooltip) {
     const QString src = QString::fromStdString(ants_test::slurpClaudeStatusWidgets());
     ASSERT_FALSE(src.isEmpty()) << "claudestatuswidgets.cpp not readable";
-    // Scoped to attach(), where the tooltip is built from the tracker's
-    // state: a coarse "Claude: <state>" string would not name the tool.
+    // Scoped to refreshTabStates(), where the tooltip is built from the
+    // tracker's state: a coarse "Claude: <state>" string would not name the tool.
     const std::string code = ants_test::squashWhitespace(
         ants_test::stripComments(src.toStdString()));
-    const std::string attach = ants_test::slurpFunctionBody(
-        code, "void ClaudeStatusBarController::attach(");
-    ASSERT_FALSE(attach.empty()) << "ClaudeStatusBarController::attach not found";
-    EXPECT_NE(attach.find("stateFace(claudestate::fromShell(m_tracker->shellState("),
+    const std::string writer = ants_test::slurpFunctionBody(
+        code, "void ClaudeStatusBarController::refreshTabStates(");
+    ASSERT_FALSE(writer.empty()) << "ClaudeStatusBarController::refreshTabStates not found";
+    EXPECT_NE(writer.find("stateFace(claudestate::fromShell(m_tracker->shellState("),
               std::string::npos) << "the tooltip no longer reads the tracker's state";
-    EXPECT_NE(attach.find("const QString tip = face.tip.isEmpty() ? face.text : face.tip; "
-                          "m_tabWidget->setTabToolTip(i, tip);"),
+    EXPECT_NE(writer.find("tip = face.tip.isEmpty() ? face.text : face.tip;"),
               std::string::npos) << "the tab tooltip is not the state's own text";
     EXPECT_NE(ants_test::slurpFunctionBody(code, "StateFace stateFace(const claudestate::Resolved")
                   .find("r.tool"),

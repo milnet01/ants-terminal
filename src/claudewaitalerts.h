@@ -1,8 +1,9 @@
-// Tells the user when Claude in a tab they are not looking at needs them, and
-// counts the tabs that wait (ANTS-5181).
+// Tells the user when Claude, or a program that says so (ANTS-8107), needs them
+// in a tab they are not looking at, and counts the tabs that wait (ANTS-5181).
 
 #pragma once
 
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QList>
@@ -16,15 +17,17 @@ class ClaudeWaitAlerts : public QObject {
     Q_OBJECT
 public:
     enum class Mode { Off, Waiting, WaitingAndFinished };
-    // Waiting: Claude shows a prompt it cannot pass. Finished: its turn is over.
-    enum class State { None, Busy, Waiting, Finished };
+    // Waiting: it cannot go on without the user. Finished: Claude's turn or the
+    // program's work is over. Failed: a program said so; Claude never does.
+    enum class State { None, Busy, Waiting, Finished, Failed };
 
-    struct Tab {                     // one per pane that runs Claude
+    struct Tab {                     // one per pane that runs one of them
         const void *key = nullptr;   // the pane; to compare only
         const void *page = nullptr;  // the tab it is in; to compare only
         QString     name;
         State       state = State::None;
         bool        inView = false;  // the user is looking at it
+        QString     program = {};    // what to call it, where it is not Claude
     };
     struct Delays {
         int settleMs = 2000;    // a prompt answered sooner is not worth a notice
@@ -38,7 +41,7 @@ public:
 
     static Mode modeFromName(const QString &name);
 
-    // Call whenever a Claude's state may have changed, or its tab closed. Many
+    // Call whenever the state of one of them may have changed, or its tab closed. Many
     // calls at once cost one look.
     void noteChange();
 
@@ -62,5 +65,6 @@ private:
     int m_waiting = 0;
     QTimer m_look;
     QTimer m_tell;
+    QDeadlineTimer m_settledBy;   // new waits do not put a notice off past this
     QElapsedTimer m_sinceTold;
 };

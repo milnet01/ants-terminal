@@ -346,6 +346,10 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
         if (!page) return;
         if (state < 0 || state > 4) return;
         const int tabIdx = m_tabWidget->indexOf(page);
+        // ANTS-8107 — the tab's dot says it already.
+        if (const auto status = terminal->programStatus();
+            status && status->percent >= 0 && !m_coloredTabBar->indicatorAt(tabIdx).program.isEmpty())
+            state = 0;
 
         // ANTS-5079 — the icon depends only on the state, so skip repainting
         // it on every percent. Recorded on the tab page, not the pane, so a
@@ -375,6 +379,9 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
         pp.end();
         m_tabWidget->setTabIcon(tabIdx, QIcon(pm));
     });
+
+    connect(terminal, &TerminalWidget::programStatusChanged, this,
+            &MainWindow::noteProgramStatus);
 
     // ANTS-7219 — m_claudeDrawings exists once the Claude panel was opened.
     connect(terminal, &TerminalWidget::pictureReceived, this,
@@ -714,6 +721,7 @@ void MainWindow::removePane(TerminalWidget *pane, QWidget *tabPage) {
     pane->setParent(nullptr);
     pane->deleteLater();
     cleanupEmptySplitters(tabPage);
+    noteProgramStatus();
 }
 
 QSplitter *MainWindow::findParentSplitter(QWidget *w) const {
@@ -840,18 +848,14 @@ QWidget *mainwindowdetail::tabPageOf(const QTabWidget *tabs, QWidget *w) {
 }
 
 // For a given tab root (a TerminalWidget or a QSplitter of panes), return the
-// "active" terminal — the descendant that currently holds focus if any, else
-// the first one in the subtree. findChild() alone returns an arbitrary first
-// child, which gives the wrong pane in split layouts.
+// "active" terminal — the pane that holds the focus, or held it last while the
+// focus is in another tab or window; else the first one in the subtree.
 TerminalWidget *mainwindowdetail::activeTerminalInTab(QWidget *root) {
     if (!root) return nullptr;
     if (auto *t = qobject_cast<TerminalWidget *>(root)) return t;
-    // Prefer a descendant that currently has focus
-    const QList<TerminalWidget *> terms = root->findChildren<TerminalWidget *>();
-    for (TerminalWidget *t : terms) {
-        if (t && t->hasFocus()) return t;
-    }
-    return terms.isEmpty() ? nullptr : terms.first();
+    for (QWidget *w = root->focusWidget(); w && w != root; w = w->parentWidget())
+        if (auto *t = qobject_cast<TerminalWidget *>(w)) return t;
+    return root->findChild<TerminalWidget *>();
 }
 
 void MainWindow::closeTab(int index) {

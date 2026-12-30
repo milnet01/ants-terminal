@@ -142,10 +142,17 @@ QList<ClaudeIdleTab> MainWindow::idleClaudeTabs() const {
         QWidget *page = tabPageOf(m_tabWidget, t);
         const claudestate::Resolved claude = claudestate::forPid(m_claudeTabTracker, t->shellPid());
         const claudestate::Display shown = claudestate::display(claude);
-        if (!page || shown == claudestate::Display::Hidden) continue;
+        if (!page) continue;
+        const QString name = m_tabFullTitles.value(page, m_tabWidget->tabText(m_tabWidget->indexOf(page)));
+        if (shown == claudestate::Display::Hidden) {
+            const auto status = t->programStatus();
+            if (status && status->state == ProgramStatus::State::Blocked)
+                tabs.append({t, name, {}, ClaudeWait{status->text(), status->sinceMs}});
+            continue;
+        }
         const bool prompting = shown == claudestate::Display::AwaitingInput || t->claudeQuestionActive();
         if (!prompting && claude.base != ClaudeState::Idle) continue;
-        tabs.append({t, m_tabFullTitles.value(page, m_tabWidget->tabText(m_tabWidget->indexOf(page))),
+        tabs.append({t, name,
                      {m_claudeTabTracker->transcriptPath(t->shellPid()), prompting,
                       m_claudeTabTracker->shellState(t->shellPid()).awaitingRule}});
     }
@@ -159,15 +166,30 @@ void MainWindow::makeClaudeWaitAlerts() {
         for (TerminalWidget *t : terminals) {
             QWidget *page = tabPageOf(m_tabWidget, t);
             const claudestate::Resolved claude = claudestate::forPid(m_claudeTabTracker, t->shellPid());
-            // The mark of a prompt can outlive the Claude that asked.
-            if (!page || claude.base == ClaudeState::NotRunning) continue;
+            if (!page) continue;
             using State = ClaudeWaitAlerts::State;
-            found.append({t, page, m_tabFullTitles.value(page, m_tabWidget->tabText(m_tabWidget->indexOf(page))),
+            const QString name = m_tabFullTitles.value(page, m_tabWidget->tabText(m_tabWidget->indexOf(page)));
+            const bool inView = isActiveWindow() && page == m_tabWidget->currentWidget();
+            // The mark of a prompt can outlive the Claude that asked.
+            if (claude.base == ClaudeState::NotRunning) {
+                if (const auto status = t->programStatus())
+                    found.append({t, page, name,
+                                  status->state == ProgramStatus::State::Blocked ? State::Waiting
+                                      : status->state == ProgramStatus::State::Done  ? State::Finished
+                                      : status->state == ProgramStatus::State::Error ? State::Failed
+                                                                                     : State::Busy,
+                                  inView,
+                                  status->app.isEmpty() && status->title.isEmpty()
+                                      ? status->who()
+                                      : tr("The program “%1”").arg(status->who())});
+                continue;
+            }
+            found.append({t, page, name,
                           claudestate::display(claude) == claudestate::Display::AwaitingInput ? State::Waiting
                               // Claude goes on by itself when its background work ends.
                               : claude.base == ClaudeState::Idle && claude.backgroundPending == 0 ? State::Finished
                               : State::Busy,
-                          isActiveWindow() && page == m_tabWidget->currentWidget()});
+                          inView});
         }
         return found;
     };
@@ -189,6 +211,12 @@ void MainWindow::makeClaudeWaitAlerts() {
     connect(m_claudeTabTracker, &ClaudeTabTracker::shellStateChanged, this,
             [this] { if (!m_fillLook.isActive()) m_fillLook.start(); });
     connect(&m_fillLook, &QTimer::timeout, this, &MainWindow::warnOfFullChats);
+}
+
+void MainWindow::noteProgramStatus() {
+    if (m_claudeStatusBarController) m_claudeStatusBarController->refreshTabStates();
+    if (m_waitAlerts) m_waitAlerts->noteChange();
+    scheduleTabListRefresh();
 }
 
 void MainWindow::warnOfFullChats() {
@@ -294,6 +322,13 @@ void MainWindow::applyClaudePanelConfig() {
     }
 }
 
+TabListEntry MainWindow::tabListEntry(int index) const {
+    QWidget *page = m_tabWidget->widget(index);
+    const ClaudeTabIndicator dot = m_coloredTabBar->indicatorAt(index);
+    return {page, m_tabFullTitles.value(page, m_tabWidget->tabText(index)), m_coloredTabBar->tabColor(index),
+            dot.glyph, dot.program};
+}
+
 void MainWindow::showTabSwitcher() {
     if (!m_commandPalette || !m_tabWidget) return;
     delete m_tabSwitcherActions;
@@ -307,11 +342,10 @@ void MainWindow::showTabSwitcher() {
     QList<QAction *> actions;
     for (int i = 0; i < m_tabWidget->count(); ++i) {
         QWidget *w = m_tabWidget->widget(i);
-        TabListEntry e{w, m_tabFullTitles.value(w, m_tabWidget->tabText(i)),
-                       m_coloredTabBar->tabColor(i), m_coloredTabBar->indicatorAt(i).glyph};
+        const TabListEntry e = tabListEntry(i);
         auto *a = new QAction(e.title, m_tabSwitcherActions);
         a->setIcon(TabListPanel::tabIcon(e, h, bg, devicePixelRatioF()));
-        const QString state = TabListPanel::stateLabel(e.glyph);
+        const QString state = TabListPanel::stateLabel(e);
         if (!state.isEmpty()) a->setToolTip(e.title + QStringLiteral(", ") + state);
         const QPointer<QWidget> page(w);
         connect(a, &QAction::triggered, this, [this, page] {
@@ -324,7 +358,7 @@ void MainWindow::showTabSwitcher() {
 }
 
 void MainWindow::scheduleTabListRefresh() {
-    if (m_tabListPanel && !m_tabListPanel->isHidden() && m_tabListRefreshTimer)
+    if (m_tabListPanel && !m_tabListPanel->isHidden() && m_tabListRefreshTimer && !m_tabListRefreshTimer->isActive())
         m_tabListRefreshTimer->start();
 }
 
@@ -332,11 +366,6 @@ void MainWindow::refreshTabList() {
     if (!m_tabListPanel || m_tabListPanel->isHidden() || !m_tabWidget) return;
     QVector<TabListEntry> entries;
     entries.reserve(m_tabWidget->count());
-    for (int i = 0; i < m_tabWidget->count(); ++i) {
-        QWidget *w = m_tabWidget->widget(i);
-        entries.push_back({w, m_tabFullTitles.value(w, m_tabWidget->tabText(i)),
-                           m_coloredTabBar->tabColor(i),
-                           m_coloredTabBar->indicatorAt(i).glyph});
-    }
+    for (int i = 0; i < m_tabWidget->count(); ++i) entries.push_back(tabListEntry(i));
     m_tabListPanel->setEntries(entries, m_tabWidget->currentWidget());
 }
