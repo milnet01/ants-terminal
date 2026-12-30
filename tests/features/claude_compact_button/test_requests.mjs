@@ -1,6 +1,8 @@
 // The add-on's half of what Ants asks a session. Contracts: spec.md beside this
-// file (ANTS-7212), INV-1 to INV-3, and ../claude_mcp_reconnect/spec.md (ANTS-6727).
+// file (ANTS-7212), INV-1 to INV-3, ../claude_mcp_reconnect/spec.md (ANTS-6727) and
+// ../claude_context_report/spec.md (ANTS-5174).
 import assert from 'node:assert/strict'
+import { readdir, readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { register } from '../../../packaging/claude-mod/hooks/register.js'
 
@@ -13,7 +15,7 @@ const settle = () => new Promise(done => setTimeout(done, 5))
 // what Claude Code answers, in order, before it agrees.
 async function session(refusals = []) {
   const { listen, noteCompact, noteState } = await import('../../../packaging/claude-mod/hooks/requests.js?' + Math.random())
-  const seen = { spawned: [], compacted: 0, commands: [], id: ME }
+  const seen = { spawned: [], compacted: 0, commands: [], written: [], id: ME }
   let hear
   const $ = {
     plugin: { root: '/data/ants-terminal/claude-mod' },
@@ -38,8 +40,10 @@ async function session(refusals = []) {
         return { text: 'Reconnected to ants' }
       },
     },
+    fs: { write: async (path, text) => { if (seen.isFull) throw new Error('ENOSPC'); seen.written.push({ path, answer: JSON.parse(text) }) } },
     session: {
       id: async () => seen.id,
+      usage: async ({ breakdown }) => ({ context: { window: 200000, breakdown: breakdown === 'summary' ? BREAKDOWN : undefined } }),
       compact: async () => {
         if (refusals.length) throw new Error(refusals.shift())
         seen.compacted++
@@ -115,6 +119,49 @@ test('Inv2 any other refusal drops the request', async () => {
   assert.equal(s.seen.compacted, 0)
 })
 
+const BREAKDOWN = {
+  rawMaxTokens: 200000,
+  autoCompactThreshold: 160000,
+  categories: [{ id: 'messages', name: 'Messages', color: 'x', isDeferred: false, kind: 'used', tokens: 9 }],
+  memoryFiles: [{ path: '/home/me/CLAUDE.md', type: 'User', tokens: 3 }],
+  messageBreakdown: {
+    toolResultTokens: 5, toolCallsByType: [{ name: 'Read', callTokens: 1, resultTokens: 4, last: 'chat text' }],
+    later: 'chat text',
+  },
+}
+
+test('Ants5174 the asked session writes down what fills it', async () => {
+  const s = await session()
+  await s.hear('context ' + OTHER + ' 7\ncontext ' + ME + '\n')
+  assert.equal(s.seen.written.length, 0, 'another session, or no question')
+  await s.hear('context ' + ME + ' 8\n')
+  assert.deepEqual(s.seen.written, [{
+    path: '/data/ants-terminal/claude-mod/../contexts/' + ME + '.window', answer: 200000,
+  }, {
+    path: '/data/ants-terminal/claude-mod/../contexts/' + ME + '.json',
+    answer: {
+      ask: '8', window: 200000, autoCompactAt: 160000,
+      categories: [{ id: 'messages', kind: 'used', tokens: 9 }],
+      messages: { toolResultTokens: 5, toolCallsByType: [{ name: 'Read', callTokens: 1, resultTokens: 4 }] },
+    },
+  }])
+  assert.equal(s.seen.compacted, 0)
+})
+
+test('Ants5174 a chat tells its window at the end of each turn', async () => {
+  const s = await session()
+  await s.become('busy')
+  assert.deepEqual(s.seen.written, [])
+  await s.become('idle')
+  const told = { path: '/data/ants-terminal/claude-mod/../contexts/' + ME + '.window', answer: 200000 }
+  assert.deepEqual(s.seen.written, [told])
+  s.seen.isFull = true
+  await s.become('idle')
+  s.seen.isFull = false
+  await s.become('idle')
+  assert.deepEqual(s.seen.written, [told, told])
+})
+
 test('Ants6727 every session reconnects, when it is asked', async () => {
   const s = await session()
   await s.hear('reconn')
@@ -124,6 +171,17 @@ test('Ants6727 every session reconnects, when it is asked', async () => {
   await s.hear('reconnect\nreconnect\n')
   assert.equal(s.seen.commands.length, 2, 'two windows asking together count as one')
   assert.equal(s.seen.compacted, 0)
+})
+
+// Else no session hides secrets, and nothing says so.
+test('Ants5174 Claude Code can load every file', async () => {
+  const folder = new URL('../../../packaging/claude-mod/hooks/', import.meta.url)
+  const files = (await readdir(folder)).filter(name => name.endsWith('.js'))
+  assert.ok(files.length > 3)
+  for (const name of files) {
+    const code = (await readFile(new URL(name, folder), 'utf8')).replace(/^\s*\/\/.*$/gm, '')
+    assert.doesNotMatch(code, /=\s*(async\s*)?(function\s*\w*\s*)?(\(\s*)?\$\s*[,)=]/, name)
+  }
 })
 
 test('Inv3 each event is hooked once', () => {

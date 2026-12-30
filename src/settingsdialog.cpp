@@ -524,8 +524,8 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
         "is sent as normal.");
     layout->addRow(m_claudeMcpOffload);
 
-    // The status bar's context meter measures against this. Claude Code does
-    // not record the window size anywhere Ants can read, so it is a setting.
+    // The status bar's context meter measures against this until the add-on
+    // in a chat reports that chat's own window (ANTS-5174).
     // Not gated by the MCP master toggle: the meter reads the transcript.
     m_claudeContextWindow = new QSpinBox(tab);
     m_claudeContextWindow->setRange(Config::kMinContextWindowTokens,
@@ -534,11 +534,25 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
     m_claudeContextWindow->setGroupSeparatorShown(true);
     m_claudeContextWindow->setSuffix(tr(" tokens"));
     m_claudeContextWindow->setToolTip(tr(
-        "How much Claude Code can hold in its context. The status bar's "
-        "\"Context\" meter shows how full it is against this number. "
+        "How much Claude Code can hold in its context, for chats that have not "
+        "told Ants themselves. The status bar's \"Context\" meter shows how "
+        "full such a chat is against this number. "
         "1,000,000 suits the large-context models; use 200,000 for a "
         "standard one."));
     layout->addRow(tr("Claude context window:"), m_claudeContextWindow);
+
+    // ANTS-5174
+    m_claudeContextWarn = new QSpinBox(tab);
+    m_claudeContextWarn->setObjectName(QStringLiteral("claudeContextWarn"));
+    m_claudeContextWarn->setRange(0, 100);
+    m_claudeContextWarn->setSingleStep(5);
+    m_claudeContextWarn->setSuffix(tr("% full"));
+    m_claudeContextWarn->setSpecialValueText(tr("Never"));
+    m_claudeContextWarn->setToolTip(tr(
+        "Tells you once when a Claude chat's memory gets this full: in the "
+        "status bar for the tab you are looking at, as a desktop notice for "
+        "another. Click the Context meter to see what fills it."));
+    layout->addRow(tr("Warn when a chat is:"), m_claudeContextWarn);
 
     // ANTS-1901 — the MCP master toggle gates the whole Claude group.
     // Defined here (after every child widget exists) so it can reference
@@ -1299,6 +1313,7 @@ void SettingsDialog::loadGeneral(const Config &from) {
     m_notificationTimeout->setValue(from.notificationTimeoutMs() / 1000);
     m_sessionLogKeepDays->setValue(from.sessionLogKeepDays());
     m_claudeContextWindow->setValue(from.claudeContextWindowTokens());
+    m_claudeContextWarn->setValue(from.claudeContextWarnPercent());
     // The getter only returns one of the combo's tiers.
     selectData(m_claudeAutoModelHomeTier, from.claudeAutoModelHomeTier());
     selectData(m_claudeWaitAlerts, from.claudeWaitAlerts());
@@ -1449,6 +1464,7 @@ QJsonObject SettingsDialog::formValues() const {
     to.setNotificationTimeoutMs(m_notificationTimeout->value() * 1000);
     to.setSessionLogKeepDays(m_sessionLogKeepDays->value());
     to.setClaudeContextWindowTokens(m_claudeContextWindow->value());
+    to.setClaudeContextWarnPercent(m_claudeContextWarn->value());
     to.setClaudeAutoModelHomeTier(m_claudeAutoModelHomeTier->currentData().toString());
     to.setClaudeWaitAlerts(m_claudeWaitAlerts->currentData().toString());
     for (const GeneralCheck &row : generalChecks())

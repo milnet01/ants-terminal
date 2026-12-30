@@ -227,6 +227,9 @@ public:
     static constexpr int kMinContextWindowTokens = 10'000;
     static constexpr int kMaxContextWindowTokens = 10'000'000;
     int  claudeContextWindowTokens() const;
+    // ANTS-5174 — how full a chat must be, in percent, for a warning; 0 for none.
+    int  claudeContextWarnPercent() const;   // default 80
+    void setClaudeContextWarnPercent(int percent);
     void setClaudeContextWindowTokens(int tokens);
     void setClaudeMcpOffloadLargeResults(bool enabled);
     int  claudeMcpOffloadThresholdBytes() const;

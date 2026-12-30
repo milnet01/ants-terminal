@@ -16,6 +16,8 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QDateTime>
+
+#include <algorithm>
 #include <QPointer>
 #include <QAtomicInt>
 #include <QThread>
@@ -140,8 +142,13 @@ public:
     qint64 contextTokens() const { return m_contextTokens; }
     // True when contextTokens() includes an estimate (ANTS-5682).
     bool contextEstimated() const { return m_contextEstimated; }
-    // The window contextPercent is measured against (Settings, Claude tab).
-    // Setting it recomputes the percentage and re-emits contextUpdated.
+    // How full a chat of `tokens` is, in whole percent up to 100.
+    static int contextPercentOf(qint64 tokens, qint64 window) {
+        return static_cast<int>(std::min<qint64>(100, tokens * 100 / window));
+    }
+    // The window contextPercent is measured against: the chat's own, or the
+    // setting where Claude Code has not told it. Setting it recomputes the
+    // percentage and re-emits contextUpdated.
     static constexpr qint64 kDefaultContextWindowTokens = 1'000'000;
     qint64 contextWindowTokens() const { return m_contextWindowTokens; }
     void setContextWindowTokens(qint64 tokens);

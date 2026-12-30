@@ -174,7 +174,7 @@ export async function attachmentFailed() {
   return { text: UNCHECKED }
 }
 
-const absolute = async ($, path) => {
+async function absolute($, path) {
   const parts = []
   for (const part of (path.startsWith('/') ? path : (await $.session.cwd()) + '/' + path).split('/')) {
     if (part === '..') parts.pop()

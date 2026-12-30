@@ -5,6 +5,7 @@
 #include "antsversion.h"
 #include "appimagedesktop.h"
 #include "appimageenv.h"
+#include "claudeaddon.h"
 #include "claudesessionrequest.h"  // ANTS-7912 — --claude-session
 #include "sessionmanager.h"
 #include "claudeupdatewrapper.h"
@@ -508,6 +509,7 @@ int main(int argc, char *argv[]) {
     // above the command-line calls: one made by another build would put that
     // build's files in the running terminal's place.
     ClaudeUpdateWrapper::installForTabs();
+    ClaudeAddon::tidyContexts();   // ANTS-5174
 
     // Application icon (taskbar, window manager, dialogs)
     QIcon appIcon = QIcon::fromTheme("ants-terminal");

@@ -1319,8 +1319,7 @@ ClaudeTranscriptSnapshot ClaudeIntegration::parseTranscriptTail(
 }
 
 void ClaudeIntegration::publishContextPercent() {
-    m_contextPercent = static_cast<int>(std::min<qint64>(
-        100, m_contextTokens * 100 / m_contextWindowTokens));
+    m_contextPercent = contextPercentOf(m_contextTokens, m_contextWindowTokens);
     emit contextUpdated(m_contextPercent);
 }
 

@@ -27,6 +27,9 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <functional>
+#include <utility>
+
 namespace statusinfo {
 
 inline constexpr char kDetailProperty[] = "statusInfoDetail";
@@ -96,8 +99,8 @@ private:
 // tooltip change updates an open one. Owned by the pill.
 class ClickWatcher : public QObject {
 public:
-    ClickWatcher(QWidget *pill, const QString &title)
-        : QObject(pill), m_pill(pill), m_title(title) {
+    ClickWatcher(QWidget *pill, const QString &title, std::function<void()> onOpen)
+        : QObject(pill), m_pill(pill), m_title(title), m_onOpen(std::move(onOpen)) {
         pill->installEventFilter(this);
         pill->setCursor(Qt::PointingHandCursor);
     }
@@ -125,6 +128,7 @@ public:
 private:
     void open() {
         if (m_pill->toolTip().isEmpty()) return;
+        if (m_onOpen) m_onOpen();
         InfoWindow *window = m_window.data();
         if (!window) {
             window = new InfoWindow(m_pill, m_title);
@@ -139,13 +143,15 @@ private:
 
     QWidget *m_pill;
     QString m_title;
+    std::function<void()> m_onOpen;
     QPointer<InfoWindow> m_window;
 };
 
 // Makes a click on `pill` open its tooltip window. For a pill with no click
-// action of its own; one with an action keeps it and gets no window.
-inline void attach(QWidget *pill, const QString &title) {
-    if (pill) new ClickWatcher(pill, title);
+// action of its own; one with an action keeps it and gets no window. `onOpen`
+// runs at each such click, before the window shows, to fetch a fresh detail.
+inline void attach(QWidget *pill, const QString &title, std::function<void()> onOpen = {}) {
+    if (pill) new ClickWatcher(pill, title, std::move(onOpen));
 }
 
 }  // namespace statusinfo

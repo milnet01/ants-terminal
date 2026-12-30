@@ -13,7 +13,9 @@ partially sighted, so the meter must be large and readable.
   the newest event carrying `message.usage`, plus INV-9's estimate. *Test:*
   `Inv1TokensSumAllThreeFields`.
 - **INV-2** — the percentage is `min(100, tokens * 100 / window)`, where the
-  window defaults to 1,000,000. Changing the window recomputes it and emits
+  window is the one Claude Code itself reports for that chat
+  (`../claude_context_report/spec.md` INV-5), and INV-3's setting where it has
+  reported none. Changing the window recomputes it and emits
   `contextUpdated`. *Test:* `Inv2PercentAgainstWindow`.
 - **INV-3** — `claude.context_window_tokens` defaults to 1,000,000 and is
   clamped to [10,000, 10,000,000]. *Test:* `Inv3ConfigDefaultAndClamp`.
@@ -71,8 +73,8 @@ partially sighted, so the meter must be large and readable.
 
 ## Reload
 
-The window is a Settings field (Claude tab). Apply and an external
-`config.json` edit both call `ClaudeIntegration::setContextWindowTokens`, so
+The setting is on Settings' General tab. Apply and an external
+`config.json` edit both call `ClaudeStatusBarController::refreshCacheChip`, so
 the meter updates with no relaunch. The meter code itself ships in the
 terminal binary, so it first appears after the next relaunch.
 

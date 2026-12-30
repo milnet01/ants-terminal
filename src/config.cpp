@@ -864,6 +864,15 @@ void Config::setClaudeMcpOffloadLargeResults(bool enabled) {
     save();
 }
 
+int Config::claudeContextWarnPercent() const {
+    return std::clamp(m_data.value("claude.context_warn_percent").toInt(80), 0, 100);
+}
+
+void Config::setClaudeContextWarnPercent(int percent) {
+    if (!storeIfChanged("claude.context_warn_percent", std::clamp(percent, 0, 100))) return;
+    save();
+}
+
 int Config::claudeContextWindowTokens() const {
     return std::clamp(m_data.value("claude.context_window_tokens").toInt(1'000'000),
                       kMinContextWindowTokens, kMaxContextWindowTokens);

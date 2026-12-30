@@ -2,8 +2,9 @@
 
 // Asks Claude Code sessions to do something through Ants's add-on
 // (packaging/claude-mod/hooks/requests.js), so nothing is typed into a terminal.
-// Contracts: tests/features/claude_compact_button/spec.md (ANTS-7212) and
-// tests/features/claude_mcp_reconnect/spec.md (ANTS-6727).
+// Contracts: tests/features/claude_compact_button/spec.md (ANTS-7212),
+// tests/features/claude_mcp_reconnect/spec.md (ANTS-6727) and
+// tests/features/claude_context_report/spec.md (ANTS-5174).
 
 #include <QString>
 
@@ -21,6 +22,19 @@ bool askToCompact(const QString &sessionId);
 // Asks every session to start the Ants MCP server again. False when the file
 // cannot be written.
 bool askToReconnect();
+
+// Asks the session `sessionId` what fills its context. It writes the answer to
+// contextAnswerPath(), marked with `ask`, which holds letters and digits only.
+// False as for askToCompact().
+bool askWhatFillsContext(const QString &sessionId, const QString &ask);
+QString contextAnswerPath(const QString &sessionId);
+
+// The size, in tokens, that Claude Code measures the chat `sessionId` against,
+// as its add-on reported, or `otherwise` where it has not.
+qint64 contextWindow(const QString &sessionId, qint64 otherwise);
+// Deletes old answers and sizes. A chat still in use that lost its size writes
+// it again when Claude next starts in it.
+void tidyContexts();
 
 // Whether the add-on in the Claude Code process `claudePid` listens to that
 // file: its `tail` runs as a child of the process.

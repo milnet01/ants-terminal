@@ -4,6 +4,7 @@
 
 #include <memory>
 #include "config.h"
+#include "claudecontextreport.h"  // ANTS-5174 — ClaudeFillWatch member
 #include "claudeintegration.h"  // for ClaudeState (member-typed in ANTS-1146 controller; comments below also reference it)
 #include "elidedlabel.h"        // ElidedLabel — status-bar text slots
 
@@ -465,6 +466,8 @@ private:
     void makeClaudePanel();
     QList<ClaudeIdleTab> idleClaudeTabs() const;   // ANTS-7220
     void makeClaudeWaitAlerts();   // ANTS-5181
+    // ANTS-5174 — tells the user when a chat has just filled up.
+    void warnOfFullChats();
     void goToTerminal(QObject *terminal);
     void answerClaude(ClaudeWaitingPage *page, QObject *terminal, const QString &answer);   // ANTS-7222
     // Every side panel that shows, at its side and width; and those widths
@@ -877,6 +880,8 @@ private:
     ClaudeDrawings *m_claudeDrawings = nullptr;   // ANTS-7219 — made with the panel
     QAction *m_claudePanelAction = nullptr;
     ClaudeWaitAlerts *m_waitAlerts = nullptr;
+    ClaudeFillWatch m_fillWatch;
+    QTimer m_fillLook;   // between a state change and warnOfFullChats()
     int m_claudesWaiting = 0;    // the count the window title starts with
     QString m_windowTitleText;   // onTitleChanged's last argument
     QAction *m_tabListHidesBarAction = nullptr;

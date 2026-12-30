@@ -3101,9 +3101,8 @@ void MainWindow::reapplyConfig() {
     mcp::setOffloadConfig(m_config.claudeMcpOffloadLargeResults(),
                           m_config.claudeMcpOffloadThresholdBytes(),
                           m_config.claudeMcpOffloadHeadBytes());
-    if (m_claudeIntegration)
-        m_claudeIntegration->setContextWindowTokens(
-            m_config.claudeContextWindowTokens());
+    // The Context meter's window, which a chat's own size overrules.
+    if (m_claudeStatusBarController) m_claudeStatusBarController->refreshCacheChip();
 
     applyFontSizeToAll(m_config.fontSize());
     // ANTS-6654 — applyConfigToTerminal sets the font family and then the

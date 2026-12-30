@@ -46,8 +46,9 @@ struct Theme;
 // The context meter's hover text: tokens used, the window, the percentage,
 // and what to do as it fills. Pure, so a test can pin it. `estimated` says
 // the count includes records Claude has not yet reported on (ANTS-5682).
+// `windowKnown`: the window is Claude Code's own figure, not the setting.
 QString contextMeterTooltip(qint64 tokens, qint64 window, int percent,
-                            bool estimated = false);
+                            bool estimated = false, bool windowKnown = false);
 
 // ANTS-7206 — the cache countdown's face and hover text. `last` is the request
 // the countdown runs from (ClaudeRequestTracker::newestCached).
@@ -170,6 +171,8 @@ public:
     void refreshReplyChip();
     // ANTS-7217 — the compaction count on the gauge, and the gauge's hover text.
     void refreshContextText();
+    // ANTS-5174 — asks the focused chat what fills it, for the meter's window.
+    void askWhatFillsContext();
     // ANTS-7346 — the peer snapshots moved: the next refreshTokensSavedChip
     // reads them again. MainWindow calls it when their directory changes and
     // after a fold releases snapshots. Without a call, the cached totals are
@@ -313,6 +316,13 @@ private:
     // via addPermanentWidget).
     QLabel              *m_statusLabel = nullptr;
     QProgressBar        *m_contextBar = nullptr;
+    QTimer              *m_contextWait = nullptr;      // looks for the answer
+    QString              m_contextAsk;                 // the question it waits on
+    QElapsedTimer        m_contextAsked;
+    QString              m_contextAskedOf;             // the chat it asked
+    void lookForContextAnswer();
+    void bindContextMeter(const QString &session);
+    qint64 m_contextWindow = 0;                        // the shown chat's own, 0 unknown
     QLabel              *m_tokensSavedChip = nullptr;  // ANTS-3572
     QLabel              *m_cacheChip = nullptr;        // ANTS-7206
     QLabel              *m_planChip = nullptr;

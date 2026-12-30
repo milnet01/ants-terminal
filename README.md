@@ -99,7 +99,8 @@ a running total of what the tools have saved you this session.
 ### Living alongside Claude
 
 - **See its status** — the bottom bar shows what Claude is up to right now,
-  plus how full its memory ("context") is getting.
+  plus how full its memory ("context") is getting. Click that meter to see
+  what fills it. Ants warns you when a chat is nearly full.
 - **See which model it's using** — a small badge shows the Claude model
   and how hard it's set to think, for the tab you're looking at.
 - **Choose the model for new chats** — click that badge to pick a model and

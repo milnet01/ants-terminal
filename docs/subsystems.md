@@ -68,12 +68,14 @@ Listed only where behavior isn't obvious from the name.
   ANTS-7844. It also writes the add-on (`packaging/claude-mod/`) the wrapper
   loads into each session: `register.js` puts `masking.js` on Claude Code's
   hooks, which hides secret values from Claude through `secrets.js`.
-  ANTS-7225. Its `limits.js` writes the Claude plan's use for `planusage`, and
-  its `requests.js` does what `claudeaddon` asks of a session.
+  ANTS-7225. Its `limits.js` writes the Claude plan's use for `planusage`, its
+  `requests.js` does what `claudeaddon` asks of a session, and its `context.js`
+  writes how big a chat's window is and what fills it.
 - `claudeaddon` (`ants_claude_lib`) — asks Claude Code sessions to do something, by
   adding a line to a file the add-on listens to: compact one chat (the status
-  bar's Compact button, ANTS-7212), or reconnect Ants MCP in every session (Tools →
-  Claude Code, ANTS-6727).
+  bar's Compact button, ANTS-7212), reconnect Ants MCP in every session (Tools →
+  Claude Code, ANTS-6727), or write down what fills a chat (ANTS-5174). It also
+  reads how big each chat's window is.
 - `mainwindow` (`ants_chrome_lib`) — the window: tabs, panes, menus,
   sessions, quake mode, the MCP providers that read tab state. Its
   implementation is `src/mainwindow.cpp` plus the `src/mainwindow_*.cpp`
@@ -699,6 +701,8 @@ Listed only where behavior isn't obvious from the name.
   last-reply pill: time, files edited, failures, cost (ANTS-7216).
 - `planusage` — reads how much of the Claude plan is used, which the add-on
   writes, and words it for the status bar's plan pill (ANTS-5182).
+- `claudecontextreport` — words what fills a chat for the Context meter's
+  window, and says which chats have just got too full (ANTS-5174).
 - `claudewaitalerts` — tells the user, by desktop notice, which background tab's
   Claude waits for them, and counts those tabs for the window title (ANTS-5181).
 - `claudeagentcards` — what each running helper agent is doing, from its

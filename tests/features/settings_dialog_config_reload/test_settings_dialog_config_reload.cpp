@@ -125,7 +125,7 @@ static int runMain() {
            "I5/both-paths-call-reapplyConfig",
            QStringLiteral("onConfigFileChanged and the settingsChanged "
                           "handler must both call reapplyConfig()"));
-    for (const char *step : {"mcp::setHintLatchEnabled(", "setContextWindowTokens(",
+    for (const char *step : {"mcp::setHintLatchEnabled(", "refreshCacheChip(",
                              "applyFontSizeToAll(", "applyConfigToTerminal(",
                              "setTabToolTip(", "wireQuakeHotkey()",
                              "PluginEvent::WindowConfigReloaded", "setMcpEnabled(",

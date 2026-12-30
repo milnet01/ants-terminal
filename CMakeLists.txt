@@ -945,6 +945,7 @@ qt_add_resources(ants_core_lib "claude_mod"
     FILES
         packaging/claude-mod/.claude-plugin/plugin.json
         packaging/claude-mod/package.json
+        packaging/claude-mod/hooks/context.js
         packaging/claude-mod/hooks/hooks.json
         packaging/claude-mod/hooks/limits.js
         packaging/claude-mod/hooks/masking.js
@@ -1128,6 +1129,8 @@ add_library(ants_claude_lib STATIC
     src/clauderequests.cpp
     # ANTS-7217, 7226 to 7228 — what the bar and its window say about them.
     src/claudecachereport.cpp
+    # ANTS-5174 — what fills a chat, and when it is too full.
+    src/claudecontextreport.cpp
     src/claudereply.cpp
     src/planusage.cpp
     src/claudeaddon.cpp
@@ -4063,6 +4066,7 @@ if(ANTS_TESTS)
                 tests/features/claude_compact_button/test_claude_compact_button.cpp
                 tests/features/claude_mcp_reconnect/test_claude_mcp_reconnect.cpp
                 tests/features/claude_model_choice/test_claude_model_choice.cpp
+                tests/features/claude_context_report/test_claude_context_report.cpp
                 tests/features/claude_waiting/test_claude_waiting.cpp)
     # claude_status_bar et al. use QSignalSpy (Qt6::Test); also pulls
     # Qt6::Network for ClaudeIntegration's QLocalSocket/QLocalServer

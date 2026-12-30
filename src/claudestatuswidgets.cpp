@@ -17,6 +17,7 @@
 #include <QString>
 #include <QStringLiteral>
 #include <QTabWidget>
+#include <QTime>
 #include <QTimer>
 #include <QWidget>
 #include <algorithm>   // ANTS-5753 — std::max in statusbarslot::pin
@@ -25,8 +26,10 @@
 #include "claudeallowlist.h"
 #include "claudebgtasks.h"
 #include "claudecachereport.h"     // ANTS-7227
+#include "claudecontextreport.h"   // ANTS-5174
 #include "claudeaddon.h"
 #include "claudemodelchoice.h"     // ANTS-6838
+#include "hostexec.h"
 #include "claudereply.h"           // ANTS-7216
 #include "clauderequests.h"        // ANTS-7206
 #include "claudestateresolver.h"   // ANTS-1873
@@ -277,6 +280,9 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     m_contextBar->setToolTip(tr("How full Claude Code's context is"));
     m_contextBar->setAccessibleName(tr("Claude Code context window usage"));
     m_contextBar->hide();
+    m_contextWait = new QTimer(this);
+    m_contextWait->setInterval(200);
+    connect(m_contextWait, &QTimer::timeout, this, &ClaudeStatusBarController::lookForContextAnswer);
 
     // ANTS-3572 — MCP tokens-saved pill. Face shows the live session total
     // ("↓ 1.2M saved"); the tooltip adds this-month / this-year / all-time
@@ -459,7 +465,7 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     // ANTS-5759 — the pills with no click action open their tooltip in a
     // window on a click; the others keep their action.
     statusinfo::attach(m_statusLabel,     tr("Claude status"));
-    statusinfo::attach(m_contextBar,      tr("Context"));
+    statusinfo::attach(m_contextBar,      tr("Context"), [this] { askWhatFillsContext(); });
     statusinfo::attach(m_cacheChip,       tr("Chat cache"));
     statusinfo::attach(m_replyChip,       tr("Last reply"));
     statusinfo::attach(m_planChip,        tr("Claude plan"));
@@ -1592,6 +1598,7 @@ void ClaudeStatusBarController::refreshCacheChip()
     if (path != m_requests->transcriptPath()) m_requests->setTranscriptPath(path);
     m_requests->poll();
 
+    bindContextMeter(QFileInfo(path).completeBaseName());
     refreshContextText();
     refreshReplyChip();
     const CompactOffer offer = focusedCompactOffer(path);
@@ -1823,12 +1830,64 @@ void ClaudeStatusBarController::refreshContextText()
     QString tip = contextMeterTooltip(m_integration->contextTokens(),
                                       m_integration->contextWindowTokens(),
                                       m_integration->contextPercent(),
-                                      m_integration->contextEstimated());
+                                      m_integration->contextEstimated(), m_contextWindow > 0);
     if (const QString note = claudecachereport::compactionsNote(count, transcriptCut()); !note.isEmpty())
         tip += QLatin1String("\n\n") + note;
     if (tip == m_contextBar->toolTip()) return;
     m_contextBar->setToolTip(tip);
     m_contextBar->setAccessibleDescription(tip);
+}
+
+void ClaudeStatusBarController::bindContextMeter(const QString &session)
+{
+    if (session != m_contextAskedOf) {   // the window's table is about another chat
+        m_contextWait->stop();
+        statusinfo::setDetail(m_contextBar, QString());
+    }
+    m_contextWindow = ClaudeAddon::contextWindow(session, 0);
+    if (m_integration)
+        m_integration->setContextWindowTokens(m_contextWindow > 0 ? m_contextWindow
+                                                                  : cachedConfig().claudeContextWindowTokens());
+}
+
+void ClaudeStatusBarController::askWhatFillsContext()
+{
+    m_contextWait->stop();
+    TerminalWidget *focused = m_focusedTerminalProvider ? m_focusedTerminalProvider() : nullptr;
+    if (!focused || !m_tracker) return;
+    const QString session = QFileInfo(sessionPathOf(focused)).completeBaseName();
+    m_contextAskedOf = session;
+    if (HostExec::inFlatpak()) {   // no add-on is installed from there
+        statusinfo::setDetail(m_contextBar, tr("To see what fills its memory, type /context to Claude."));
+        return;
+    }
+    if (!ClaudeAddon::hears(m_tracker->claudePid(focused->shellPid()))) {
+        statusinfo::setDetail(m_contextBar, tr("Start Claude again in this tab to see here what fills its memory. "
+                                               "Until then, type /context to it."));
+        return;
+    }
+    m_contextAsk = QString::number(QDateTime::currentMSecsSinceEpoch());
+    if (!ClaudeAddon::askWhatFillsContext(session, m_contextAsk)) {
+        statusinfo::setDetail(m_contextBar, tr("Could not ask Claude what fills its memory."));
+        return;
+    }
+    statusinfo::setDetail(m_contextBar, tr("Asking Claude what fills its memory…"));
+    m_contextAsked.start();
+    m_contextWait->start();
+}
+
+void ClaudeStatusBarController::lookForContextAnswer()
+{
+    constexpr qint64 kPatienceMs = 15000;
+    if (const auto report = ClaudeContextReport::read(ClaudeAddon::contextAnswerPath(m_contextAskedOf), m_contextAsk)) {
+        m_contextWait->stop();
+        statusinfo::setDetail(m_contextBar, report->table(QTime::currentTime()));
+        refreshCacheChip();   // the answer came with the chat's size
+    } else if (m_contextAsked.elapsed() > kPatienceMs) {
+        m_contextWait->stop();
+        statusinfo::setDetail(m_contextBar, tr("Claude did not answer. Close this window and click the meter again, "
+                                               "or type /context to Claude."));
+    }
 }
 
 void ClaudeStatusBarController::refreshTokensSavedChip()
@@ -2204,14 +2263,15 @@ QString cacheCountdownTooltip(const ClaudeRequest &last, qint64 nowMs) {
 }
 
 QString contextMeterTooltip(qint64 tokens, qint64 window, int percent,
-                            bool estimated) {
+                            bool estimated, bool windowKnown) {
     using claudecachereport::groupedCount;
     QString tip = QObject::tr(
         "Claude Code's context is %1% full.\n"
-        "%2 of %3 tokens used.\n"
-        "Change the size in Settings → General if your model differs.")
+        "%2 of %3 tokens used.")
         .arg(percent)
         .arg(groupedCount(tokens), groupedCount(window));
+    if (!windowKnown)
+        tip += QObject::tr("\nChange the size in Settings → General if your model differs.");
     if (estimated)
         tip += QObject::tr("\nEstimated: includes tool output since Claude's "
                            "last reply. The next reply gives the exact count.");

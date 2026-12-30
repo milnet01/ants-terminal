@@ -9,6 +9,7 @@
 #include "mainwindow.h"
 #include "mainwindow_internal.h"
 
+#include "claudeaddon.h"
 #include "claudebgtasks.h"
 #include "claudeagentspage.h"
 #include "claudedrawings.h"
@@ -28,6 +29,7 @@
 #include "terminalwidget.h"
 
 #include <QAction>
+#include <QFileInfo>
 #include <QPointer>
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -180,6 +182,35 @@ void MainWindow::makeClaudeWaitAlerts() {
         onTitleChanged(m_windowTitleText);
     });
     connect(m_claudeTabTracker, &ClaudeTabTracker::shellStateChanged, m_waitAlerts, &ClaudeWaitAlerts::noteChange);
+    // A chat grows as Claude works, and its state changes as it starts and ends
+    // each piece of work. The chat tells its size just after a turn ends.
+    m_fillLook.setSingleShot(true);
+    m_fillLook.setInterval(1000);
+    connect(m_claudeTabTracker, &ClaudeTabTracker::shellStateChanged, this,
+            [this] { if (!m_fillLook.isActive()) m_fillLook.start(); });
+    connect(&m_fillLook, &QTimer::timeout, this, &MainWindow::warnOfFullChats);
+}
+
+void MainWindow::warnOfFullChats() {
+    QList<ClaudeFillWatch::Chat> chats;
+    const QList<TerminalWidget *> terminals = liveTerminals();
+    for (TerminalWidget *t : terminals) {
+        QWidget *page = tabPageOf(m_tabWidget, t);
+        const qint64 tokens = m_claudeTabTracker->shellState(t->shellPid()).contextTokens;
+        if (!page || tokens <= 0) continue;
+        const QString session = QFileInfo(m_claudeTabTracker->transcriptPath(t->shellPid())).completeBaseName();
+        const qint64 window = ClaudeAddon::contextWindow(session, m_config.claudeContextWindowTokens());
+        chats.append({session, m_tabFullTitles.value(page, m_tabWidget->tabText(m_tabWidget->indexOf(page))),
+                      ClaudeIntegration::contextPercentOf(tokens, window),
+                      isActiveWindow() && page == m_tabWidget->currentWidget()});
+    }
+    const QList<ClaudeFillWatch::Chat> full = m_fillWatch.newlyFull(chats, m_config.claudeContextWarnPercent());
+    for (const ClaudeFillWatch::Chat &chat : full) {
+        const QString body = tr("Claude's memory of this chat is %1% full. Shrink it with /compact, or start a new "
+                                "chat with /clear.").arg(chat.percent);
+        if (chat.inView || !showDesktopNotification(chat.name, body))
+            showStatusMessage(chat.inView ? body : chat.name + QStringLiteral(" — ") + body, 15000);
+    }
 }
 
 void MainWindow::goToTerminal(QObject *terminal) {

@@ -270,6 +270,9 @@ TEST(ClaudeContextMeter, Inv4TooltipNamesTheNumbers) {
     EXPECT_FALSE(low.contains(QStringLiteral("Estimated"))) << low.toStdString();
     const QString est = contextMeterTooltip(456789, 1'000'000, 45, true);
     EXPECT_TRUE(est.contains(QStringLiteral("Estimated"))) << est.toStdString();
+    // ANTS-5174 — the setting plays no part where Claude Code gave the window.
+    EXPECT_TRUE(low.contains(QStringLiteral("Settings"))) << low.toStdString();
+    EXPECT_FALSE(contextMeterTooltip(1, 400'000, 0, false, true).contains(QStringLiteral("Settings")));
 }
 
 // INV-5 — the handler keys visibility on the token count.
