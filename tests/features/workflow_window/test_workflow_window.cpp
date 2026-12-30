@@ -15,6 +15,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QProcess>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -25,6 +26,7 @@
 
 #include <sys/wait.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <csignal>
 #include <functional>
@@ -73,14 +75,15 @@ protected:
         guard.setEnv("STUB_DIR", QFile::encodeName(base.path()));
     }
     // A step outlives its window by design; wait for it, or the sanitizer build
-    // reports it as a leak when the test program exits first.
+    // reports it as a leak when the test program exits first. Qt hears of a
+    // program's end after the program is gone, so wait for its QProcess too.
     void TearDown() override {
-        dialog.reset();
-        EXPECT_TRUE(until([] {
+        closeWindow();
+        EXPECT_TRUE(until([this] {
             siginfo_t info;
-            return ::waitid(P_ALL, 0, &info, WEXITED | WNOHANG | WNOWAIT) == -1 && errno == ECHILD;
+            return ::waitid(P_ALL, 0, &info, WEXITED | WNOHANG | WNOWAIT) == -1 && errno == ECHILD
+                && std::ranges::all_of(steps, &QPointer<QProcess>::isNull);
         })) << "a program the window started is still running";
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }
 
     void answer(const char *name, const QByteArray &json) { writeFile(base.path() + '/' + QLatin1String(name), json); }
@@ -111,6 +114,11 @@ protected:
         run((QByteArray("git init -q && git add -A && git -c user.name=t -c user.email=t@example.invalid commit -q -m '")
              + message + '\'').constData());
     }
+    void closeWindow() {
+        if (dialog)
+            for (QProcess *p : dialog->findChildren<QProcess *>()) steps << p;
+        dialog.reset();
+    }
     void open(const QString &mcpd) {
         dialog = std::make_unique<WorkflowDialog>(root, mcpd);
         dialog->show();
@@ -140,6 +148,7 @@ protected:
     ants_test::XdgGuard guard;   // restored before `base` goes
     QString root, stub;
     std::unique_ptr<WorkflowDialog> dialog;
+    QList<QPointer<QProcess>> steps;   // what a closed window left running
 };
 
 TEST_F(WorkflowWindow, Inv1ChecksRunInTurn) {
@@ -275,7 +284,7 @@ TEST_F(WorkflowWindow, Inv4ClosingEndsTheCheck) {
     open(stub);
     find<QPushButton>("workflowRun")->click();
     ASSERT_TRUE(until([this] { return QFileInfo::exists(base.path() + "/started"); }));
-    dialog.reset();
+    closeWindow();
     QTest::qWait(1300);
     EXPECT_FALSE(QFileInfo::exists(base.path() + "/late"));
 }
@@ -288,7 +297,7 @@ TEST_F(WorkflowWindow, Inv4ClosingKeepsASave) {
     ASSERT_TRUE(until([this] { return QFileInfo::exists(base.path() + "/started"); }));
     QElapsedTimer clock;
     clock.start();
-    dialog.reset();
+    closeWindow();
     EXPECT_LT(clock.elapsed(), 700) << "closing waited for the save";
     EXPECT_TRUE(until([this] { return QFileInfo::exists(base.path() + "/saved"); }, 5000));
 }
@@ -705,14 +714,14 @@ TEST_F(WorkflowRelease, Inv9StopAndCloseEndIt) {
     QTest::qWait(500);
     EXPECT_FALSE(QFileInfo::exists(base.path() + "/started"));
     start();
-    dialog.reset();
+    closeWindow();
     QTest::qWait(4500);
     EXPECT_FALSE(QFileInfo::exists(base.path() + "/late"));
 
     // Closed while git is still being asked.
     open(stub);
     find<QPushButton>("workflowRehearse")->click();
-    dialog.reset();
+    closeWindow();
     QTest::qWait(500);
 }
 
