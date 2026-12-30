@@ -59,6 +59,9 @@ function dialogs need no `Config` plumbing).
 - **INV-15 / D4 on open, not on restore (ANTS-6633).** Restoring a
   minimised dialog (a spontaneous Show) leaves it where the user moved it;
   a fresh `show()` after `hide()` still re-centres it.
+- **INV-16 / lists keep their text colour (ANTS-8141).** `install` polishes
+  the dialog before it sets the palette, so a list in it takes the app
+  stylesheet's text colour. Qt 6.2 can otherwise draw it in black.
 
 ## Test scope
 

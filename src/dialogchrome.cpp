@@ -182,6 +182,9 @@ void applyTheme(QDialog *dlg, TitleBar *bar, const QString &themeName) {
                             th.accent, th.border);
     }
     if (dlg) {
+        // On Qt 6.2 a palette set before the dialog is polished can make a
+        // list in it (the File Map's) ignore the app stylesheet's colours.
+        dlg->ensurePolished();
         QPalette dp = dlg->palette();
         dp.setColor(QPalette::Window, th.bgPrimary);
         dp.setColor(QPalette::WindowText, th.textPrimary);

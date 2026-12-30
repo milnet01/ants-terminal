@@ -24,6 +24,7 @@
 #include <QSize>
 #include <QSizeGrip>
 #include <QTemporaryDir>
+#include <QTreeView>
 #include <QStringList>
 #include <QWidget>
 
@@ -433,4 +434,20 @@ TEST(DialogChromeAffordances, INV15_UnminimiseKeepsMovedPosition) {
     dlg.show();
     QApplication::processEvents();
     EXPECT_EQ(dlg.pos(), centred) << "a fresh open no longer re-centres (D4)";
+}
+
+// INV-16 (ANTS-8141) — a list in a themed dialog keeps the stylesheet's text
+// colour. Only Qt 6.2 loses it, so the polish check stands in on newer Qt.
+TEST(DialogChromeAffordances, INV16_ListsKeepTheStylesheetTextColour) {
+    qApp->setStyleSheet(QStringLiteral("QTreeView { color: #cdd6f4; }"));
+    QDialog dlg;
+    const auto chrome = DialogChrome::install(&dlg, QStringLiteral("Dark"), /*resizable=*/true,
+                                              QStringLiteral("Colours"));
+    EXPECT_TRUE(dlg.testAttribute(Qt::WA_WState_Polished))
+        << "the palette was set before the dialog was polished";
+    auto *tree = new QTreeView(chrome.contentArea);
+    dlg.show();
+    QApplication::processEvents();
+    EXPECT_EQ(tree->palette().color(QPalette::Text), QColor(QStringLiteral("#cdd6f4")));
+    qApp->setStyleSheet(QString());
 }

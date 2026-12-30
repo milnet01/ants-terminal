@@ -67,6 +67,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The File Map window's rows are readable in dark themes in the AppImage** (ANTS-8141)
+
 - **Ants hides more kinds of password and key in what it logs, reports and sends to an AI** (ANTS-8140)
   A password or user name with an `@` in a web address, names ending in `_PASS` or `_PWD`, and values written with `:=`, `=>` or escaped quotes. Text after a web address or a Bearer token now stays.
 
