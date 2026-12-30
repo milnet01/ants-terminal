@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8143 -->
+<!-- ants-roadmap-id-high-water: ANTS=8144 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -79260,7 +79260,7 @@ against current source before filing.
   Source: in-session-2026-07-30 (noticed while fixing ANTS-3735).
   Resolved (2026-08-15): the three function anchors now match a comment-stripped view. `netBraceDelta` already yields `lastCodeIdx` (ANTS-3735), so `codeLine = line.left(lastCodeIdx + 1)` costs nothing (src/fileoutline.cpp:739); `rxCppFunc`, `rxCppFuncOpen` and `rxCppFuncHeaderOpen` take `codeLine`, and `offer()` is still handed the RAW `line` — the item flagged that `signature` deliberately carries the trailing comment and that changing it would be an output-shape change, so the test asserts both halves. VERDICT DIFF by LINKING the real engine and dumping every symbol before and after. On THIS tree: 0 gained, 0 lost of 8,731 symbols — the fix is provably inert here, because this codebase never writes a trailing comment on a definition header, so the regression risk is nil and the benefit lands elsewhere. On DOOM_Ants (id-Software style, which is where the item's example came from): 34 GAINED and 5 LOST of 9,109. All five losses read: every one is prose inside a block comment that the raw-line match had been reporting as a function — `JPEG`, `progressive`, `applicationWillTerminate`, and stb_image_write.h's documented `my_compress(...)` example under "it must have the following signature:". So the five are a second defect fixed, not a regression. Test: `FileOutlineCppScanner.Ants3738DefinitionHeaderWithTrailingComment`, red on 4 assertions before, green after; covers `//`, `/* */`, a wrapped parameter list whose comment contains `)`, and both controls.
 
-- 📋 [ANTS-3747] **Detector 4 ("a comment says reserved, something assigns it") is the only one of ANTS-3743's two leftovers still worth building — detector 3 is closed by measurement, both halves.**
+- 🚫 [ANTS-3747] **Detector 4 ("a comment says reserved, something assigns it") is the only one of ANTS-3743's two leftovers still worth building — detector 3 is closed by measurement, both halves.**
   Filed so ANTS-3743's ✅ is honest. It shipped detectors (1) and (2) —
   the pair its own body named as strongest — and flipping it to shipped
   with two of four undone would make the status over-claim exactly the
@@ -79329,6 +79329,12 @@ against current source before filing.
 
   It must be added to `DebtSweepEngine::detectorsByCategory()`, which
   the ANTS-3707 scrape test enforces bidirectionally.
+  Detector (4) sized and dropped, 2026-12-30. Over about 6,300 C-family
+  files in six local projects, 69 comments call a named field reserved,
+  unused or zero. 35 of those names have a non-zero write somewhere, and
+  read by hand none was a real false comment: each write was to another
+  field or a local of the same name. A detector would report 35 false
+  leads and no defect.
   **Layman:** One of the two leftover checks turned out to be already built or provably useless; the other is worth having but we have nothing here to test it on.
   Kind: enhancement.
   Source: DOOM-Ants + finbreak feedback 2026-07-28 (ANTS-3743 detectors 3 and 4).
@@ -91452,7 +91458,7 @@ project. Reported causes are claims until checked in source.
   Priority: 1 — A cloned project can make a caller write outside itself.
   Lanes: mcp.
 
-- 📋 [ANTS-8106] **project_settings adds or removes single entries of a list setting.**
+- ✅ [ANTS-8106] **project_settings adds or removes single entries of a list setting.**
   op:"set" replaces a list whole, so two callers that each add an
   audit_skip entry lose one of them. Add and remove arguments for the list
   keys, applied under the store's lock.
@@ -93129,6 +93135,9 @@ measured Ants adding about 5,250 tokens to every request.
   (ANTS-5751, common/scanner.h path), sql, perl and dart (ANTS-5794, pin
   rule). Still open in ship 3: swift (ANTS-5752), php and ocaml
   (ANTS-5751), elixir (ANTS-5792), sql, perl, dart (ANTS-5794).
+  Ship 2 landed 2026-12-30 (commit 7b20f7c6f): `depth` 2 or 3 for callers
+  of callers, and `callees`. What is left of ship 3 is ANTS-5792 and
+  ANTS-5794.
   **Layman:** Claude can look up everything about a piece of code (where it is, what uses it, which documents describe it) in one step instead of many searches.
   Kind: feature.
   Source: claude-config-request-2026-10-16 (user requirements relayed).
@@ -93564,6 +93573,15 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: claude-config-request-2026-11-15 (demoreel token survey 2026-11-14).
   Lanes: packaging.
+
+- ✅ [ANTS-8144] **trace asked for Class.method defined in a .ts file loses its callers in .tsx files.**
+  The rule that keeps a qualified symbol to its own language knew C and
+  C++ as one family but not TypeScript and TSX, OCaml and its interface
+  files, or Objective-C. `langFamily` (src/trace/languages.cpp) now holds
+  all of them, and depth uses the same rule. Fixed in 7b20f7c6f.
+  **Layman:** A lookup of a TypeScript method missed the places that use it in React files.
+  Kind: fix.
+  Source: in-session-2026-12-30 (ANTS-5734 ship 2).
 
 ### Ants MCP feedback from CC sessions — 2026-10-21 triage
 
@@ -96744,7 +96762,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: hearth-message-2026-12-29.
   Lanes: mcp-infra.
 
-- 📋 [ANTS-8138] **duplicate_blocks with normalise_names leaves out groups that are only type or interface member lists.**
+- ✅ [ANTS-8138] **duplicate_blocks with normalise_names leaves out groups that are only type or interface member lists.**
   On Hearth (TypeScript) most groups are type declarations, which look alike once names are ignored; one group had 85 copies. Measure the share on Hearth and Ants before choosing the rule. The compact reply also carries every diff row, so it spills to a file.
   **Layman:** The repeated-code finder stops listing look-alike type definitions that are not real copies.
   Kind: enhancement.
