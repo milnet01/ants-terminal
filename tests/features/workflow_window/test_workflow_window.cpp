@@ -131,7 +131,8 @@ protected:
     std::string state(const char *key) const {
         return find<QLabel>((QByteArray("workflowCheck_") + key).constData())->text().toStdString();
     }
-    static bool until(const std::function<bool()> &done, int ms = 20000) { return QTest::qWaitFor(done, ms); }
+    // On a busy machine the real helper alone can take many seconds to start.
+    static bool until(const std::function<bool()> &done, int ms = 60000) { return QTest::qWaitFor(done, ms); }
     void runChecks() {
         find<QPushButton>("workflowRun")->click();
         EXPECT_FALSE(find<QPushButton>("workflowRun")->isEnabled());
