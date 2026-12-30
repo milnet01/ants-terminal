@@ -1,14 +1,14 @@
 # Feature: MCP tool `description`/`detail` split (ANTS-2079)
 
-Trim the load-bearing per-op prose out of the seven largest MCP tool
+Trim the load-bearing per-op prose out of the largest MCP tool
 `description` strings (the bytes every session pays for in `tools/list`)
 into a sibling `detail` literal that is **stripped from the wire payload**
 and served on demand by `tool_info {name}`. Full design:
 [`docs/specs/ANTS-2079-trim-load-bearing-mcp-tool.md`](../../../docs/specs/ANTS-2079-trim-load-bearing-mcp-tool.md).
 
 In-scope tools (wire `description` ≥ ~1800 B pre-trim): `roadmap_query`,
-`model_switch_stats`, `roadmap_log`, `test_audit_partition`,
-`changelog_log`, `workspace_search`, `verify_changes`.
+`roadmap_log`, `test_audit_partition`, `changelog_log`, `workspace_search`,
+`verify_changes`.
 
 This is a **source-scrape** test (same harness as `mcp_tool_info_verb`):
 it reads `src/claudeintegration.cpp` and asserts the structural facts
@@ -46,7 +46,7 @@ behaviours are validated through the source constructs that produce them.
   reads.
 
 - **INV-9** (ANTS-5152) — The INV-5 budget holds for EVERY registered
-  tool (each `<var>["name"] = "<tool>";` line), not only the seven above:
+  tool (each `<var>["name"] = "<tool>";` line), not only those above:
   prefix + short literal + the pointer when the tool authors a `detail` +
   the Etag-tip memo when `isEtagSupportedTool` names it, ≤ 800 B. This is
   `docs/standards/mcp-tools.md` rule 11, which already applies to every

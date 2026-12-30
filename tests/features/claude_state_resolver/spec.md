@@ -9,7 +9,7 @@ integration signals. They drifted in both directions: tab dot showed
 
 Fix: extract `claudestate::{Resolved, Display, fromShell, forPid,
 forFocused, display}` in `src/claudestateresolver.{h,cpp}` and route
-both surfaces (plus the autonomous switcher gate, ANTS-1735 INV-2)
+both surfaces
 through it. By construction the two surfaces cannot disagree.
 
 See `docs/specs/ANTS-1873-single-source-truth-claude-state.md` for the full contract.

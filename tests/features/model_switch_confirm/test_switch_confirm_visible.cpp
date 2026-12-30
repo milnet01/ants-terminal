@@ -2,20 +2,19 @@
 // See tests/features/model_switch_confirm/spec.md.
 //
 // Pure detector (INV-1..INV-4). No live terminal: every case feeds a string to
-// ModelAutoSwitch::switchConfirmVisible and asserts the boolean.
+// ModelSwitchConfirm::switchConfirmVisible and asserts the boolean.
 
 #include <gtest/gtest.h>
-#include "modelautoswitch.h"
+#include "modelswitchconfirm.h"
 
 namespace {
 
-using ModelAutoSwitch::switchConfirmVisible;
+using ModelSwitchConfirm::switchConfirmVisible;
 
 // ANTS-2068 — the version suffixes ("4.6", "4.8", "4.5") in the fixtures
 // below are illustrative only and do NOT need bumping when Claude Code
-// ships new model versions: switchConfirmVisible / switchBannerVisible key
-// on the TIER name ("Sonnet"/"Opus"/"Haiku"/"Default") and the surrounding
-// banner phrasing, never the version number (see modelautoswitch.cpp).
+// ships new model versions: switchConfirmVisible keys on the
+// dialog's phrasing, never the model or version (see modelswitchconfirm.cpp).
 //
 // The real CC dialog (verified 2026-06-01), Sonnet variant.
 const char *kRealDialogSonnet =

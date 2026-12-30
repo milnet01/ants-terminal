@@ -1697,37 +1697,11 @@ void MainWindow::setupStatusWidgets() {
     connect(m_statusTimer, &QTimer::timeout,
             m_claudeStatusBarController,
             &ClaudeStatusBarController::refreshModelStateChip);
-    // ANTS-1735 §2.3 — autonomous switcher gate runs on the same tick.
-    // Default-off via Config::claudeAutoModel().switch_enabled (INV-14);
-    // the method short-circuits when disabled, so the cost is one
-    // config read + early return.
-    connect(m_statusTimer, &QTimer::timeout,
-            m_claudeStatusBarController,
-            &ClaudeStatusBarController::refreshAutoModelSwitch);
     // ANTS-1951 — auto-confirm a user-typed /model "Switch model?" dialog on
-    // the same tick, independently of the auto-switch master toggle. Gated by
-    // claude.auto_model_confirm_user_switch (default on); cheap early return
-    // when no dialog is visible.
+    // the same tick; cheap early return when no dialog is visible.
     connect(m_statusTimer, &QTimer::timeout,
             m_claudeStatusBarController,
             &ClaudeStatusBarController::maybeAutoConfirmUserModelSwitch);
-    // ANTS-1735 §2.5 — outcome fill-in tick. Same 2 s timer, but the
-    // method internally throttles to once per 30 s and bails fast when
-    // the ledger is empty or has no pending records.
-    // ANTS-1890 — qOverload<> disambiguates the no-arg production
-    // overload from the path-injecting test overload added for INV-7.
-    connect(m_statusTimer, &QTimer::timeout,
-            m_claudeStatusBarController,
-            qOverload<>(&ClaudeStatusBarController::fillPendingLedgerOutcomes));
-    // ANTS-1735 §8 OQ-3 — first-run nudge. Controller fires this at most
-    // once per process when Claude Code is running in the focused tab,
-    // the switch is still default-off, and the persistent
-    // claude.auto_model_nudge_shown flag is false. We show a one-shot
-    // QMessageBox; either answer persists the flag so no future session
-    // re-prompts.
-    connect(m_claudeStatusBarController,
-            &ClaudeStatusBarController::firstRunNudgeRequested,
-            this, &MainWindow::showClaudeAutoModelNudge);
     m_statusTimer->start();
 
     // Populate the status bar immediately so the user sees correct state
@@ -2078,9 +2052,8 @@ bool MainWindow::event(QEvent *event) {
         m_titleBar->finishSystemDrag();
     }
     // ANTS-1363 — pause the 2 s status-poll timer while Ants is not the
-    // active window. updateStatusBar(), the chip refreshes and the
-    // autonomous-switcher gate all run on this tick; an unfocused Ants in a
-    // background workspace otherwise pays per-tick CPU + scheduler wakeups for
+    // active window. updateStatusBar() and the chip refreshes run on this
+    // tick; an unfocused Ants in a background workspace otherwise pays per-tick CPU + scheduler wakeups for
     // UI nobody is looking at (battery cost on laptops). The 2 s freshness
     // bound (ANTS-1219-INV-2 / ANTS-1160 §9) only governs config/resolver
     // swaps, which can only originate while the window is focused, so pausing
@@ -3083,8 +3056,6 @@ void MainWindow::reapplyConfig() {
     if (m_claudeIntegration)
         m_claudeIntegration->setContextWindowTokens(
             m_config.claudeContextWindowTokens());
-    if (m_claudeStatusBarController)
-        m_claudeStatusBarController->applySurfacingSettings();
 
     applyFontSizeToAll(m_config.fontSize());
     // ANTS-6654 — applyConfigToTerminal sets the font family and then the

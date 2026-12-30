@@ -18,7 +18,7 @@ Each pill keeps a fixed slot wide enough for its longest text.
 - **INV-3** — `ClaudeStatusBarController::pinSlots()` pins every
   variable-text Claude pill (`m_statusLabel`, `m_tokensSavedChip`,
   `m_mailChip`, `m_reviewBtn`, `m_bgTasksBtn`, `m_tasksBtn`, `m_modelBtn`,
-  `m_undoSwitchBtn`, `m_errorLabel`); `applyTheme` calls it. It ends by
+  `m_errorLabel`); `applyTheme` calls it. It ends by
   setting which slots are kept (INV-9). Breaks when: a
   pill is dropped from the list, or a theme change no longer re-measures.
 - **INV-4** — a Claude state text wider than its slot (a raw tool name) is
@@ -29,7 +29,7 @@ Each pill keeps a fixed slot wide enough for its longest text.
   group (`insertPermanentWidget(0, …)`) so the pills do not shift when it
   appears. Breaks when: either is appended with `addPermanentWidget`.
 - **INV-6** (ANTS-5762, user 2026-10-19) — the controller adds its pills in
-  this order: last reply (ANTS-7216), mail, Background Tasks, task list, Undo,
+  this order: last reply (ANTS-7216), mail, Background Tasks, task list,
   exit code, Claude status, model suggestion, current model, thinking level
   (ANTS-6749), context, cache countdown (ANTS-7206), tokens saved, Review
   Changes. Mail to exit code are pinned with `retainWhenHidden=false`, so a

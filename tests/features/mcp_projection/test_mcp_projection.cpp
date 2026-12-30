@@ -252,7 +252,7 @@ TEST(McpProjection, Ants2112RefusalFloorSurvivesNarrowing) {
 constexpr const char *kCompactArgTools[] = {
     "roadmap_query", "changelog_query", "project_layout", "file_outline",
     "get_environment", "tab_list", "subsystem", "git_state", "read_log",
-    "model_switch_stats", "read_region", "codebase_index", "docs_index",
+    "read_region", "codebase_index", "docs_index",
     "co_change_family", "session_orient",
     // ANTS-6871 — a one-symbol reply was three times the grep that finds it;
     // its false truncated/walk_capped flags carry no meaning a caller branches

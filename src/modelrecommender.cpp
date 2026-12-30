@@ -1,6 +1,6 @@
 // ANTS-1226 — ModelRecommender implementation.
 #include "modelrecommender.h"
-#include "modelswitchledger.h"   // shared transcript tail-read (ANTS-6142)
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
@@ -9,6 +9,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
+#include <optional>
 
 namespace ModelRecommender {
 
@@ -54,20 +55,56 @@ bool hasPlanKeyword(const QString &text) {
     return false;
 }
 
+// The transcript's lines from its last 512 KB, trimmed, blanks dropped; a
+// line cut by the seek is dropped too. nullopt when the file cannot be opened.
+std::optional<QStringList> readTranscriptTail(const QString &path)
+{
+    // ANTS-1756 — no QIODevice::Text: its CRLF→LF translation would desync
+    // the read against the byte-offset seek.
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return std::nullopt;
+    constexpr qint64 kMaxTailBytes = 512LL * 1024LL;
+    const bool didTailSeek = (f.size() > kMaxTailBytes);
+    if (didTailSeek) f.seek(f.size() - kMaxTailBytes);
+
+    QStringList lines;
+    while (!f.atEnd()) {
+        const QString ln = QString::fromUtf8(f.readLine()).trimmed();
+        if (!ln.isEmpty()) lines.append(ln);
+    }
+    if (didTailSeek && !lines.isEmpty()) lines.removeFirst();   // truncated head
+    return lines;
+}
+
+// The text of a transcript user line; empty for a line of tool results only.
+QString userLineText(const QJsonObject &line)
+{
+    // content is a bare string, or an array of blocks (text/image/tool_result).
+    const QJsonValue cv = line.value(QStringLiteral("message")).toObject()
+                              .value(QStringLiteral("content"));
+    if (cv.isString()) return cv.toString();
+    QStringList parts;
+    for (const auto elems = cv.toArray(); const auto &blk : elems) {
+        const QJsonObject b = blk.toObject();
+        if (b.value(QStringLiteral("type")).toString() == QStringLiteral("text"))
+            parts.append(b.value(QStringLiteral("text")).toString());
+    }
+    return parts.join(QLatin1Char(' '));
+}
+
 // ANTS-1916 — extract the tier arg from a `/model <tier>` slash command.
 // Claude Code records these as `{type:"system", subtype:"local_command"}`
 // events whose top-level `content` string is e.g.
 //   <command-name>/model</command-name>
 //   <command-message>model</command-message>
 //   <command-args>haiku</command-args>
-// Returns the argument as ModelSwitchLedger::modelCommandArg reads it (any
+// Returns the argument (any
 // name, lower-cased, trimmed) or an empty string when the event is not a
 // /model command or carries no arg (the user opened the picker without
 // choosing). The model field on assistant
 // turns only updates on the NEXT assistant turn, so a /model command that
 // is more recent than the last assistant turn is the true current model —
-// without this the chip + auto-switcher both lag a full turn behind and
-// the switcher re-fires the same tier every dwell window (the thrash bug).
+// without this both chips lag a full turn behind.
 QString modelTierFromLocalCommand(const QJsonObject &ev) {
     if (ev.value(QStringLiteral("type")).toString() != QStringLiteral("system"))
         return {};
@@ -75,7 +112,14 @@ QString modelTierFromLocalCommand(const QJsonObject &ev) {
             != QStringLiteral("local_command"))
         return {};
     const QString content = ev.value(QStringLiteral("content")).toString();
-    return ModelSwitchLedger::modelCommandFromTags(content);
+    if (!content.trimmed().startsWith(
+            QStringLiteral("<command-name>/model</command-name>")))
+        return {};
+    static const QRegularExpression argRe(
+        QStringLiteral("<command-args>(.*?)</command-args>"),
+        QRegularExpression::DotMatchesEverythingOption);
+    const auto m = argRe.match(content);
+    return m.hasMatch() ? m.captured(1).trimmed().toLower() : QString();
 }
 
 // ANTS-1890 — narrow stem regex over the latest user prompt. Per-keyword
@@ -150,13 +194,12 @@ Result score(const QString &transcriptPath, Tier homeTier)
     def.tier   = homeTier;   // ANTS-1974 — absent transcript ⇒ home, not hardcoded Sonnet.
 
     // ANTS-1927 — memoize the score by (mtime, size). The controller ticks
-    // score() every ~2 s per focused tab (and several times per refresh:
-    // chip, gate, outcome-fill), yet the transcript only changes when Claude
+    // score() every ~2 s per focused tab (both model
+    // chips ask), yet the transcript only changes when Claude
     // writes a turn. An unchanged file returns the cached Result without
     // re-tail-reading + re-parsing up to 512 KB. A transcript append always
     // grows `size`, so size+mtime keying can never serve a stale parse.
-    // GUI-thread only (the controller's QTimer + the read-only stats verb on
-    // the same thread) — the static cache is deliberately unsynchronised.
+    // GUI-thread only (the controller's QTimer) — the static cache is deliberately unsynchronised.
     // Bounded: cleared past kCacheCap distinct paths so a long multi-tab
     // session can't grow it without limit (RAM budget — one entry per live
     // transcript path, a handful at most in practice).
@@ -191,7 +234,7 @@ Result score(const QString &transcriptPath, Tier homeTier)
 
     // INV-7: tail-read at most 512 KB.
     const std::optional<QStringList> tail =
-        ModelSwitchLedger::readTranscriptTail(transcriptPath);
+        readTranscriptTail(transcriptPath);
     if (!tail) return def;
     const QStringList &allLines = *tail;
 
@@ -227,7 +270,7 @@ Result score(const QString &transcriptPath, Tier homeTier)
             if (!tier.isEmpty()) pendingModelTier = tier;
         }
         if (!latestUserFound && type == QStringLiteral("user")) {
-            const QString joined = ModelSwitchLedger::userLineText(obj);
+            const QString joined = userLineText(obj);
             if (!joined.isEmpty()) {   // empty: a tool reply, keep walking
                 latestUserText = joined.toLower();
                 latestUserFound = true;
@@ -247,29 +290,18 @@ Result score(const QString &transcriptPath, Tier homeTier)
                                   .value(QStringLiteral("model")).toString();
         if (model == QLatin1String("<synthetic>")) continue;
         def.currentModel = model;
-        // ANTS-1944 — record the assistant turn's timestamp so the auto-switch
-        // gate can tell a stale read from a fresh one. 0 on a
-        // missing/unparseable timestamp.
-        def.currentModelTsMs = ModelSwitchLedger::parseIso8601Ms(
-            it->value(QStringLiteral("timestamp")).toString());
         break;
     }
     // ANTS-1916 — a /model command newer than the last assistant turn is the
     // real current model. tierFromModelId() substring-matches on the tier
     // name, so the raw argument flows through unchanged.
-    // Fixes the stale model-state chip AND the auto-switch thrash (the
-    // switcher's gate.current no longer lags a turn behind the actuator).
-    if (!pendingModelTier.isEmpty()) {
-        def.currentModel = pendingModelTier;
-        def.currentModelFromCommand = true;   // ANTS-1944 — authoritative
-    }
+    if (!pendingModelTier.isEmpty()) def.currentModel = pendingModelTier;
 
     // INV-2 — commit-intent hard override. Fires AFTER the walk (so
     // currentModel is captured) and BEFORE the empty-window short-circuit
-    // (so a fresh-session "commit and push" routes to Haiku). The Haiku
-    // target is then subject to ModelAutoSwitch::clampToFloor in the gate.
+    // (so a fresh-session "commit and push" routes to Haiku).
     if (hasCommitIntent(latestUserText)) {
-        Result r = def;   // keeps the current-model provenance fields
+        Result r = def;   // keeps currentModel
         r.tier         = Tier::Haiku;
         r.reason       = QStringLiteral("commit_intent");
         return memoize(r);
@@ -338,9 +370,7 @@ Result score(const QString &transcriptPath, Tier homeTier)
     constexpr double kManyWritesThreshold = 2.0 * kScoreWindowTurns / 5.0;
     int sc = 0;
     QString reasons;
-    // ANTS-1940 — mechanical predicate hoisted to a named bool so the
-    // task-shape signal can ride out on the Result (the gate uses it as a
-    // safe-downgrade-window hint). Same condition as the score contribution.
+    // tierForScore() steps further down on mechanical work.
     const bool mechanical = (fileWriteCount == 0 && toolDiversity <= 2);
     if (weightedWrites >= kManyWritesThreshold) { sc += 2; reasons += QStringLiteral("many_writes "); }
     if (toolDiversity >= 6)      { sc += 1; reasons += QStringLiteral("tool_diversity "); }
@@ -348,8 +378,7 @@ Result score(const QString &transcriptPath, Tier homeTier)
     if (avgLen >= 500.0)         { sc += 1; reasons += QStringLiteral("long_prompts "); }
     if (mechanical)              { sc -= 2; reasons += QStringLiteral("mechanical "); }
 
-    Result r = def;   // keeps the current-model provenance fields
-    r.isMechanical = mechanical;
+    Result r = def;   // keeps currentModel
     // ANTS-1930 — rebalanced thresholds for symmetric upgrades/downgrades
     // (>= 2 up, <= -2 down). ANTS-1974 — the up/neutral/down decision is now
     // RELATIVE to the user's home tier via tierForScore(); home==Sonnet
@@ -379,7 +408,8 @@ Tier tierFromModelId(const QString &modelId)
 
 bool isTierFamily(const QString &modelId)
 {
-    return !ModelSwitchLedger::aliasFromModelId(modelId).isEmpty();
+    return tierFromModelId(modelId) != Tier::Sonnet
+        || modelId.contains(QStringLiteral("sonnet"), Qt::CaseInsensitive);
 }
 
 QString modelDisplayName(const QString &modelId)
@@ -415,7 +445,7 @@ QString modelDisplayName(const QString &modelId)
 QString effortFromLatestAssistantTurn(const QString &transcriptPath)
 {
     const QStringList lines =
-        ModelSwitchLedger::readTranscriptTail(transcriptPath).value_or(QStringList());
+        readTranscriptTail(transcriptPath).value_or(QStringList());
     // The value goes on screen: accept a plain word and nothing else.
     static const QRegularExpression plainWord(QStringLiteral("^[a-z]{1,16}$"));
     for (int i = lines.size() - 1; i >= 0; --i) {

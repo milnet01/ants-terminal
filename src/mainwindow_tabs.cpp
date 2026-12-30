@@ -24,7 +24,6 @@
 #include <QJsonObject>
 #include <QApplication>
 #include <QCheckBox>
-#include <QMessageBox>
 #include <QMenu>
 #include <QPointer>
 #include <QPushButton>
@@ -603,33 +602,6 @@ void MainWindow::onSshConnect(const QString &sshCommand, bool inNewTab) {
         QTimer::singleShot(200, this, [guard, sshCommand]() {
             if (guard) guard->writeCommand(sshCommand);
         });
-    }
-}
-
-// ANTS-1735 §8 OQ-3 — one-shot opt-in nudge. The controller decides
-// when to fire it; this slot just shows the prompt, persists the
-// shown-flag (regardless of answer), and flips the switch on Yes.
-void MainWindow::showClaudeAutoModelNudge() {
-    QMessageBox box(this);
-    box.setIcon(QMessageBox::Question);
-    box.setWindowTitle(tr("Let Ants pick the Claude model?"));
-    box.setText(tr("Ants can swap Claude Code between fast/cheap and "
-                   "big/slow models for you automatically."));
-    box.setInformativeText(
-        tr("It only ever switches between turns and before you start "
-           "typing, so it never interrupts. You can change this any time "
-           "in Settings → General → \"Let Ants pick the Claude model "
-           "for me\"."));
-    auto *enableBtn = box.addButton(tr("Enable"), QMessageBox::AcceptRole);
-    box.addButton(tr("Not now"), QMessageBox::RejectRole);
-    box.setDefaultButton(enableBtn);
-    box.exec();
-
-    // ANTS-6465 — through m_config, so the watcher sees its own write
-    // (docs/standards/config-hot-reload.md C1).
-    m_config.setClaudeAutoModelNudgeShown(true);
-    if (box.clickedButton() == enableBtn) {
-        m_config.setClaudeAutoModelSwitch(true);
     }
 }
 

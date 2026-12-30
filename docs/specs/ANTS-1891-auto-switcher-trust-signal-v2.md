@@ -1,6 +1,6 @@
 # ANTS-1891 — Auto-switcher trust signal v2: inconclusive bucket, harm signal, sample-size floor, session-end positive
 
-**Status:** shipped (cold-eyes loops 1–10 folded, 2026-05-26).
+**Status:** superseded (2026-12-30) — ANTS-8104 removed the automatic model switcher. It shipped 2026-05-26.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1891 (in-session-2026-05-26 — ANTS-1890
 follow-up; the §8 OQ-3 default-ON flip gate cannot trust a structurally

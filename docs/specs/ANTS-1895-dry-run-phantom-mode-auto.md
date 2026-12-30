@@ -1,8 +1,6 @@
 # ANTS-1895 — Dry-run / phantom mode for the auto-model switcher
 
-**Status:** accepted (2026-05-28). Cold-eyes loops 1+2+3+4+5+6+7
-folded; user gated stop at loop 7 with remaining clarifications
-deferred to implementation time.
+**Status:** superseded (2026-12-30) — ANTS-8104 removed the automatic model switcher.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1895 (in-session-2026-05-26 — ANTS-1891
 brainstorm; trust-building gap surfaced once §8 OQ-3's "default-ON

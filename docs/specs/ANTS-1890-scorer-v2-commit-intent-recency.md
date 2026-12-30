@@ -1,6 +1,6 @@
 # ANTS-1890 — Scorer v2: commit-intent + recency weighting + override cool-down
 
-**Status:** shipped in 0.7.93.
+**Status:** shipped in 0.7.93. ANTS-8104 (2026-12-30) removed the override cool-down (INV-7, INV-8); the scorer stands.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1890 (user-request-2026-05-26 — "Haiku can
 probably handle commit and push events").

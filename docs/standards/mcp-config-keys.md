@@ -12,7 +12,7 @@ the Settings dialog).
 `claude.mcp_enabled` (bool, default true), Settings → General → "Enable Ants
 MCP integration". Sits hierarchically above every per-feature key below. When
 false, the MCP socket isn't bound at launch, the orientation hook is removed,
-the auto-switcher stands down, and every verb refuses with `mcp_disabled`
+and every verb refuses with `mcp_disabled`
 (turning it off is honoured immediately via the dispatcher guard; turning it
 back on takes effect on the next launch).
 
@@ -89,42 +89,18 @@ cannot turn into a folder on the system drive. A snapshot there that fails is
 retaken beside the store, and the reply says so. Read on every call, so a
 change needs no relaunch.
 
-## Autonomous model switcher (ANTS-1735 §2.7)
+## Model suggestion
 
-Single Settings toggle "Let Ants pick the Claude model for me" + config-only
-tuning keys:
-
-- `claude.auto_model_switch` (bool, default false) — master gate.
-- `claude.auto_model_min_dwell_sec` (int, default 90, clamp [30, 1800]).
-- `claude.auto_model_floor` (`"haiku"`|`"sonnet"`, default `"haiku"`).
-- `claude.auto_model_nudge_shown` (bool, default false) — first-run opt-in
-  nudge latch (§8 OQ-3).
-- `claude.auto_model_toast_enabled` (bool, default true) — ANTS-1893
-  switch-event surfacing: status-bar toast on each live auto-switch.
-- `claude.auto_model_chip_pulse_enabled` (bool, default true) — ANTS-1893:
-  per-tab model chip pulses for ~0.6 s on each switch.
 - `claude.model_suggestion_chip_enabled` (bool, default true) — ANTS-5754:
   shows the status-bar model-suggestion chip ("→ Haiku"); Settings
-  "Show model suggestions in the status bar". Independent of the master
-  gate, which hides the chip while it is on.
-- `claude.auto_model_undo_enabled` (bool, default true) — ANTS-1893: 10 s
-  "Undo: back to <Tier>" button in the status bar after each switch; click
-  seeds the ANTS-1890 cool-down so the same pick won't immediately re-fire.
-- `claude.auto_model_confirm_user_switch` (bool, default true) — ANTS-1951:
-  auto-confirm CC's "Switch model?" dialog for user-typed `/model` commands too
-  (the auto-switch/chip/undo paths already confirm via
-  `performModelSwitchHandshake`). Runs on the 2 s tick independently of the
-  master gate; stands down while an Ants-initiated handshake owns the dialog;
-  acts only in a tab running Claude Code with no permission prompt pending
-  (ANTS-6433), and only within 10 s of the user submitting `/model` in that
-  tab (ANTS-6437); sends ENTER, then the continuation prompt only when auto
-  mode is on and a turn is active (ANTS-1969, `sendUnarmedConfirm`).
-- `claude.auto_model_debug` (bool, default false) — ANTS-1976: toggleable
-  per-tick switcher trace. When true, force-enables the DebugLog `autoswitch`
-  category so every gate evaluation + switch decision is logged to `debug.log`
-  (state, composerEmpty, composerStaleMs, toolUseMs, current/target tier, act,
-  tier, blockedBy[], reason, epoch). Env equivalent: `ANTS_DEBUG=autoswitch`.
-  Off = single bit-test, no cost.
+  "Show model suggestions in the status bar".
+- `claude.auto_model_home_tier` (`"haiku"`|`"sonnet"`|`"opus"`, default
+  `"sonnet"`) — ANTS-1974: the model the chip suggests for ordinary work;
+  Settings "Home model (baseline for suggestions)". An unknown value reads as
+  `"sonnet"`.
+
+Any other `claude.auto_model_*` key in an older file is ignored and left in
+place.
 
 ## Result offload (ANTS-2094, observation masking)
 

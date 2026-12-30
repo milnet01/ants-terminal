@@ -489,9 +489,6 @@ ClaudeIntegration::callerCwdContractFor(const QString &toolName) {
     if (toolName == QStringLiteral("co_change_family"))   return C::Required;
     if (toolName == QStringLiteral("file_outline"))       return C::Required;
     if (toolName == QStringLiteral("mutation_probe"))     return C::Required;  // ANTS-4398
-    // ANTS-1735 — model_switch_stats: read-only ledger aggregation scoped to the
-    // caller's project. Required matches sibling project-scoped readers.
-    if (toolName == QStringLiteral("model_switch_stats"))  return C::Required;
     // ANTS-1309 + ANTS-1308 — spec-aware MCP tools. Read under
     // docs/specs/ which lives strictly inside the project root, so
     // Required matches sibling project-scoped readers.
@@ -588,9 +585,6 @@ bool ClaudeIntegration::isEtagSupportedTool(const QString &toolName) {
         || toolName == QStringLiteral("tab_list")
         || toolName == QStringLiteral("subsystem")
         || toolName == QStringLiteral("git_state")
-        // ANTS-1735 — model_switch_stats: the aggregate is stable between
-        // switches, so a session re-polling its scorecard short-circuits.
-        || toolName == QStringLiteral("model_switch_stats")
         // ANTS-1883 — session_orient: composer over three ETag-
         // eligible verbs, naturally ETag-eligible too.
         || toolName == QStringLiteral("session_orient")

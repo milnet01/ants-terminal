@@ -645,7 +645,7 @@
     },
     {
       "name": "model-switching",
-      "summary": "Auto model switcher, near-miss ledger, recommender and the LLM client/dispatcher.",
+      "summary": "Model suggestion, the switch confirm and the LLM client/dispatcher.",
       "sourcePaths": [
         "src/aidialog.cpp",
         "src/aidialog.h",
@@ -653,15 +653,11 @@
         "src/llmclient.h",
         "src/llmdispatcher.cpp",
         "src/llmdispatcher.h",
-        "src/modelautoswitch.cpp",
-        "src/modelautoswitch.h",
         "src/modelcommandtracker.h",
-        "src/modelnearmissledger.cpp",
-        "src/modelnearmissledger.h",
         "src/modelrecommender.cpp",
         "src/modelrecommender.h",
-        "src/modelswitchledger.cpp",
-        "src/modelswitchledger.h"
+        "src/modelswitchconfirm.cpp",
+        "src/modelswitchconfirm.h"
       ]
     },
     {

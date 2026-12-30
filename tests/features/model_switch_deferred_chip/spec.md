@@ -29,14 +29,11 @@ Ants-owned chip-click path, where Ants knows both the intent and the state.
 - **INV-1** — The chip-click handler defers (sets `m_deferredChipTier`) when the
   focused shell is generating, and returns before the immediate `sendModelSwitch`.
 - **INV-2** — `maybeFireDeferredChipSwitch` is connected to the tracker's
-  `shellStateChanged` signal (event-driven; independent of whether the
-  autonomous switcher is enabled).
+  `shellStateChanged` signal (event-driven).
 - **INV-3** — `maybeFireDeferredChipSwitch` no-ops unless the pid matches the
   pending deferral AND `shellState(pid).state == Idle`.
 - **INV-4** — On fire, the terminal is resolved by shellPid (loop over
-  `m_terminalAtTabProvider`), the deferral state is cleared, and the ANTS-1890
-  override cool-down (`m_lastOverrideMsByProject`) is seeded so the autonomous
-  switcher does not immediately undo the user-initiated switch.
+  `m_terminalAtTabProvider`) and the deferral state is cleared.
 - **INV-5** — If no terminal owns the pid at fire time (tab closed), the
   deferral is dropped without sending `/model`.
 - **INV-6** (ANTS-6627) — The click records the owning Claude's start time
@@ -50,7 +47,6 @@ Ants-owned chip-click path, where Ants knows both the intent and the state.
   its tooltip.
 
 ## Test files
-- `test_deferred_chip_wiring.cpp` → `test_claude` (source-grep wiring guard,
-  mirroring the ANTS-1735 INV-14 actuator-wiring guard pattern; the live
-  controller path is not unit-testable without a TerminalWidget + tracker
-  harness, same constraint noted in auto_switch_surfacing/spec.md).
+- `test_deferred_chip_wiring.cpp` → `test_claude` (source-grep wiring guard;
+  the live controller path is not unit-testable without a TerminalWidget +
+  tracker harness).

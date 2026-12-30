@@ -28,7 +28,7 @@ the handshake's existing terminator. There is **no** "Esc to cancel" footer.
 
 ## Invariants
 
-- **INV-1 — title+option detection.** `ModelAutoSwitch::switchConfirmVisible`
+- **INV-1 — title+option detection.** `ModelSwitchConfirm::switchConfirmVisible`
   returns true for output containing the title `"Switch model?"` AND at least
   one option line (`"Yes, switch to"` or `"No, go back"`). Verified against both
   the Sonnet and a generic variant of the real dialog.
@@ -47,10 +47,10 @@ the handshake's existing terminator. There is **no** "Esc to cancel" footer.
 - **INV-6 — bounded poll.** The poll re-arms at most `kSwitchConfirmMaxPolls`
   times so a dialog that never renders cannot loop forever.
 - **INV-7 — user-typed /model auto-confirm gate (ANTS-1951).**
-  `ModelAutoSwitch::shouldAutoConfirmUnarmedSwitch(dialogVisible, enabled,
+  `ModelSwitchConfirm::shouldAutoConfirmUnarmedSwitch(dialogVisible,
   handshakeInFlight, alreadyConfirmed, claudeRunning, permissionPending,
-  userTypedModel)` returns true *only* when all seven hold:
-  a dialog is visible, the feature is enabled, no Ants-initiated handshake is
+  userTypedModel)` returns true *only* when all six hold:
+  a dialog is visible, no Ants-initiated handshake is
   already polling it (`handshakeInFlight` false), ENTER has not yet been
   pressed for the current dialog instance (`alreadyConfirmed` false), Claude
   Code runs in the focused tab (`claudeRunning`), and no permission prompt is
@@ -62,53 +62,32 @@ the handshake's existing terminator. There is **no** "Esc to cancel" footer.
   focused shell's tracked state and `userTypedModelRecently(focused)`. This is
   the gate
   `maybeAutoConfirmUserModelSwitch` uses to confirm a dialog the user raised
-  by typing `/model` directly, without double-pressing over an
-  auto-switch/chip/undo handshake.
-- **INV-8 — continuation after a user-typed confirm (ANTS-1969).**
-  `ModelAutoSwitch::shouldContinueAfterUnarmedConfirm(autoModeOn, activeTurn)`
-  returns true *only* when auto mode is on AND a turn is active. The confirm
-  path (`sendUnarmedConfirm`) sends ENTER unconditionally, then injects the
-  continuation prompt (after `kSwitchContinuationDelayMs`) only when the gate
-  holds. Rationale: with auto mode on, a mid-work `/model` is a "bump the model,
-  keep going" action and should resume the task; at idle the turn already
-  finished, so a continuation would start unrequested billable work (ANTS-1959);
-  with auto mode off the user typed `/model` as a one-off and has their own next
-  message ready (ANTS-1958). The active-turn read mirrors
-  `performModelSwitchHandshake`.
-- **INV-9 — direct `/model <tier>` (no-dialog) path (ANTS-1975 / 2020 / 2186 / 2197).**
-  When the user types `/model <tier>` with an explicit tier, CC switches without a
-  "Switch model?" dialog and prints a banner; `directModelSwitchVisible` is the
-  only signal. It matches the banner as one sentence (ANTS-6754): `Set model
-  to`, a model name with or without backticks, then `and saved as your default`.
-  Any model name is accepted, so a new family needs no change; a bare quoted
-  fragment, or the two phrases apart, cannot trip it (ANTS-2197). *Test:*
-  `DirectSwitchBannerNamesAnyModel`, `DirectSwitchTitleAndTailMustBeOneSentence`. The budget-exhausted
-  `pollUnarmedSwitchConfirm` branch fires a continuation only when
-  `shouldContinueAfterDirectSwitch(autoModeOn, activeTurn)` holds — auto mode on
-  AND a turn active. ANTS-2186 added the `activeTurn` gate: `/model` typed at idle
-  to pre-pick a model is not consent to start a billable turn (ANTS-1959), so it
-  now mirrors INV-8 exactly.
+  by typing `/model` directly, without double-pressing over a
+  chip click's handshake. It has no setting.
+- **INV-8 — nothing follows the confirm (ANTS-1958, ANTS-1959).** Both
+  user-typed confirm paths send ENTER and nothing else: a prompt typed after it
+  would start work the user did not ask for. *Test:*
+  `NothingIsTypedAfterTheConfirm`.
 - **INV-10 — typed `/model` tracker (ANTS-6437).**
-  `ModelAutoSwitch::feedModelCommandKey` (`src/modelcommandtracker.h`)
+  `ModelSwitchConfirm::feedModelCommandKey` (`src/modelcommandtracker.h`)
   reports a submitted line only when Enter ends a typed line starting with
   `/mo`. Backspace erases, Tab keeps the line, and any other key makes it
   unknown. It stores no typed text. `TerminalWidget::sendKeyData` feeds it
   and stamps `lastModelCommandMs()`.
 - **INV-11 — the burst follows a typed `/model` (ANTS-4944).**
-  `ModelAutoSwitch::shouldArmUnarmedPoll(dialogVisible, alreadyConfirmed,
+  `ModelSwitchConfirm::shouldArmUnarmedPoll(dialogVisible, alreadyConfirmed,
   handshakeInFlight, userTypedModel)` returns true *only* when no dialog is
   visible, none is confirmed, no Ants handshake is polling, and the user
   submitted `/model` in the focused tab within `kUserModelCommandWindowMs`.
   `maybeAutoConfirmUserModelSwitch` starts a `pollUnarmedSwitchConfirm` burst
   only when it holds, passing `userTypedModelRecently(focused)`. Without the
-  stamp the tick reads the tail once and arms nothing. So INV-9's continuation
-  also runs only after a `/model <tier>` the INV-10 tracker saw.
+  stamp the tick reads the tail once and arms nothing.
 
 ## Tests
 
 - `test_switch_confirm_visible.cpp` (pure, on the core bundle) — INV-1..INV-4.
 - `test_switch_confirm_actuator.cpp` (source-grep on
-  `src/claudestatuswidgets.cpp` + `src/modelautoswitch.h`) — INV-5, INV-6.
+  the `claudestatuswidgets` sources + `src/modelswitchconfirm.h`) — INV-5, INV-6.
 - `test_unarmed_confirm.cpp` (pure, on the core bundle) — INV-7, INV-8, INV-10,
   INV-11 (`BurstArmsOnlyAfterATypedModelCommand`, `BurstStartIsGatedOnTheStamp`).
 

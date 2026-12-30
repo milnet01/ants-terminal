@@ -387,7 +387,7 @@ static const QSet<QString> &knownRoadmapDensities() {
     return kKnown;
 }
 
-// ANTS-1974 — the auto-model home tier.
+// ANTS-1974 — the model suggestion's home tier.
 static const QSet<QString> &knownHomeTiers() {
     static const QSet<QString> kKnown = {
         QStringLiteral("haiku"), QStringLiteral("sonnet"), QStringLiteral("opus"),
@@ -592,65 +592,10 @@ void Config::setRoadmapViewStates(const QJsonObject &all) {
     storeIfChanged("roadmap_view_state", all);   // no save(), no prune
 }
 
-// ANTS-1735 §2.7 — typed accessor mirrors the roadmapStatusFilters() shape.
-// The keys and their on-disk names are listed once, at claudeAutoModel() in
-// config.h. Defaults applied here so callers always see a fully-populated
-// object. This object is a WHITELIST —
-// only keys inserted here are visible to claudestatuswidgets; a new tuning
-// knob MUST be surfaced here or the controller read silently gets the default.
-QJsonObject Config::claudeAutoModel() const {
-    QJsonObject out;
-    out.insert("switch_enabled", claudeAutoModelSwitchEnabled());
-    int dwell = m_data.value("claude.auto_model_min_dwell_sec").toInt(90);
-    if (dwell < 30)   dwell = 30;
-    if (dwell > 1800) dwell = 1800;
-    out.insert("min_dwell_sec", dwell);
-    QString floor = m_data.value("claude.auto_model_floor").toString("haiku");
-    if (floor != QLatin1String("haiku") && floor != QLatin1String("sonnet"))
-        floor = QStringLiteral("haiku");
-    out.insert("floor", floor);
-    // ANTS-1974 — home/baseline tier: the neutral-band recommendation. Default
-    // "sonnet" reproduces the pre-1974 mapping. An unrecognised value coerces to
-    // "sonnet". Clamped up to the floor here (effectiveHome = max(home, floor))
-    // so the envelope never advertises a home the floor forbids.
-    QString home = m_data.value("claude.auto_model_home_tier").toString("sonnet");
-    if (!knownHomeTiers().contains(home))
-        home = QStringLiteral("sonnet");
-    // One-sided clamp: rank order haiku < sonnet < opus. If home is below the
-    // floor, raise it to the floor (the floor is the hard lower bound).
-    auto rank = [](const QString &t) {
-        return t == QLatin1String("opus") ? 2 : (t == QLatin1String("sonnet") ? 1 : 0);
-    };
-    if (rank(home) < rank(floor)) home = std::move(floor);
-    out.insert("home_tier", home);
-    // ANTS-1914 — composer-stale veto threshold (ms). -1 sentinel (default)
-    // tells the gate to use kComposerStaleVetoMs (~5 min). Advanced users set
-    // a smaller positive value to unblock queued slash-commands sooner.
-    // Passed through verbatim; the gate clamps semantics (>= 0 applies).
-    out.insert("composer_stale_ms",
-               m_data.value("claude.auto_model_composer_stale_ms").toInt(-1));
-    // ANTS-1917 — idle end-of-session ceiling (seconds). Default 180 s
-    // (== kIdleEndOfSessionMs); a value <= 0 disables the gate. Clamped to a
-    // sane upper bound to avoid runaway values.
-    int idleCeil = m_data.value("claude.auto_model_idle_ceiling_sec").toInt(180);
-    if (idleCeil > 86'400) idleCeil = 86'400;   // 1 day ceiling guard
-    out.insert("idle_ceiling_sec", idleCeil);
-    // ANTS-1976 — toggleable per-tick switcher debug trace. When true, the
-    // controller force-enables the DebugLog `autoswitch` category so every
-    // gate evaluation + switch decision is logged to debug.log. Off by
-    // default (no perf cost). The env route is ANTS_DEBUG=autoswitch.
-    out.insert("debug",
-               m_data.value("claude.auto_model_debug").toBool(false));
-    return out;
-}
-
-bool Config::claudeAutoModelSwitchEnabled() const {
-    return m_data.value("claude.auto_model_switch").toBool(false);
-}
-
-void Config::setClaudeAutoModelSwitch(bool enabled) {
-    if (!storeIfChanged("claude.auto_model_switch", enabled)) return;
-    save();
+// ANTS-1974 — the tier suggested for ordinary work.
+QString Config::claudeAutoModelHomeTier() const {
+    const QString t = m_data.value("claude.auto_model_home_tier").toString();
+    return knownHomeTiers().contains(t) ? t : QStringLiteral("sonnet");
 }
 
 // ANTS-1974 — persist the home/baseline tier. Accepts "haiku"|"sonnet"|"opus";
@@ -658,15 +603,6 @@ void Config::setClaudeAutoModelSwitch(bool enabled) {
 void Config::setClaudeAutoModelHomeTier(const QString &tier) {
     const QString t = knownHomeTiers().contains(tier) ? tier : QStringLiteral("sonnet");
     if (!storeIfChanged("claude.auto_model_home_tier", t)) return;
-    save();
-}
-
-bool Config::claudeAutoModelNudgeShown() const {
-    return m_data.value("claude.auto_model_nudge_shown").toBool(false);
-}
-
-void Config::setClaudeAutoModelNudgeShown(bool shown) {
-    if (!storeIfChanged("claude.auto_model_nudge_shown", shown)) return;
     save();
 }
 
@@ -697,33 +633,12 @@ void Config::setUpdateSkippedVersion(const QString &version) {
     save();
 }
 
-// ANTS-1893 — switch-event surfacing mute toggles. Default TRUE
-// (the three surfaces are the primary trust-building affordance per
-// the spec §1; users who find any noisy flip one off in Settings).
-bool Config::claudeAutoModelToastEnabled() const {
-    return m_data.value("claude.auto_model_toast_enabled").toBool(true);
-}
-
-void Config::setClaudeAutoModelToastEnabled(bool enabled) {
-    if (!storeIfChanged("claude.auto_model_toast_enabled", enabled)) return;
-    save();
-}
-
 bool Config::claudeModelSuggestionChipEnabled() const {
     return m_data.value("claude.model_suggestion_chip_enabled").toBool(true);
 }
 
 void Config::setClaudeModelSuggestionChipEnabled(bool enabled) {
     if (!storeIfChanged("claude.model_suggestion_chip_enabled", enabled)) return;
-    save();
-}
-
-bool Config::claudeAutoModelChipPulseEnabled() const {
-    return m_data.value("claude.auto_model_chip_pulse_enabled").toBool(true);
-}
-
-void Config::setClaudeAutoModelChipPulseEnabled(bool enabled) {
-    if (!storeIfChanged("claude.auto_model_chip_pulse_enabled", enabled)) return;
     save();
 }
 
@@ -782,34 +697,6 @@ bool Config::claudeMaskSecrets() const {
 void Config::setClaudeMaskSecrets(bool enabled) {
     if (!storeIfChanged("claude.mask_secrets", enabled)) return;
     save();
-}
-
-bool Config::claudeAutoModelUndoEnabled() const {
-    return m_data.value("claude.auto_model_undo_enabled").toBool(true);
-}
-
-void Config::setClaudeAutoModelUndoEnabled(bool enabled) {
-    if (!storeIfChanged("claude.auto_model_undo_enabled", enabled)) return;
-    save();
-}
-
-// ANTS-1951 — auto-confirm Claude Code's "Switch model?" dialog even when
-// the /model command was typed by the user (not injected by the auto-switcher
-// or a chip-click). The user typed it deliberately, so the confirm prompt is
-// pure friction; a mistyped tier never reaches this dialog (CC errors on an
-// invalid /model arg), so there is no typo to guard. Config-file-only key,
-// default on; flip to false to keep the manual confirmation.
-bool Config::claudeAutoModelConfirmUserSwitch() const {
-    return m_data.value("claude.auto_model_confirm_user_switch").toBool(true);
-}
-
-// ANTS-1924 — text injected into the PTY after a model switch completes
-// so CC resumes without the user having to type anything. Empty = no
-// prompt. PTY layer expects `\r` (CR) as the submit key — `\n` only
-// inserts a newline in CC's composer without submitting.
-QString Config::claudeAutoModelContinuationPrompt() const {
-    return m_data.value("claude.auto_model_switch_continuation_prompt")
-               .toString(QStringLiteral("please continue"));
 }
 
 // ANTS-1897.

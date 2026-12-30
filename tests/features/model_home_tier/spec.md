@@ -12,3 +12,9 @@ home-relative `score()` band. See `docs/specs/ANTS-1974-user-selectable-home-bas
   strong-down (`sc<=-2`, mechanical)→Haiku.
 - **INV-8** — `score()` on an absent transcript returns the home tier; the
   default `homeTier` argument is Sonnet (back-compat).
+- **INV-9** — `Config::claudeAutoModelHomeTier()` reads
+  `claude.auto_model_home_tier`: "sonnet" when absent or unrecognised, and
+  the setter stores an unrecognised tier as "sonnet".
+- **INV-10** — a `config.json` that still holds the `claude.auto_model_*` keys
+  Ants no longer reads loads without a failure, its home tier is honoured, and
+  a later save keeps every one of those keys as it was.

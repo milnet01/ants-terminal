@@ -4,18 +4,18 @@
 // with "/mo": `/model`, `/model <tier>`, or `/mo` completed from Claude Code's
 // slash menu. TerminalWidget feeds it every key the user sends, and stamps
 // the time when Enter submits such a line; the user-typed "Switch model?"
-// auto-confirm (ModelAutoSwitch::shouldAutoConfirmUnarmedSwitch) fires only
+// auto-confirm (ModelSwitchConfirm::shouldAutoConfirmUnarmedSwitch) fires only
 // shortly after that stamp.
 //
 // It holds no typed text, so a password typed at a prompt leaves nothing
 // behind: only the line's length and where it stopped matching. Pasted text
 // and input-method text do not pass through it, so a pasted `/model` is not
 // seen and its dialog waits for the user. Header-only and Qt-core-only so
-// TerminalWidget can hold one without pulling in modelautoswitch.h.
+// TerminalWidget can hold one without pulling in modelswitchconfirm.h.
 
 #include <QString>
 
-namespace ModelAutoSwitch {
+namespace ModelSwitchConfirm {
 
 struct ModelCommandTracker {
     int len = 0;           // characters on the line, as far as we can tell
@@ -59,4 +59,4 @@ inline bool feedModelCommandKey(ModelCommandTracker &t, TypedKey key,
     return false;
 }
 
-}  // namespace ModelAutoSwitch
+}  // namespace ModelSwitchConfirm

@@ -74,6 +74,11 @@ for security-relevant changes.
 - **`source_scrapes` also follows Python tests that read a file by its path from the project folder** (ANTS-8131)
   `Path("src/a.py").read_text()`, `open("src/a.py")` and joins from `Path("src")` now count. A path it cannot place is counted in `unresolved_reads` instead of being passed over.
 
+### Removed
+
+- **Ants no longer switches the Claude model by itself** (ANTS-8104)
+  It was off unless you turned it on. The status bar still suggests a model that fits the work, and a click still switches; the tip now says that a switch makes the new model re-read the whole conversation, which costs tokens. Your home model setting stays. The `model_switch_stats` tool is gone.
+
 ### Fixed
 
 - **`roadmap_log` refuses an entry whose headline, plain-language line, source, lane or evidence path is too long** (ANTS-8135)

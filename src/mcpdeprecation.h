@@ -13,8 +13,8 @@
 
 namespace mcp {
 
-// What replaced a removed verb; empty for any other name. Every entry names
-// a verb or a skill.
+// What replaced a removed verb: a verb, a skill, or the part of the feature
+// that is left. Empty for any other name.
 QString removedReplacement(const QString &verb);
 
 // The JSON-RPC error a call to a removed verb gets:

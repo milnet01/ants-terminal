@@ -1,8 +1,7 @@
-// Why this exists: the user-typed /model confirm path constructed a fresh
-// Config on the 2 s tick and again on every poll of the burst that tick
-// arms — seventeen open-read-parse cycles per two seconds, on the default
-// configuration, in the same file whose cachedConfig() exists to stop
-// exactly that. See spec.md.
+// Why this exists: the user-typed /model confirm path runs on the 2 s tick and
+// again on every poll of the burst that tick arms. A fresh Config there is an
+// open, read and parse of config.json each time; cachedConfig() exists in the
+// same file to stop exactly that. See spec.md.
 
 #include <cstdio>
 #include <regex>
@@ -59,33 +58,24 @@ TEST(SwitchConfirmConfigReuse, Main) {
         if (constructsConfig(body)) {
             std::fprintf(stderr,
                 "FAIL: %s: this function constructs a fresh Config, and it "
-                "%s. Each ctor is an open + readAll + JSON parse; together "
-                "the tick and one full burst are seventeen of them every "
-                "two seconds, on the default configuration. cachedConfig() "
+                "%s. Each ctor is an open + readAll + JSON parse. "
+                "cachedConfig() "
                 "exists in this file for exactly this (ANTS-2116).\n",
                 c.inv, c.why);
             ++failures;
         }
-        // INV-3 — the read must still happen.
-        if (body.find("claudeAutoModelConfirmUserSwitch") == std::string::npos) {
-            std::fprintf(stderr,
-                "FAIL: INV-3: %s no longer reads "
-                "claudeAutoModelConfirmUserSwitch at all — the cost went "
-                "away by deleting the behaviour.\n", c.decl);
-            ++failures;
-        }
     }
 
-    // INV-4 — the helper being routed to is still the caching one.
+    // INV-3 — the shared helper is still the caching one.
     const std::string cached =
         ants_test::stripComments(ants_test::slurpFunctionBody(src, "const Config &cachedConfig("));
     if (cached.empty()) {
-        fail("INV-4: cachedConfig() not found in claudestatuswidgets.cpp.");
+        fail("INV-3: cachedConfig() not found in claudestatuswidgets.cpp.");
     } else if (cached.find("lastModified") == std::string::npos ||
                cached.find("size = fi.size()") == std::string::npos ||
                cached.find("mtimeMs != cachedMtimeMs || size != cachedSize")
                    == std::string::npos) {
-        fail("INV-4: cachedConfig() no longer guards on both mtime and "
+        fail("INV-3: cachedConfig() no longer guards on both mtime and "
              "size, so routing through it is not the reuse this claims.");
     }
 

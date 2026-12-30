@@ -814,7 +814,7 @@ void TerminalWidget::noteDraftKey(const QKeyEvent *event) {
 // ANTS-6437 — see lastModelCommandMs(). Sorts the key for the tracker; only
 // a plain key counts as typed text, Enter or Tab.
 void TerminalWidget::noteModelCommandKey(const QKeyEvent &event) {
-    using ModelAutoSwitch::TypedKey;
+    using ModelSwitchConfirm::TypedKey;
     const bool plain = !(event.modifiers()
         & (Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier));
     const QString text = event.text();
@@ -829,7 +829,7 @@ void TerminalWidget::noteModelCommandKey(const QKeyEvent &event) {
         kind = TypedKey::Tab;
     else if (printable && !(event.modifiers() & (Qt::ControlModifier | Qt::AltModifier)))
         kind = TypedKey::Text;
-    if (ModelAutoSwitch::feedModelCommandKey(m_modelCommandTracker, kind, text))
+    if (ModelSwitchConfirm::feedModelCommandKey(m_modelCommandTracker, kind, text))
         m_lastModelCommandMs = QDateTime::currentMSecsSinceEpoch();
 }
 
@@ -2190,9 +2190,8 @@ void TerminalWidget::paintProgressStrip(QPainter &p) const {
 
 void TerminalWidget::keyPressEvent(QKeyEvent *event) {
     // ANTS-1735 §2.4 — stamp the user-keystroke timestamp BEFORE any
-    // forwarding logic runs, so the autonomous-model-switch gate's
-    // composerEmpty proxy (lastUserKeystrokeMs < shellState.idleSinceMs)
-    // sees the freshest signal possible.
+    // forwarding logic runs, so "is the composer empty?"
+    // (lastUserKeystrokeMs < shellState.idleSinceMs) sees the freshest signal.
     m_lastUserKeystrokeMs = QDateTime::currentMSecsSinceEpoch();
     // ANTS-5077 — never log what was typed: this is the path a password
     // takes. A key that produces text is logged without its key code too,

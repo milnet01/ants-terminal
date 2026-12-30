@@ -180,7 +180,7 @@ public:
     bool mayHoldDraft() const { return m_mayHoldDraft; }
 
     // ANTS-6437 — epoch-ms when the user last pressed Enter on a typed line
-    // starting with "/mo" (ModelAutoSwitch::feedModelCommandKey); -1 for
+    // starting with "/mo" (ModelSwitchConfirm::feedModelCommandKey); -1 for
     // never. The user-typed "Switch model?" auto-confirm keys on it.
     qint64 lastModelCommandMs() const { return m_lastModelCommandMs; }
 
@@ -545,7 +545,7 @@ private:
     bool m_mayHoldDraft = false;
     void noteDraftKey(const QKeyEvent *event);
     // ANTS-6437 — see lastModelCommandMs(). Fed from sendKeyData.
-    ModelAutoSwitch::ModelCommandTracker m_modelCommandTracker;
+    ModelSwitchConfirm::ModelCommandTracker m_modelCommandTracker;
     qint64 m_lastModelCommandMs = -1;
     // See lastShellPid(). Set by startShell once the shell is forked.
     pid_t m_lastShellPid = -1;

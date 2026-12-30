@@ -2026,10 +2026,6 @@ QString kindForName(const QString &name) {
             // run did, for the sessions after it.
             name == QLatin1String("run_trace"))
         return QStringLiteral("mcp-state");
-    // ANTS-1735 — model_switch_stats: autonomous
-    // model-switcher effectiveness scorecard.
-    if (name == QLatin1String("model_switch_stats"))
-        return QStringLiteral("model");
     // ANTS-1309 + ANTS-1308 + ANTS-1963 — spec-aware
     // tools (spec_log is the write sibling of spec_query).
     if (name == QLatin1String("spec_query") ||
@@ -2727,8 +2723,6 @@ const QHash<QString, QString> kDeferredArgSummary = {
     {QStringLiteral("changelog_query/path"), QStringLiteral("A changelog file, project-relative and existing; omit to find the root CHANGELOG.md from caller_cwd.")},
     {QStringLiteral("changelog_query/version"), QStringLiteral("One version block: \"0.7.100\" or \"Unreleased\" (any case). Empty means all; an unknown one refuses bad_version.")},
     {QStringLiteral("tool_info/catalog"), QStringLiteral("Ignore name and return every verb by category, with its selection hint, in one call.")},
-    {QStringLiteral("model_switch_stats/mode"), QStringLiteral("firings (default: firings and a slim near_misses) or near_misses (the full breakdown). How the counts differ: tool_info.")},
-    {QStringLiteral("model_switch_stats/scope"), QStringLiteral("project (default: this project's ledger rows) or global (every project).")},
     {QStringLiteral("session_message/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
     {QStringLiteral("project_settings/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
     {QStringLiteral("audit_dismiss/dry_run"), QStringLiteral("Preview the result without writing (default false).")},

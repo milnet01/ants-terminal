@@ -94,7 +94,7 @@ TEST(StatusBarFixedSlots, Inv3EveryPillIsPinned) {
     ASSERT_FALSE(body.empty()) << "pinSlots() not found";
     for (const char *m : {"m_statusLabel", "m_cacheChip", "m_tokensSavedChip", "m_mailChip",
                           "m_reviewBtn", "m_bgTasksBtn", "m_tasksBtn",
-                          "m_modelBtn", "m_undoSwitchBtn", "m_errorLabel"}) {
+                          "m_modelBtn", "m_errorLabel"}) {
         EXPECT_NE(body.find(std::string("statusbarslot::pin(") + m),
                   std::string::npos)
             << m << " must be pinned in pinSlots()";
@@ -150,7 +150,7 @@ TEST(StatusBarFixedSlots, Inv6OccasionalLeftSteadyInOrder) {
     const std::string src = ants_test::slurpClaudeStatusWidgets();
     std::size_t at = 0;
     for (const char *m : {"m_replyChip", "m_mailChip", "m_bgTasksBtn", "m_tasksBtn",
-                          "m_undoSwitchBtn", "m_errorLabel", "m_statusLabel",
+                          "m_errorLabel", "m_statusLabel",
                           "m_modelBtn", "m_modelStateBtn", "m_thinkingBtn",
                           "m_contextBar", "m_cacheChip",
                           "m_tokensSavedChip", "m_reviewBtn"}) {
@@ -171,10 +171,6 @@ TEST(StatusBarFixedSlots, Inv6OccasionalLeftSteadyInOrder) {
         EXPECT_NE(stmt.find("/*retainWhenHidden=*/false"), std::string::npos)
             << m << " must give its slot back when hidden";
     }
-    const std::string undo = between(
-        body, "statusbarslot::pin(m_undoSwitchBtn", ";");
-    EXPECT_NE(undo.find("/*retainWhenHidden=*/false"), std::string::npos)
-        << "the Undo pill must give its slot back when hidden";
     EXPECT_EQ(body.find("statusbarslot::pin(m_modelStateBtn"), std::string::npos)
         << "the model pill fits its text";
     EXPECT_EQ(body.find("statusbarslot::pin(m_replyChip"), std::string::npos)

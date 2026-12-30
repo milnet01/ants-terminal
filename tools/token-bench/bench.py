@@ -20,8 +20,7 @@ The two arms differ only in Ants:
            TERM_PROGRAM* variables: what Claude Code sees in Konsole once Ants
            is taken out.
 
-Each run is headless (`claude -p`), so it is not attached to an Ants tab and
-the model auto-switcher, which acts on a tab, cannot act on it.
+Each run is headless (`claude -p`), so it is not attached to an Ants tab.
 
 A run's counts come from its session transcript under ~/.claude/projects/:
 every assistant message's API `usage` field, one per message id (a message

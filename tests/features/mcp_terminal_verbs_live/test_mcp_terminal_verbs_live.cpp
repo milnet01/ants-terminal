@@ -82,7 +82,6 @@ TEST(McpTerminalVerbsLive, EachReadsTheCallersTab) {
                  "unix:path=" + tmp.filePath(QStringLiteral("no-bus")).toUtf8());
     ASSERT_TRUE(writeFile(tmp.filePath(QStringLiteral("config/ants-terminal/config.json")),
                           R"({"shell_command": "/bin/sh", "ui.welcome_shown": true,
-                              "claude.auto_model_nudge_shown": true,
                               "update.check_on_startup": false})"));
     // One command as a shell with the OSC 133 hook marks it, ending with exit 3.
     ASSERT_TRUE(writeFile(tmp.filePath(QStringLiteral("proj/marked.sh")),

@@ -126,39 +126,11 @@ public:
     QJsonObject roadmapViewStates() const;
     void setRoadmapViewStates(const QJsonObject &all);
 
-    // ANTS-1735 §2.7 — autonomous Claude-Code model-switcher knobs.
-    // claudeAutoModel() returns a QJsonObject keyed by:
-    //   "switch_enabled"   bool — claude.auto_model_switch, default false
-    //   "min_dwell_sec"    int  — claude.auto_model_min_dwell_sec,
-    //                              default 90, clamp [30, 1800]
-    //   "floor"            str  — claude.auto_model_floor, "haiku" | "sonnet",
-    //                              default "haiku"
-    //   "home_tier"        str  — claude.auto_model_home_tier, "haiku" |
-    //                              "sonnet" | "opus", default "sonnet"; the
-    //                              auto-switcher's baseline/neutral tier
-    //                              (ANTS-1974), clamped up to floor.
-    //   "composer_stale_ms" int — claude.auto_model_composer_stale_ms,
-    //                              default -1 (the gate's own default)
-    //   "idle_ceiling_sec" int — claude.auto_model_idle_ceiling_sec,
-    //                              default 180; <= 0 disables the gate
-    //   "debug"            bool — claude.auto_model_debug, default false
-    // The one list of keys. A new knob must be inserted in config.cpp too.
-    QJsonObject claudeAutoModel() const;
-    // The Settings dialog exposes the bool toggle + the home-tier dropdown
-    // (ANTS-1974); dwell + floor stay config-file-only per §2.7.
-    // claude.auto_model_switch; claudeAutoModel() reports it as switch_enabled.
-    bool claudeAutoModelSwitchEnabled() const;
-    void setClaudeAutoModelSwitch(bool enabled);
-    // ANTS-1974 — persist the home/baseline tier ("haiku"|"sonnet"|"opus");
-    // unrecognised values normalise to "sonnet".
+    // ANTS-1974 — the home/baseline tier for the status bar's model suggestion:
+    // "haiku"|"sonnet"|"opus", default "sonnet"; an unrecognised value reads
+    // and stores as "sonnet". Key claude.auto_model_home_tier.
+    QString claudeAutoModelHomeTier() const;
     void setClaudeAutoModelHomeTier(const QString &tier);
-
-    // ANTS-1735 §8 OQ-3 first-run nudge — set true once the user has
-    // either accepted or dismissed the one-time prompt to enable the
-    // auto-switch. Off by default; the prompt only fires when Claude
-    // Code has been detected in a tab and this flag is still false.
-    bool claudeAutoModelNudgeShown() const;
-    void setClaudeAutoModelNudgeShown(bool shown);
 
     // ANTS-5558 — the welcome dialog opened automatically once. Absent reads
     // false, so an upgrading user whose config lacks it sees it once too.
@@ -173,37 +145,10 @@ public:
     QString updateSkippedVersion() const;
     void setUpdateSkippedVersion(const QString &version);
 
-    // ANTS-1893 — switch-event surfacing mute toggles. All three
-    // default TRUE; flipping any off persists `false` and immediately
-    // disables that surface. The master gate
-    // `claude.auto_model_switch` short-circuits all three when off
-    // (refreshAutoModelSwitch returns early before emitSwitchSurfacing
-    // ever runs). Mirrors `claudeAutoModelNudgeShown` (the only other
-    // bool get/set pair in the auto-model family).
-    bool claudeAutoModelToastEnabled() const;
-    void setClaudeAutoModelToastEnabled(bool enabled);
-    bool claudeAutoModelChipPulseEnabled() const;
-    void setClaudeAutoModelChipPulseEnabled(bool enabled);
-    bool claudeAutoModelUndoEnabled() const;
-    void setClaudeAutoModelUndoEnabled(bool enabled);
-
-    // ANTS-5754 — the status-bar model-suggestion chip ("→ Haiku") on its
-    // own, independent of the autonomous switcher. Key
-    // claude.model_suggestion_chip_enabled, default true.
+    // ANTS-5754 — the status-bar model-suggestion chip ("→ Haiku").
+    // Key claude.model_suggestion_chip_enabled, default true.
     bool claudeModelSuggestionChipEnabled() const;
     void setClaudeModelSuggestionChipEnabled(bool enabled);
-
-    // ANTS-1951 — auto-confirm CC's "Switch model?" dialog for user-typed
-    // /model commands too (the auto-switch/chip paths already confirm via
-    // performModelSwitchHandshake). Config-file-only key
-    // claude.auto_model_confirm_user_switch, default true.
-    bool claudeAutoModelConfirmUserSwitch() const;
-
-    // ANTS-1924 — text sent to CC after a model switch completes so it
-    // continues working without user input. Empty string = no prompt.
-    // Config key: claude.auto_model_switch_continuation_prompt (default
-    // "please continue"). Config-file-only; not exposed in Settings UI.
-    QString claudeAutoModelContinuationPrompt() const;
 
     // ANTS-1897 — MCP discoverability via SessionStart hook. Master
     // toggle (default true) gates the install of the orientation
@@ -222,8 +167,8 @@ public:
 
     // ANTS-1901 — master on/off gate for the whole Ants MCP integration
     // (default true). When false: no socket binds, no ANTS_MCP_SOCKET
-    // export, the orientation hook is removed, the auto model switcher
-    // stands down, and every MCP verb refuses with `mcp_disabled`.
+    // export, the orientation hook is removed, and every MCP verb refuses
+    // with `mcp_disabled`.
     bool claudeMcpEnabled() const;
     void setClaudeMcpEnabled(bool enabled);
     // ANTS-4471 — shared root of the *_Ants_MCP_Feedback.md corpus. Empty

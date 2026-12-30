@@ -44,8 +44,7 @@ unweighted. The 8-threshold replaces v1's 4 (mass sum doubles from 20 to
 **Commit-intent hard override (ANTS-1890).** If the latest user prompt
 matches the `commit/push/stage/bump/rebase` stem regex, `score()`
 returns `Tier::Haiku` with `reason="commit_intent"` directly, bypassing
-the additive ladder. The autoswitcher's `clampToFloor` gate may upclamp
-to the user's configured floor.
+the additive ladder.
 
 ## Invariants
 

@@ -93,7 +93,6 @@ struct Sandbox {
         if (!writeTextFile(tmp.filePath(QStringLiteral("config/ants-terminal/config.json")),
                            QStringLiteral(R"({"colony_max_workers": 3, "shell_command": "/bin/sh",
                                "session_persistence": true, "ui.welcome_shown": true,
-                               "claude.auto_model_nudge_shown": true,
                                "update.check_on_startup": false})")))
             return false;
 

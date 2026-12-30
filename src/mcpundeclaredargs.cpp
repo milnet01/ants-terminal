@@ -1,6 +1,7 @@
 // ANTS-4659 — see mcpundeclaredargs.h.
 #include "mcpundeclaredargs.h"
 
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -8,7 +9,6 @@
 #include <QThreadPool>
 
 #include "jsonlfile.h"
-#include "modelswitchledger.h"  // nowIso8601
 
 namespace McpUndeclaredArgs {
 
@@ -33,6 +33,10 @@ QByteArray recordLine(const QString &ts, const QString &tool,
 
 namespace {
 
+QString nowIso8601() {
+    return QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+}
+
 // ANTS-6990 — one worker, so queued appends land one at a time, in call
 // order (the pattern of SessionManager's savePool).
 QThreadPool &appendPool() {
@@ -56,14 +60,14 @@ bool appendLine(const QString &path, const QByteArray &line, qint64 capBytes) {
 
 bool appendRecord(const QString &path, const QString &tool,
                   const QStringList &keys, qint64 capBytes) {
-    return appendLine(path, recordLine(ModelSwitchLedger::nowIso8601(), tool, keys),
+    return appendLine(path, recordLine(nowIso8601(), tool, keys),
                       capBytes);
 }
 
 void appendRecordAsync(const QString &path, const QString &tool,
                        const QStringList &keys, qint64 capBytes) {
     // Stamped now, so a queued line keeps the time of its call.
-    const QByteArray line = recordLine(ModelSwitchLedger::nowIso8601(), tool, keys);
+    const QByteArray line = recordLine(nowIso8601(), tool, keys);
     appendPool().start([path, line, capBytes] { appendLine(path, line, capBytes); });
 }
 

@@ -195,8 +195,8 @@ QStringList variantsForToken(const QString &token) {
     const QString camel = toCamelFromSnake(lower);
     if (!camel.isEmpty() && !v.contains(camel)) v.append(camel);
     // Strict-camel (snake → camelCase via TitleCase first letter only
-    // when the token has separators — covers `model_auto_switch` →
-    // `ModelAutoSwitch` matches in CamelCase class names).
+    // when the token has separators — covers `model_command_tracker` →
+    // `ModelCommandTracker` matches in CamelCase class names).
     if (lower.contains(QLatin1Char('_')) || lower.contains(QLatin1Char('-'))) {
         QString pascal = camel;
         if (!pascal.isEmpty()) pascal[0] = pascal[0].toUpper();

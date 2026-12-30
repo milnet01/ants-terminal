@@ -22,9 +22,6 @@
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
 #endif
-#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
-#error "ANTS_CLAUDESTATUSWIDGETS_SOURCES compile definition required"
-#endif
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
 #endif
@@ -95,37 +92,6 @@ TEST(McpMasterToggle, INV3_OrientationGatedOnMaster) {
     EXPECT_TRUE(ants_test::contains(mw, "if (!m_config.claudeMcpEnabled())"));
 }
 
-// INV-4 — auto-switcher early return precedes the /model injection.
-TEST(McpMasterToggle, INV4_AutoSwitcherEarlyReturn) {
-    const std::string cw = ants_test::slurpClaudeStatusWidgets();
-    // Anchor inside refreshAutoModelSwitch — the chip-click handler also
-    // calls sendModelSwitch and appears earlier in the file.
-    const auto fn = cw.find("ClaudeStatusBarController::refreshAutoModelSwitch");
-    ASSERT_NE(fn, std::string::npos);
-    const auto gate   = cw.find("!cfg.claudeMcpEnabled()", fn);
-    const auto inject = cw.find("sendModelSwitch(focused, dec.tierArg)", fn);
-    ASSERT_NE(gate, std::string::npos);
-    ASSERT_NE(inject, std::string::npos);
-    EXPECT_LT(gate, inject)
-        << "the master early return must precede the /model injection";
-}
-
-// ANTS-2195 — the parked-feature code guard must short-circuit the actuator
-// BEFORE the /model keystroke injection, so a config-migration bug that flips
-// claude.auto_model_switch on cannot silently re-arm keystroke injection.
-TEST(McpMasterToggle, Ants2195ParkedGuardPrecedesInjection) {
-    const std::string cw = ants_test::slurpClaudeStatusWidgets();
-    const auto fn = cw.find("ClaudeStatusBarController::refreshAutoModelSwitch");
-    ASSERT_NE(fn, std::string::npos);
-    const auto guard  = cw.find("kAutoSwitchActuatorParked", fn);
-    const auto inject = cw.find("sendModelSwitch(focused, dec.tierArg)", fn);
-    ASSERT_NE(guard, std::string::npos)
-        << "ANTS-2195 parked guard missing from refreshAutoModelSwitch";
-    ASSERT_NE(inject, std::string::npos);
-    EXPECT_LT(guard, inject)
-        << "the parked guard must precede the /model injection";
-}
-
 // INV-5 — dispatcher refuses with mcp_disabled before the caller_cwd gate.
 TEST(McpMasterToggle, INV5_DispatcherRefusal) {
     const std::string ci = ants_test::slurpClaudeIntegration();
@@ -166,22 +132,6 @@ TEST(McpMasterToggle, INV6_SettingsMasterCheckbox) {
     ASSERT_NE(nextTab, std::string::npos);
     EXPECT_LT(general, created) << "checkbox must be created in setupGeneralTab";
     EXPECT_LT(created, nextTab) << "checkbox must be created in setupGeneralTab";
-}
-
-// ANTS-6620 — the auto-switch checkbox's own handler keeps the MCP master's
-// greying. Its bare mirrorMaster() re-enabled the sub-toggles when
-// loadSettings checked switch_enabled with MCP already off: MCP's
-// setChecked(false) changed nothing, so mirrorMcpMaster never re-ran.
-TEST(McpMasterToggle, Ants6620AutoSwitchHandlerKeepsMasterGreying) {
-    const std::string sd = slurp(SRC_SETTINGSDIALOG_CPP_PATH);
-    const auto conn = sd.find("connect(m_claudeAutoModelSwitch, &QCheckBox::toggled");
-    ASSERT_NE(conn, std::string::npos) << "the auto-switch toggled handler is gone";
-    const auto close = sd.find("});", conn);
-    ASSERT_NE(close, std::string::npos);
-    const std::string handler = sd.substr(conn, close - conn);
-    EXPECT_TRUE(ants_test::contains(handler, "mirrorMaster(m_claudeMcpEnabled->isChecked())"))
-        << "the handler must pass the MCP master's state to mirrorMaster; got: "
-        << handler;
 }
 
 // INV-7 — settingsChanged propagates the value at runtime.

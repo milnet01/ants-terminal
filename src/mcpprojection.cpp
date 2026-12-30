@@ -140,7 +140,6 @@ const DefaultCompaction kDefaultCompaction[] = {
     { "codebase_index",         true  },  // ANTS-1637
     { "docs_index",             true  },  // ANTS-2139
     { "co_change_family",       true  },  // ANTS-3368
-    { "model_switch_stats",     true  },  // ANTS-1735
     { "session_orient",         true  },  // ANTS-4523
     // ANTS-6871 — only a TRUE truncated/walk_capped means anything (walk_capped
     // brings walk_unreached and a hint with it), so folding the false pair

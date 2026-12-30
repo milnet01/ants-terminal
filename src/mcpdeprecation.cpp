@@ -31,6 +31,7 @@ const QHash<QString, QString> &table() {
         {QStringLiteral("debt_sweep_defer"),           QStringLiteral("roadmap_log op:\"append\"")},
         {QStringLiteral("plan_template"),              QStringLiteral("the write-spec skill")},
         {QStringLiteral("roadmap_branch_drift"),       QStringLiteral("roadmap_query with git_state")},
+        {QStringLiteral("model_switch_stats"),         QStringLiteral("the model suggestion in the status bar")},
     };
     return t;
 }

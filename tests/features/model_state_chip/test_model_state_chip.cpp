@@ -27,8 +27,7 @@ TEST(ModelStateChip, ControllerDeclaresWidgetAndRefresh) {
         << "claudestatuswidgets.h must declare refreshModelStateChip() (ANTS-1888)";
     EXPECT_TRUE(ants_test::contains(cpp, "void ClaudeStatusBarController::refreshModelStateChip"))
         << "claudestatuswidgets.cpp must define refreshModelStateChip (ANTS-1888)";
-    // The chip must be wired to addPermanentWidget AFTER m_modelBtn so it
-    // occupies the recommender's slot when INV-14 hides it.
+    // The suggestion chip comes first, then the model it would replace.
     const auto modelBtnPos       = cpp.find("addPermanentWidget(m_modelBtn)");
     const auto modelStateBtnPos  = cpp.find("addPermanentWidget(m_modelStateBtn)");
     ASSERT_NE(modelBtnPos,      std::string::npos)

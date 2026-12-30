@@ -1,5 +1,5 @@
 // ANTS-1915 — deferred manual chip-switch wiring guard. Source-grep against
-// the controller (mirrors the ANTS-1735 INV-14 actuator-wiring guard): the
+// the controller: the
 // live click → defer → state-change → fire path needs a TerminalWidget +
 // tracker harness that doesn't exist, so we assert the wiring is present and
 // correctly ordered. See tests/features/model_switch_deferred_chip/spec.md.
@@ -65,7 +65,7 @@ TEST(DeferredChipSwitch, Inv2FireWiredToStateChange) {
 }
 
 // INV-3/INV-4/INV-5 — the fire helper gates on Idle, resolves the terminal by
-// pid, clears the deferral, and seeds the override cool-down.
+// pid and clears the deferral.
 TEST(DeferredChipSwitch, Inv345FireHelperContract) {
     const std::string src = ants_test::slurpClaudeStatusWidgets();
     const std::string body = functionBody(
@@ -83,9 +83,6 @@ TEST(DeferredChipSwitch, Inv345FireHelperContract) {
     // INV-4: deferral state cleared.
     EXPECT_NE(body.find("m_deferredChipTier.clear();"), std::string::npos)
         << "INV-4: deferral cleared on fire";
-    // INV-4: override cool-down seeded so the auto-switcher doesn't undo it.
-    EXPECT_NE(body.find("m_lastOverrideMsByProject["), std::string::npos)
-        << "INV-4: must seed the ANTS-1890 override cool-down";
     // INV-4: the switch goes through the shared send + handshake.
     EXPECT_NE(body.find("sendModelSwitch(term, tier)"), std::string::npos)
         << "INV-4: must use the shared /model send and handshake";

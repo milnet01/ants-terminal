@@ -353,8 +353,8 @@ TEST(ClaudeStateResolver, Ants5773BackgroundOnlyOverIdle) {
     }
 }
 
-// ANTS-5773 INV-12 (guard) — ClaudeState gains no value, so tab_list,
-// ModelAutoSwitch and idleSinceMs still see Idle for a waiting tab.
+// ANTS-5773 INV-12 (guard) — ClaudeState gains no value, so tab_list
+// and idleSinceMs still see Idle for a waiting tab.
 TEST(ClaudeStateResolver, Ants5773ClaudeStateUnchanged) {
     const std::string h = ants_test::slurpFile(SRC_CLAUDE_INTEGRATION_H_PATH);
     const auto at = h.find("enum class ClaudeState");

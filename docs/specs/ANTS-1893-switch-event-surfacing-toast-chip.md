@@ -1,8 +1,6 @@
 # ANTS-1893 — Switch-event surfacing: toast + chip-pulse + Undo
 
-**Status:** shipped (accepted 2026-05-28). Cold-eyes loops 1+2+3+4+5+6+7
-folded; user gated stop at loop 7 with remaining clarifications
-deferred to implementation time.
+**Status:** superseded (2026-12-30) — ANTS-8104 removed the automatic model switcher.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1893 (in-session-2026-05-26 — surfaced from
 ANTS-1891 brainstorm; sharpened by ANTS-1894 once near-miss telemetry

@@ -1,6 +1,6 @@
 # ANTS-1735 — Autonomous Claude Code model switcher + effectiveness ledger
 
-**Status:** spec draft — cold-eyes loops 1-3 converged (clean pass), awaiting sign-off (2026-05-25).
+**Status:** superseded (2026-12-30) — ANTS-8104 removed the automatic model switcher.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1735 (Shape B of ANTS-1226; user-request 2026-05-21, expanded 2026-05-25: fully autonomous, vibe-coder-friendly, must measure its own effectiveness; cooperative-session-pause idea 2026-05-25 — researched, infeasible today, § 2.2).
 **Pairs with:** ANTS-1226 (Shape A — passive recommender chip, shipped 0.7.92).

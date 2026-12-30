@@ -119,18 +119,10 @@ private:
     QLabel *m_hookPackStatus = nullptr;
     // Per-tab Claude activity glyph gate. See Config::claudeTabStatusIndicator.
     QCheckBox *m_claudeTabStatusIndicator = nullptr;
-    // ANTS-1735 §2.7 — single prominent toggle for the autonomous
-    // model switcher. The dwell + floor knobs stay config-file-only.
-    QCheckBox *m_claudeAutoModelSwitch = nullptr;
     // ANTS-5754 — show or hide the status-bar model-suggestion chip.
     QCheckBox *m_claudeModelSuggestionChip = nullptr;
     // ANTS-1974 — home/baseline tier dropdown (haiku|sonnet|opus).
     QComboBox *m_claudeAutoModelHomeTier = nullptr;
-    // ANTS-1893 — switch-event surfacing mute sub-toggles. Enabled
-    // state mirrors the master m_claudeAutoModelSwitch above (INV-14).
-    QCheckBox *m_claudeAutoModelToast     = nullptr;
-    QCheckBox *m_claudeAutoModelChipPulse = nullptr;
-    QCheckBox *m_claudeAutoModelUndo      = nullptr;
     QCheckBox *m_claudeTokensSavedChip    = nullptr;  // ANTS-3572
     QCheckBox *m_claudeUpdateBeforeSession = nullptr; // ANTS-7844
     QCheckBox *m_claudeMaskSecrets = nullptr;         // ANTS-7225

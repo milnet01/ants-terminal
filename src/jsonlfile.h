@@ -1,16 +1,9 @@
-// ANTS-2119 — shared JSONL line-file primitives, extracted from the two
-// model-switch ledgers (modelswitchledger / modelnearmissledger), which each
-// carried a byte-identical private copy of readRawLines + writeLinesAtomic.
+// ANTS-2119 — JSONL ledger file primitives; the undeclared-argument ledger
+// (mcpundeclaredargs) keeps its lines through them.
 //
 // The write path is security-critical (ANTS-1988 private 0700 dir + owner-only
-// 0600 temp file, no world-readable create-then-chmod window). A single copy
-// keeps that sequence from silently drifting between the two ledgers — a
-// hardening fix to one can no longer miss the other.
-//
-// The Record-typed serialization stays per-ledger. So does the firing ledger's
-// eviction, which pins in-flight "pending" lines and adds a hard ceiling. The
-// plain drop-the-oldest eviction is shared (ANTS-4659): the near-miss ledger
-// and the undeclared-argument ledger both use it.
+// 0600 temp file, no world-readable create-then-chmod window). One copy here
+// keeps a second ledger from drifting away from that sequence.
 #pragma once
 
 #include <QByteArray>

@@ -175,7 +175,7 @@ esac
     guard.setEnv("PATH", tmp.filePath(QStringLiteral("bin")).toUtf8() + ':' + qgetenv("PATH"));
     ASSERT_TRUE(writeFile(tmp.filePath(QStringLiteral("config/ants-terminal/config.json")),
         R"({"shell_command": "/bin/sh", "session_persistence": false, "ui.welcome_shown": true,
-            "claude.auto_model_nudge_shown": true, "update.check_on_startup": false})"));
+            "update.check_on_startup": false})"));
     ASSERT_TRUE(writeFile(tmp.filePath(QStringLiteral("busy/.git/HEAD")), "ref: refs/heads/main\n"));
     for (const char *repo : {"busy", "private"})
         ASSERT_TRUE(writeFile(tmp.filePath(QLatin1String(repo) + QStringLiteral("/.git/config")),

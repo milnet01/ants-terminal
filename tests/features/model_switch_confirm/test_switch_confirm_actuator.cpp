@@ -1,6 +1,6 @@
 // ANTS-1920 — output-driven model-switch confirm: actuator-wiring guard.
 // Source-grep over src/claudestatuswidgets.cpp (the handshake/poll) and
-// src/modelautoswitch.h (the detector declaration). The pure detector is
+// src/modelswitchconfirm.h (the detector declaration). The pure detector is
 // exercised by test_switch_confirm_visible.cpp. See spec.md INV-5/INV-6.
 
 #include <gtest/gtest.h>
@@ -10,8 +10,8 @@
 #ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
 #error "ANTS_CLAUDESTATUSWIDGETS_SOURCES compile definition required"
 #endif
-#ifndef SRC_MODELAUTOSWITCH_H_PATH
-#error "SRC_MODELAUTOSWITCH_H_PATH compile definition required"
+#ifndef SRC_MODELSWITCHCONFIRM_H_PATH
+#error "SRC_MODELSWITCHCONFIRM_H_PATH compile definition required"
 #endif
 
 namespace {
@@ -80,9 +80,9 @@ TEST(SwitchConfirmActuator, Inv6BoundedPoll) {
         << "INV-6: the poll must be bounded by kSwitchConfirmMaxPolls";
 }
 
-// The detector is declared in modelautoswitch.h (pure, in ants_claude_lib).
+// The detector is declared in modelswitchconfirm.h (pure, in ants_claude_lib).
 TEST(SwitchConfirmActuator, DetectorDeclared) {
-    const std::string hdr = ants_test::slurpFile(SRC_MODELAUTOSWITCH_H_PATH);
+    const std::string hdr = ants_test::slurpFile(SRC_MODELSWITCHCONFIRM_H_PATH);
     EXPECT_NE(hdr.find("bool switchConfirmVisible("), std::string::npos)
-        << "switchConfirmVisible must be declared in modelautoswitch.h";
+        << "switchConfirmVisible must be declared in modelswitchconfirm.h";
 }

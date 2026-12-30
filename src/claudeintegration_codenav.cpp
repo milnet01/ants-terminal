@@ -27,7 +27,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     t["detail"] = QStringLiteral(
                         "Map a free-text topic (\"audit cache "
                         "invalidation\", \"test audit fold-in\", "
-                        "\"model auto switch actuator\") to a ranked "
+                        "\"model switch confirm\") to a ranked "
                         "list of source files under the project's "
                         "src/ + tests/ trees. Use this when you don't "
                         "already know the symbol/filename and would "

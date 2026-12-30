@@ -1,6 +1,6 @@
 # ANTS-1944 — Actuator-anchored current-tier so the auto-switcher stops thrashing on a stale transcript
 
-**Status:** shipped in 0.7.94 (2026-06-04); cold-eyes clean 2026-06-02.
+**Status:** superseded (2026-12-30) — ANTS-8104 removed the automatic model switcher. It shipped in 0.7.94 (2026-06-04).
 **Kind:** fix.
 **Source:** user-report-2026-06-02 (observed `/model sonnet` × 8 at 100 % context).
 **Pairs with:** ANTS-1916 (the user-`/model` current-model read this must not regress; no standalone spec — landed under the comment block at `modelrecommender.cpp:246-252`).

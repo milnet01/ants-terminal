@@ -38,7 +38,8 @@ const QStringList &removedVerbs() {
         QStringLiteral("test_audit_synthesis_prompt"),
         QStringLiteral("debt_sweep_scan"), QStringLiteral("debt_sweep_apply_fix"),
         QStringLiteral("debt_sweep_triage_prompt"), QStringLiteral("debt_sweep_defer"),
-        QStringLiteral("plan_template"), QStringLiteral("roadmap_branch_drift")};
+        QStringLiteral("plan_template"), QStringLiteral("roadmap_branch_drift"),
+        QStringLiteral("model_switch_stats")};
     return v;
 }
 

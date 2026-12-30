@@ -972,13 +972,6 @@ void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc) {
         ClaudeIntegration::CallerCwdContract::Required,
         rcDelegate(rc, &RemoteControl::cmdLastAuditSummary));
 
-    // ANTS-1735 — model_switch_stats. Read-only aggregation of the model-switch
-    // effectiveness ledger, scoped to caller_cwd's project. MCP-only (mirrors
-    // current_state; no IPC dispatch branch). See docs/specs/ANTS-1735-autonomous-claude-code-model-switcher.md §2.5.
-    sink.registerToolProvider("model_switch_stats",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdModelSwitchStats));
-
     // ANTS-1309 + ANTS-1308 — spec-aware token-savers. spec_query
     // returns one spec's parsed {title, status, kind, invariants[]};
     // invariant_check scans docs/specs/*.md for specs that mention

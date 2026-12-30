@@ -28,13 +28,12 @@
 #include "claudereply.h"           // ANTS-7216
 #include "clauderequests.h"        // ANTS-7206
 #include "claudestateresolver.h"   // ANTS-1873
-#include "config.h"                // ANTS-1735 §2.7 — claudeAutoModel()
+#include "config.h"
 #include "projectsettings.h"       // ANTS-5667 — repoRootOf
 #include "tokenusageengine.h"      // ANTS-3572 — humanizeCount / sumYear
-#include "modelautoswitch.h"       // ANTS-1735 §2.3 — decide() gate
 #include "modelrecommender.h"
+#include "modelswitchconfirm.h"    // modelCommandRecent
 #include "outlinedprogressbar.h"
-#include "modelswitchledger.h"     // ANTS-1735 §2.5 — append + statsEnvelope
 #include "claudeintegration.h"
 #include "claudetabtracker.h"
 #include "claudetasklist.h"
@@ -54,24 +53,6 @@ using namespace claudestatuswidgetsdetail;
 // See docs/specs/ANTS-1146-extract-claudestatusbarcontroller.md for the design rationale, the
 // 12-row external touch-site rewrite map, and the per-test
 // re-pointing contract.
-
-namespace claudestatuswidgetsdetail {
-
-// ANTS-6521 — drop the keys with the oldest time until `stamps` holds at
-// most `max`; returns them so a paired map can drop them too.
-QStringList dropOldestKeys(QHash<QString, qint64> &stamps, qsizetype max) {
-    QStringList dropped;
-    while (stamps.size() > max) {
-        auto oldest = stamps.cbegin();
-        for (auto it = stamps.cbegin(); it != stamps.cend(); ++it)
-            if (it.value() < oldest.value()) oldest = it;
-        dropped << oldest.key();
-        stamps.erase(oldest);
-    }
-    return dropped;
-}
-
-}  // namespace claudestatuswidgetsdetail
 
 namespace {
 
@@ -94,18 +75,12 @@ QString sessionPillStyle(const Theme &th) {
         .arg(th.border.name(), th.bgSecondary.name(), th.textPrimary.name());
 }
 
-}  // namespace
-
-namespace claudestatuswidgetsdetail {
-
 // ANTS-2116 — process-local cached Config, reloaded only when config.json
 // changes on disk. Each Config() ctor does open + readAll + JSON parse; the
-// 2 s status-bar tick calls refreshModelChip / refreshModelStateChip /
-// refreshAutoModelSwitch, and each of those (plus every homeTierFromConfig()
-// call) used to construct a fresh Config — 5-7 full parses per tick whenever
-// Claude is active. Cache the parsed object and re-read only when the file's
-// mtime OR size changes (Settings Apply rewrites config.json via QSaveFile, so
-// either moves; size is a cheap tiebreaker for a same-millisecond rewrite).
+// 2 s status-bar tick reads the config several times. Cache the parsed object
+// and re-read only when the file's mtime OR size changes (Settings Apply
+// rewrites config.json via QSaveFile, so either moves; size is a cheap
+// tiebreaker for a same-millisecond rewrite).
 // GUI-thread only: call it from the GUI thread and nowhere else.
 const Config &cachedConfig() {
     static Config cfg;  // loaded once here at first-call static init…
@@ -128,17 +103,13 @@ const Config &cachedConfig() {
 // ANTS-7046 — the model chip keeps its recommendation tooltip in a property,
 // so a dropped queued switch can put it back while the chip still shows it.
 constexpr const char *kRecommendTipProp = "recommendTip";
+
+}  // namespace
+
+namespace claudestatuswidgetsdetail {
+
 void showRecommendTip(QWidget *chip) {
     if (chip) chip->setToolTip(chip->property(kRecommendTipProp).toString());
-}
-
-// ANTS-1959 — is this shell mid-turn (Thinking or ToolUse)? A continuation
-// prompt is sent after a model switch only then; at idle it would start
-// unrequested, billable work. One copy for every switch path.
-bool inActiveTurn(const ClaudeTabTracker *tracker, pid_t pid) {
-    if (!tracker || pid <= 0) return false;
-    const ClaudeState st = tracker->shellState(pid).state;
-    return st == ClaudeState::Thinking || st == ClaudeState::ToolUse;
 }
 
 // ANTS-6433 — the focused shell's Claude state; NotRunning when there is no
@@ -150,39 +121,33 @@ ClaudeTabTracker::ShellState shellStateOf(const ClaudeTabTracker *tracker,
     return tracker->shellState(pid);
 }
 
-// ANTS-1915 — is this shell too busy for a manual `/model` (chip click,
-// undo)? Mid-turn or compacting, the line sits unsubmitted in the composer;
-// with a permission prompt open, its `\r` answers the prompt. Two paths
-// differ on purpose: the deferred chip waits for Idle, so it never types
-// into a shell Claude has left; the auto path refuses NotRunning,
-// awaitingInput and Compacting and leaves the rest to decide().
+// ANTS-6437 — whether the user submitted `/model` in this tab within
+// ModelSwitchConfirm::kUserModelCommandWindowMs; false for no tab.
+bool userTypedModelRecently(const TerminalWidget *term) {
+    return term && ModelSwitchConfirm::modelCommandRecent(
+        term->lastModelCommandMs(), QDateTime::currentMSecsSinceEpoch());
+}
+
+}  // namespace claudestatuswidgetsdetail
+
+namespace {
+
+// ANTS-1915 — is this shell too busy for the model chip's `/model`? Mid-turn
+// or compacting, the line sits unsubmitted in the composer; with a permission
+// prompt open, its `\r` answers the prompt. The deferred chip differs on
+// purpose: it waits for Idle, so it never types into a shell Claude has left.
 bool busyForModelSwitch(const ClaudeTabTracker::ShellState &ss) {
     return ss.awaitingInput || ss.state == ClaudeState::Thinking
         || ss.state == ClaudeState::ToolUse
         || ss.state == ClaudeState::Compacting;
 }
 
-// ANTS-6437 — whether the user submitted `/model` in this tab within
-// ModelAutoSwitch::kUserModelCommandWindowMs; false for no tab.
-bool userTypedModelRecently(const TerminalWidget *term) {
-    return term && ModelAutoSwitch::modelCommandRecent(
-        term->lastModelCommandMs(), QDateTime::currentMSecsSinceEpoch());
-}
-
 // ANTS-1974 — the recommender's home/baseline tier, read from config and mapped
-// to a ModelRecommender::Tier. Config already clamps home up to the floor and
-// normalises unrecognised strings to "sonnet" (see Config::claudeAutoModel).
+// to a ModelRecommender::Tier. Config normalises an unrecognised string to
+// "sonnet", which is the tier for every other id too.
 ModelRecommender::Tier homeTierFromConfig() {
-    const QString home = cachedConfig().claudeAutoModel()
-        .value(QStringLiteral("home_tier")).toString(QStringLiteral("sonnet"));
-    if (home == QLatin1String("opus"))  return ModelRecommender::Tier::Opus;
-    if (home == QLatin1String("haiku")) return ModelRecommender::Tier::Haiku;
-    return ModelRecommender::Tier::Sonnet;
+    return ModelRecommender::tierFromModelId(cachedConfig().claudeAutoModelHomeTier());
 }
-
-}  // namespace claudestatuswidgetsdetail
-
-namespace {
 
 // ANTS-1873 — the one Display → text, tooltip and glyph table. The status
 // bar, the tab dot and the tab tooltip all read it, so they cannot diverge.
@@ -407,10 +372,8 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     connect(m_modelBtn, &QPushButton::clicked, this,
             &ClaudeStatusBarController::onModelChipClicked);
 
-    // ANTS-1888 — passive model + thinking-level chip. Placed
-    // immediately after the recommender chip so when INV-14 hides
-    // the recommender, this chip becomes the visible widget in the
-    // same slot. Always read-only; clicks are no-op in v1 (the
+    // ANTS-1888 — passive model + thinking-level chip, immediately after
+    // the recommender chip. Always read-only; clicks are no-op in v1 (the
     // tooltip documents the source for keyboard-only users).
     m_modelStateBtn = new QPushButton(QString(), m_statusBar);
     m_modelStateBtn->setObjectName(QStringLiteral("claudeModelStateBtn"));
@@ -430,16 +393,6 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     m_thinkingBtn->setFocusPolicy(Qt::NoFocus);
     m_thinkingBtn->hide();
 
-    // ANTS-1893 — Undo button. Hidden by default; emitSwitchSurfacing shows it for ~10 s after
-    // a live auto-switch fires.
-    m_undoSwitchBtn = new QPushButton(QString(), m_statusBar);
-    m_undoSwitchBtn->setObjectName(QStringLiteral("claudeUndoSwitchBtn"));
-    m_undoSwitchBtn->setAccessibleName(tr("Undo last auto-model switch"));
-    m_undoSwitchBtn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
-    m_undoSwitchBtn->hide();
-    connect(m_undoSwitchBtn, &QPushButton::clicked, this,
-            &ClaudeStatusBarController::onUndoSwitchClicked);
-
     // Error indicator label — surfaces the exit-code from the
     // commandFailed terminal signal, auto-hides after the timeout the
     // caller passes to setError().
@@ -457,7 +410,6 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     m_statusBar->addPermanentWidget(m_mailChip);
     m_statusBar->addPermanentWidget(m_bgTasksBtn);
     m_statusBar->addPermanentWidget(m_tasksBtn);
-    m_statusBar->addPermanentWidget(m_undoSwitchBtn);
     m_statusBar->addPermanentWidget(m_errorLabel);
     m_statusBar->addPermanentWidget(m_statusLabel);
     m_statusBar->addPermanentWidget(m_modelBtn);
@@ -565,8 +517,7 @@ void ClaudeStatusBarController::attach(ClaudeIntegration *integration,
     }
 
     // ANTS-1915 — fire any deferred manual chip-switch when its owning shell
-    // transitions to Idle (turn complete). Event-driven so it works regardless
-    // of whether the autonomous switcher is enabled.
+    // transitions to Idle (turn complete).
     if (m_tracker) {
         connect(m_tracker, &ClaudeTabTracker::shellStateChanged,
                 this, [this](pid_t shellPid) {
@@ -697,14 +648,6 @@ void ClaudeStatusBarController::attach(ClaudeIntegration *integration,
 
         showPermissionPrompt(awaitingPid, belongsToFocused, rule);
     });
-
-    // ANTS-1890 INV-7 — Restart-safety seed of the override cool-down
-    // cache. Runs once at attach() after services are wired but BEFORE
-    // the 2 s status timer fires its first tick. Without this, an
-    // override 30 s before app restart is forgotten — the very turn
-    // that should fire cool-down passes — because
-    // fillPendingLedgerOutcomes only walks pending records.
-    seedOverrideCacheFromLedger(ModelSwitchLedger::defaultLedgerPath());
 }
 
 void ClaudeStatusBarController::showPermissionPrompt(pid_t awaitingPid,
@@ -1059,18 +1002,12 @@ void ClaudeStatusBarController::applyTheme(const QString &themeName) {
 void ClaudeStatusBarController::pinSlots() {
     // Candidates are each pill's longest texts; numbers use '8', the widest
     // digit in most fonts. Keep in step with the setText sites.
-    const QStringList tiers{QStringLiteral("Haiku"), QStringLiteral("Sonnet"),
-                            QStringLiteral("Opus")};
-
     QStringList states;
     for (const char *s : {"prompting", "planning", "auditing", "idle",
                           "thinking", "bash", "reading a file", "editing",
                           "searching", "browsing", "delegating", "compacting",
                           "waiting (88 bg)"})
         states << QStringLiteral("Claude: %1").arg(QLatin1String(s));
-
-    QStringList undo;
-    for (const QString &t : tiers) undo << tr("Undo: back to %1").arg(t);
 
     statusbarslot::pin(m_statusLabel, states);
     statusbarslot::pin(m_cacheChip, {tr("Cache %1 min").arg(88), tr("Cache <1 min"),
@@ -1096,7 +1033,6 @@ void ClaudeStatusBarController::pinSlots() {
     // ANTS-6749 — the thinking pill fits its text too.
     m_thinkingBtn->setMinimumWidth(0);
     m_thinkingBtn->setMaximumWidth(QWIDGETSIZE_MAX);
-    statusbarslot::pin(m_undoSwitchBtn, undo, /*retainWhenHidden=*/false);
     statusbarslot::pin(m_errorLabel, {QStringLiteral("Exit 888")},
                        /*retainWhenHidden=*/false);
     holdSlots(m_claudeHere);   // pin() above kept every steady slot
@@ -1112,8 +1048,7 @@ void ClaudeStatusBarController::holdSlots(bool claudeHere) {
     statusbarslot::setRetain(m_tokensSavedChip,
                              claudeHere && cfg.claudeTokensSavedChipEnabled());
     statusbarslot::setRetain(m_modelBtn,
-                             claudeHere && cfg.claudeModelSuggestionChipEnabled()
-                                 && !cfg.claudeAutoModelSwitchEnabled());
+                             claudeHere && cfg.claudeModelSuggestionChipEnabled());
 }
 
 QString ClaudeStatusBarController::sessionPathOf(TerminalWidget *terminal) const {
@@ -1800,21 +1735,10 @@ void ClaudeStatusBarController::refreshModelChip()
 {
     if (!m_modelBtn) return;
 
-    // ANTS-1735 INV-14 — Shape A chip is fully suppressed when the
-    // autonomous switcher is enabled. The user opted in to "Ants picks
-    // the model"; showing a clickable → Opus chip during the 90 s dwell
-    // reintroduces the manual-decision surface that pushed the user to
-    // autonomy in the first place.
     const Config &cfg = cachedConfig();  // ANTS-2116 — mtime-guarded reuse
     // ANTS-5753 — the slot is kept only while the chip can appear.
     statusbarslot::setRetain(
-        m_modelBtn, m_claudeHere && cfg.claudeModelSuggestionChipEnabled()
-                    && !cfg.claudeAutoModelSwitchEnabled());
-    if (cfg.claudeAutoModelSwitchEnabled()) {
-        m_modelBtn->hide();
-        m_modelChipPath.clear();
-        return;
-    }
+        m_modelBtn, m_claudeHere && cfg.claudeModelSuggestionChipEnabled());
     // ANTS-5754 — the user's own off switch for the chip. Clearing the
     // cached path makes the next tick re-score once it is switched back on,
     // rather than waiting for the transcript to change.
@@ -1875,7 +1799,9 @@ void ClaudeStatusBarController::refreshModelChip()
     m_modelBtn->setProperty("modelTier", tierArg);
     m_modelBtn->setProperty(kRecommendTipProp,
         tr("Suggested model: %1\nReason: %2\n"
-           "Click to send /model %3 to the focused terminal.")
+           "Click to send /model %3 to the focused terminal.\n"
+           "The new model re-reads the whole conversation, so a switch costs "
+           "tokens; best done right after /clear.")
             .arg(ModelRecommender::tierName(rec.tier))
             .arg(rec.reason.isEmpty()
                  ? tr("default heuristic") : rec.reason)
@@ -1933,10 +1859,8 @@ void ClaudeStatusBarController::onModelChipClicked()
 
 // ANTS-1888 — Passive readout: current model tier + last-used thinking
 // level for the focused tab. Always shows when a Claude session is active
-// in the focused tab (the recommender chip suppresses itself when the
-// auto-switcher is on; this chip is the always-on counterpart). Hides
-// only the thinking half when the level is undetectable — never renders
-// the word "Unknown".
+// in the focused tab. Hides only the thinking half when the level is
+// undetectable — never renders the word "Unknown".
 void ClaudeStatusBarController::refreshModelStateChip()
 {
     if (!m_modelStateBtn) return;
@@ -1956,19 +1880,13 @@ void ClaudeStatusBarController::refreshModelStateChip()
     // changed since the last paint.
     const qint64 mtimeMs =
         QFileInfo(transcriptPath).lastModified().toMSecsSinceEpoch();
-    // ANTS-1926 — also invalidate when pending-switch tier changes (set/cleared
-    // by refreshAutoModelSwitch independently of transcript mtime).
-    if (transcriptPath == m_modelStatePath && mtimeMs == m_modelStateMtimeMs
-            && m_autoSwitchPendingTier == m_modelStateLastPendingTier) {
+    if (transcriptPath == m_modelStatePath && mtimeMs == m_modelStateMtimeMs)
         return;
-    }
-    m_modelStatePath              = transcriptPath;
-    m_modelStateMtimeMs           = mtimeMs;
-    m_modelStateLastPendingTier   = m_autoSwitchPendingTier;
+    m_modelStatePath    = transcriptPath;
+    m_modelStateMtimeMs = mtimeMs;
 
     // Reuse the scorer's transcript parse to get the current model id —
-    // it's the same ≤512 KB tail-read the auto-switcher tick already pays
-    // for in the 2 s status timer.
+    // it's the same ≤512 KB tail-read refreshModelChip already pays for.
     const ModelRecommender::Result rec =
         ModelRecommender::score(transcriptPath, homeTierFromConfig());
     if (rec.currentModel.isEmpty()) {
@@ -2000,28 +1918,10 @@ void ClaudeStatusBarController::refreshModelStateChip()
                "turn: %1.\nRead from the session transcript.").arg(effort));
     }
 
-    QString text = currentTitle;
-    // ANTS-1926 — pending-switch annotation. When the auto-switcher has
-    // queued a switch (blocked only by composer_not_empty), append an
-    // "(auto → Haiku)" suffix so the user can see the intent at a glance.
-    // ANTS-1956 — the "auto" prefix reads as "Ants will switch automatically"
-    // rather than "Ants suggests you switch"; the bare arrow was being misread
-    // as a recommendation to approve.
-    // m_autoSwitchPendingTier holds the lowercase tierName() form.
-    const QString pendingTitle = m_autoSwitchPendingTier.isEmpty()
-        ? QString()
-        : tierTitle(ModelRecommender::tierFromModelId(m_autoSwitchPendingTier));
-    if (!pendingTitle.isEmpty())
-        text += QStringLiteral(" (auto → ") + pendingTitle + QStringLiteral(")");
-    m_modelStateBtn->setText(text);
-    const QString pendingTip = pendingTitle.isEmpty()
-        ? QString()
-        : tr("\nAuto-switch to %1 is queued — will fire when you send "
-             "or clear the composer.").arg(pendingTitle);
+    m_modelStateBtn->setText(currentTitle);
     m_modelStateBtn->setToolTip(
         tr("Focused tab is using %1 (from the transcript's most recent "
-           "assistant turn).").arg(currentTitle)
-        + pendingTip);
+           "assistant turn).").arg(currentTitle));
     m_modelStateBtn->show();
 }
 

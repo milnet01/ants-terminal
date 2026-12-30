@@ -1053,10 +1053,6 @@ public:
     // upstream verbs already do. ANTS-5485 — no longer a verb of its
     // own; cmdSessionOrient builds its `current_state` block from it.
     QJsonDocument cmdCurrentState(const QJsonObject &req);
-    // ANTS-1735: model_switch_stats — read-only aggregation of the model-switch
-    // effectiveness ledger, scoped to the caller's project. MCP-only (mirrors
-    // current_state; no IPC dispatch branch). See docs/specs/ANTS-1735-autonomous-claude-code-model-switcher.md §2.5.
-    QJsonDocument cmdModelSwitchStats(const QJsonObject &req);
     // ANTS-1883: bundle of current_state + project_layout +
     // roadmap_query mode:section_index status:active in one
     // envelope under a single ETag — for fresh-session orientation.

@@ -1,7 +1,6 @@
 // ANTS-3833 TU 14/31 — Session and project-state verbs: subsystem,
-// last_audit_summary, current_state, model_switch_stats, session_orient,
-// spec_query, invariant_check, task_priors, project_conventions and
-// focused_test.
+// last_audit_summary, current_state, session_orient, spec_query,
+// invariant_check, task_priors, project_conventions and focused_test.
 #include "remotecontrol.h"
 #include "mcprefusal.h"
 #include "antsversion.h"
@@ -18,8 +17,6 @@
                                  // SARIF-carried remote URL on read-back
 #include "speclog.h"             // loopLogRefs, shared with append_loop
 #include "specparse.h"           // ANTS-3665 — hoisted spec-body parser
-#include "modelswitchledger.h"   // ANTS-1735 — model_switch_stats aggregation
-#include "modelnearmissledger.h" // ANTS-1894 — model_switch_stats near-miss arm
 #include "focusedtest.h"
 #include "config.h"
 #include "pathvalidation.h"
@@ -1105,136 +1102,6 @@ QJsonDocument RemoteControl::cmdCurrentState(const QJsonObject &req) {
     // `etag` field; the dispatcher computes and injects it.
     return QJsonDocument(result);
 }
-
-// ANTS-1735 — model_switch_stats: read-only aggregation of the model-switch
-// effectiveness ledger, scoped to the caller's project. The ledger is a single
-// global JSONL (~/.cache/ants-terminal/model-switch-ledger.jsonl); records carry
-// a `project` field, so this verb filters to the resolved caller root before
-// aggregating. Never writes. Absent ledger → {ok:true, switches:0, …}.
-//
-// ANTS-1889 — also surfaces the live switcher configuration
-// (auto_model_switch_enabled / floor_tier / min_dwell_sec) so callers can
-// distinguish "feature OFF" from "feature ON, no candidates yet"; accepts an
-// optional `scope:"global"` arg that aggregates across all projects in the
-// ledger instead of filtering to the caller. The config triple lives in the
-// response body, so the dispatch-layer ETag flips automatically on Settings
-// toggle changes.
-QJsonDocument RemoteControl::cmdModelSwitchStats(const QJsonObject &req) {
-    if (!m_roots) {
-        return QJsonDocument(mcp::refusal(QStringLiteral("no_window"),
-            QStringLiteral("model_switch_stats: no MainWindow")));
-    }
-    const QString rootCanonical = resolveRootCanonical(m_roots, req);
-    if (rootCanonical.isEmpty()) {
-        return QJsonDocument(mcp::refusal(QStringLiteral("no_project"),
-            QStringLiteral("model_switch_stats: project root unresolved")));
-    }
-
-    // ANTS-1889 — scope arg: "project" (default) or "global". Anything else
-    // refuses with bad_args so callers don't silently get project scope.
-    QString scope = QStringLiteral("project");
-    if (req.contains(QStringLiteral("scope"))) {
-        scope = req.value(QStringLiteral("scope")).toString();
-        if (scope != QStringLiteral("project") &&
-                scope != QStringLiteral("global")) {
-            return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
-                QStringLiteral("model_switch_stats: scope must be "
-                               "\"project\" or \"global\"")));
-        }
-    }
-
-    // ANTS-1894 — mode arg: "firings" (default) or "near_misses". Unknown
-    // values refuse with bad_mode (canonical taxonomy entry in
-    // docs/standards/mcp-error-codes.md § "Input validation").
-    // ANTS-1960 — firings near_misses.total_24h and near_misses mode's
-    // window_24h.total agree when read at the same moment (ANTS-6013).
-    // Reads at different times differ because the 24 h window advances
-    // (closes the ANTS-1947 false-alarm class).
-    QString mode = QStringLiteral("firings");
-    if (req.contains(QStringLiteral("mode"))) {
-        mode = req.value(QStringLiteral("mode")).toString();
-        if (mode != QStringLiteral("firings") &&
-                mode != QStringLiteral("near_misses")) {
-            return QJsonDocument(mcp::refusal(QStringLiteral("bad_mode"),
-                QStringLiteral("model_switch_stats: mode must be "
-                               "\"firings\" or \"near_misses\"")));
-        }
-    }
-
-    // Live config — defaults sourced from the in-memory store; same
-    // shape as Config::claudeAutoModel(). RemoteControl can't reach the
-    // MainWindow Config directly without a new accessor, so we construct
-    // a fresh Config (which reads the same on-disk file). This matches
-    // the existing pattern at cmdIndieReviewDispatch's `Config cfg`.
-    Config cfg;
-    const QJsonObject autoCfg = cfg.claudeAutoModel();
-    ModelSwitchLedger::StatsConfig sc;
-    sc.switchEnabled = cfg.claudeAutoModelSwitchEnabled();
-    sc.floorTier     = autoCfg.value(QStringLiteral("floor")).toString(QStringLiteral("haiku"));
-    sc.minDwellSec   = autoCfg.value(QStringLiteral("min_dwell_sec")).toInt(90);
-    sc.scope         = scope;
-    // ANTS-2033 — surface WHY the switch is off (never_enabled vs
-    // user_disabled) via the first-run opt-in latch.
-    sc.nudgeShown    = cfg.claudeAutoModelNudgeShown();
-    // ANTS-1942 — set windowDays explicitly (shared constant) so the MCP
-    // scorecard and the controller's caution dial can never silently diverge on
-    // a struct-default change; ANTS-1941 — current-epoch records only.
-    sc.windowDays    = ModelSwitchLedger::kDefaultStatsWindowDays;
-    sc.minEpoch      = ModelSwitchLedger::kSwitcherEpoch;
-
-    // ANTS-1894 — Read the near-miss ledger once, scope it the same way the
-    // firing aggregator does (empty projectScope → global).
-    const QString nmProjectScope = (scope == QStringLiteral("global"))
-        ? QString()
-        : rootCanonical;
-    const QList<ModelNearMissLedger::Record> nmRecs =
-        ModelNearMissLedger::readRecords(ModelNearMissLedger::defaultLedgerPath());
-    const qint64 nmNowMs = QDateTime::currentMSecsSinceEpoch();
-
-    // ANTS-1954 — pass the same epoch boundary as the firing ledger so the
-    // near-miss dominant_blocker resets cleanly at each rebuild, not after 24h.
-    const int nmMinEpoch = ModelSwitchLedger::kSwitcherEpoch;
-
-    if (mode == QStringLiteral("near_misses")) {
-        // ANTS-1894 INV-12 — full breakdown envelope; preserve config triple
-        // + scope echo so the caller can still distinguish "feature OFF" / ON.
-        QJsonObject env = ModelNearMissLedger::statsFull(
-            nmRecs, nmProjectScope, nmNowMs, nmMinEpoch);
-        env[QStringLiteral("auto_model_switch_enabled")] = sc.switchEnabled;
-        env[QStringLiteral("floor_tier")] = sc.floorTier;
-        env[QStringLiteral("min_dwell_sec")] = sc.minDwellSec;
-        env[QStringLiteral("scope")] = sc.scope;   // overrides statsFull's
-        // ANTS-2033 — mirror the off-reason onto the near_misses envelope
-        // so both modes answer "why is it off?" consistently.
-        if (!sc.switchEnabled) {
-            env[QStringLiteral("auto_model_switch_off_reason")] =
-                sc.nudgeShown ? QStringLiteral("user_disabled")
-                              : QStringLiteral("never_enabled");
-        }
-        return QJsonDocument(env);
-    }
-
-    // Default mode:"firings" — existing envelope, plus a slim near_misses
-    // block (INV-12). ANTS-1909 — compute the slim near-miss block BEFORE
-    // statsForScope so the dominant-blocker + 24 h count can flow into the
-    // headline composition via StatsConfig (statsEnvelope owns the wording).
-    const ModelNearMissLedger::StatsSlim slim =
-        ModelNearMissLedger::statsSlim(nmRecs, nmProjectScope, nmNowMs, nmMinEpoch);
-    sc.nearMissTotal24h        = slim.total24h;
-    sc.nearMissDominantBlocker = slim.dominantBlocker;
-    QJsonObject env = ModelSwitchLedger::statsForScope(
-        ModelSwitchLedger::defaultLedgerPath(), rootCanonical, sc);
-    QJsonObject slimObj;
-    slimObj[QStringLiteral("total_24h")]              = slim.total24h;
-    slimObj[QStringLiteral("dominant_blocker")]       = slim.dominantBlocker;
-    // ANTS-1960 — idle_end_of_session-only near-misses are correct behaviour
-    // (suppress at session-end), not missed opportunities; surfaced separately
-    // so callers don't mistake them for actionable gaps.
-    slimObj[QStringLiteral("idle_end_suppressed_24h")] = slim.idleEndSuppressed24h;
-    env[QStringLiteral("near_misses")] = slimObj;
-    return QJsonDocument(env);
-}
-
 
 // --- feedback_pending (ANTS-1964, ANTS-1961 follow-on "b") ---
 // Surface the un-triaged-addenda backlog across the cross-session

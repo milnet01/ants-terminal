@@ -527,10 +527,8 @@ Listed only where behavior isn't obvious from the name.
   2 s status timer + `poll()` / `sweepLiveness()` for watch-loss recovery.
   The bottom `Claude: <state>` label and the per-tab dot read through
   the shared `claudestateresolver` helper (ANTS-1873) so the two
-  surfaces cannot disagree. ANTS-1894 — also emits near-miss records
-  via `maybeEmitNearMiss` (sole producer for `modelnearmissledger`),
-  using two process-local `QHash<project, …>` maps to throttle by
-  signature change. The auto model switch lives in
+  surfaces cannot disagree. The model chip's switch and the
+  answer to Claude's "Switch model?" dialog live in
   `src/claudestatuswidgets_modelswitch.cpp`; shared helpers are in
   `src/claudestatuswidgets_internal.h` (ANTS-7427, ANTS-1677).
 - `claudestateresolver` (Qt6::Core, `ants_claude_lib`) — single
@@ -540,17 +538,11 @@ Listed only where behavior isn't obvious from the name.
   (`awaitingInput` — which includes a blocking `AskUserQuestion` /
   `ExitPlanMode` tool, ANTS-5718 — `→ planMode → auditing → base`; an
   idle base with pending background work shows Background), consumed by
-  `claudestatuswidgets`' tab-dot lambda + `apply()` and (in due
-  course) `modelautoswitch`'s INV-2 gate. ANTS-1873.
+  `claudestatuswidgets`' tab-dot lambda + `apply()`. ANTS-1873.
 - `modelrecommender` (Qt6::Core) — stateless `score(transcriptPath)`:
   tail-reads ≤ 512 KB JSONL, scores the last 20 assistant turns
   (file-writes, tool diversity, plan keywords, length), returns a `Result`
-  struct (`Tier` + reason + `currentModel` + `isMechanical`). ANTS-1944 —
-  `Result` also carries `currentModelFromCommand` (true when currentModel
-  came from a `/model` command, i.e. ANTS-1916 authoritative read) and
-  `currentModelTsMs` (assistant-turn timestamp in ms, 0 on command/absent
-  timestamp) so the gate can reconcile a stale transcript read against the
-  actuator's actual last-set tier. No side effects. ANTS-1226. Sibling
+  struct (`Tier` + reason + `currentModel`). No side effects. ANTS-1226. Sibling
   `modelDisplayName` (ANTS-6748) names a model id for the model chip
   ("Fable 5.2"). `effortFromLatestAssistantTurn` (ANTS-6749) feeds the
   thinking-level chip — same tail-read pattern, returning the
@@ -562,58 +554,11 @@ Listed only where behavior isn't obvious from the name.
   raised 4→8 to compensate for the doubled mass). `score()` now also
   walks for the latest user-turn text in the same single pass (no extra
   tail-read) and skips tool_result-only user lines.
-- `modelautoswitch` (Qt6::Core, `ants_claude_lib`) — pure decision helper
-  for the autonomous switcher (Shape B): `clampToFloor` + `decide(Gate)` +
-  `reconcileCurrentTier` (ANTS-1944 — anchors the gate's `current` to the
-  actuator's last-set tier when the transcript is stale, but ONLY to suppress
-  re-firing the same tier; never overrides toward a user-picked tier).
-  gate (enabled / focused-tab Idle / composer-empty / clamped-target
-  hysteresis / stability / dwell / per-project override cool-down /
-  idle at end of session / downgrade only during active work →
-  lowercase tier alias via `ModelRecommender::tierName`). In claude_lib
-  (not core) so the `tierName` reuse doesn't invert the layer DAG.
-  **The actuator is PARKED in code** (ANTS-2195,
-  `ModelAutoSwitch::kAutoSwitchActuatorParked`).
-  `ClaudeStatusBarController::refreshAutoModelSwitch` still runs the
-  decision and its near-miss telemetry, then returns on that constant —
-  before the `/model <tier>` keystroke injection, before the ESC+ENTER
-  handshake, before the firing-side surfacing and before the pending
-  ledger append. So nothing downstream of the decision happens. The
-  config flag does NOT hold it back and cannot re-arm it: the guard
-  exists precisely so a config-migration bug flipping
-  `claude.auto_model_switch` on stays inert. Un-parking means deleting
-  the guard, once a safe switch API exists. Chip suppression when
-  enabled (INV-14) is unaffected. The per-project cool-down (`Gate::msSinceLastOverride` +
-  `kOverrideCooldownMs=10min`, ANTS-1890) is fed by a controller-side
-  `QHash<QString, qint64> m_lastOverrideMsByProject` cache —
-  bootstrap-seeded from the ledger at `attach()` (restart-safe) and
-  incrementally populated by `fillPendingLedgerOutcomes` after each
-  settled `userOverrideWithin5`. Default-OFF via
-  `Config::claudeAutoModel().switch_enabled`; S2 (live composer-empty
-  proxy validation) gated the default-ON flip, which the park above
-  supersedes — the flag decides whether the DECISION runs, not whether
-  anything fires. ANTS-1735 + ANTS-1890 + ANTS-2195.
-- `modelswitchledger` (Qt6::Core, `ants_core_lib`) — model-switch
-  effectiveness ledger: JSONL append + 256 KiB drop-oldest eviction with
-  pending-record pinning (atomic, 0600), plus pure outcome detection
-  (user-override / under-route / correction) and `statsEnvelope`
-  aggregation (avoided-Opus vs regret/under-route ratio). `Record` carries
-  an `epoch` int field (ANTS-1941, default 0 = pre-epoch); `StatsConfig`
-  has `minEpoch` to filter only current-behaviour records. Read by the
-  `model_switch_stats` MCP verb. In core so the mainwindow dispatch can
-  reach it. ANTS-1735.
-- `modelnearmissledger` (Qt6::Core, `ants_core_lib`) — near-miss
-  sibling to `modelswitchledger`: records gate-evaluated-but-blocked
-  auto-switch decisions to `~/.cache/ants-terminal/model-switch-nearmiss.jsonl`
-  (256 KiB cap, drop-oldest, 0600, no pending-pinning) with the
-  `blocked_by` taxonomy whose token list is in
-  `src/modelnearmissledger.cpp`.
-  Emit-on-signature-change with a 5 s per-project floor (controller-
-  side throttle on `ClaudeStatusBarController`). Aggregated by
-  `model_switch_stats` — slim `near_misses` block in default mode,
-  full breakdown via `mode:"near_misses"`. Reuses
-  `ModelSwitchLedger::nowIso8601` / `parseIso8601Ms` for timestamps.
-  ANTS-1894.
+- `modelswitchconfirm` (Qt6::Core, `ants_claude_lib`) — pure checks for
+  Claude's "Switch model?" dialog: is it on screen, and may Ants confirm one
+  the user opened by typing `/model`. `modelcommandtracker.h`, in the same
+  namespace, notices that typed command. The keys are sent by
+  `src/claudestatuswidgets_modelswitch.cpp`. ANTS-1920, ANTS-1951.
 - `roadmapdialog` — ROADMAP.md viewer. `renderCardsHtml` is its one
   renderer: a single table whose heading and card rows share columns
   (ANTS-5604). `roadmap-query` IPC uses `parseBullets` + `RoadmapIndex`, not the

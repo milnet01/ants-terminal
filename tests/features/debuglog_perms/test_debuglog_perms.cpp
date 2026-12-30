@@ -172,18 +172,16 @@ TEST(DebuglogPerms, Main) {
     ASSERT_EQ(0, runMain());
 }
 
-// ANTS-1976 — the `autoswitch` category round-trips through the name
-// table, and ANTS_DEBUG=autoswitch parses to exactly the AutoSwitch bit.
-// Locks the enum / kCategoryTable / parseCategories wiring the auto-model
-// switcher's debug trace depends on.
-TEST(DebuglogPerms, AutoSwitchCategoryRoundTrips) {
-    EXPECT_EQ(DebugLog::categoryFor(QStringLiteral("autoswitch")),
-              DebugLog::AutoSwitch);
-    EXPECT_STREQ(DebugLog::nameFor(DebugLog::AutoSwitch), "autoswitch");
-    EXPECT_EQ(DebugLog::parseCategories(QStringLiteral("autoswitch")),
-              static_cast<quint32>(DebugLog::AutoSwitch));
+// A category round-trips through the name table, and ANTS_DEBUG=<name> parses
+// to exactly its bit. Locks the enum / kCategoryTable / parseCategories wiring.
+TEST(DebuglogPerms, CategoryRoundTrips) {
+    EXPECT_EQ(DebugLog::categoryFor(QStringLiteral("scrollback")),
+              DebugLog::Scrollback);
+    EXPECT_STREQ(DebugLog::nameFor(DebugLog::Scrollback), "scrollback");
+    EXPECT_EQ(DebugLog::parseCategories(QStringLiteral("scrollback")),
+              static_cast<quint32>(DebugLog::Scrollback));
     EXPECT_TRUE(DebugLog::categoryNames().contains(
-        QStringLiteral("autoswitch")));
+        QStringLiteral("scrollback")));
 }
 
 // ANTS-5093 — escapeForLog neutralises everything that could start a forged

@@ -3,8 +3,7 @@
 // ANTS-1873 — Single source of truth for the focused Claude session's
 // display state. Adopted by the per-tab dot (ColoredTabBar indicator
 // provider) and the bottom status-bar label (ClaudeStatusBarController::
-// apply). The autonomous model-switch gate (ANTS-1735 INV-2) may read
-// `forFocused(...).base == Idle` once its actuator wiring lands.
+// apply).
 //
 // Pre-ANTS-1873 the two display surfaces consulted independent state
 // caches (tracker per-tab vs cached scalars updated from integration

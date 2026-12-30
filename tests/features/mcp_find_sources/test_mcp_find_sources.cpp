@@ -531,10 +531,10 @@ TEST(McpFindSources, Ants7285DeclaredTestRootIsATest) {
 }
 
 // ANTS-7285 (LD705, F448) — a snake_case word is one token, so its PascalCase
-// variant reaches ModelAutoSwitch.
+// variant reaches ModelCommandTracker.
 TEST(McpFindSources, Ants7285SnakeCaseWordIsOneToken) {
-    const QStringList toks = FindSources::tokenise(QStringLiteral("model_auto_switch cache"));
-    EXPECT_EQ(toks, (QStringList{QStringLiteral("model_auto_switch"), QStringLiteral("cache")}));
+    const QStringList toks = FindSources::tokenise(QStringLiteral("model_command_tracker cache"));
+    EXPECT_EQ(toks, (QStringList{QStringLiteral("model_command_tracker"), QStringLiteral("cache")}));
 }
 
 // ANTS-7285 (LD706) — a token counts at most 50 body hits per file.

@@ -1,6 +1,6 @@
 # ANTS-1974 — User-selectable home/baseline model tier
 
-**Status:** accepted (2026-06-04), cold-eyes loop 1 folded (polish-only, no design change)
+**Status:** accepted (2026-06-04). ANTS-8104 (2026-12-30) removed the automatic switcher; the setting now sets only the baseline of the status-bar suggestion.
 **Kind:** feature
 **Source:** user-request-2026-06-03 / 2026-06-04 (confirmed home-tier = baseline interpretation)
 **Lanes:** modelrecommender, modelautoswitch, config, settingsdialog

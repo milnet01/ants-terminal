@@ -365,8 +365,8 @@ TEST(ModelRecommender, CurrentModelReadFromTranscript) {
 
 // ANTS-1916 — a /model command newer than the last assistant turn is the
 // real current model. The model field on assistant turns only updates on
-// the NEXT assistant turn, so without this the chip + auto-switcher lag a
-// full turn (the stale-chip + actuator-thrash bug). Helper writes a
+// the NEXT assistant turn, so without this both model chips lag a
+// full turn. Helper writes a
 // {type:"system",subtype:"local_command"} event mirroring Claude Code's
 // on-disk shape.
 namespace {
@@ -398,6 +398,14 @@ QString writeTranscriptWithModelCommand(QTemporaryFile &f,
     return f.fileName();
 }
 }  // namespace
+
+TEST(ModelRecommender, ModelCommandNewerThanTheTurnWins) {
+    QTemporaryFile f;
+    const auto result = ModelRecommender::score(writeTranscriptWithModelCommand(
+        f, QStringLiteral("claude-sonnet-4-6"), QStringLiteral("haiku")));
+    EXPECT_EQ(ModelRecommender::tierFromModelId(result.currentModel),
+              ModelRecommender::Tier::Haiku);
+}
 
 TEST(ModelRecommender, EmptyModelCommandArgIgnored) {
     // The user opened the picker without choosing (empty args): the stale
@@ -753,37 +761,4 @@ TEST(ModelRecommenderCommitIntent, NonCommitUserTurnFallsThroughToLadder) {
            "reason: " << result.reason.toStdString();
     EXPECT_TRUE(result.reason.contains(QStringLiteral("many_writes")))
         << "reason: " << result.reason.toStdString();
-}
-
-// ===== ANTS-1944 — score() provenance fields =====
-
-// INV-1 — command path sets fromCommand=true; currentModelTsMs is don't-care
-// (verified zero here because the writeTranscriptWithModelCommand helper omits
-// timestamp on the assistant line — that's fine; INV-3 short-circuits on
-// fromCommand before reading tsMs).
-TEST(ModelRecommender, Ants1944CommandSetsFromCommand) {
-    QTemporaryFile f;
-    const auto result = ModelRecommender::score(writeTranscriptWithModelCommand(
-        f, QStringLiteral("claude-sonnet-4-6"), QStringLiteral("haiku")));
-    EXPECT_TRUE(result.currentModelFromCommand);
-    // The command is newer than the Sonnet assistant turn, so it wins.
-    EXPECT_EQ(ModelRecommender::tierFromModelId(result.currentModel),
-              ModelRecommender::Tier::Haiku);
-}
-
-// INV-2 — assistant-turn path sets fromCommand=false and carries the turn's
-// parsed timestamp in currentModelTsMs. Guards the def→r propagation in
-// score()'s final Result: if it stops copying def's fields, this test fails
-// (fields stay at zero/false defaults).
-TEST(ModelRecommender, Ants1944AssistantTurnSetsTimestamp) {
-    // writeSyntheticTranscript stamps every turn with "2026-05-21T00:00:00Z";
-    // QDateTime::fromString("2026-05-21T00:00:00.000Z", Qt::ISODate) → valid ms.
-    QTemporaryFile f;
-    const auto result = ModelRecommender::score(
-        writeSyntheticTranscript({QJsonArray{}}, f, QStringLiteral("claude-opus-4-8")));
-    EXPECT_FALSE(result.currentModelFromCommand);
-    EXPECT_GT(result.currentModelTsMs, 0)
-        << "expected a positive epoch-ms from the timestamp field";
-    EXPECT_EQ(ModelRecommender::tierFromModelId(result.currentModel),
-              ModelRecommender::Tier::Opus);
 }

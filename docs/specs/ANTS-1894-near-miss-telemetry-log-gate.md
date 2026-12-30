@@ -1,12 +1,7 @@
 # ANTS-1894 — Near-miss telemetry: log gate-hit-but-blocked decisions
 
-**Status:** accepted (2026-05-27); amended 2026-06-02 by **ANTS-1946**
-(new INV-14 — suppress `target_equals_current` near-misses) +
-**ANTS-1947** (INV-10 `Σ by_blocked_by ≥ total` clarification).
-Original cold-eyes loops 1–5 folded; the loop was paused at the
-`--max-loops=5` runaway-guard cap at the user's gate (see § 10
-convergence note). The 2026-06-02 amendment ran its own cold-eyes
-loop — see § 10 *Amendment loop (2026-06-02)*.
+**Status:** superseded (2026-12-30) — ANTS-8104 removed the automatic model switcher.
+Amended 2026-06-02 by **ANTS-1946** (INV-14) and **ANTS-1947** (INV-10).
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1894 (in-session-2026-05-26 — ANTS-1891
 brainstorm; diagnostic gap surfaced once the trust-signal v2 headline

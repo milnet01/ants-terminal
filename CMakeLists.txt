@@ -776,14 +776,8 @@ add_library(ants_mcpcore_lib STATIC
     # namespace so the library's engines (ANTS-3662 spec_lint) can link it.
     src/specparse.cpp
     # ANTS-2119 — shared JSONL line-file primitives (read, locked append,
-    # atomic rewrite) used by the ledgers; one copy of the 0700/0600 write.
+    # atomic rewrite); one copy of the 0700/0600 write.
     src/jsonlfile.cpp
-    # ANTS-1735 — model-switch effectiveness ledger. In core (not claude) so the
-    # read-only model_switch_stats MCP verb (remotecontrol_state.cpp) can reach it.
-    src/modelswitchledger.cpp
-    # ANTS-1894 — near-miss telemetry sibling ledger; same lib for the same
-    # reason (model_switch_stats consumes both).
-    src/modelnearmissledger.cpp
     # ANTS-4659 — undeclared-argument survey ledger, written by the dispatcher.
     src/mcpundeclaredargs.cpp
     # ANTS-1303 — find_definition / find_caller tree-wide symbol scanner.
@@ -1110,14 +1104,11 @@ add_library(ants_claude_lib STATIC
     src/claudeallowlist.cpp
     ${ANTS_CLAUDESTATUSWIDGETS_SOURCES_REL}
     src/modelrecommender.cpp
-    # ANTS-1735 — autonomous model-switch gate. Lives here (not core) because
-    # decide() reuses ModelRecommender::tierName (INV-9); core placement would
-    # invert the core←claude layering.
-    src/modelautoswitch.cpp
+    # ANTS-1920 / ANTS-1951 — when to confirm Claude's "Switch model?" dialog.
+    src/modelswitchconfirm.cpp
     src/claudetabtracker.cpp
     # ANTS-1873 — single-source-of-truth Claude state resolver shared by
-    # the tab dot, the status-bar label, and (in due course) the
-    # autonomous switcher's INV-2 gate.
+    # the tab dot and the status-bar label.
     src/claudestateresolver.cpp
     src/claudetranscriptdialog.cpp
     src/claudeprojects.cpp
@@ -3223,12 +3214,8 @@ if(ANTS_TESTS)
                 tests/features/caller_cwd_schema_truth/test_caller_cwd_schema_truth.cpp
                 # ANTS-4457 — token_usage books a dispatch by what happened.
                 tests/features/dispatch_result_accounting/test_dispatch_result_accounting.cpp
-                # ANTS-4457 — the switch-confirm poll reuses the cached Config.
+                # ANTS-4457 — the switch-confirm poll constructs no Config.
                 tests/features/switch_confirm_config_reuse/test_switch_confirm_config_reuse.cpp
-                # ANTS-6465 — the auto-model nudge saves through m_config.
-                tests/features/auto_model_nudge_shared_config/test_auto_model_nudge_shared_config.cpp
-                # ANTS-4457 — the subsystem map must not call a parked actuator live.
-                tests/features/parked_feature_doc_truth/test_parked_feature_doc_truth.cpp
                 tests/features/allowlist_add/test_allowlist_add.cpp
                 # ANTS-5092 — corrupt allowlist reported; tool-result user entries not blank.
                 tests/features/claude_dialog_empty_states/test_claude_dialog_empty_states.cpp
@@ -3318,26 +3305,10 @@ if(ANTS_TESTS)
                 tests/features/claude_pid_replacement/test_claude_pid_replacement.cpp
                 # ANTS-1873 — single-source-of-truth Claude state resolver.
                 tests/features/claude_state_resolver/test_claude_state_resolver.cpp
-                # ANTS-1735 INV-14 — actuator wiring + chip suppression.
-                tests/features/model_auto_switch_actuator/test_model_auto_switch_actuator.cpp
+                # ANTS-5754 — the model suggestion chip: off switch, tooltip, home model.
+                tests/features/model_suggestion_chip/test_model_suggestion_chip.cpp
                 # ANTS-1915 — deferred manual chip-switch wiring guard.
                 tests/features/model_switch_deferred_chip/test_deferred_chip_wiring.cpp
-                # ANTS-1735 §2.5 — outcome fill-in tick wiring guard.
-                tests/features/model_auto_switch_outcome_fillin/test_model_auto_switch_outcome_fillin.cpp
-                # ANTS-1894 — near-miss telemetry: controller-touching tests.
-                # ClaudeStatusBarController::maybeEmitNearMiss lives in
-                # ants_claude_lib; these two land here (test_claude links
-                # both libs). The pure ledger/decide tests live on test_core.
-                tests/features/model_near_miss_ledger/test_emit_on_sig_change.cpp
-                tests/features/model_near_miss_ledger/test_emit_floor_throttle.cpp
-                # ANTS-1946 INV-14 — target_equals_current suppression.
-                tests/features/model_near_miss_ledger/test_no_emit_target_equals_current.cpp
-                # ANTS-1893 — switch-event surfacing: config defaults, and the
-                # surfacing on a live controller.
-                tests/features/auto_switch_surfacing/test_config_surfacing_defaults.cpp
-                tests/features/auto_switch_surfacing/test_switch_surfacing_controller.cpp
-                # ANTS-1890 INV-7 — behavioural cache wiring (live controller).
-                tests/features/model_auto_switch_outcome_fillin/test_override_cache_controller.cpp
                 tests/features/mcp_extra_tools/test_mcp_extra_tools.cpp
                 tests/features/tasks_chip_done_over_total/test_tasks_chip_done_over_total.cpp
                 # ANTS-1859 — tasks/refresh dedup key excludes transcript mtime.
@@ -4321,10 +4292,6 @@ if(ANTS_TESTS)
     set_property(SOURCE tests/features/doc_citations/test_doc_citations.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_DOCCITATIONS_CPP_PATH="${CMAKE_SOURCE_DIR}/src/doccitations.cpp")
-    set_property(SOURCE tests/features/parked_feature_doc_truth/test_parked_feature_doc_truth.cpp
-        APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_MODELAUTOSWITCH_H_PATH="${CMAKE_SOURCE_DIR}/src/modelautoswitch.h"
-        DOCS_SUBSYSTEMS_MD_PATH="${CMAKE_SOURCE_DIR}/docs/subsystems.md")
 
     # ANTS-1217 Phase 5 — test_audit bundle. Audit tests consolidated
     # behind one target. Most are pure source-grep (slurp + regex on
@@ -4924,56 +4891,27 @@ if(ANTS_TESTS)
                 tests/features/model_recommender/test_model_recommender.cpp
                 # ANTS-1974 — home/baseline tier band (tierForScore + score home arg).
                 tests/features/model_home_tier/test_model_home_tier.cpp
+                # modelrecommender.cpp and modelswitchconfirm.cpp are compiled
+                # directly here (test_core links ants_core_lib only, not
+                # ants_claude_lib).
                 src/modelrecommender.cpp
-                # ANTS-1735 — autonomous model-switch gate (pure decide/clampToFloor).
-                # modelautoswitch.cpp + modelrecommender.cpp compiled directly here
-                # (test_core links ants_core_lib only, not ants_claude_lib).
-                tests/features/model_auto_switch/test_model_auto_switch.cpp
+                src/modelswitchconfirm.cpp
                 # ANTS-1920 — output-driven model-switch confirm: pure detector
                 # + actuator source-grep (uses ANTS_CLAUDESTATUSWIDGETS_SOURCES
-                # + SRC_MODELAUTOSWITCH_H_PATH defined on test_core below).
+                # + SRC_MODELSWITCHCONFIRM_H_PATH defined on test_core below).
                 tests/features/model_switch_confirm/test_switch_confirm_visible.cpp
                 tests/features/model_switch_confirm/test_switch_confirm_actuator.cpp
                 # ANTS-1951 — user-typed /model auto-confirm gate (pure helper).
                 tests/features/model_switch_confirm/test_unarmed_confirm.cpp
-                # ANTS-7427 (F232) — the switch's on/off has one accessor.
-                tests/features/auto_model_switch_accessor/test_auto_model_switch_accessor.cpp
                 # ANTS-6905 — surrogate-safe QString cuts (header-only).
                 tests/features/utf16_cut/test_utf16_cut.cpp
-                src/modelautoswitch.cpp
-                # ANTS-1735 — effectiveness ledger (modelswitchledger.cpp is in
-                # ants_core_lib, which test_core links — only the test TU here).
-                tests/features/model_switch_ledger/test_model_switch_ledger.cpp
                 # ANTS-1988/1989 — file-write safety bundle (private cache dirs
                 # at 0700 + ConfigWriteLock around ledger read-modify-write).
                 tests/features/ledger_write_safety/test_ledger_write_safety.cpp
-                # ANTS-1735 — model_switch_stats verb: behavioural aggregation +
-                # source-grep wiring contract (uses SRC_REMOTECONTROL_H_PATH / ANTS_RC_SOURCES /
-                # ANTS_MAINWINDOW_SOURCES / ANTS_CLAUDEINTEGRATION_SOURCES defs below).
-                tests/features/mcp_model_switch_stats/test_mcp_model_switch_stats.cpp
-                # ANTS-1891 — trust-signal v2: inconclusive bucket, regret-folds-
-                # under-route, weighted clean-end, headline floor, quiet-window
-                # settlement. 13 TEST() cases mapping 1:1 to INV-1..INV-13.
-                tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp
-                # ANTS-1894 — near-miss telemetry. Pure tests on the new
-                # modelnearmissledger module (in ants_mcpcore_lib) + the
-                # decide() evaluate-all refactor. Controller-touching tests
-                # (INV-5/INV-6) live on test_claude below.
-                tests/features/model_near_miss_ledger/test_decide_act_iff_unblocked.cpp
-                tests/features/model_near_miss_ledger/test_decide_all_blockers.cpp
-                tests/features/model_near_miss_ledger/test_effective_min_dwell.cpp
-                tests/features/model_near_miss_ledger/test_decision_tiers_always_set.cpp
-                tests/features/model_near_miss_ledger/test_ledger_file_shape.cpp
-                tests/features/model_near_miss_ledger/test_evict_to_cap.cpp
-                tests/features/model_near_miss_ledger/test_blocker_taxonomy.cpp
-                tests/features/model_near_miss_ledger/test_stats_slim_dominant.cpp
-                tests/features/model_near_miss_ledger/test_stats_full_windows.cpp
-                tests/features/model_near_miss_ledger/test_json_roundtrip.cpp
-                tests/features/mcp_model_switch_stats_near_misses/test_mcp_model_switch_stats_near_misses.cpp
                 # ANTS-1897 — MCP discoverability SessionStart hook installer.
                 # mcporientation.cpp lives in ants_claude_lib; test_core only
                 # links ants_core_lib so the TU is compiled directly here
-                # (same precedent as modelautoswitch.cpp + modelrecommender.cpp
+                # (same precedent as modelswitchconfirm.cpp + modelrecommender.cpp
                 # above).
                 tests/features/mcp_orientation_install/test_mcp_orientation_install.cpp
                 src/mcporientation.cpp
@@ -5313,8 +5251,6 @@ if(ANTS_TESTS)
     set_property(SOURCE tests/features/ledger_write_safety/test_ledger_write_safety.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         # ANTS-1988/1989 — file-write safety bundle wiring greps.
-        SRC_MODELSWITCHLEDGER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/modelswitchledger.cpp"
-        SRC_MODELNEARMISSLEDGER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/modelnearmissledger.cpp"
         # ANTS-2119 — shared JSONL write helper (0700/0600 sequence lives here now).
         SRC_JSONLFILE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/jsonlfile.cpp")
     set_property(SOURCE tests/features/debuglog_perms/test_debuglog_perms.cpp
@@ -5346,7 +5282,7 @@ if(ANTS_TESTS)
         SRC_MODELRECOMMENDER_H_PATH="${CMAKE_SOURCE_DIR}/src/modelrecommender.h")
     set_property(SOURCE tests/features/model_switch_confirm/test_switch_confirm_actuator.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_MODELAUTOSWITCH_H_PATH="${CMAKE_SOURCE_DIR}/src/modelautoswitch.h")
+        SRC_MODELSWITCHCONFIRM_H_PATH="${CMAKE_SOURCE_DIR}/src/modelswitchconfirm.h")
     set_property(SOURCE tests/features/flatpak_lua_module/test_flatpak_lua_module.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         FLATPAK_MANIFEST_PATH="${CMAKE_SOURCE_DIR}/packaging/flatpak/za.co.antsprojectshub.AntsTerminal.yml")

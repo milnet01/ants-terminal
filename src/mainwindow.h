@@ -129,12 +129,6 @@ private slots:
     // SSH connection
     void onSshConnect(const QString &sshCommand, bool newTab);
 
-    // ANTS-1735 §8 OQ-3 — one-shot opt-in prompt for the autonomous
-    // model switcher. Fires at most once per machine (gated by
-    // Config::claudeAutoModelNudgeShown). Either button persists the
-    // shown-flag; "Enable" additionally flips claude.auto_model_switch.
-    void showClaudeAutoModelNudge();
-
 private:
     // One setup function per menu, so each menu's action wiring reads on
     // its own. setupMenus() calls them, then installs the stay-open filter.

@@ -392,14 +392,14 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
         "Master switch for the Ants/Claude Code helper — the MCP "
         "integration that lets Claude use Ants's cheaper tools and read "
         "terminal state. On by default. Turn it off to stop Ants "
-        "observing your Claude sessions; the model picker and the MCP "
-        "options below grey out. Enabling takes effect on the next Ants launch; "
+        "observing your Claude sessions; the MCP options "
+        "below grey out. Enabling takes effect on the next Ants launch; "
         "disabling takes effect immediately.");
     layout->addRow(m_claudeMcpEnabled);
 
-    // ANTS-3572 — status-bar "tokens saved" pill on/off. Independent of the
-    // auto-switcher; default on (a token-saving surface ships enabled). The
-    // ledger keeps accruing when off — only the widget is hidden (INV-11).
+    // ANTS-3572 — status-bar "tokens saved" pill on/off; default on (a
+    // token-saving surface ships enabled). The ledger keeps accruing when off —
+    // only the widget is hidden (INV-11).
     m_claudeTokensSavedChip = new QCheckBox(
         "Show \"tokens saved\" pill in the status bar", tab);
     m_claudeTokensSavedChip->setToolTip(
@@ -420,6 +420,30 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
         "fails, for example offline, the session starts anyway. On by default.");
     layout->addRow(m_claudeUpdateBeforeSession);
 
+    // ANTS-5754 — the model-suggestion chip.
+    m_claudeModelSuggestionChip = new QCheckBox(
+        "Show model suggestions in the status bar", tab);
+    m_claudeModelSuggestionChip->setToolTip(
+        "When on, a button such as \"→ Haiku\" appears in the status bar "
+        "when Ants thinks a different Claude model suits the current work. "
+        "Clicking it switches; nothing switches on its own. On by default.");
+    layout->addRow(m_claudeModelSuggestionChip);
+
+    // ANTS-1974 — home/baseline tier dropdown: the model suggested for
+    // ordinary work. Greyed while the suggestions are off.
+    m_claudeAutoModelHomeTier = new QComboBox(tab);
+    m_claudeAutoModelHomeTier->addItem("Haiku (cheapest baseline)", "haiku");
+    m_claudeAutoModelHomeTier->addItem("Sonnet (balanced baseline)", "sonnet");
+    m_claudeAutoModelHomeTier->addItem("Opus (most capable baseline)", "opus");
+    m_claudeAutoModelHomeTier->setToolTip(
+        "The model Ants suggests for ordinary work. It suggests a cheaper one "
+        "when the work is clearly simple, and a more capable one when the work "
+        "is heavy. Default: Sonnet.");
+    layout->addRow("  Home model (baseline for suggestions)", m_claudeAutoModelHomeTier);
+    connect(m_claudeModelSuggestionChip, &QCheckBox::toggled,
+            m_claudeAutoModelHomeTier, &QWidget::setEnabled);
+    m_claudeAutoModelHomeTier->setEnabled(m_claudeModelSuggestionChip->isChecked());
+
     // ANTS-7225 — running sessions follow this too: the add-on re-reads it.
     m_claudeMaskSecrets = new QCheckBox(
         "Hide passwords and keys from Claude", tab);
@@ -431,100 +455,6 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
         "the values in the project's .env files and the usual kinds of key. "
         "On by default.");
     layout->addRow(m_claudeMaskSecrets);
-
-    // ANTS-5754 — the model-suggestion chip, on its own. Independent of the
-    // auto-switcher below, which hides the chip anyway while it is on.
-    m_claudeModelSuggestionChip = new QCheckBox(
-        "Show model suggestions in the status bar", tab);
-    m_claudeModelSuggestionChip->setToolTip(
-        "When on, a button such as \"→ Haiku\" appears in the status bar "
-        "when Ants thinks a different Claude model suits the current work. "
-        "Clicking it switches; nothing switches on its own. On by default.");
-    layout->addRow(m_claudeModelSuggestionChip);
-
-    // ANTS-1735 §2.7 — single prominent toggle for the autonomous
-    // model switcher. Quietly swaps Claude Code between Haiku /
-    // Sonnet / Opus at turn boundaries so the user never has to
-    // think about it. The dwell + floor knobs stay config-file-only
-    // (`claude.auto_model_min_dwell_sec`, `claude.auto_model_floor`).
-    m_claudeAutoModelSwitch = new QCheckBox(
-        "Let Ants pick the Claude model for me", tab);
-    m_claudeAutoModelSwitch->setToolTip(
-        "When on, Ants swaps Claude Code between fast/cheap and big/slow "
-        "models for you — only ever between turns and before you start "
-        "typing, so it never interrupts. Off by default. The Shape A "
-        "recommender chip is suppressed while this is on.");
-    layout->addRow(m_claudeAutoModelSwitch);
-
-    // ANTS-1974 — home/baseline tier dropdown. The auto-switcher centres on
-    // this tier (neutral band → home; only downgrades below it on clear
-    // evidence, only upgrades above it on heavy work). Default Sonnet
-    // reproduces the pre-1974 behaviour.
-    m_claudeAutoModelHomeTier = new QComboBox(tab);
-    m_claudeAutoModelHomeTier->addItem("Haiku (cheapest baseline)", "haiku");
-    m_claudeAutoModelHomeTier->addItem("Sonnet (balanced baseline)", "sonnet");
-    m_claudeAutoModelHomeTier->addItem("Opus (most capable baseline)", "opus");
-    m_claudeAutoModelHomeTier->setToolTip(
-        "The model Ants treats as your baseline. The auto-switcher stays on "
-        "this tier for ordinary work, steps down only on clear mechanical "
-        "evidence, and steps up only on heavy work. Pick Opus to keep Claude "
-        "on the most capable model and only drop to Sonnet/Haiku when the work "
-        "is clearly cheap. Default: Sonnet.");
-    layout->addRow("  Home model (auto-switch baseline)", m_claudeAutoModelHomeTier);
-
-    // ANTS-1893 — surfacing mute sub-toggles. Greyed out when the
-    // master toggle above is off (INV-14 master mirror).
-    m_claudeAutoModelToast = new QCheckBox(
-        "  Show a toast when a switch fires", tab);
-    m_claudeAutoModelToast->setToolTip(
-        "When on, a brief status-bar message announces each auto-switch "
-        "(e.g. \"Ants switched: Opus → Haiku (commit intent)\"). On by "
-        "default. Mute if you find it noisy; the chip-pulse and Undo "
-        "button still work.");
-    layout->addRow(m_claudeAutoModelToast);
-
-    m_claudeAutoModelChipPulse = new QCheckBox(
-        "  Pulse the model chip when a switch fires", tab);
-    m_claudeAutoModelChipPulse->setToolTip(
-        "When on, the per-tab model chip in the status bar flashes a "
-        "brief accent border (~0.6 s) on every auto-switch — peripheral "
-        "catch without reading. On by default.");
-    layout->addRow(m_claudeAutoModelChipPulse);
-
-    m_claudeAutoModelUndo = new QCheckBox(
-        "  Show an \"Undo\" button for 10 s after a switch", tab);
-    m_claudeAutoModelUndo->setToolTip(
-        "When on, an \"Undo: back to <Tier>\" button appears in the "
-        "status bar for 10 seconds after each switch — click to revert. "
-        "The undo trips the 10-minute cool-down so the switcher won't "
-        "immediately re-fire the same pick. On by default.");
-    layout->addRow(m_claudeAutoModelUndo);
-
-    // INV-14 — sub-toggles mirror the master toggle's enabled state
-    // live. Greyed-but-checked is the muted-default state; flipping
-    // master back on restores the user's prior choice. `allowed` false
-    // greys them all whatever the checkbox says (the MCP master is off).
-    auto mirrorMaster = [this](bool allowed = true) {
-        const bool on = allowed && m_claudeAutoModelSwitch->isChecked();
-        if (m_claudeAutoModelHomeTier)  m_claudeAutoModelHomeTier->setEnabled(on);
-        if (m_claudeAutoModelToast)     m_claudeAutoModelToast->setEnabled(on);
-        if (m_claudeAutoModelChipPulse) m_claudeAutoModelChipPulse->setEnabled(on);
-        if (m_claudeAutoModelUndo)      m_claudeAutoModelUndo->setEnabled(on);
-    };
-    // ANTS-1983 — use toggled(bool), not stateChanged(int). The handler
-    // ignores the payload (it re-reads isChecked() via mirrorMaster), and
-    // this is a 2-state checkbox, so toggled is behaviourally identical.
-    // toggled has existed since Qt 5 and is not deprecated, so it builds
-    // on the Qt 6.2 release floor AND silences the Qt 6.9+ deprecation of
-    // stateChanged(int) — without the version guard that
-    // checkStateChanged(Qt::CheckState) (Qt 6.7+) would have required.
-    // ANTS-6620 — pass the MCP master's state, so loading switch_enabled=true
-    // with MCP off does not re-enable the sub-toggles mirrorMcpMaster greyed.
-    connect(m_claudeAutoModelSwitch, &QCheckBox::toggled, this,
-            [this, mirrorMaster](bool) {
-                mirrorMaster(m_claudeMcpEnabled->isChecked());
-            });
-    mirrorMaster();   // initial state
 
     // ANTS-1897 — MCP discoverability via SessionStart hook. On by
     // default. Installs a small script + a hook entry in
@@ -589,27 +519,22 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
 
     // ANTS-1901 — the MCP master toggle gates the whole Claude group.
     // Defined here (after every child widget exists) so it can reference
-    // them. When off, the auto-switch checkbox, orientation hook, and
-    // terse and offload toggles grey out — and the auto-switch sub-toggles
-    // with them. The tokens-saved pill, the model-suggestion chip and the
-    // context window stay live: they only show or size a status-bar widget;
-    // when on, the sub-toggles still follow the auto-switch checkbox
-    // (mirrorMaster), so the two-level hierarchy composes. Disabling a
-    // checkbox never unchecks it, so flipping the master back on restores
+    // them. When off, the orientation hook, terse and offload toggles grey
+    // out. The tokens-saved pill, the model-suggestion chip with its home
+    // model, and the context window stay live: they only show, tune or size a
+    // status-bar widget. Disabling a checkbox never unchecks it, so flipping the master back on restores
     // each child's prior choice. loadGeneral's setChecked fires this
     // via the toggled signal, so the loaded state is reflected with no
     // restart.
-    auto mirrorMcpMaster = [this, mirrorMaster]() {
+    auto mirrorMcpMaster = [this]() {
         const bool on = m_claudeMcpEnabled->isChecked();
-        if (m_claudeAutoModelSwitch) m_claudeAutoModelSwitch->setEnabled(on);
         if (m_claudeMcpOrientation)  m_claudeMcpOrientation->setEnabled(on);
         if (m_claudeMcpTerse)        m_claudeMcpTerse->setEnabled(on);
         if (m_claudeMcpOffload)      m_claudeMcpOffload->setEnabled(on);
-        mirrorMaster(on);   // sub-toggles follow the auto-switch checkbox
     };
     connect(m_claudeMcpEnabled, &QCheckBox::toggled,
             this, [mirrorMcpMaster](bool) { mirrorMcpMaster(); });
-    mirrorMcpMaster();   // initial combined state
+    mirrorMcpMaster();   // initial state
 
     // Restore Defaults — resets ONLY the General-tab controls to the
     // defaults Config's getters return (ANTS-6297: read from
@@ -1308,12 +1233,6 @@ std::span<const SettingsDialog::GeneralCheck> SettingsDialog::generalChecks() {
         {&D::m_claudeTabStatusIndicator, &C::claudeTabStatusIndicator,
          &C::setClaudeTabStatusIndicator},
         {&D::m_claudeMcpEnabled, &C::claudeMcpEnabled, &C::setClaudeMcpEnabled},
-        {&D::m_claudeAutoModelToast, &C::claudeAutoModelToastEnabled,
-         &C::setClaudeAutoModelToastEnabled},
-        {&D::m_claudeAutoModelChipPulse, &C::claudeAutoModelChipPulseEnabled,
-         &C::setClaudeAutoModelChipPulseEnabled},
-        {&D::m_claudeAutoModelUndo, &C::claudeAutoModelUndoEnabled,
-         &C::setClaudeAutoModelUndoEnabled},
         {&D::m_claudeModelSuggestionChip, &C::claudeModelSuggestionChipEnabled,
          &C::setClaudeModelSuggestionChipEnabled},
         {&D::m_claudeTokensSavedChip, &C::claudeTokensSavedChipEnabled,
@@ -1356,10 +1275,8 @@ void SettingsDialog::loadGeneral(const Config &from) {
     m_imagePasteDir->setText(from.imagePasteDir());
     m_notificationTimeout->setValue(from.notificationTimeoutMs() / 1000);
     m_claudeContextWindow->setValue(from.claudeContextWindowTokens());
-    const QJsonObject autoModel = from.claudeAutoModel();
-    m_claudeAutoModelSwitch->setChecked(from.claudeAutoModelSwitchEnabled());
-    // claudeAutoModel() coerces home_tier to one of the combo's tiers.
-    selectData(m_claudeAutoModelHomeTier, autoModel.value("home_tier").toString());
+    // The getter only returns one of the combo's tiers.
+    selectData(m_claudeAutoModelHomeTier, from.claudeAutoModelHomeTier());
     for (const GeneralCheck &row : generalChecks())
         (this->*row.box)->setChecked((from.*row.get)());
 }
@@ -1506,7 +1423,6 @@ QJsonObject SettingsDialog::formValues() const {
     to.setImagePasteDir(m_imagePasteDir->text().trimmed());
     to.setNotificationTimeoutMs(m_notificationTimeout->value() * 1000);
     to.setClaudeContextWindowTokens(m_claudeContextWindow->value());
-    to.setClaudeAutoModelSwitch(m_claudeAutoModelSwitch->isChecked());
     to.setClaudeAutoModelHomeTier(m_claudeAutoModelHomeTier->currentData().toString());
     for (const GeneralCheck &row : generalChecks())
         (to.*row.set)((this->*row.box)->isChecked());

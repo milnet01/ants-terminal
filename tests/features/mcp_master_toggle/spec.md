@@ -4,8 +4,7 @@ Test contract for ANTS-1901. Full design: `docs/specs/ANTS-1901-master-ants-mcp-
 
 `claude.mcp_enabled` (default **true**) is the master switch for the whole
 Ants MCP integration. When off: the socket isn't bound at launch, the
-orientation hook is removed, the auto model switcher stands down, and
-every MCP verb is refused with `mcp_disabled`. The Settings checkbox
+orientation hook is removed, and every MCP verb is refused with `mcp_disabled`. The Settings checkbox
 lives on the **General** tab and greys out the dependent toggles.
 
 ## Invariants
@@ -23,11 +22,6 @@ source-grep count + ordering.
 install fires only when `mcpOn && …claudeMcpOrientationEnabled()`; the
 master-off path reaches `ants::mcp_orientation::uninstall()`. *Test:*
 source-grep `mainwindow.cpp`.
-
-**INV-4 — Auto-switcher early return.** A `!cfg.claudeMcpEnabled()`
-early return precedes the `/model` injection, the
-`sendModelSwitch(focused, dec.tierArg)` call in
-`src/claudestatuswidgets.cpp`. *Test:* source-grep ordering.
 
 **INV-5 — Dispatcher refusal.** A `!m_mcpEnabled` guard emitting
 `mcp_disabled` sits inside the `tools/call` handler, `mcpToolsCall` in

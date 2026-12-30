@@ -1,7 +1,8 @@
 # Removed MCP verbs say what replaced them (ANTS-5485)
 
-The twenty verbs deprecated in 0.7.112 are removed. A session that still
-calls one is told what replaced it. The full contract is
+A session that still calls a removed verb is told what replaced it: the verbs
+deprecated in 0.7.112, and `model_switch_stats` (ANTS-8104), whose entry names
+the part of the feature that is left. The full contract is
 `docs/specs/ANTS-5485-retire-deprecated-verbs.md`; this test covers its
 INV-2, INV-3, INV-4 and INV-7's registry half.
 
@@ -20,7 +21,7 @@ INV-2, INV-3, INV-4 and INV-7's registry half.
   `mcp::removedReplacement`. *Test:* `Inv4ToolInfoNamesReplacement`.
 - **INV-7 (registry half)** — the nine kept verbs that share a prefix or a
   handler with a removed one are still registered, no removed verb is, and
-  `tools/list` lists none of the twenty. *Test:* `Inv7KeptVerbsRegistered`,
+  `tools/list` lists none of them. *Test:* `Inv7KeptVerbsRegistered`,
   `Inv7RemovedVerbsNotListed`.
 
 ## Reload

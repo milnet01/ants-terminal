@@ -32,11 +32,10 @@ const std::string &ciSource() {
     return s;
 }
 
-// The seven in-scope tools (wire `description` >= ~1800 B pre-trim).
-const std::array<const char *, 7> kInScope = {
-    "roadmap_query", "model_switch_stats", "roadmap_log",
-    "test_audit_partition", "changelog_log", "workspace_search",
-    "verify_changes"};
+// The in-scope tools (wire `description` >= ~1800 B pre-trim).
+const std::array<const char *, 6> kInScope = {
+    "roadmap_query", "roadmap_log", "test_audit_partition",
+    "changelog_log", "workspace_search", "verify_changes"};
 
 // Byte length of the "Etag tip:" memo the prefix loop appends
 // (claudeintegration.cpp, ANTS-1568).

@@ -2,7 +2,6 @@
 // Free function: score(transcriptPath) → Tier + reason. Memoised; see score().
 #pragma once
 #include <QString>
-#include <QtGlobal>   // qint64 (ANTS-1944)
 
 namespace ModelRecommender {
 
@@ -12,17 +11,6 @@ struct Result {
     Tier    tier         = Tier::Sonnet;
     QString reason;       // short rationale for the tooltip
     QString currentModel; // message.model from most-recent assistant turn
-    // ANTS-1940 — task-shape signal: true when the last scoring window shows
-    // purely mechanical work (fileWriteCount==0 && toolDiversity<=2). While the
-    // auto-switch gate is calibrating with a high regret rate, it halves the
-    // extra dwell (conservatismDwellMultiplier).
-    bool    isMechanical = false;
-    // ANTS-1944 — provenance of currentModel, so the auto-switch gate can tell a
-    // stale assistant-turn read from an authoritative /model command (and anchor
-    // `current` to the actuator's last switch when the transcript is stale).
-    bool    currentModelFromCommand = false;  // true: read from a /model command
-    qint64  currentModelTsMs        = 0;       // assistant turn's parsed ts (ms);
-                                               // 0 = none / unparseable / from cmd
 };
 
 // The number of trailing assistant turns score() reads. Its many_writes

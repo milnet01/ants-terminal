@@ -4,10 +4,7 @@ Part of **ANTS-1888**. Passive chip in `ClaudeStatusBarController` that
 always shows the focused tab's current Claude model, by name and version
 ("Fable 5.2", "Opus 5.5"; ANTS-6748). A second chip beside it shows the
 thinking level Claude Code recorded for the latest turn, such as
-"Thinking: medium" (ANTS-6749). The model chip pairs with the recommender
-chip's INV-14 suppression — when the auto-switcher is on the recommender
-hides, and this chip becomes the visible widget in the same slot so the
-user is never blind to what model is in use.
+"Thinking: medium" (ANTS-6749).
 
 ## Scope
 
@@ -22,8 +19,7 @@ user is never blind to what model is in use.
 
 - The controller declares a `m_modelStateBtn` member sibling to
   `m_modelBtn`; it is added to the status bar via `addPermanentWidget`
-  after `m_modelBtn` so when INV-14 hides the recommender, the state
-  chip occupies the same visual slot.
+  after `m_modelBtn`.
 - `refreshModelStateChip()` exists, is exposed in the public method
   list (called from the status timer), and resolves the focused tab's
   transcript with `sessionPathOf()`, as `refreshModelChip` does.
