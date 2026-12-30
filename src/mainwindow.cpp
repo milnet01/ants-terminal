@@ -869,7 +869,7 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
     // loop without depending on m_inConfigReload latency.
     // ANTS-6489 — the theme may be showing unsaved (an auto-profile's), so
     // choosing it from the menu still saves it.
-    if (name == m_currentTheme && !m_currentTheme.isEmpty()) {
+    if (name == m_currentTheme && !m_currentTheme.isEmpty() && save != ThemeSave::Reread) {
         if (save == ThemeSave::Saved) m_config.setTheme(name);
         return;
     }
@@ -907,7 +907,7 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
     // Update theme checkmark
     if (m_themeGroup) {
         for (QAction *a : m_themeGroup->actions()) {
-            a->setChecked(a->text().remove('&') == name);
+            a->setChecked(a->data().toString() == name);
         }
     }
 
@@ -1059,7 +1059,7 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
     QList<TerminalWidget *> terminals = liveTerminals();
     for (auto *t : terminals) {
         t->applyThemeColors(theme);
-        t->setBackgroundOpacity(opacity);
+        if (save != ThemeSave::Reread) t->setBackgroundOpacity(opacity);
     }
 
     // Color palette update notification (CSI ? 2031 h) — tell apps the scheme changed

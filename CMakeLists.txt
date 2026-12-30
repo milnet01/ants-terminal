@@ -1023,6 +1023,7 @@ add_library(ants_vt_lib STATIC
     src/kittyplaceholder.cpp  # ANTS-7203
     src/terminalaccessible.cpp
     src/themes.cpp
+    src/themeimport.cpp       # ANTS-7878
     src/shapedruncache.cpp
     # ANTS-6766 — here, not in ants_chrome_lib, so TerminalWidget's own
     # dialogs can take the chrome.
@@ -4053,6 +4054,7 @@ if(ANTS_TESTS)
                 tests/features/claude_panel/test_claude_panel.cpp
                 tests/features/claude_drawings/test_claude_drawings.cpp
                 tests/features/claude_wait_alerts/test_claude_wait_alerts.cpp
+                tests/features/theme_import/test_theme_import.cpp
                 tests/features/plan_usage/test_plan_usage.cpp
                 tests/features/claude_compact_button/test_claude_compact_button.cpp
                 tests/features/claude_waiting/test_claude_waiting.cpp)

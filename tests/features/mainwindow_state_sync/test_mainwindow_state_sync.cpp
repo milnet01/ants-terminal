@@ -40,10 +40,9 @@ TEST(MainwindowStateSync, PromotedPaneKeepsTheCurrentTab) {
 
 // INV-2
 TEST(MainwindowStateSync, ThemeReloadRebuildsThePalette) {
-    const std::string w = ants_test::regionBetween(
-        source(), "\"Reload &User Themes\"", "\"Themes reloaded\"");
-    ASSERT_FALSE(w.empty()) << "Reload User Themes handler not found";
-    const std::size_t added = w.find("addThemeActions(themesMenu)");
+    const std::string w = body("void MainWindow::showReloadedThemes(");
+    ASSERT_FALSE(w.empty()) << "showReloadedThemes not found";
+    const std::size_t added = w.find("addThemeActions()");
     const std::size_t rebuilt = w.find("rebuildCommandPalette()");
     ASSERT_NE(added, std::string::npos);
     ASSERT_NE(rebuilt, std::string::npos)

@@ -58,6 +58,9 @@ Listed only where behavior isn't obvious from the name.
   `MainWindow::openReference` opens what Ctrl+click picked. ANTS-7882.
 - `shellhistory` (`ants_core_lib`) — reads the tail of the shell's history
   file for autocomplete. `TerminalWidget` runs it on a worker. ANTS-5685.
+- `themes` (`ants_vt_lib`) — the built-in colour themes, and the user's, read and
+  checked from `~/.config/ants-terminal/themes/`. `themeimport` adds a file someone
+  shared, for View → Themes → Import Theme. ANTS-7878.
 - `ptyhandler` — forkpty + QSocketNotifier.
 - `claudeupdatewrapper` (`ants_core_lib`) — writes the `claude` wrapper
   (`packaging/claude-wrapper/claude`) at start and gives each tab's shell its

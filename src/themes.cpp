@@ -9,6 +9,7 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -397,104 +398,149 @@ QStringList Themes::names() {
     return result;
 }
 
+bool Themes::isBuiltIn(const QString &name) {
+    const std::vector<Theme> themes = buildThemes();
+    return std::any_of(themes.begin(), themes.end(), [&name](const Theme &t) { return t.name == name; });
+}
+
+QString Themes::userDir() {
+    return QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + "/ants-terminal/themes";
+}
+
+QStringList Themes::userFiles() {
+    const QDir dir(userDir());
+    QStringList files = dir.entryList({"*.json"}, QDir::Files);
+    for (QString &file : files) file = dir.filePath(file);
+    return files;
+}
+
+// A value from a theme file, short enough to show.
+static QString shown(const QJsonValue &value) {
+    const QString text = value.isString() ? value.toString()
+        : QString::fromUtf8(QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact)).chopped(1).mid(1);
+    const QString line = text.simplified();
+    return line.size() > 40 ? line.left(40) + u'…' : line;
+}
+
+ThemeFile Themes::readFile(const QString &path) {
+    ThemeFile out;
+    // ANTS-5082 — a theme is a few KB of JSON; an oversized file is not read
+    // whole on the GUI thread. A FIFO would block it.
+    constexpr qint64 kMaxBytes = 1024 * 1024;
+    QFile f(path);
+    if (!QFileInfo(path).isFile() || !f.open(QIODevice::ReadOnly)) {
+        out.refusal = tr("The file cannot be read.");
+        return out;
+    }
+    out.json = f.read(kMaxBytes + 1);
+    if (out.json.size() > kMaxBytes) {
+        out.json.clear();
+        out.refusal = tr("The file is larger than 1 MB; a theme is a few kilobytes.");
+        return out;
+    }
+    QJsonParseError err{};
+    const QJsonDocument doc = QJsonDocument::fromJson(out.json, &err);
+    if (!doc.isObject()) {
+        out.badJson = true;
+        out.refusal = err.error == QJsonParseError::NoError
+            ? tr("The file is not a theme: it is not a JSON object.")
+            : tr("The file is not valid JSON: %1, at byte %2.").arg(err.errorString()).arg(err.offset);
+        return out;
+    }
+    const QJsonObject obj = doc.object();
+    const Theme dark = buildThemes().front();
+
+    Theme th;
+    th.isUserTheme = true;
+    th.userFile = path;
+    th.name = obj.value("name").toString();
+    out.named = !th.name.trimmed().isEmpty();
+    if (!out.named) {
+        th.name = QFileInfo(path).completeBaseName();
+        out.notes << tr("It has no name, so its file name is used.");
+    }
+
+    // A mistyped colour is an invalid QColor, which paints as black, so it
+    // takes the fallback instead (ANTS-5082). A theme needs the colours the
+    // Dark theme stands in for; the others are made from its own.
+    const auto colour = [&](const char *key, const QColor &fallback, bool needed) {
+        const QJsonValue v = obj.value(QLatin1String(key));
+        const QColor c(v.toString());
+        if (v.isString() && c.isValid()) {
+            // See-through text would pass the contrast check and not be seen.
+            if (c.alpha() < 255) out.notes << tr("“%1” is see-through (%2), so Ants makes it solid.").arg(QLatin1String(key), shown(v));
+            return QColor(c.rgb());
+        }
+        const QString instead = needed ? tr("the Dark theme's is used")
+                                       : tr("one made from the theme's other colours is used");
+        if (!v.isUndefined())
+            out.notes << tr("“%1” is not a colour (%2), so %3.").arg(QLatin1String(key), shown(v), instead);
+        else if (needed)
+            out.notes << tr("It has no “%1”, so %2.").arg(QLatin1String(key), instead);
+        return fallback;
+    };
+    th.bgPrimary = colour("bg_primary", dark.bgPrimary, true);
+    th.bgSecondary = colour("bg_secondary", th.bgPrimary.darker(120), false);
+    th.textPrimary = colour("text_primary", dark.textPrimary, true);
+    th.textSecondary = colour("text_secondary", th.textPrimary.darker(130), false);
+    th.accent = colour("accent", dark.accent, true);
+    th.border = colour("border", th.bgPrimary.lighter(150), false);
+    th.cursor = colour("cursor", th.accent, false);
+
+    // The terminal's colours are optional. A missing one takes the standard
+    // colour: Dark's would be too pale on a light background.
+    const QJsonValue ansi = obj.value("ansi");
+    const QJsonArray palette = ansi.toArray();
+    int good = 0;
+    for (int i = 0; i < 16; ++i) {
+        const QColor c(palette.at(i).toString());
+        good += c.isValid();
+        th.ansi[i] = c.isValid() ? QColor(c.rgb()) : QColor(inlineimage::kAnsi16[i]);
+    }
+    if (ansi.isUndefined())
+        out.notes << tr("It sets no terminal colours, so the standard ones are used.");
+    else if (good < 16)
+        out.notes << tr("It sets %1 of the 16 terminal colours; the standard ones are used for the rest.").arg(good);
+    if (palette.size() > 16)
+        out.notes << tr("It lists %1 terminal colours; only the first 16 are used.").arg(palette.size());
+
+    QStringList unknown = obj.keys();
+    for (const char *key : {"name", "bg_primary", "bg_secondary", "text_primary", "text_secondary", "accent",
+                            "border", "cursor", "ansi"})
+        unknown.removeAll(QLatin1String(key));
+    if (!unknown.isEmpty()) {
+        constexpr int kNamed = 8;
+        QStringList named;
+        for (const QString &key : unknown.first(std::min<qsizetype>(kNamed, unknown.size()))) named << shown(key);
+        out.notes << (unknown.size() > kNamed
+            ? tr("Ants does not use these parts of it: %1 and %2 more.").arg(named.join(", "), QString::number(unknown.size() - kNamed))
+            : tr("Ants does not use these parts of it: %1.").arg(named.join(", ")));
+    }
+
+    // ANTS-1767 — a pair that is hard to read is reported, not refused. 3:1 is
+    // the WCAG AA floor for large text, 4.5:1 for normal text.
+    const double contrast = wcagContrast(th.textPrimary, th.bgPrimary);
+    if (contrast < 3.0)
+        out.notes << tr("Its text is hard to read on its background: the contrast is %1 to 1, and 4.5 or more reads well.")
+                         .arg(contrast, 0, 'f', 1);
+    out.theme = th;
+    return out;
+}
+
 std::vector<Theme> Themes::loadUserThemes() {
     std::vector<Theme> result;
-    QString dir = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
-                  + "/ants-terminal/themes";
-    QDir themeDir(dir);
-    if (!themeDir.exists()) return result;
-
-    const Theme dark = buildThemes().front();
-    QStringList files = themeDir.entryList({"*.json"}, QDir::Files);
-    for (const QString &file : files) {
-        const QString filePath = themeDir.filePath(file);
-        QFile f(filePath);
-        if (!f.open(QIODevice::ReadOnly)) continue;
-        // ANTS-5082 — a theme is a few KB of JSON; refuse an oversized file
-        // rather than read it whole on the GUI thread.
-        constexpr qint64 kMaxUserThemeBytes = 1024 * 1024;
-        if (f.size() > kMaxUserThemeBytes) {
-            qWarning("Ants: user theme %s is larger than %lld bytes; skipped",
-                     qUtf8Printable(filePath),
-                     static_cast<long long>(kMaxUserThemeBytes));
-            continue;
-        }
-        QJsonParseError err{};
-        QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &err);
-        if (!doc.isObject()) {
-            if (err.error == QJsonParseError::NoError)
-                qWarning("Ants: user theme %s is not a JSON object",
-                         qUtf8Printable(filePath));
-            else
-                qWarning("Ants: user theme %s failed to parse: %s (byte offset %d)",
-                         qUtf8Printable(filePath),
-                         qUtf8Printable(err.errorString()), err.offset);
-            // Rotate the bad file to .corrupt.<epoch> so:
-            // (a) the user's data survives (forensic copy on disk);
-            // (b) the next launch doesn't keep skipping it silently —
-            //     the file disappears from the *.json glob, the cache
-            //     reflects on-disk reality, and a future re-save can
-            //     write a fresh good version of the same name without
-            //     a stale bad twin shadowing it.
-            // Renamed, not copied: configbackup.h's rotateCorruptFileAside
-            // copies, which would leave the bad file in the glob to fail
-            // and be copied again on every launch.
-            f.close();
-            const qint64 epoch =
-                QDateTime::currentSecsSinceEpoch();
-            const QString rotatedPath =
-                filePath + QStringLiteral(".corrupt.%1").arg(epoch);
-            QFile::rename(filePath, rotatedPath);
-            continue;
-        }
-        QJsonObject obj = doc.object();
-
-        Theme th;
-        th.name = obj.value("name").toString(file.chopped(5)); // strip .json
-        th.isUserTheme = true;
-
-        auto parseColor = [](const QJsonValue &v, const QColor &fallback = QColor()) -> QColor {
-            // ANTS-5082 — a mistyped colour string is an invalid QColor, which
-            // paints as black; use the fallback instead.
-            if (v.isString()) {
-                const QColor c(v.toString());
-                if (c.isValid()) return c;
-            }
-            return fallback;
-        };
-
-        // A missing or mistyped bg_primary, text_primary or accent falls back to
-        // the built-in Dark theme's; the other colours are derived from this
-        // theme's own.
-        th.bgPrimary   = parseColor(obj["bg_primary"], dark.bgPrimary);
-        th.bgSecondary = parseColor(obj["bg_secondary"], th.bgPrimary.darker(120));
-        th.textPrimary = parseColor(obj["text_primary"], dark.textPrimary);
-        th.textSecondary = parseColor(obj["text_secondary"], th.textPrimary.darker(130));
-        th.accent      = parseColor(obj["accent"], dark.accent);
-        th.border      = parseColor(obj["border"], th.bgPrimary.lighter(150));
-        th.cursor      = parseColor(obj["cursor"], th.accent);
-
-        // ANSI palette (optional). A missing entry takes the standard colour:
-        // Dark's would be too pale on a light background.
-        const QJsonArray ansiArr = obj["ansi"].toArray();
-        for (int i = 0; i < 16; ++i)
-            th.ansi[i] = parseColor(ansiArr.at(i), QColor(inlineimage::kAnsi16[i]));
-
-        // ANTS-1767 — warn (don't reject) on a primary text/background
-        // pair that's hard or impossible to read. Pre-fix a theme with
-        // text_primary == bg_primary loaded silently into an invisible
-        // terminal. 3.0:1 is the WCAG AA-large floor; AA for normal text
-        // is 4.5:1, named in the message as the recommended target.
-        const double contrast =
-            wcagContrast(th.textPrimary, th.bgPrimary);
-        if (contrast < 3.0) {
-            qWarning("Ants: user theme \"%s\" has low text/background "
-                     "contrast (%.2f:1; WCAG AA recommends >= 4.5:1) — "
-                     "text may be hard to read",
-                     qUtf8Printable(th.name), contrast);
-        }
-
-        result.push_back(th);
+    for (const QString &path : userFiles()) {
+        ThemeFile read = readFile(path);
+        const QStringList said = read.theme ? read.notes : QStringList{read.refusal};
+        for (const QString &line : said)
+            qWarning("Ants: user theme %s: %s", qUtf8Printable(path), qUtf8Printable(line));
+        if (read.theme) result.push_back(std::move(*read.theme));
+        // The bad file is set aside, so it stops failing at every launch, its
+        // text survives, and a good one can take its name. Renamed, not copied:
+        // configbackup.h's rotateCorruptFileAside copies, which would leave the
+        // bad file to fail and be copied again.
+        if (read.badJson)
+            QFile::rename(path, path + QStringLiteral(".corrupt.%1").arg(QDateTime::currentSecsSinceEpoch()));
     }
     return result;
 }

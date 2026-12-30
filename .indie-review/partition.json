@@ -131,6 +131,8 @@
         "src/selfupdate.h",
         "src/themedstylesheet.cpp",
         "src/themedstylesheet.h",
+        "src/themeimport.cpp",
+        "src/themeimport.h",
         "src/themes.cpp",
         "src/themes.h",
         "src/updatedialog.cpp",

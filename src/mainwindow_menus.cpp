@@ -9,6 +9,7 @@
 #include "opaquemenubar.h"
 #include "secureio.h"          // ANTS-4456 — ensurePrivateDir (0700)
 #include "shellutils.h"
+#include "themeimport.h"
 #include "themes.h"             // ANTS-1325: include directly where Themes:: is called
 #include "terminalwidget.h"
 #include "workerthread.h"
@@ -41,6 +42,10 @@
 #include <QJsonArray>
 #include <QJsonValue>
 #include <QFileDialog>
+#include <QFileInfo>
+#include <QCheckBox>
+#include <QLabel>
+#include <QMessageBox>
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -201,13 +206,14 @@ void MainWindow::setupEditMenu() {
     });
 }
 
-// ANTS-6186 — one checkable action per theme, added to `themesMenu` and
+// ANTS-6186 — one checkable action per theme, added to m_themesMenu and
 // m_themeGroup. The theme on screen is checked: m_currentTheme, not the saved
 // m_config.theme(), which an auto-profile's unsaved theme leaves behind. At
 // start-up it is still empty; the constructor's applyTheme sets the mark.
-void MainWindow::addThemeActions(QMenu *themesMenu) {
+void MainWindow::addThemeActions() {
     for (const QString &name : Themes::names()) {
-        QAction *a = themesMenu->addAction(name);
+        QAction *a = m_themesMenu->addAction(QString(name).replace('&', "&&"));
+        a->setData(name);
         a->setCheckable(true);
         a->setChecked(name == m_currentTheme);
         m_themeGroup->addAction(a);
@@ -225,16 +231,83 @@ void MainWindow::addThemeActions(QMenu *themesMenu) {
             QTimer::singleShot(0, this, [this, name]() { applyTheme(name); });
         });
     }
+    m_themesMenu->addSeparator();
+    // Queued: importTheme() rebuilds this menu, and this action with it.
+    connect(m_themesMenu->addAction(tr("&Import Theme...")), &QAction::triggered, this, [this] {
+        const QString file = QFileDialog::getOpenFileName(this, tr("Import Theme"), QString(),
+                                                          tr("Themes (*.json);;All files (*)"));
+        if (!file.isEmpty()) importTheme(file);
+    }, Qt::QueuedConnection);
+}
+
+void MainWindow::reloadThemes() {
+    Themes::reload();
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (auto *window = qobject_cast<MainWindow *>(top); window && window != this) window->showReloadedThemes();
+    showReloadedThemes();  // last: the application's stylesheet is this window's theme
+}
+
+void MainWindow::showReloadedThemes() {
+    // Clear old actions from group before rebuilding
+    for (auto *a : m_themeGroup->actions())
+        m_themeGroup->removeAction(a);
+    m_themesMenu->clear();
+    addThemeActions();
+    rebuildCommandPalette();  // ANTS-6636 — its theme entries are proxies
+    retireSettingsDialog();  // it lists the themes too
+    applyTheme(m_currentTheme, ThemeSave::Reread);
+}
+
+void MainWindow::importTheme(const QString &file) {
+    using namespace ThemeImport;
+    const Plan theme = plan(file);
+    QMessageBox box(this);
+    box.setWindowTitle(tr("Import Theme"));
+    box.setTextFormat(Qt::PlainText);  // the file wrote some of this text
+    if (!theme.refusal.isEmpty()) {
+        box.setIcon(QMessageBox::Warning);
+        box.setText(tr("%1 cannot be added.").arg(QFileInfo(file).fileName()));
+        box.setInformativeText(theme.refusal);
+        box.exec();
+        return;
+    }
+    QStringList said = theme.notes;
+    if (said.isEmpty()) said << tr("Ants found no problems in it.");
+    if (theme.replaces == Replaces::BuiltIn)
+        said.prepend(tr("It takes the place of the theme of that name that comes with Ants."));
+    if (theme.replaces == Replaces::UserTheme)
+        said.prepend(tr("It overwrites your own theme of that name."));
+    box.setIcon(QMessageBox::Question);
+    box.setText(tr("Add the theme “%1”?").arg(theme.name));
+    box.setInformativeText(said.join(QStringLiteral("\n\n")));
+    // Its own label, which would turn a file's HTML into a link.
+    if (auto *label = box.findChild<QLabel *>("qt_msgbox_informativelabel")) label->setTextFormat(Qt::PlainText);
+    const auto *agree = box.addButton(theme.replaces == Replaces::Nothing ? tr("Add") : tr("Replace"),
+                                      QMessageBox::AcceptRole);
+    box.addButton(QMessageBox::Cancel);
+    auto *useIt = new QCheckBox(tr("Use it now"));
+    useIt->setChecked(true);
+    box.setCheckBox(useIt);
+    box.exec();
+    if (box.clickedButton() != agree) return;
+
+    if (const QString error = add(theme); !error.isEmpty()) {
+        QMessageBox::warning(this, tr("Import Theme"), error);
+        return;
+    }
+    reloadThemes();
+    if (useIt->isChecked()) applyTheme(theme.name);
+    showStatusMessage(tr("Theme added: %1").arg(theme.name), 3000);
 }
 
 void MainWindow::setupViewMenu() {
     QMenu *viewMenu = m_menuBar->addMenu("&View");
 
     // Themes submenu
-    QMenu *themesMenu = viewMenu->addMenu("&Themes");
+    m_themesMenu = viewMenu->addMenu("&Themes");
     m_themeGroup = new QActionGroup(this);
     m_themeGroup->setExclusive(true);
-    addThemeActions(themesMenu);
+    addThemeActions();
 
     viewMenu->addSeparator();
 
@@ -403,17 +476,12 @@ void MainWindow::setupViewMenu() {
     viewMenu->addSeparator();
 
     // Reload user themes
-    QAction *reloadThemes = viewMenu->addAction("Reload &User Themes");
-    connect(reloadThemes, &QAction::triggered, this, [this, themesMenu]() {
-        Themes::reload();
-        // Clear old actions from group before rebuilding
-        for (auto *a : m_themeGroup->actions())
-            m_themeGroup->removeAction(a);
-        themesMenu->clear();
-        addThemeActions(themesMenu);
-        rebuildCommandPalette();  // ANTS-6636 — its theme entries are proxies
+    QAction *reloadAction = viewMenu->addAction("Reload &User Themes");
+    // Queued, as a theme's own action is: it restyles the whole window.
+    connect(reloadAction, &QAction::triggered, this, [this]() {
+        reloadThemes();
         showStatusMessage("Themes reloaded", 3000);
-    });
+    }, Qt::QueuedConnection);
 
     // Performance overlay
     QAction *perfAction = viewMenu->addAction("Performance &Overlay");

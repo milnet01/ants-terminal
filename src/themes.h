@@ -2,8 +2,13 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QColor>
+#include <QCoreApplication>
 #include <QString>
+#include <QStringList>
+
+#include <optional>
 #include <vector>
 
 struct Theme {
@@ -18,9 +23,21 @@ struct Theme {
     // ANSI color overrides (indices 0-15)
     QColor ansi[16];
     bool isUserTheme = false; // true if loaded from file
+    QString userFile;         // that file; empty for a built-in theme
+};
+
+// One theme file, read and checked.
+struct ThemeFile {
+    std::optional<Theme> theme;  // unset when the file is refused
+    QString refusal;             // why it was, in words for the user
+    bool badJson = false;        // refused for what it says, not its size or access
+    bool named = false;          // the file itself names the theme
+    QStringList notes;           // what Ants replaced or ignored, or finds hard to read
+    QByteArray json;             // what the file holds
 };
 
 class Themes {
+    Q_DECLARE_TR_FUNCTIONS(Themes)
 public:
     static const std::vector<Theme> &all();
     static const Theme &byName(const QString &name);
@@ -36,7 +53,13 @@ public:
     // Black or white, whichever reads better on `fill`.
     static QColor inkOn(const QColor &fill);
 
-    // Load user themes from ~/.config/ants-terminal/themes/*.json
+    static bool isBuiltIn(const QString &name);
+    // Where the user's themes live: ~/.config/ants-terminal/themes
+    static QString userDir();
+    // The theme files there, in the order they are loaded.
+    static QStringList userFiles();
+    static ThemeFile readFile(const QString &path);
+    // Load user themes from userFiles(), setting aside a file that is no theme.
     static std::vector<Theme> loadUserThemes();
     // Reload all themes (built-in + user)
     static void reload();

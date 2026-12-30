@@ -11,8 +11,8 @@ only that part.
 with `setCurrentWidget`. It never calls `setCurrentIndex(tabIdx)`, which
 switched the user to the tab whose shell had exited.
 
-**INV-2 — Reload User Themes refreshes the command palette.** The handler
-calls `rebuildCommandPalette()` after `addThemeActions(themesMenu)`, so the
+**INV-2 — Reload User Themes refreshes the command palette.** `showReloadedThemes()`
+calls `rebuildCommandPalette()` after `addThemeActions()`, so the
 palette loses its proxies for the old theme actions and gains the new ones.
 
 **INV-3 — the auto-profile regex cache is per window.**

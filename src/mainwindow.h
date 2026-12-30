@@ -138,8 +138,14 @@ private:
     void setupFileMenu();
     void setupEditMenu();
     void setupViewMenu();
-    // ANTS-6186 — the View → Themes actions; also rebuilt by Reload User Themes.
-    void addThemeActions(QMenu *themesMenu);
+    // ANTS-6186 — fills View → Themes; also rebuilt by reloadThemes().
+    void addThemeActions();
+    // Reads the user's themes again and shows them in every window.
+    void reloadThemes();
+    void showReloadedThemes();
+    // ANTS-7878 — adds a theme file to the user's own, once they agree to what
+    // the checks found.
+    Q_INVOKABLE void importTheme(const QString &file);
     void setupSplitMenu();
     void setupToolsMenu();
     void setupSettingsMenu();
@@ -151,7 +157,9 @@ private:
     void showWelcome();
     // ANTS-6489 — Unsaved shows a theme without writing it to config.json:
     // an auto-profile rule's theme, which must not replace the user's.
-    enum class ThemeSave : quint8 { Saved, Unsaved };
+    // Reread repaints the theme on screen after its file changed; it saves
+    // nothing, and each terminal keeps its opacity.
+    enum class ThemeSave : quint8 { Saved, Unsaved, Reread };
     void applyTheme(const QString &name, ThemeSave save = ThemeSave::Saved);
     void centerWindow();
     // ANTS-6742 — size the window so the current terminal shows cols ×
@@ -369,6 +377,7 @@ private:
     Config m_config;
     QString m_currentTheme;
 
+    QMenu *m_themesMenu = nullptr;
     QActionGroup *m_themeGroup = nullptr;
     QActionGroup *m_scrollbackGroup = nullptr;
     QActionGroup *m_opacityGroup = nullptr;

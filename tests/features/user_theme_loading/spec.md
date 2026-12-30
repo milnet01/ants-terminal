@@ -10,7 +10,7 @@ A missing or mistyped `ansi` entry takes the standard terminal colour, not the
 Dark theme's, which is too pale on a light background (ANTS-8013).
 
 **INV-2 — an oversized theme file is skipped.** A `*.json` file larger than
-the size cap in `Themes::loadUserThemes` is not loaded.
+the size cap in `Themes::readFile` is not loaded.
 
 **INV-3 — a non-object theme file says why (ANTS-6633).** A `*.json` file
 that is valid JSON but not an object (an array) is reported with a warning

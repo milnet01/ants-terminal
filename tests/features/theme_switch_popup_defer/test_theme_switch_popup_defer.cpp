@@ -130,7 +130,10 @@ TEST(ThemeSwitchPopupDefer, Inv4MenuHandlersDefer) {
 
     const std::string menu = setupViewMenuBody();
     countDeferredSites(menu, "setupViewMenu");
-    EXPECT_GE(ants_test::countOccurrences(menu, "addThemeActions("), 2u)
+    const std::string rebuilt = ants_test::slurpFunctionBody(
+        ants_test::stripComments(ants_test::slurpMainWindow()), "void MainWindow::showReloadedThemes(");
+    EXPECT_TRUE(menu.find("addThemeActions(") != std::string::npos
+                && rebuilt.find("addThemeActions(") != std::string::npos)
         << "both the initial theme actions and the reload-themes rebuild "
            "must come from addThemeActions";
 }
