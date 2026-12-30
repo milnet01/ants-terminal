@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **`trace` reads Elixir, Dart, Swift, Perl and SQL.** (ANTS-5794)
+  It finds their definitions, callers and references, as it does for the other languages.
+
 - **`project_settings` adds or removes one entry of a list setting, and `get` shows every setting a project has.** (ANTS-8106)
 
 - **`trace` follows callers and callees up to three calls away.** (ANTS-5734)

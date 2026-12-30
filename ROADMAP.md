@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8144 -->
+<!-- ants-roadmap-id-high-water: ANTS=8145 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -93000,7 +93000,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: in-session-2026-10-16 (trailer clip 3 recording).
   Lanes: claude-integration.
 
-- 🚧 [ANTS-5734] **A `trace` verb answers "where is this symbol, who uses it, and what documents it" in one call, for every modern language.**
+- ✅ [ANTS-5734] **A `trace` verb answers "where is this symbol, who uses it, and what documents it" in one call, for every modern language.**
   Measured by claude-config 2026-10-16 over 200 transcripts: ~2,680
   single-symbol grep calls against 23 tracing-verb calls; reading and
   searching ~1.45B tokens re-sent. One reply carries: definition
@@ -93367,7 +93367,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: token-survey-2026-10-15.
   Lanes: mcp.
 
-- 📋 [ANTS-5792] **trace evaluates no query predicates, so Elixir's queries, which tell a def from a call only by #any-of?, cannot be used.**
+- ✅ [ANTS-5792] **trace evaluates no query predicates, so Elixir's queries, which tell a def from a call only by #any-of?, cannot be used.**
   Found 2026-10-20 while choosing ship 3's second batch. In Elixir, `def`,
   `defmodule` and an ordinary call are all `call` nodes; upstream's
   queries/tags.scm (elixir-lang/tree-sitter-elixir v0.3.5) separates them
@@ -93385,7 +93385,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: in-session-2026-10-20 (ANTS-5734 ship 3, batch 2).
   Lanes: mcp-tools.
 
-- 📋 [ANTS-5794] **trace cannot vendor SQL, Perl or Dart under § 2.3's pin rule: SQL and Perl ship parser.c only on a generated branch, and Dart has no release or tag.**
+- ✅ [ANTS-5794] **trace cannot vendor SQL, Perl or Dart under § 2.3's pin rule: SQL and Perl ship parser.c only on a generated branch, and Dart has no release or tag.**
   Checked 2026-10-20 with gh api. DerekStride/tree-sitter-sql v0.3.11
   and tree-sitter-perl/tree-sitter-perl v2.0.0 commit no src/parser.c at
   the tag; SQL's generated parser.c sits on its gh-pages branch, Perl's
@@ -93582,6 +93582,12 @@ measured Ants adding about 5,250 tokens to every request.
   **Layman:** A lookup of a TypeScript method missed the places that use it in React files.
   Kind: fix.
   Source: in-session-2026-12-30 (ANTS-5734 ship 2).
+
+- 📋 [ANTS-8145] **trace accepts a name ending in ? or !, as Ruby, Elixir and Julia write them.**
+  trace refuses the symbol `empty?` or `save!`, so a Ruby or Elixir function so named cannot be looked up, though its definition row is read. elixir.scm's limits line says so. Take one trailing ? or ! in the symbol check, match it literally at the end of the word in the text pass, and drop the limits text. Reload: rebuild ants-mcpd, then /mcp.
+  **Layman:** The code lookup cannot be asked about names that end in a question or exclamation mark, which are normal in Ruby and Elixir.
+  Kind: enhancement.
+  Source: in-session-2026-12-30 (ANTS-5734 ship 3).
 
 ### Ants MCP feedback from CC sessions — 2026-10-21 triage
 
