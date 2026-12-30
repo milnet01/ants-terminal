@@ -721,6 +721,8 @@ Listed only where behavior isn't obvious from the name.
   question that ends its last reply, with the answers to offer.
   `claudewaitingpage` lists the tabs, with the answers as buttons (ANTS-7220,
   ANTS-7222).
+- `claudenotespage` — what the user wants Claude to keep to in a project, one
+  file per project. The add-on's `notes.js` gives it to Claude (ANTS-5185).
 - `claudepanel` — the panel beside the tabs that holds those pages.
   `claudecardlist` is the list of cards two of them use. The panel, its pages
   and the list are in `ants_chrome_lib`.

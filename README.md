@@ -118,6 +118,10 @@ a running total of what the tools have saved you this session.
   in the window whose Claude is waiting on you, and what for. Click one to go
   there, or click an answer such as **Yes** or **As you recommend** to reply
   without leaving your tab.
+- **Keep notes for Claude** — on the panel's Notes page, write what Claude should
+  always do in this project. Claude reads it with your next message, in every
+  chat you start in an Ants tab, and again when you change it. (Not in the
+  Flatpak version.)
 - **See what it was allowed to do** — right-click a tab and choose Claude
   Permission History for every permission Claude asked for, and the answer.
 - **Start each session up to date** — a session you start in an Ants tab is

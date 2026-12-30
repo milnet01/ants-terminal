@@ -10,6 +10,7 @@ import {
   aroundCall, attachmentFailed, callFailed, hideAttachment, hideRow, rowFailed,
 } from './masking.js'
 import { noteLimits } from './limits.js'
+import { giveNotes, noteShrunk } from './notes.js'
 import { noteScript, noticeRepeat, noteUserSpoke } from './repeats.js'
 import { listen, noteCompact, noteState } from './requests.js'
 
@@ -20,6 +21,14 @@ async function onCall($, e, next) {
   return noticeRepeat($, e, answer).catch(() => answer)
 }
 
+function onPrompt($, e, next) {
+  return noteUserSpoke($, e, asked => giveNotes($, asked, next))
+}
+
+function onCompact($, e, next) {
+  return noteCompact($, e, passed => noteShrunk($, passed, next))
+}
+
 export function register(on) {
   // ANTS-7225 — hide secret values from Claude. Each hook carries a .catch:
   // Claude Code skips a hook that fails without one.
@@ -27,8 +36,9 @@ export function register(on) {
   on('prompt.attachment', hideAttachment).catch(attachmentFailed)
   on('tool.call', onCall).catch(callFailed)
 
-  // ANTS-5164 — say so when Claude goes round in circles; onCall has the rest.
-  on('prompt.submit', noteUserSpoke)
+  // ANTS-5185 — give Claude the user's notes for the project. ANTS-5164 — say so
+  // when Claude goes round in circles; onCall has the rest.
+  on('prompt.submit', onPrompt)
   on('tool.call', { tool: 'REPL' }, noteScript)
 
   // ANTS-5182 — how much of the plan is used, for the status bar.
@@ -38,5 +48,5 @@ export function register(on) {
   // reconnect Ants MCP, say what fills the chat.
   on('session.start', listen)
   on('session.state', noteState)
-  on('session.compact', noteCompact)
+  on('session.compact', onCompact)
 }

@@ -14,12 +14,15 @@
 #include "claudeagentspage.h"
 #include "claudedrawings.h"
 #include "claudedrawingspage.h"
+#include "claudemodeldialog.h"
+#include "claudenotespage.h"
 #include "claudepanel.h"
 #include "claudestateresolver.h"
 #include "claudestatuswidgets.h"
 #include "claudetabtracker.h"
 #include "claudewaitalerts.h"
 #include "claudewaitingpage.h"
+#include "hostexec.h"
 #include "configpaths.h"
 #include "coloredtabbar.h"
 #include "sidepanel.h"
@@ -308,6 +311,11 @@ void MainWindow::makeClaudePanel() {
     connect(waiting, &ClaudeWaitingPage::lapsed, this, [this] {
         showStatusMessage(tr("The answer was not sent: Claude is no longer waiting for it"), 8000);
     });
+    // Ants's add-on hands the notes over, and a Flatpak has none (ClaudeUpdateWrapper).
+    if (!HostExec::inFlatpak())
+        m_claudePanel->addPage(new ClaudeNotesPage([this] {
+            return ClaudeModelDialog::projectOf(focusedCwdOrCurrentPath());
+        }), tr("Notes"));
     m_tabSplitter->addWidget(m_claudePanel);
     if (m_chromeBg.isValid()) m_claudePanel->setThemeColors(m_chromeBg, m_chromeText);
     // Queued: the status bar follows the tab change first.

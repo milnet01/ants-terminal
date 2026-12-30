@@ -327,6 +327,8 @@
         "src/claudedrawings.h",
         "src/claudedrawingspage.cpp",
         "src/claudedrawingspage.h",
+        "src/claudenotespage.cpp",
+        "src/claudenotespage.h",
         "src/claudewaitingpage.cpp",
         "src/claudewaitingpage.h",
         "src/claudewaitalerts.cpp",

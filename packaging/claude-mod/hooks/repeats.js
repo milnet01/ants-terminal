@@ -27,7 +27,7 @@ function loopOf(agentId) {
 }
 
 // Two sums and the length stand for a text: an answer can be long.
-function sumOf(text) {
+export function sumOf(text) {
   let a = 1, b = 2
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i)
