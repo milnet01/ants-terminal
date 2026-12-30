@@ -64,40 +64,45 @@ repository and the folders between them. They are read again when their
 modification time or size changes. Lines are `[export ]NAME=value`; quotes
 around the value, and a comment after an unquoted one, are not part of it. A
 value counts when it has 8 characters or more, is not in `rules.js`'s list of
-ordinary words (`production`, `localhost`, `changeme` and such), and one of:
+ordinary words (`production`, `localhost`, `postgres`, `changeme` and such), and one of:
 
 - `NAME` has a secret word in it (`KEY`, `TOKEN`, `SECRET`, `PASS`, `PWD`,
-  `CREDENTIAL`, `AUTH`, `PRIVATE`, `SALT`, `DSN`, `WEBHOOK`, `COOKIE`), has no
-  `PUBLIC` in it, and the value is not all digits, a file path, or a URL that
+  `CREDENTIAL`, `AUTH`, `PRIVATE`, `SALT`, `DSN`, `WEBHOOK`, `COOKIE`), has neither
+  `PUBLIC` nor the word `AUTHOR` in it, and the value is not all digits, a file path, or a URL that
   carries no password (a `WEBHOOK` URL does count);
-- B or the random-text test below matches the whole value.
+- B matches the whole value;
+- the value passes C's random-text test and is not a file path, and `NAME` has no
+  `PUBLIC` in it.
 
 A URL with a password (`postgres://user:pw@host/db`) counts as a whole, and its
-password alone counts too when it is long enough.
+password alone counts too, by B.
 
-**B. Known key shapes**: the kinds `SecretRedact::detail::rules()` lists in
-`src/secretredact.h`, written for JavaScript, from the private-key block to the
-password in a URL. Where a rule keeps a prefix (`Bearer `, `://user:`), only the
-key is replaced.
+**B. Known key shapes**: every kind `SecretRedact::detail::rules()` lists in
+`src/secretredact.h` but `generic_secret`, whose place C takes, written for
+JavaScript. Of a `Bearer` or `Basic` header, and of a URL's `user:password@`, only
+the key is replaced, and only one of 8 characters or more that is not an ordinary
+word; a header's must also have a digit or an `=` in it.
 
 **C. Random text beside a secret word**: `word = value` or `"word": "value"`,
-where the word is one of A's and the value is 16 or more of
-`A-Za-z0-9+/=_-` that passes the **random-text test**: a letter, at least two
-digits, and 3.5 bits or more of entropy a character.
+where the word is one of A's and the value passes the **random-text test**: 16 or
+more of `A-Za-z0-9+/=_-`, with a letter, at least two digits, and 3.5 bits or more
+of entropy a character.
 
 Random text on its own is not a secret here. Commit ids, checksums and lock-file
 hashes look the same, and hiding them would break ordinary work.
 
-A value found once is hidden wherever it appears later in the session, also in
-the form JSON writes it and in the form a URL writes it. Longer values are
-replaced first.
+A value found once is hidden wherever it appears later in the session. Where JSON
+or a URL writes it differently, that form is a value of its own, labelled
+`LABEL-json` or `LABEL-url`, so putting it back gives what was there. Longer
+values are replaced first. A match that touches a stand-in already in the text is
+dropped: a tool result is searched twice, by `tool.call` and by `session.append`.
 
 ### 2.4 Hiding
 
 | Hook | Does |
 |---|---|
-| `session.append`, every `door` but `response` | hides in the row's text blocks and tool results, in the main conversation and in helper agents |
-| `prompt.attachment` | hides in the text, for a file attached with a picture |
+| `session.append`, every `door` but `response` | hides in the row's text blocks, tool results and `data`, in the main conversation and in helper agents |
+| `prompt.attachment` | hides in the text; a file sent with a picture keeps its text there |
 | `tool.call`, after the tool ran without error | hides in the tool's own record, which the transcript keeps beside the text |
 
 What the user sees on screen is the hidden form too, but for a prompt just typed.
@@ -114,9 +119,9 @@ In `tool.call`, before the tool runs. A call with no stand-in passes untouched.
 
 | Tool | Rule |
 |---|---|
-| `Bash`, `Monitor`, `PowerShell`: `command` | the value goes in when it holds only `A-Z a-z 0-9 _ . / : @ % + = , -`. Otherwise the call is refused: the shell would read the value's own characters. The reason says to load the file and use the variable where the value came from a `.env`, and to use the file that holds it where not |
+| `Bash`, `Monitor`, `PowerShell`: `command` | the value goes in when it holds only `A-Z a-z 0-9 _ . / : @ % + = , -` (in `PowerShell`, not `@` or `,` either). Otherwise the call is refused: the shell would read the value's own characters. The reason says to load the file and use the variable where the value came from a `.env`, and to use the file that holds it where not |
 | the same, where `rules.js`'s list of commands that publish text matches (`git commit`, `git tag`, `git notes`, `gh` making or editing an issue, a pull request, a release or a gist) | the stand-in stays as written |
-| `Edit`, `Write`, `NotebookEdit` | a value goes in only where the target file already holds it, or is a file § 2.3 A names. Elsewhere the stand-in stays as written |
+| `Edit`, `Write`, `NotebookEdit` | a value goes in only where the target file already holds it, or is a file § 2.3 A names, in one of the folders it names. Elsewhere the stand-in stays as written |
 | any other tool | the stand-in stays as written |
 
 A stand-in this session does not know stays as written: a resumed session meets
@@ -138,7 +143,7 @@ runs `register.js` against a stand-in `$` and `on`. Every key in them is made up
 
 - **INV-1** — A row that reaches `next` in `session.append` holds no known secret,
   whatever its door but `response`. *Test:* `mod`: for each door in the type
-  declarations, a text block and a nested `tool_result` with a `.env` value, also
+  declarations, a text block, a nested `tool_result` and `data` with a `.env` value, also
   in JSON's and a URL's form, reach `next` with the stand-in and are otherwise
   equal; with `agentId` set too. *Breaks when:* only string content is searched,
   or a door is left out of a list.
@@ -148,36 +153,41 @@ runs `register.js` against a stand-in `$` and `on`. Every key in them is made up
   only `text` is changed, or every result is rebuilt and loses its `ref`.
 - **INV-3** — Every shape of § 2.3 B is found and nothing is taken for one in
   ordinary text. *Test:* `secrets`: one made-up sample for each kind in
-  `SecretRedact::detail::rules()`, the list of kinds read from
-  `src/secretredact.h` so a new rule there fails the test until it has a sample;
-  and a text of commit ids, UUIDs, npm lock hashes, `token = parser.nextToken()`
+  `SecretRedact::detail::rules()` (`generic_secret`'s is found by C), the list of
+  kinds read from `src/secretredact.h` so a new rule there fails the test until it
+  has a sample; and a text of commit ids, UUIDs, npm lock hashes, *basic
+  responsibilities*, `postgres://postgres:postgres@localhost`, `token = parser.nextToken()`
   and `password: string` comes back unchanged. *Breaks when:* C drops its secret
   word or its entropy test.
 - **INV-4** — Ordinary settings in a `.env` stay readable. *Test:* `secrets`:
   `NODE_ENV=production`, `PORT=8080`, `SESSION_KEY_TTL=86400000`,
-  `SSL_KEY_FILE=/etc/ssl/a.pem`, `AUTH_URL=https://a.example/login` and
-  `PUBLIC_KEY=pk_live_1234567890` give no value; `DB_PASSWORD='p#ss w0rd'` and
+  `SSL_KEY_FILE=/etc/ssl/a.pem`, `AUTH_URL=https://a.example/login`,
+  `API_URL=https://api2.example.com/v10`, `CACHE_DIR=/var/cache2/build10/objects`,
+  `GIT_AUTHOR_NAME=Jane Example` and `PUBLIC_KEY=pk_live_1234567890` give no value; `DB_PASSWORD='p#ss w0rd'` and
   `export API_KEY=abcd1234 # note` give exactly `p#ss w0rd` and `abcd1234`.
   *Breaks when:* every `.env` value counts, or a comment is taken into one.
 - **INV-5** — Hiding and putting back are exact opposites, one label for one
-  value. *Test:* `secrets`: for texts holding several values, one inside another
-  and two values under one variable name in two files, putting back what was
-  hidden gives the first text; labels differ; a second run gives the same labels.
+  value. *Test:* `secrets`: for texts holding several values, one inside another,
+  one in its JSON form, and two values under one variable name in two files,
+  putting back what was hidden gives the first text; hiding hidden text again,
+  `Bearer {{ants-secret:X}}` included, changes nothing; labels differ; a second run
+  gives the same labels.
   *Breaks when:* the shorter value is replaced first, or two values share a label.
 - **INV-6** — A value put into a shell command cannot end a quote or start another
   command. *Test:* `mod`: a value with a space, `'`, `"`, `$`, `;` or a line break
   gives `{ deny }`, `next` is not called, and the reason holds the label and not
   the value; a plain value goes in. *Breaks when:* the value is pasted unchecked.
 - **INV-7** — A value never goes into a file that does not hold it, or into a
-  command that publishes text. *Test:* `mod`: `Write` to `README.md` keeps the
-  stand-in; `Edit` of a file that holds the value, and `Write` to `.env.local`,
+  command that publishes text. *Test:* `mod`: `Write` to `README.md`, or to a
+  `.env` in another project's folder, keeps the stand-in; `Edit` of a file that holds the value, and `Write` to `.env.local`,
   get the value; `git commit -m`, also after `cd x &&` and with `git -C x`, and
   `gh pr create` keep the stand-in; each kept one adds `context`. *Breaks when:*
   putting back runs over every string of every call.
-- **INV-8** — A failure hides too much, never too little. *Test:* `mod`: with
-  `secrets.js`'s hiding made to throw, a `tool-result` or `attachment` row reaches
+- **INV-8** — A failure hides too much rather than too little, but for the user's own
+  words. *Test:* `mod`: with `secrets.js`'s hiding made to throw, a row reaches
   `next` with its text replaced by a line saying Ants could not check it and naming
-  the switch, a `prompt` row passes with a line to the user, and a call whose
+  the switch, but a `prompt` or `queue` row passes, with a line to the user; a tool
+  that ran resolves to `{ deny }`, which withholds its record; and a call whose
   putting back throws is refused without running. *Breaks when:* a hook has no
   `.catch`, which makes Claude Code skip it.
 - **INV-9** — The value is in nothing the mod writes: a log line, a reason, a
@@ -185,8 +195,8 @@ runs `register.js` against a stand-in `$` and `on`. Every key in them is made up
   no `deny` and no `context` holds a value. *Breaks when:* an error message quotes
   the text it failed on.
 - **INV-10** — The switch works in a running session. *Test:* `mod`: with
-  `claude.mask_secrets` changed to `false` in the file, the next row passes
-  unchanged and a known stand-in is still put back; changed to `true`, hiding
+  `claude.mask_secrets` changed to `false` in the file and a second gone by, the
+  next row passes unchanged and a known stand-in is still put back; changed to `true`, hiding
   resumes. *Breaks when:* the setting is read once at start.
 - **INV-11** — Only a session started in an Ants tab loads the mod, and never at
   the cost of the session. *Test:* `tests/features/claude_update_wrapper/`: the
@@ -225,7 +235,7 @@ before Claude does. **Stop control:** the switch, at once (§ 2.6).
 ## 6. Failure modes
 
 - **Claude Code cannot load the mod** (an old version, a changed API, mods turned
-  off): the session runs unprotected, and Claude Code says so in the transcript.
+  off): the session runs unprotected.
 - **Auto mode refuses a call the mod changed.** Claude Code's documentation says it
   can; the prototype did not meet it. Claude is told to send the call again, and
   if that fails too the user runs the command or turns the switch off.
@@ -274,8 +284,10 @@ Permanent, each a limit the README states:
 
 README (the feature and § 7's limits), CHANGELOG, `docs/subsystems.md`,
 `.indie-review/partition.json`, `tests/features/claude_update_wrapper/spec.md`
-(the new argument; INV-11 there says the arguments pass unchanged),
-`docs/standards/mcp-config-keys.md` only if it lists `claude.*` settings.
+(the new argument; INV-1 and INV-11 there say the arguments pass unchanged),
+`docs/standards/mcp-config-keys.md`. Node joins the build packages wherever
+`ripgrep` is one for the tests: `ci.yml`, and the Arch, openSUSE and Debian
+recipes.
 
 ## 11. RAM / build cost
 
