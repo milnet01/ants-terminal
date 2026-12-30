@@ -58,6 +58,12 @@ for security-relevant changes.
 - **`source_scrapes` also follows Python tests that read a file by its path from the project folder** (ANTS-8131)
   `Path("src/a.py").read_text()`, `open("src/a.py")` and joins from `Path("src")` now count. A path it cannot place is counted in `unresolved_reads` instead of being passed over.
 
+### Fixed
+
+- **Changing a word in a long roadmap headline keeps the whole headline.** (ANTS-8134)
+  An edit that would make a headline longer than 500 characters is refused
+  with a clear message, and nothing is cut.
+
 ## [0.7.118] - 2026-12-27
 
 **Theme:** A File Map window shows every file in a project and what it is

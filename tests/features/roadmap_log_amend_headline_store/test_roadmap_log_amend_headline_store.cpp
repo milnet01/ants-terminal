@@ -291,6 +291,56 @@ TEST(RoadmapLogAmendHeadlineStore, Inv4EmptyHeadlineRefused) {
         << "a bullet with no headline could not be located again";
 }
 
+// ---------------------------------------------------------------- INV-7 -----
+
+TEST(RoadmapLogAmendHeadlineStore, Inv7LongHeadlineIsNeverCut) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+
+    // An imported item can hold its whole text in the headline.
+    const QString tail = QStringLiteral(" word").repeated(280) + QStringLiteral(" END.");
+    const QString imported = QStringLiteral("Old start.") + tail;
+    {
+        auto store = openStore(RoadmapStore::Access::Interactive);
+        ASSERT_TRUE(store);
+        QString err;
+        const auto pk = store->findItem(projectId, QStringLiteral("DEMO-0007"), &err);
+        ASSERT_TRUE(pk.has_value()) << err.toStdString();
+        ASSERT_TRUE(store->setItemField(*pk, QStringLiteral("headline"), imported,
+                                        QStringLiteral("parsed"), &err)) << err.toStdString();
+    }
+
+    RemoteControl rc(nullptr);
+    const QJsonObject resp =
+        rc.cmdRoadmapLogAmendHeadlineForTest(
+              amendReq(root, QStringLiteral("DEMO-0007"),
+                       QStringLiteral("Old start"), QStringLiteral("A newer start")))
+            .object();
+    EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    const auto item = itemOf(QStringLiteral("DEMO-0007"), projectId);
+    ASSERT_TRUE(item.has_value());
+    EXPECT_EQ(item->headline, QStringLiteral("A newer start.") + tail)
+        << "the text after the amended phrase must survive";
+
+    // A headline within the cap may not be pushed past it, and is not cut.
+    const QJsonObject over =
+        rc.cmdRoadmapLogAmendHeadlineForTest(
+              amendReq(root, QStringLiteral("DEMO-0003"), QStringLiteral("shipped"),
+                       QStringLiteral("x").repeated(600)))
+            .object();
+    EXPECT_FALSE(over.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(over.value(QStringLiteral("code")).toString(), QStringLiteral("too_large"))
+        << QJsonDocument(over).toJson().toStdString();
+    const auto kept = itemOf(QStringLiteral("DEMO-0003"), projectId);
+    ASSERT_TRUE(kept.has_value());
+    EXPECT_EQ(kept->headline, QStringLiteral("A shipped item."));
+}
+
 // ---------------------------------------------------------------- INV-5 -----
 
 TEST(RoadmapLogAmendHeadlineStore, Inv5DryRunWritesNothing) {

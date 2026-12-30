@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8133 -->
+<!-- ants-roadmap-id-high-water: ANTS=8138 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -96685,6 +96685,41 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: perch-feedback-2026-12-22.
   Lanes: mcp.
+
+- ✅ [ANTS-8134] **amend_headline keeps the whole of a long headline instead of cutting it at 500 characters.**
+  An amend never cuts. One that would push a headline within the cap past it refuses `too_large`; an imported headline already past it stays amendable.
+  **Layman:** Fixing a word in a long roadmap title no longer throws away the end of it.
+  Kind: fix.
+  Source: vestige-feedback-2026-12-29.
+  Lanes: mcp-infra.
+
+- 📋 [ANTS-8135] **roadmap_log cuts an over-long headline, layman, source or list value and says nothing.**
+  Found beside the amend_headline fix. append, append_batch and amend_field pass these fields through rcSanitizeBulletField, which cuts at its cap and adds an ellipsis; the reply says ok. The caller still holds the text, but is not told. Refuse too_large, or report the cut in `warnings`. Check first which of these the input schema already refuses.
+  **Layman:** A roadmap entry that is too long gets shortened without telling the session that wrote it.
+  Kind: fix.
+  Source: in-session-2026-12-30.
+  Lanes: mcp-infra.
+
+- 📋 [ANTS-8136] **source_scrapes misses a JavaScript or TypeScript test that searches a read file with a regular expression's exec.**
+  Hearth's tests/unit/scripts.test.ts holds `/^NODE_VERSION=.../m.exec(readFileSync("scripts/local-ci.sh", "utf8"))`; source_scrapes for scripts/local-ci.sh returned no readers and unresolved_reads 0 (2026-12-30). The path is a plain literal, so the read should be found and the pattern listed as its anchor.
+  **Layman:** A tool that warns when an edit will break a test misses one common way of writing that test.
+  Kind: fix.
+  Source: hearth-message-2026-12-29.
+  Lanes: mcp-infra.
+
+- 📋 [ANTS-8137] **doc_lint reads the project version from package.json when there is no .claude/bump.json.**
+  docLintProjectVersion tries .claude/bump.json, then CMakeLists.txt, then pyproject.toml. A Node project gets version_unavailable although package.json holds the version.
+  **Layman:** Checks of version numbers in documents work in web projects without extra setup.
+  Kind: enhancement.
+  Source: hearth-message-2026-12-29.
+  Lanes: mcp-infra.
+
+- 📋 [ANTS-8138] **duplicate_blocks with normalise_names leaves out groups that are only type or interface member lists.**
+  On Hearth (TypeScript) most groups are type declarations, which look alike once names are ignored; one group had 85 copies. Measure the share on Hearth and Ants before choosing the rule. The compact reply also carries every diff row, so it spills to a file.
+  **Layman:** The repeated-code finder stops listing look-alike type definitions that are not real copies.
+  Kind: enhancement.
+  Source: hearth-message-2026-12-29.
+  Lanes: mcp-infra.
 
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
 

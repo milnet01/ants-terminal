@@ -3353,9 +3353,18 @@ QJsonDocument rlAmendHeadlineInStore(const RlAmendCall &c, const RlAmendTarget &
                            "a unique substring").arg(hHits));
     }
     // ANTS-6641 — the sanitising append gives a headline: control
-    // characters dropped, 500 characters.
+    // characters dropped. Never cut: the text past a cut is lost from the
+    // store, so an amend that takes a headline past append's 500 characters is
+    // refused (ANTS-8134). An imported one already past them stays amendable.
+    constexpr int kHeadlineCap = 500;
     const QString newHeadline = rcSanitizeBulletField(
-        QString(beforeHeadline).replace(oldText, newText), 500);
+        QString(beforeHeadline).replace(oldText, newText), 0);
+    if (newHeadline.size() > kHeadlineCap && beforeHeadline.size() <= kHeadlineCap)
+        return rlErr(QStringLiteral("too_large"),
+            QStringLiteral("roadmap_log: that `new_text` makes the headline %1 "
+                           "characters, over the %2 cap. Shorten it, or put "
+                           "the detail in the body with op:\"amend_body\"")
+                .arg(newHeadline.size()).arg(kHeadlineCap));
     // The one structural property the column DOES carry: a bullet
     // with no headline cannot be located by headline again, and
     // the render has nothing to emit for it.

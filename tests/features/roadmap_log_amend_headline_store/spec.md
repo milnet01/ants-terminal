@@ -65,6 +65,11 @@ twice in the headline must not be clobbered on a guess.
   regression this item exists for is the code, not the success.
   *Test:* `Inv1StoreAmendWritesColumn`, which checks the code by name.
 
+- **INV-7** — an amend never cuts a headline. One already past 500
+  characters (an imported item) keeps all its text; an amend that would
+  push a shorter one past 500 refuses `too_large` and writes nothing.
+  *Test:* `Inv7LongHeadlineIsNeverCut`.
+
 ## Out of scope
 
 - The markdown path, which already worked and is covered by
