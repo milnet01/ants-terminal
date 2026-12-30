@@ -415,6 +415,9 @@ the paragraph form, which is still the anti-pattern. Whether the
 language has such a comment, and how it is written, is
 `languages/<name>.md`.
 
+Document a new option, field or exported function where its neighbours
+are documented. Nothing checks this but a reader of the diff.
+
 ## 4. Naming
 
 A name's job is to tell the next reader what a thing **is**, or what it
