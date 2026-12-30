@@ -23,6 +23,9 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <sys/wait.h>
+
+#include <cerrno>
 #include <csignal>
 #include <functional>
 #include <memory>
@@ -68,6 +71,16 @@ protected:
                         "cat $verb-$gate 2>/dev/null || cat $verb 2>/dev/null || echo '{\"ok\":true}'\n");
         QFile::setPermissions(stub, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
         guard.setEnv("STUB_DIR", QFile::encodeName(base.path()));
+    }
+    // A step outlives its window by design; wait for it, or the sanitizer build
+    // reports it as a leak when the test program exits first.
+    void TearDown() override {
+        dialog.reset();
+        EXPECT_TRUE(until([] {
+            siginfo_t info;
+            return ::waitid(P_ALL, 0, &info, WEXITED | WNOHANG | WNOWAIT) == -1 && errno == ECHILD;
+        })) << "a program the window started is still running";
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }
 
     void answer(const char *name, const QByteArray &json) { writeFile(base.path() + '/' + QLatin1String(name), json); }
