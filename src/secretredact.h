@@ -197,7 +197,8 @@ inline const std::vector<Rule> &rules()
         // output preserves the context word ("Authorization:
         // [REDACTED:bearer]") rather than a half-scrubbed
         // "Authorization: Bearer [REDACTED:bearer]".
-        { QRegularExpression(QStringLiteral("\\b[Bb]earer\\s+\\S{20,}")),
+        // The token ends at a quote or a backslash, so the text after it stays.
+        { QRegularExpression(QStringLiteral("\\b[Bb]earer\\s+[^\\s\"'`\\\\]{20,}")),
           QStringLiteral("bearer"), 0 },
         // ANTS-6638 — Basic header, redacted whole as Bearer is.
         { QRegularExpression(QStringLiteral("\\b[Bb]asic\\s+[A-Za-z0-9+/]{16,}={0,2}")),
@@ -205,8 +206,10 @@ inline const std::vector<Rule> &rules()
         // ANTS-6638 — the password in a URL's `user:password@`; the user
         // name and host are kept. The match starts at `://`: looking for the
         // scheme first took quadratic time on a long run of letters and dots.
+        // ANTS-8140 — it runs to the last @ before a slash, since a user name
+        // or a password can hold one, and never past a double quote.
         { QRegularExpression(QStringLiteral(
-              "://[^\\s/:@]*:([^\\s/@]+)@")),
+              "://[^\\s/:\"]*:([^\\s/\"]+)@")),
           QStringLiteral("url_credentials"), 1 },
 
         // Generic secret assignment. Redacts only the value (capture
@@ -220,12 +223,15 @@ inline const std::vector<Rule> &rules()
         // ANTS-6638 — a quote may close the keyword,
         // so the JSON form `"password": "…"` matches too.
         // ANTS-8052 — AWS_SECRET_ACCESS_KEY, SECRET_KEY, SECRET_KEY_BASE.
+        // ANTS-8140 — also _PWD and _PASS (PWD alone is the shell's folder),
+        // the separators := and =>, quotes written \", and a 12|x token.
         // (?| numbers every alternative's value group 1.
         { QRegularExpression(QStringLiteral(
-              "(?i)(?:api[_-]?key|token|password|passwd|secret(?:[_-]?(?:access[_-]?)?key(?:[_-]?base)?)?)['\"]?"
-              "(?|\\s*[:=]\\s*(?:\"(?!\\$[{(a-z_]|\\{\\{|<)([^\"\\s]{8,})\"|'(?!\\$[{(a-z_]|\\{\\{|<)([^'\\s]{8,})')"
-              "|=(?!\\$[{(a-z_]|\\{\\{)([^\\s'\"`;&|<>()\\\\,]{8,})"
-              "|\\s*[:=]\\s*['\"]?([a-z0-9+/=_\\-\\.]{8,}))")),
+              "(?i)(?:api[_-]?key|token|password|passwd|passphrase|[_-](?:pwd|pass)"
+              "|secret(?:[_-]?(?:access[_-]?)?key(?:[_-]?base)?)?)\\\\?['\"]?"
+              "(?|\\s*(?::=|=>|[:=])\\s*(?:\"(?!\\$[{(a-z_]|\\{\\{|<)((?:[^\"\\\\\\s]|\\\\\\S){8,})\"|'(?!\\$[{(a-z_]|\\{\\{|<)((?:[^'\\\\\\s]|\\\\\\S){8,})')"
+              "|=(?!\\$[{(a-z_]|\\{\\{)((?:\\d+\\|)?[^\\s'\"`;&|<>()\\\\,]{8,})"
+              "|\\s*(?::=|=>|[:=])\\s*\\\\?['\"]?([a-z0-9+/=_\\-\\.]{8,}))")),
           QStringLiteral("generic_secret"), 1 },
     };
     return kRules;

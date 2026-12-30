@@ -67,6 +67,9 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Ants hides more kinds of password and key in what it logs, reports and sends to an AI** (ANTS-8140)
+  A password or user name with an `@` in a web address, names ending in `_PASS` or `_PWD`, and values written with `:=`, `=>` or escaped quotes. Text after a web address or a Bearer token now stays.
+
 - **Changing a word in a long roadmap headline keeps the whole headline.** (ANTS-8134)
   An edit that would make a headline longer than 500 characters is refused
   with a clear message, and nothing is cut.
