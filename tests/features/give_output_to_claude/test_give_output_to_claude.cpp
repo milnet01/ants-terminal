@@ -99,7 +99,7 @@ struct ChatWindow {
         // The key starts at the end of one row and goes on in the next.
         print(*pane, "\x1b[2J\x1b[H\x1b]133;A\x07$ \x1b]133;B\x07make all\r\n\x1b]133;C\x07"
                      "first line\r\n" + QByteArray(pane->grid()->cols() - 10, '-')
-                     + " ghp_0123456789abcdefghijABCDEFGHIJ456789\r\n"
+                     + " ghp_0123456789abcdefghijABCDEFGHIJ456789\r\n"  // gitleaks:allow (counting characters)
                      "\x1b]133;D;2\x07\x1b]133;A\x07$ ");
         return true;
     }

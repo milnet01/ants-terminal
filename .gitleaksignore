@@ -6,3 +6,5 @@
 18abd0074cd273a217d823ad095adcb93c72d829:tests/features/secret_masking/test_secrets.mjs:private-key:13
 18abd0074cd273a217d823ad095adcb93c72d829:tests/features/secret_masking/test_secrets.mjs:private-key:76
 18abd0074cd273a217d823ad095adcb93c72d829:tests/features/secret_masking/test_secrets.mjs:private-key:179
+# A made-up token (counting characters) in the test of what Claude is given.
+c5e162a957f4df2fe79ca21da53a536917b8e4f8:tests/features/give_output_to_claude/test_give_output_to_claude.cpp:github-pat:102
