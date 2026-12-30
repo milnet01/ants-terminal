@@ -98,7 +98,7 @@ Outcome readClaudeSettings(const QString &settingsPath, QJsonObject &root) {
     }
     const QString backup = rotateCorruptFileAside(settingsPath);
     return fail(QStringLiteral("%1 failed to parse (%2). Refusing to overwrite "
-                               "and risk clobbering non-hook keys.\n\n"
+                               "it and lose your other settings.\n\n"
                                "A backup of the broken file was written to:\n%3\n\n"
                                "Hand-fix the file and retry.")
                     .arg(settingsPath, err.errorString(),
@@ -127,7 +127,7 @@ Outcome lockAndReadSettings(const QString &settingsPath,
     return readClaudeSettings(settingsPath, root);
 }
 
-// Writes ~/.claude/settings.json, owner-only, keeping the layout of the file
+// Writes one of Claude Code's settings files, owner-only, keeping the layout of the file
 // there. The caller holds
 // ConfigWriteLock on settingsPath from before its read (ANTS-5109): a lock
 // taken only here let a writer landing between the read and this write be
@@ -440,6 +440,15 @@ constexpr char kShBegin[] = "# >>> ants-terminal shell integration >>>";
 constexpr char kShEnd[]   = "# <<< ants-terminal shell integration <<<";
 
 }  // namespace
+
+Outcome editClaudeSettings(const QString &settingsPath,
+                           const std::function<void(QJsonObject &settings)> &change) {
+    std::optional<ConfigWriteLock> writeLock;  // held to the end of the write
+    QJsonObject settings;
+    if (const Outcome read = lockAndReadSettings(settingsPath, writeLock, settings); !read.ok) return read;
+    change(settings);
+    return writeClaudeSettings(settingsPath, settings);
+}
 
 QString claudeProgram() {
     QString onPath = QStandardPaths::findExecutable(QStringLiteral("claude"));

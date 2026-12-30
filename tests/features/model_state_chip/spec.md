@@ -1,6 +1,6 @@
 # Feature: Per-tab model and thinking-level status-bar chips
 
-Part of **ANTS-1888**. Passive chip in `ClaudeStatusBarController` that
+Part of **ANTS-1888**. Chip in `ClaudeStatusBarController` that
 always shows the focused tab's current Claude model, by name and version
 ("Fable 5.2", "Opus 5.5"; ANTS-6748). A second chip beside it shows the
 thinking level Claude Code recorded for the latest turn, such as
@@ -13,7 +13,8 @@ thinking level Claude Code recorded for the latest turn, such as
   transcript; both covered by the `model_recommender` test bundle).
 - **Chip wiring** — `m_modelStateBtn` and `m_thinkingBtn` members,
   `refreshModelStateChip()` method, status-timer connect, reset on tab
-  switch. Read-only widgets.
+  switch. A click on either opens the choice for new chats
+  (`../claude_model_choice/spec.md` INV-4).
 
 ## Invariants
 

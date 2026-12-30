@@ -1717,7 +1717,10 @@ void MainWindow::setupStatusWidgets() {
     connect(m_statusTimer, &QTimer::timeout,
             m_claudeStatusBarController,
             &ClaudeStatusBarController::refreshPlanChip);
-    // ANTS-1888 — passive per-tab model + thinking-level chip, same tick.
+    connect(m_statusTimer, &QTimer::timeout,
+            m_claudeStatusBarController,
+            &ClaudeStatusBarController::refreshOverrideButton);
+    // ANTS-1888 — per-tab model + thinking-level chip, same tick.
     // mtime short-circuit inside the method makes the per-tick cost zero
     // when the focused tab's transcript hasn't changed.
     connect(m_statusTimer, &QTimer::timeout,
@@ -1800,6 +1803,8 @@ void MainWindow::setupClaudeServices() {
             this, &MainWindow::showBgTasksDialog);
     connect(m_claudeStatusBarController, &ClaudeStatusBarController::tasksClicked,
             this, &MainWindow::showTaskListDialog);
+    connect(m_claudeStatusBarController, &ClaudeStatusBarController::modelChoiceClicked,
+            this, &MainWindow::showClaudeModelChoice);
     connect(m_claudeStatusBarController, &ClaudeStatusBarController::allowlistRequested,
             this, &MainWindow::openClaudeAllowlistDialog);
     connect(m_claudeStatusBarController, &ClaudeStatusBarController::reviewButtonShouldRefresh,

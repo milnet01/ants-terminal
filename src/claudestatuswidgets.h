@@ -136,7 +136,7 @@ public:
     void refreshTasksButton();
     void refreshModelChip();   // ANTS-1226
 
-    // ANTS-1888 — Passive per-tab readout of the focused tab's current
+    // ANTS-1888 — Per-tab readout of the focused tab's current
     // Claude model, and (ANTS-6749) its thinking level in a second pill.
     // Both hide when no transcript is found for the focused tab; the thinking
     // pill alone hides when the transcript records no level. Reuses
@@ -151,6 +151,11 @@ public:
     void refreshCacheChip();
     // ANTS-5182 — how much of the Claude plan is used. Called on the status tick.
     void refreshPlanChip();
+    // ANTS-6838 — the model and effort chosen for every project, while they
+    // last. Called on the status tick and when the choice changes.
+    void refreshOverrideButton();
+    // What the focused tab's chat uses, as its pills say it; empty for no chat.
+    QString runningChatText() const;
     // ANTS-7212 — the Compact button, for a chat big enough to be worth it.
     // refreshCacheChip() offers the focused chat.
     struct CompactOffer {
@@ -229,6 +234,7 @@ signals:
     void reviewClicked();
     void bgTasksClicked();
     void tasksClicked();
+    void modelChoiceClicked();   // ANTS-6838
     void allowlistRequested(const QString &rule);
     void reviewButtonShouldRefresh();
     void statusMessageRequested(const QString &text, int timeoutMs);
@@ -311,6 +317,10 @@ private:
     QLabel              *m_cacheChip = nullptr;        // ANTS-7206
     QLabel              *m_planChip = nullptr;
     PlanUsage            m_planUsage;                  // as last read
+    QPushButton         *m_overrideBtn = nullptr;      // ANTS-6838
+    // Fires as that choice ends: MainWindow stops its status timer while the
+    // window is inactive.
+    QTimer              *m_overrideEnd = nullptr;
     QPushButton         *m_compactBtn = nullptr;       // ANTS-7212
     CompactOffer         m_compactOffer;               // the last one made
     struct CompactAsk { int compactions = 0; qint64 busyMs = 0; };   // as last seen
@@ -375,7 +385,7 @@ private:
     QString                m_modelChipPath;
     qint64                 m_modelChipMtimeMs = -1;
 
-    // ANTS-1888 — Passive model readout (the thinking level has its own
+    // ANTS-1888 — Model readout (the thinking level has its own
     // pill, m_thinkingBtn, added directly after it). Sibling of
     // m_modelBtn; placed immediately after it in addPermanentWidget order.
     QPushButton           *m_modelStateBtn = nullptr;

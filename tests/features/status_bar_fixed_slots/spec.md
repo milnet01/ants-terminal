@@ -29,14 +29,16 @@ Each pill keeps a fixed slot wide enough for its longest text.
   group (`insertPermanentWidget(0, …)`) so the pills do not shift when it
   appears. Breaks when: either is appended with `addPermanentWidget`.
 - **INV-6** (ANTS-5762, user 2026-10-19) — the controller adds its pills in
-  this order: last reply (ANTS-7216), Claude plan (ANTS-5182), Compact (ANTS-7212), mail, Background Tasks, task list,
+  this order: last reply (ANTS-7216), Claude plan (ANTS-5182), the
+  choice for every project (ANTS-6838), Compact (ANTS-7212), mail, Background Tasks, task list,
   exit code, Claude status, model suggestion, current model, thinking level
   (ANTS-6749), context, cache countdown (ANTS-7206), tokens saved, Review
   Changes. Compact to exit code are pinned with `retainWhenHidden=false`, so a
   hidden one holds no gap; the group is right-aligned, so their showing and
   hiding moves none of the pills after them. The last-reply, Claude-plan, current-model and
   thinking-level pills are not pinned: each fits its text. The last-reply
-  pill, being first, moves no other pill; the Claude-plan pill moves only that. Breaks when: a pill is added out of
+  pill, being first, moves no other pill; the Claude-plan pill moves only that. The every-project pill's minimum
+  is its short text. Breaks when: a pill is added out of
   order, an occasional pill keeps its slot, or one of those four is pinned.
 
 - **INV-7** (user report 2026-11-15) — under the app stylesheet at a 10 pt

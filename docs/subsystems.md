@@ -327,6 +327,10 @@ Listed only where behavior isn't obvious from the name.
   Project: copies a template folder, fills its `{{NAME}}` blanks, runs git,
   turns on the template's hooks, registers the project through
   `ants-mcpd --call` and commits, on a worker thread. ANTS-1057.
+- `claudemodelchoice` (`ants_mcpcore_lib`), `claudemodeldialog`
+  (`ants_dialogs_lib`) — Tools › Claude Code › Model and Effort for New Chats:
+  a project's own choice, in its `.claude/settings.local.json`, and a timed one
+  for every project, which the `claude` wrapper adds at each start. ANTS-6838.
 - `workflowdialog`, `mcpdrunner`, `releasebox`, `upkeepbox`
   (`ants_dialogs_lib`) — Tools › Workflow: runs a project's checks, adds to its
   roadmap and changelog and changes its version, each step one

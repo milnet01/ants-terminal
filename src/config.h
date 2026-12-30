@@ -17,6 +17,8 @@
 class QObject;
 struct SshBookmark;
 
+struct ClaudeOverride;
+
 class Config {
 public:
     Config();
@@ -256,6 +258,8 @@ public:
     void        setClaudeUpdateBeforeSession(bool enabled);
     bool        claudeMaskSecrets() const;                    // default true, ANTS-7225
     void        setClaudeMaskSecrets(bool enabled);
+    ClaudeOverride claudeOverride() const;                    // default off, ANTS-6838
+    void           setClaudeOverride(const ClaudeOverride &override);
     // ANTS-3579 — per-project tokens-saved store: {"<canonicalRoot>": {monthly,
     // lifetime, since, updated}}. Store-only (folded behind MainWindow's single
     // save(), INV-6). See docs/specs/ANTS-3579-scope-tokens-saved-status-bar.md § 2.3.

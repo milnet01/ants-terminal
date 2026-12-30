@@ -154,6 +154,9 @@ private:
     // ANTS-6727 — asks every Claude Code session to start its Ants MCP server
     // again, so a rebuilt one is used.
     void reconnectAntsMcp();
+    // ANTS-6838 — which model and effort new Claude Code sessions use, in the
+    // focused tab's project and in every project.
+    void showClaudeModelChoice();
     // ANTS-2171 — opens What's New with these releases.
     void showWhatsNew(const QList<WhatsNew::Release> &releases);
     // ANTS-5558 — opens the welcome dialog, or raises the open one.

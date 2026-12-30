@@ -83,6 +83,13 @@ the wrapper's own, when that holds `hooks/hooks.json`. Its contract is
 [`docs/specs/ANTS-7225-secret-masking-mod.md`](../../../docs/specs/ANTS-7225-secret-masking-mod.md)
 INV-11.
 
+**INV-15 — a choice for every project reaches each session (ANTS-6838).**
+While `claude.override_until` in `config.json` is 0 or still to come, a
+session launch (INV-1's cases) adds `--model` with `claude.override_model` and
+`--effort` with `claude.override_effort`, each only where it is set. They go in
+front of the user's own arguments, and Claude Code takes the last one given. A
+value holding anything but letters, digits and `][._:@/-` adds nothing.
+
 ## Test surface
 
 `test_claude_update_wrapper.cpp` installs the wrapper into a temporary

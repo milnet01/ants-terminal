@@ -26,6 +26,7 @@
 #include "claudebgtasks.h"
 #include "claudecachereport.h"     // ANTS-7227
 #include "claudeaddon.h"
+#include "claudemodelchoice.h"     // ANTS-6838
 #include "claudereply.h"           // ANTS-7216
 #include "clauderequests.h"        // ANTS-7206
 #include "claudestateresolver.h"   // ANTS-1873
@@ -306,6 +307,14 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     m_planChip->setTextFormat(Qt::PlainText);
     m_planChip->setAccessibleName(tr("Claude plan used"));
     m_planChip->hide();
+    m_overrideBtn = new QPushButton(m_statusBar);
+    m_overrideBtn->setObjectName(QStringLiteral("claudeOverrideBtn"));
+    m_overrideBtn->setAccessibleName(tr("Model and effort for every project"));
+    m_overrideBtn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    m_overrideBtn->hide();
+    m_overrideEnd = new QTimer(this);
+    m_overrideEnd->setSingleShot(true);
+    connect(m_overrideEnd, &QTimer::timeout, this, &ClaudeStatusBarController::refreshOverrideButton);
     m_compactBtn = new QPushButton(tr("Compact"), m_statusBar);
     m_compactBtn->setObjectName(QStringLiteral("claudeCompactBtn"));
     m_compactBtn->setAccessibleName(tr("Shrink this chat"));
@@ -391,19 +400,18 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     connect(m_modelBtn, &QPushButton::clicked, this,
             &ClaudeStatusBarController::onModelChipClicked);
 
-    // ANTS-1888 — passive model + thinking-level chip, immediately after
-    // the recommender chip. Always read-only; clicks are no-op in v1 (the
-    // tooltip documents the source for keyboard-only users).
+    // ANTS-1888 — the model this chat uses, immediately after the recommender
+    // chip.
     m_modelStateBtn = new QPushButton(QString(), m_statusBar);
     m_modelStateBtn->setObjectName(QStringLiteral("claudeModelStateBtn"));
     m_modelStateBtn->setAccessibleName(tr("Current Claude model"));
     m_modelStateBtn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
-    m_modelStateBtn->setFlat(true);   // visual cue: passive readout, not actionable
+    m_modelStateBtn->setFlat(true);   // it reads as a pill, like its neighbours
     m_modelStateBtn->setFocusPolicy(Qt::NoFocus);
     m_modelStateBtn->hide();
 
     // ANTS-6749 — the thinking level Claude Code recorded, in its own pill
-    // beside the model. Passive, like the model pill.
+    // beside the model.
     m_thinkingBtn = new QPushButton(QString(), m_statusBar);
     m_thinkingBtn->setObjectName(QStringLiteral("claudeThinkingBtn"));
     m_thinkingBtn->setAccessibleName(tr("Claude thinking level"));
@@ -411,6 +419,12 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     m_thinkingBtn->setFlat(true);
     m_thinkingBtn->setFocusPolicy(Qt::NoFocus);
     m_thinkingBtn->hide();
+
+    // ANTS-6838 — each opens the choice of what new chats use.
+    for (QPushButton *b : {m_modelStateBtn, m_thinkingBtn, m_overrideBtn}) {
+        connect(b, &QPushButton::clicked, this, &ClaudeStatusBarController::modelChoiceClicked);
+        b->setCursor(Qt::PointingHandCursor);
+    }
 
     // Error indicator label — surfaces the exit-code from the
     // commandFailed terminal signal, auto-hides after the timeout the
@@ -427,6 +441,7 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     // of its width moves no other pill (ANTS-7216).
     m_statusBar->addPermanentWidget(m_replyChip);
     m_statusBar->addPermanentWidget(m_planChip);
+    m_statusBar->addPermanentWidget(m_overrideBtn);
     m_statusBar->addPermanentWidget(m_compactBtn);
     m_statusBar->addPermanentWidget(m_mailChip);
     m_statusBar->addPermanentWidget(m_bgTasksBtn);
@@ -450,8 +465,6 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     statusinfo::attach(m_planChip,        tr("Claude plan"));
     statusinfo::attach(m_tokensSavedChip, tr("Tokens saved"));
     statusinfo::attach(m_mailChip,        tr("Mail"));
-    statusinfo::attach(m_modelStateBtn,   tr("Model"));
-    statusinfo::attach(m_thinkingBtn,     tr("Thinking level"));
     statusinfo::attach(m_errorLabel,      tr("Last command error"));
 }
 
@@ -1651,11 +1664,55 @@ void ClaudeStatusBarController::refreshPlanChip()
     m_planChip->setVisible(!tip.isEmpty() && spareWidth({m_planChip}) >= pillWidth(m_planChip));
 }
 
+QString ClaudeStatusBarController::runningChatText() const
+{
+    QStringList said;
+    for (const QPushButton *b : {m_modelStateBtn, m_thinkingBtn})
+        if (!b->isHidden()) said << b->text();
+    return said.join(QStringLiteral(", "));
+}
+
+void ClaudeStatusBarController::refreshOverrideButton()
+{
+    const ClaudeOverride now = cachedConfig().claudeOverride();
+    const bool on = now.isOn(QDateTime::currentSecsSinceEpoch());
+    m_overrideEnd->stop();
+    if (on && now.untilSecs > 0) {
+        // No longer than a day: a timer holds no more than 24 of them.
+        const qint64 leftMs = now.untilSecs * 1000 - QDateTime::currentMSecsSinceEpoch();
+        m_overrideEnd->start(int(std::clamp<qint64>(leftMs, 0, 24LL * 60 * 60 * 1000)));
+    }
+    if (on) {
+        const QString full = tr("All: %1 %2").arg(now.choice.text(), now.endText());
+        const QString tip = tr("Every Claude chat you start, in any project, uses %1 %2. A chat that is already "
+                               "running keeps its own. Click to change it or turn it off.")
+                                .arg(now.choice.text(), now.endText());
+        // It must stay readable in a narrow window, where the tooltip has the
+        // rest; the plan pill gives way to it.
+        const ClaudeChoice first{.model = now.choice.model, .effort = now.choice.model.isEmpty() ? now.choice.effort : QString()};
+        const QString brief = tr("All: %1").arg(first.text());
+        if (m_overrideBtn->text().isEmpty()) m_overrideBtn->setText(brief);   // Qt sizes an empty button as "XXXX"
+        const QFontMetrics fm = m_overrideBtn->fontMetrics();
+        const int around = m_overrideBtn->sizeHint().width() - fm.horizontalAdvance(m_overrideBtn->text());
+        const bool fits = spareWidth({m_overrideBtn, m_planChip}) >= around + fm.horizontalAdvance(full);
+        // Without a minimum an over-full bar cuts even the brief text off. The
+        // full one gets none: it would keep the window from being made narrower.
+        m_overrideBtn->setMinimumWidth(around + fm.horizontalAdvance(brief));
+        m_overrideBtn->setText(fits ? full : brief);
+        m_overrideBtn->setToolTip(tip);
+        m_overrideBtn->setAccessibleDescription(full);
+    }
+    m_overrideBtn->setVisible(on);
+}
+
 // A pill adds to the window's least width. One that is not worth a window that
 // cannot be made narrower shows only where the bar has room to spare.
 int ClaudeStatusBarController::spareWidth(std::initializer_list<const QWidget *> without) const
 {
     int others = m_statusBar->minimumSizeHint().width();
+    // The bar counts the every-project pill at its brief text's width, which is
+    // its minimum, whatever it shows.
+    if (!m_overrideBtn->isHidden()) others += pillWidth(m_overrideBtn) - m_overrideBtn->minimumWidth();
     for (const QWidget *w : without)
         if (!w->isHidden()) others -= pillWidth(w);
     return m_statusBar->width() - others - kMessageWidth;
@@ -2006,7 +2063,7 @@ void ClaudeStatusBarController::onModelChipClicked()
     focused->setFocus();
 }
 
-// ANTS-1888 — Passive readout: current model tier + last-used thinking
+// ANTS-1888 — Readout: current model tier + last-used thinking
 // level for the focused tab. Always shows when a Claude session is active
 // in the focused tab. Hides only the thinking half when the level is
 // undetectable — never renders the word "Unknown".
@@ -2064,13 +2121,14 @@ void ClaudeStatusBarController::refreshModelStateChip()
         m_thinkingBtn->setText(tr("Thinking: %1").arg(effort));
         m_thinkingBtn->setToolTip(
             tr("Claude Code's thinking level for the focused tab's latest "
-               "turn: %1.\nRead from the session transcript.").arg(effort));
+               "turn: %1.\nRead from the session transcript. Click to choose what "
+               "new chats use.").arg(effort));
     }
 
     m_modelStateBtn->setText(currentTitle);
     m_modelStateBtn->setToolTip(
         tr("Focused tab is using %1 (from the transcript's most recent "
-           "assistant turn).").arg(currentTitle));
+           "assistant turn).\nClick to choose what new chats use.").arg(currentTitle));
     m_modelStateBtn->show();
 }
 

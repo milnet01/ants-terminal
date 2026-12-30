@@ -2,7 +2,9 @@
 // spec.md. ANTS-7844. Behavioural: each case runs the installed wrapper on a
 // real Pty, so it sees a terminal, and reads what a fake claude logged.
 
+#include "claudemodelchoice.h"
 #include "claudeupdatewrapper.h"
+#include "config.h"
 #include "ptyhandler.h"
 
 #include "../../_support/expect.h"
@@ -469,6 +471,35 @@ TEST(ClaudeUpdateWrapper, SessionLoadsTheAddOn) {
     QFile::remove(mod + "/hooks/hooks.json");
     log = runCase(s, "");
     check(log.endsWith("update\nrun:|X=\n"), "ANTS-7225-INV-11", "with no add-on installed there must be no flag", log);
+    EXPECT_EQ(0, expect_finish());
+}
+
+// INV-15 (ANTS-6838)
+TEST(ClaudeUpdateWrapper, AChoiceForEveryProjectReachesEachSession) {
+    expect_reset();
+    Harness h;
+    ASSERT_TRUE(h.setUp());
+    Sandbox &s = h.s;
+    const qint64 now = ::time(nullptr);
+    const std::tuple<const char *, const char *, qint64, const char *, const char *> cases[] = {
+        {"opus", "high", now + 600, "", "run:--model opus --effort high|X=\n"},
+        {"opus", "", 0, "--chrome", "run:--model opus --chrome|X=\n"},
+        {"", "low", 0, "'fix the bug'", "run:--effort low fix the bug|X=\n"},
+        {"claude-opus-5-6[1m]", "", 0, "", "run:--model claude-opus-5-6[1m]|X=\n"},
+        {"opus", "", 0, "--model haiku", "run:--model opus --model haiku|X=\n"},
+        {"opus", "high", now - 5, "", "run:|X=\n"},
+        {"opus x", "-high", 0, "", "run:|X=\n"},
+        {"opus", "high", 0, "-p hi", "run:-p hi|X=\n"},
+        {"opus", "high", 0, "mcp list", "run:mcp list|X=\n"},
+    };
+    for (const auto &[model, effort, until, args, expected] : cases) {
+        // Ants writes the file, so the two cannot name its keys differently.
+        Config().setClaudeOverride({.choice = {.model = model, .effort = effort}, .untilSecs = until});
+        const QByteArray log = runCase(s, args);
+        check(log.endsWith(QByteArray("\n") + expected), "ANTS-6838-INV-15",
+              std::string("model '") + model + "', effort '" + effort + "', until " + std::to_string(until) +
+                  ": claude " + args + " must run as: " + expected, log);
+    }
     EXPECT_EQ(0, expect_finish());
 }
 

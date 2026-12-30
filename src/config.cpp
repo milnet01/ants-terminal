@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "claudemodelchoice.h"
 #include "configbackup.h"
 #include "debuglog.h"
 #include "roadmapparse.h"
@@ -720,6 +721,19 @@ bool Config::claudeMaskSecrets() const {
 void Config::setClaudeMaskSecrets(bool enabled) {
     if (!storeIfChanged("claude.mask_secrets", enabled)) return;
     save();
+}
+// ANTS-6838 — the claude wrapper reads these keys from config.json itself, at
+// each launch; keep their names in step with packaging/claude-wrapper/claude.
+ClaudeOverride Config::claudeOverride() const {
+    return {.choice = {.model = m_data.value("claude.override_model").toString(),
+                       .effort = m_data.value("claude.override_effort").toString()},
+            .untilSecs = m_data.value("claude.override_until").toInteger()};
+}
+void Config::setClaudeOverride(const ClaudeOverride &override) {
+    const int changed = int(storeIfChanged("claude.override_model", override.choice.model)) |
+                        int(storeIfChanged("claude.override_effort", override.choice.effort)) |
+                        int(storeIfChanged("claude.override_until", override.untilSecs));
+    if (changed) save();
 }
 
 // ANTS-1897.

@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 
+class QJsonObject;
 class QObject;
 
 namespace ants::claude_setup {
@@ -28,6 +29,11 @@ struct Outcome {
     bool    ok = false;
     QString message;
 };
+
+// Changes one of Claude Code's settings files, keeping the rest of it and its
+// layout. Refuses a file that is not JSON, or that another writer holds.
+Outcome editClaudeSettings(const QString &settingsPath,
+                           const std::function<void(QJsonObject &settings)> &change);
 
 // The `claude` program: on PATH, else ~/.local/bin/claude when executable
 // (where Anthropic's installer puts it), else empty.

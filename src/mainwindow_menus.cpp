@@ -18,6 +18,8 @@
 #include "sshdialog.h"
 #include "settingsdialog.h"
 #include "claudeaddon.h"
+#include "claudemodeldialog.h"
+#include "claudestatuswidgets.h"
 #include "claudeallowlist.h"
 #include "claudeintegration.h"
 #include "claudeprojects.h"
@@ -552,6 +554,14 @@ void MainWindow::reconnectAntsMcp() {
     box->open();
 }
 
+void MainWindow::showClaudeModelChoice() {
+    auto *dlg = new ClaudeModelDialog(focusedCwdOrCurrentPath(), m_claudeStatusBarController->runningChatText(), &m_config,
+                                      this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dlg, &QDialog::accepted, m_claudeStatusBarController, &ClaudeStatusBarController::refreshOverrideButton);
+    dlg->open();
+}
+
 void MainWindow::setupToolsMenu() {
     QMenu *toolsMenu = m_menuBar->addMenu("&Tools");
 
@@ -709,6 +719,9 @@ void MainWindow::setupToolsMenu() {
     }
 
     claudeMenu->addSeparator();
+
+    connect(claudeMenu->addAction(tr("Model and &Effort for New Chats…")), &QAction::triggered,
+            this, &MainWindow::showClaudeModelChoice);
 
     // Model switching submenu
     QMenu *modelMenu = claudeMenu->addMenu("Switch &Model");

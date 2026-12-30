@@ -6,7 +6,8 @@
 # newest version instead of finding an update once it is working. The session
 # is named after its project's roadmap slug unless the arguments name it
 # (ANTS-7877). The session loads Ants's add-on, which hides secret values from
-# Claude (ANTS-7225).
+# Claude (ANTS-7225). A model or effort chosen in Ants for every project goes in
+# front of the arguments (ANTS-6838).
 #
 # Ants writes this file at start from packaging/claude-wrapper/claude; edit
 # that copy. Each launch re-reads this file and the switch below.
@@ -162,6 +163,21 @@ update_once() {
     ) 9>>"$self_dir/.update.lock"
 }
 
+# ANTS-6838 — prints a text setting of Ants's config.json. Claude Code takes a
+# model or an effort as one word, so anything else prints nothing.
+ants_word() {
+    sed -n 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"\([[:alnum:]][][[:alnum:]._:@/-]*\)".*/\1/p' \
+        "${XDG_CONFIG_HOME:-$HOME/.config}/ants-terminal/config.json" 2>/dev/null
+}
+
+# ANTS-6838 — succeeds while the choice for every project has not ended. The
+# end is in Unix seconds; 0 is no end.
+override_on() {
+    ends=$(sed -n 's/.*"claude\.override_until"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
+        "${XDG_CONFIG_HOME:-$HOME/.config}/ants-terminal/config.json" 2>/dev/null)
+    [ "${ends:-0}" -eq 0 ] || [ "$(date +%s)" -lt "$ends" ]
+}
+
 session=false
 is_session "$@" && session=true
 
@@ -180,6 +196,13 @@ fi
 name=
 $session && ! names_itself "$@" && name=$(session_name)
 [ -n "$name" ] && set -- -n "$name" "$@"
+# In front, so the user's own --model or --effort wins.
+if $session && override_on; then
+    effort=$(ants_word 'claude\.override_effort')
+    [ -n "$effort" ] && set -- --effort "$effort" "$@"
+    model=$(ants_word 'claude\.override_model')
+    [ -n "$model" ] && set -- --model "$model" "$@"
+fi
 # ANTS-7225 — Ants's add-on, beside this file's folder. Its own switch is
 # "claude.mask_secrets" in config.json, which it reads while the session runs.
 mod=${self_dir%/*}/claude-mod

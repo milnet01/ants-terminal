@@ -102,6 +102,8 @@ a running total of what the tools have saved you this session.
   plus how full its memory ("context") is getting.
 - **See which model it's using** — a small badge shows the Claude model
   and how hard it's set to think, for the tab you're looking at.
+- **Choose the model for new chats** — click that badge to pick a model and
+  effort for this project, or for every project until a time you choose.
 - **Know when it needs you** — each Claude tab carries a coloured dot. Red
   means Claude is waiting for your answer. View → Tab List Panel shows your
   tabs as a list down the side, coloured the same way.

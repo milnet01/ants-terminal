@@ -655,6 +655,7 @@ string(REPLACE ";" "\\;" _ants_claudestatuswidgets_joined "${_ants_claudestatusw
 # ants_core_lib links it PUBLIC, so every existing consumer keeps it.
 add_library(ants_mcpcore_lib STATIC
     src/config.cpp
+    src/claudemodelchoice.cpp    # ANTS-6838
     src/debuglog.cpp
     src/pathvalidation.cpp
     # ANTS-3833 INV-11 — the library CONSUMES the list above rather than
@@ -1261,6 +1262,8 @@ add_library(ants_dialogs_lib STATIC
     # ANTS-1057 — File → New Project: a project from a template.
     src/projecttemplate.cpp
     src/newprojectdialog.cpp
+    # ANTS-6838 — Tools → Claude Code → Model and Effort for New Chats.
+    src/claudemodeldialog.cpp
     # ANTS-2171 — Help → What's New, opened once after an update.
     src/whatsnew.cpp
     # ANTS-1108 — Tools → Workflow, and the ants-mcpd calls it makes.
@@ -4059,6 +4062,7 @@ if(ANTS_TESTS)
                 tests/features/plan_usage/test_plan_usage.cpp
                 tests/features/claude_compact_button/test_claude_compact_button.cpp
                 tests/features/claude_mcp_reconnect/test_claude_mcp_reconnect.cpp
+                tests/features/claude_model_choice/test_claude_model_choice.cpp
                 tests/features/claude_waiting/test_claude_waiting.cpp)
     # claude_status_bar et al. use QSignalSpy (Qt6::Test); also pulls
     # Qt6::Network for ClaudeIntegration's QLocalSocket/QLocalServer
