@@ -132532,7 +132532,7 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5174] **Break the context gauge down by source and warn at a chosen fill level.**
+- ✅ [ANTS-5174] **Break the context gauge down by source and warn at a chosen fill level.**
   Research rank 13 of 24; memory management. Extend the status-bar
   context gauge with a click-through splitting usage into tool
   results, file reads, instructions and conversation, read from the

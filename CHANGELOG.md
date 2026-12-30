@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **Click the Context meter to see what fills a Claude chat, and be warned before it is full** (ANTS-5174)
+  The window lists what takes up the chat: tool calls, replies, instructions and more, as Claude Code counts them. Settings → General has "Warn when a chat is", set to 80% full. The meter now measures against the size Claude Code really uses for the chat.
+
 - **Choose the model and effort for new Claude chats** (ANTS-6838)
   Tools → Model and Effort for New Chats… sets which Claude model and effort new chats use: in one project, or everywhere until a time you pick. A choice with an end time shows on the status bar, and one click there ends it. Chats that are already open keep what they use.
 
