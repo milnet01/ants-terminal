@@ -22,13 +22,17 @@ QSet<QString> fpSet(const QJsonArray &a) {
     return s;
 }
 
+QString toolOf(const QJsonValue &v) {
+    return v.toObject().value(QStringLiteral("tool")).toString();
+}
+
 }  // namespace
 
 QString fileOf(const QJsonValue &finding, const QString &projectRoot) {
     QString f = finding.toObject().value(QStringLiteral("file")).toString();
     if (!projectRoot.isEmpty() && f.startsWith(projectRoot + QLatin1Char('/')))
         return f.mid(projectRoot.size() + 1);
-    return f;
+    return f.startsWith(QLatin1String("./")) ? f.mid(2) : f;
 }
 
 DeltaResult computeDelta(const QJsonArray &current,
@@ -36,8 +40,28 @@ DeltaResult computeDelta(const QJsonArray &current,
                          const QSet<QString> &changedFiles,
                          const QSet<QString> &toolsRanOk,
                          const QString &projectRoot,
-                         const QSet<QString> &goneFiles) {
+                         const QSet<QString> &goneFiles,
+                         const CutFiles &currentCut,
+                         const CutFiles &priorCut) {
     DeltaResult d;
+    const auto rechecked = [&](const QString &tool, const QString &file) {
+        return goneFiles.contains(file)
+            || (changedFiles.contains(file) && toolsRanOk.contains(tool));
+    };
+    QSet<QString> notCompared;
+    // ANTS-5228 — whether `cut` lost findings of the tool and file of `v`.
+    const auto undecidable = [&](const CutFiles &cut, const QJsonValue &v) {
+        const QString file = fileOf(v, projectRoot);
+        if (!cut.value(toolOf(v)).contains(file)) return false;
+        notCompared.insert(file);
+        return true;
+    };
+    d.cut = currentCut;
+    for (auto it = priorCut.cbegin(); it != priorCut.cend(); ++it)
+        for (const QString &file : it.value()) {
+            if (rechecked(it.key(), file)) notCompared.insert(file);
+            else                           d.cut[it.key()].insert(file);
+        }
 
     // 1. Partition prior by whether it was re-checked this run: its file was
     //    re-scanned AND its tool finished ok (ANTS-6540). Only priorOnChanged
@@ -45,13 +69,8 @@ DeltaResult computeDelta(const QJsonArray &current,
     QJsonArray priorOnChanged;
     QJsonArray priorOnUntouched;
     for (const QJsonValue &v : prior) {
-        const QString file = fileOf(v, projectRoot);
-        const bool rechecked = goneFiles.contains(file)
-            || (changedFiles.contains(file)
-                && toolsRanOk.contains(
-                    v.toObject().value(QStringLiteral("tool")).toString()));
-        if (rechecked) priorOnChanged.append(v);
-        else           priorOnUntouched.append(v);
+        if (rechecked(toolOf(v), fileOf(v, projectRoot))) priorOnChanged.append(v);
+        else                                              priorOnUntouched.append(v);
     }
 
     const QSet<QString> currentFps        = fpSet(current);
@@ -62,11 +81,11 @@ DeltaResult computeDelta(const QJsonArray &current,
     //    priorOnUntouched; comparing against priorOnChanged alone counted
     //    those as added on every run.
     for (const QJsonValue &v : current)
-        if (!priorFps.contains(fpOf(v))) d.added.append(v);
+        if (!priorFps.contains(fpOf(v)) && !undecidable(priorCut, v)) d.added.append(v);
 
     // 3. removed = priorOnChanged ∖ current.
     for (const QJsonValue &v : std::as_const(priorOnChanged))
-        if (!currentFps.contains(fpOf(v))) d.removed.append(v);
+        if (!currentFps.contains(fpOf(v)) && !undecidable(currentCut, v)) d.removed.append(v);
 
     // 4. carriedForward = (current ∩ prior) ∪ (priorOnUntouched ∖ current).
     for (const QJsonValue &v : current)
@@ -85,13 +104,16 @@ DeltaResult computeDelta(const QJsonArray &current,
     d.addedCount          = d.added.size();
     d.removedCount        = d.removed.size();
     d.carriedForwardCount = d.carriedForward.size();
+    d.notComparedCount    = notCompared.size();
     return d;
 }
 
-bool capRecordedFindings(QJsonArray &merged, int maxEntries) {
-    if (maxEntries < 0 || merged.size() <= maxEntries) return false;
-    while (merged.size() > maxEntries) merged.removeLast();
-    return true;
+void capRecordedFindings(QJsonArray &merged, int maxEntries,
+                         const QString &projectRoot, CutFiles &cut) {
+    while (merged.size() > maxEntries) {
+        const QJsonValue shed = merged.takeAt(merged.size() - 1);
+        cut[toolOf(shed)].insert(fileOf(shed, projectRoot));
+    }
 }
 
 QJsonArray newSinceBaseline(const QJsonArray &current,

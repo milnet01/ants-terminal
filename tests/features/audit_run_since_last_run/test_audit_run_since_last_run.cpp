@@ -686,6 +686,63 @@ TEST(AuditScopeSinceLastRun, Inv19FindingsThatAreGoneAreNotCarriedForward) {
     EXPECT_EQ(r.delta.value("removed_count").toInt(), 2);
 }
 
+// INV-23 — a set over the findings cap still gives a delta.
+TEST(AuditScopeSinceLastRun, Inv23ACappedSetStillGivesADelta) {
+    if (!gitAvailable()) GTEST_SKIP() << "git not on PATH";
+    QTemporaryDir repo, bin;
+    // The whole tree reports 10005 findings: 10000 in b.py, then five in c.py,
+    // which the cap cuts whole. a.py alone gives one when bad.
+    ASSERT_TRUE(setUpStandInRuff(repo.path(), bin.path(), QStringLiteral(
+        "case \" $* \" in *\" . \"*)\n"
+        "  awk 'BEGIN { printf \"[\"; for (i = 0; i < 10005; i++) printf \"%s{\\\"filename\\\":"
+        "\\\"%s\\\",\\\"code\\\":\\\"F1\\\",\\\"message\\\":\\\"m%d\\\"}\", (i ? \",\" : \"\"),"
+        " (i < 10000 ? \"b.py\" : \"c.py\"), i;"
+        " print \"]\" }'; exit 1;; esac\n"
+        "grep -q bad a.py || { echo '[]'; exit 0; }\n"
+        "echo '[{\"filename\":\"a.py\",\"code\":\"F1\",\"message\":\"bad\"}]'; exit 1\n")));
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("c.py"), QStringLiteral("z = 1\n")));
+    ASSERT_TRUE(commitAll(repo.path(), QStringLiteral("c")));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+    ASSERT_TRUE(runRuff(repo.path(), QStringLiteral("auto")).findingsTruncated);
+
+    // Twice: the first run's own set is over the cap too.
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("a.py"), QStringLiteral("bad\n")));
+    auto r = runRuff(repo.path(), QStringLiteral("since-last-run"));
+    EXPECT_EQ(r.deltaUnavailableReason, QString());
+    EXPECT_EQ(r.delta.value("added_count").toInt(-1), 1);
+    EXPECT_FALSE(r.delta.contains("not_compared_count"));
+    EXPECT_TRUE(r.findingsTruncated);
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("a.py"), QStringLiteral("x = 2\n")));
+    r = runRuff(repo.path(), QStringLiteral("since-last-run"));
+    EXPECT_EQ(r.delta.value("removed_count").toInt(-1), 1);
+
+    // A cut file that is deleted is no longer in doubt, whether or not any of
+    // its findings were kept.
+    ASSERT_TRUE(QFile::remove(repo.path() + QStringLiteral("/b.py")));
+    ASSERT_TRUE(QFile::remove(repo.path() + QStringLiteral("/c.py")));
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("a.py"), QStringLiteral("x = 4\n")));
+    EXPECT_FALSE(runRuff(repo.path(), QStringLiteral("since-last-run")).findingsTruncated);
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("b.py"), QStringLiteral("y = 1\n")));
+    ASSERT_TRUE(runRuff(repo.path(), QStringLiteral("auto")).findingsTruncated);
+
+    // A set cut by an earlier build does not say which files it cut.
+    const QString sidecar = AuditCache::cacheDir(repo.path()) + QLatin1Char('/')
+        + AuditCache::loadManifest(repo.path()).lastRun.value("findings_file").toString();
+    QFile f(sidecar);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    QJsonObject doc = QJsonDocument::fromJson(f.readAll()).object();
+    f.close();
+    ASSERT_TRUE(doc.contains("cut_files"));
+    doc.remove(QStringLiteral("cut_files"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write(QJsonDocument(doc).toJson(QJsonDocument::Compact));
+    f.close();
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("a.py"), QStringLiteral("x = 3\n")));
+    EXPECT_EQ(runRuff(repo.path(), QStringLiteral("since-last-run")).deltaUnavailableReason,
+              QStringLiteral("findings_truncated"));
+}
+
 // INV-20 — a run that could not be recorded says so.
 TEST(AuditScopeSinceLastRun, Inv20AnUnrecordedRunSaysSo) {
     if (!gitAvailable()) GTEST_SKIP() << "git not on PATH";

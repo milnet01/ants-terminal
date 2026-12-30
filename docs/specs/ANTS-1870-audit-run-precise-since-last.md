@@ -20,7 +20,7 @@ location-shaped raw-count parser this reads through).
 2. [Surface](#2-surface) — 2.1 full extraction · 2.2 identity · 2.3 sidecar ·
    2.4 delta · 2.5 carry-forward SARIF · 2.6 recording · 2.7 fallback ·
    2.8 envelope
-3. [Invariants](#3-invariants) (INV-1…INV-10)
+3. [Invariants](#3-invariants) (INV-1…INV-11)
 4. [RAM / build cost](#4-ram--build-cost)
 5. [Out of scope](#5-out-of-scope)
 6. [Tests](#6-tests)
@@ -76,8 +76,8 @@ fingerprint (§ 2.2). Learned-FP-suppressed entries (the `continue` at
 excluded from `findings` exactly as they are from `samples` (a suppressed
 finding is not part of the project's finding set). `findings` is bounded
 at `kSarifFindingsMax` (10'000) entries; on overflow the array stops
-growing and `ParsedOutput` sets `findingsTruncated = true` (surfaced so
-the delta can flag itself best-effort, § 2.7).
+growing and `ParsedOutput.cutFiles` keeps the file of each finding past it
+(§ 2.4.1).
 
 ### 2.2 Finding identity
 
@@ -152,6 +152,10 @@ self-contained-dir convention `sarifPathFor` uses), returns the persisted
 sidecar loads as an empty array (mirrors the manifest's own forward-compat
 rule, `auditcache.h:54`-`56`).
 
+A sidecar that a cap cut also carries `cut_files` (§ 2.4.1), one sorted file
+list per tool: `"cut_files": {"cppcheck": ["src/x.cpp"]}`. It is written with
+an empty `findings` too, so that what was cut is not forgotten.
+
 ### 2.4 Delta computation (since-last-run)
 
 Pure helper module (new pure functions in `src/auditdelta.{h,cpp}`,
@@ -207,6 +211,23 @@ both empty (all arrays empty); an all-files-changed run (`priorOnUntouched`
 empty, so `merged == current`). Pure and unit-testable with canned
 `QJsonArray` lists (no git, no cache).
 
+#### 2.4.1 Sets a cap has cut
+
+A cap sheds findings in two places: a tool's own set (§ 2.1) and the merged set
+(§ 2.5). Each records the tool and file of what it shed (`CutFiles`).
+`computeDelta` takes the two sets' cut files and then differs in three ways:
+
+- a `current` finding absent from `prior` is not `added` where `prior` was cut
+  for its tool and file: it may have been shed;
+- a `priorOnChanged` finding absent from `current` is not `removed` where
+  `current` was cut for its tool and file;
+- `notComparedCount` counts the files of both, and every re-checked file
+  `prior` was cut for, whose shed findings may have been fixed.
+
+`DeltaResult.cut` is what `merged` is still not whole for: the current run's
+cut files, and the prior ones this run did not re-check. A file re-checked
+whole is therefore compared in full from the next run on.
+
 ### 2.5 Carry-forward SARIF merge
 
 `writeSarif` (`auditrunner.cpp:646`) keeps its per-tool driver +
@@ -224,9 +245,9 @@ still-present one. The `results[]` array is bounded at `kSarifFindingsMax`
 `priorOnUntouched` can in principle approach 2×`kSarifFindingsMax`, the
 bound keeps **`current` entries first** (the freshly-verified findings,
 never dropped) and sheds `priorOnUntouched` overflow; if the union exceeds
-the ceiling the recorded sidecar (§ 2.6) sets `truncated:true`, so the next
-run reads a truncated baseline and falls to `findings_truncated` (§ 2.7)
-rather than silently mis-diffing a dropped finding as removed-then-added.
+the ceiling the recorded sidecar (§ 2.6) sets `truncated:true` and names the
+files it shed from, so the next run leaves those out (§ 2.4.1) rather than
+silently mis-diffing a dropped finding as removed-then-added.
 
 ### 2.6 Recording semantics
 
@@ -244,13 +265,8 @@ those measure work done; only the findings sidecar + SARIF are
 whole-tree. This divergence is intentional and documented in the sidecar
 (`scope` field records the run's actual scope).
 
-When the current run truncated (§ 2.7), `computeDelta` still runs to
-produce `merged` for the SARIF + sidecar — only the *envelope* delta
-surface is suppressed — and the sidecar records that capped set with
-`truncated:true`. A later non-truncating run records `truncated:false`, so
-a truncated baseline **self-heals** rather than pinning `findings_truncated`
-indefinitely (the fallback fires only while the current or prior set is
-actually truncated, § 2.7).
+A capped set is recorded with `truncated:true`, and a later run that is whole
+records `truncated:false`.
 
 ### 2.7 Honest fallback
 
@@ -261,8 +277,8 @@ dependency order**, and the first that holds is the one reported (so they
 never coexist): `no_prior_findings` first (no baseline exists to diff, so
 neither readability nor truncation is even evaluable), then
 `prior_findings_unreadable` (a baseline is referenced but won't load),
-then `findings_truncated` (a readable baseline exists, but a truncated
-current-or-prior set would mis-report the diff). A first-ever run that
+then `findings_truncated` (a readable baseline exists, but a cap cut it and it
+does not say where). A first-ever run that
 *also* truncates therefore reports `no_prior_findings`, not
 `findings_truncated`.
 
@@ -271,20 +287,18 @@ current-or-prior set would mis-report the diff). A first-ever run that
   sidecar so the *next* since-last-run has a baseline.
 - `prior_findings_unreadable` — the referenced sidecar is missing /
   unparseable / `version` ≠ 1.
-- `findings_truncated` — either run hit the `kSarifFindingsMax` ceiling
-  (§ 2.1); a delta over a truncated set would mis-report, so it is
-  suppressed and the count surface (ANTS-1504's `changed_files_count` +
-  tool counts) stands alone. The merged SARIF (§ 2.5) is still written
-  (best-effort, capped). The *current* run's truncation is the OR of each
-  tool's `ParsedOutput.findingsTruncated`, surfaced on
-  `RunResult.findingsTruncated` (§ 2.8); the *prior* run's is read from
-  the sidecar's `"truncated"` field (§ 2.3). The fallback fires if either
-  is set.
+- `findings_truncated` — the prior sidecar is `truncated` and has no
+  `cut_files`: a build before ANTS-5228 wrote it. The delta would mis-report,
+  so it is suppressed and the count surface (ANTS-1504's
+  `changed_files_count` + tool counts) stands alone. The merged SARIF (§ 2.5)
+  is still written (best-effort, capped), and the new sidecar has no
+  `cut_files` either, until a run records a set of its own.
 
 A demoted-to-full run (ANTS-1504 § 2.7) computes **no** delta (there is no
 "changed set" to diff) but records a whole-tree findings sidecar that
 re-seeds the baseline. `delta` is emitted only for an actually-narrowed,
-non-empty `since-last-run` with a readable, untruncated prior baseline.
+non-empty `since-last-run` whose prior baseline is readable and says what it
+lost, if anything.
 
 ### 2.8 Envelope additions
 
@@ -304,6 +318,7 @@ Added to the `audit_run` reply built in `mcp::registerProjectScopedVerbs()`
 }
 ```
 
+`delta` also has `not_compared_count` when that is above 0 (§ 2.4.1).
 `delta` and `delta_unavailable_reason` are mutually exclusive — exactly
 one appears under `since-last-run`, neither under non-narrowing scopes.
 The `added` / `removed` arrays are capped at `kSamplesPerToolDefault`
@@ -316,7 +331,7 @@ envelope — they exist only to feed the SARIF (§ 2.5) and sidecar (§ 2.6);
 the envelope surfaces `carried_forward_count` for them, no array. New `RunResult` fields (after the ANTS-1504
 `noChanges` member, `auditrunner.h`): `delta` (`QJsonObject`),
 `deltaUnavailableReason` (`QString`), `findingsTruncated` (`bool`, the
-OR over the run's per-tool `ParsedOutput.findingsTruncated`).
+recorded set's `truncated`, § 2.3).
 
 ## 3. Invariants
 
@@ -366,8 +381,8 @@ OR over the run's per-tool `ParsedOutput.findingsTruncated`).
   *Test:* full run (files A,B) → edit A, since-last-run → edit A again,
   since-last-run → B's finding is still in `carried_forward` on the second
   iteration.
-- **INV-8** — Honest fallback: a `since-last-run` with no readable,
-  untruncated prior sidecar emits `delta_unavailable_reason`
+- **INV-8** — Honest fallback: a `since-last-run` with no readable prior
+  sidecar, or a cut one without `cut_files`, emits `delta_unavailable_reason`
   (`no_prior_findings` / `prior_findings_unreadable` / `findings_truncated`)
   and **no** `delta`; a demoted-to-full run emits neither but records a
   re-seeding sidecar. `delta` and `delta_unavailable_reason` never coexist;
@@ -376,7 +391,7 @@ OR over the run's per-tool `ParsedOutput.findingsTruncated`).
   corrupt the sidecar → `prior_findings_unreadable`; a first-ever run that
   also truncates → still `no_prior_findings` (precedence), not
   `findings_truncated`; a readable untruncated current with a prior sidecar
-  carrying `truncated:true` → `findings_truncated` (the prior-side path).
+  carrying `truncated:true` and no `cut_files` → `findings_truncated`.
 - **INV-9** — Pure/impure split: `AuditDelta::computeDelta` and the
   sidecar (de)serialiser are pure (no `QProcess`, no filesystem in
   `computeDelta`); only `recordRun`/loader touch disk. *Test:* unit tests
@@ -389,6 +404,11 @@ OR over the run's per-tool `ParsedOutput.findingsTruncated`).
   asserting exactly one of `delta` / `delta_unavailable_reason` is present,
   and that the `delta` object carries only `added` / `removed` arrays +
   the three `*_count` ints — no `carried_forward` / `merged` array.
+
+- **INV-11** (ANTS-5228) — a project over the findings cap still gets a
+  `delta`, and no finding a cap may have shed is in it (§ 2.4.1). *Test:*
+  `AuditRunDelta.Inv12OnlyTheFilesACapCutAreLeftOut` and
+  `AuditScopeSinceLastRun.Inv23ACappedSetStillGivesADelta`.
 
 ## 4. RAM / build cost
 
@@ -430,7 +450,8 @@ sidecar
 round-trip for INV-4 (`QTemporaryDir`); git-fixture coverage
 (`QTemporaryDir` + `git init`, the `audit_run_since_last_run` pattern) for
 INV-6 / INV-7 / INV-8; reaper coverage for INV-5; source-scrape for INV-10
-(envelope builder). Per project convention each test must fail against
+(envelope builder); INV-11 has a canned case and a run of a stand-in tool that
+reports more than the cap. Per project convention each test must fail against
 pre-implementation source before the wiring lands.
 
 ## 7. Cross-doc impact

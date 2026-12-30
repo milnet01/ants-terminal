@@ -99,15 +99,59 @@ TEST(AuditRunDelta, Inv11RecordedFindingsCapped) {
     const QJsonValue first = merged.at(0);
     const QJsonValue third = merged.at(2);
 
-    EXPECT_TRUE(AuditDelta::capRecordedFindings(merged, 3));
+    AuditDelta::CutFiles cut;
+    AuditDelta::capRecordedFindings(merged, 3, QString(), cut);
+    EXPECT_EQ(cut, (AuditDelta::CutFiles{{QStringLiteral("cppcheck"), {QStringLiteral("a.cpp")}}}));
     ASSERT_EQ(merged.size(), 3);
     EXPECT_EQ(merged.at(0), first);   // current-first head survives
     EXPECT_EQ(merged.at(2), third);
 
     QJsonArray small{mk(QStringLiteral("a.cpp"), 1, QStringLiteral("cppcheck"),
                         QStringLiteral("only"))};
-    EXPECT_FALSE(AuditDelta::capRecordedFindings(small, 3));
+    cut.clear();
+    AuditDelta::capRecordedFindings(small, 3, QString(), cut);
     EXPECT_EQ(small.size(), 1);
+    EXPECT_TRUE(cut.isEmpty());
+}
+
+// ── INV-12 (ANTS-5228) — a capped set still gives a delta ──────────────
+
+TEST(AuditRunDelta, Inv12OnlyTheFilesACapCutAreLeftOut) {
+    const QString tool = QStringLiteral("cppcheck");
+    const QString a = QStringLiteral("a.cpp"), b = QStringLiteral("b.cpp"),
+                  c = QStringLiteral("c.cpp");
+    const auto one = [&](const QString &file, const char *msg) {
+        return mk(file, 1, tool, QString::fromLatin1(msg));
+    };
+    // The prior set lost findings in b.cpp and c.cpp; a.cpp and b.cpp are
+    // re-scanned, and this run lost one in b.cpp.
+    const AuditDelta::DeltaResult d = AuditDelta::computeDelta(
+        QJsonArray{one(a, "new"), one(b, "new or shed")},
+        QJsonArray{one(a, "fixed"), one(b, "fixed or shed"), one(c, "old")}, {a, b}, kRanOk,
+        QString(), {}, {{tool, {b}}}, {{tool, {b, c}}});
+    ASSERT_EQ(d.addedCount, 1);
+    EXPECT_EQ(AuditDelta::fileOf(d.added.at(0), QString()), a);
+    ASSERT_EQ(d.removedCount, 1);
+    EXPECT_EQ(AuditDelta::fileOf(d.removed.at(0), QString()), a);
+    EXPECT_EQ(d.notComparedCount, 1) << "b.cpp";
+    EXPECT_EQ(d.cut, (AuditDelta::CutFiles{{tool, {b, c}}}));
+
+    // Re-scanned whole, b.cpp is no longer cut: the next run compares it.
+    const AuditDelta::DeltaResult whole = AuditDelta::computeDelta(
+        QJsonArray{one(b, "x")}, QJsonArray{}, {b}, kRanOk, QString(), {}, {},
+        {{tool, {b, c}}});
+    EXPECT_EQ(whole.cut, (AuditDelta::CutFiles{{tool, {c}}}));
+    EXPECT_EQ(whole.addedCount, 0);
+    EXPECT_EQ(whole.notComparedCount, 1);
+
+    // One path, however a run was given it.
+    EXPECT_EQ(AuditDelta::fileOf(one(QStringLiteral("./src/x.py"), "m"), QString()),
+              QStringLiteral("src/x.py"));
+
+    // Another tool's findings there are not in doubt.
+    EXPECT_EQ(AuditDelta::computeDelta(QJsonArray{one(b, "x")}, QJsonArray{}, {b}, kRanOk,
+                                       QString(), {}, {}, {{QStringLiteral("clazy"), {b}}})
+                  .addedCount, 1);
 }
 
 TEST(AuditRunDelta, Inv11RunnerCapsBeforeRecording) {
@@ -270,7 +314,8 @@ TEST(AuditRunDelta, Inv4SidecarRoundTrip) {
         mk(QStringLiteral("x.cpp"), 42, QStringLiteral("cppcheck"),
            QStringLiteral("leak"))};
     QJsonObject prior;
-    const auto rec = AuditCache::recordRun(proj, lastRun, &prior, merged);
+    const AuditDelta::CutFiles cut{{QStringLiteral("cppcheck"), {QStringLiteral("y.cpp")}}};
+    const auto rec = AuditCache::recordRun(proj, lastRun, &prior, merged, cut);
     ASSERT_TRUE(rec.ok);
 
     // Manifest carries the sidecar basename.
@@ -281,6 +326,13 @@ TEST(AuditRunDelta, Inv4SidecarRoundTrip) {
     EXPECT_TRUE(basename.startsWith(QStringLiteral("findings-")));
     EXPECT_FALSE(basename.contains(QLatin1Char(':')))
         << "basename iso is hyphen-form";
+
+    // ANTS-5228 — what was cut is kept when nothing else is left to record.
+    QJsonObject later = lastRun;
+    later["iso_timestamp"] = QStringLiteral("2026-06-17T18:31:00Z");
+    ASSERT_TRUE(AuditCache::recordRun(proj, later, &prior, {}, cut).ok);
+    EXPECT_EQ(AuditCache::readFindingsSidecar(proj, AuditCache::loadManifest(proj).lastRun.value(
+                  QStringLiteral("findings_file")).toString()).cutFiles, cut);
 
     // Round-trip the findings.
     const QJsonArray back = AuditCache::loadFindingsSidecar(proj, basename);
@@ -293,6 +345,7 @@ TEST(AuditRunDelta, Inv4SidecarRoundTrip) {
     EXPECT_TRUE(load.present);
     EXPECT_TRUE(load.valid);
     EXPECT_FALSE(load.truncated);
+    EXPECT_EQ(load.cutFiles, cut);   // ANTS-5228
     QFile body(proj + QStringLiteral("/.audit_cache/") + basename);
     ASSERT_TRUE(body.open(QIODevice::ReadOnly));
     EXPECT_EQ(QJsonDocument::fromJson(body.readAll()).object()

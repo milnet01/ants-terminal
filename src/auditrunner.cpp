@@ -889,9 +889,9 @@ struct ParsedOutput {
     QJsonArray samples;  // first N matching lines as {file,line,message,severity}
     // ANTS-1870 — the FULL per-finding set (every non-suppressed finding,
     // not just the `sampleCap` preview), each carrying its `fp`. Bounded at
-    // kSarifFindingsMax; `findingsTruncated` is set when that ceiling is hit.
-    QJsonArray findings;
-    bool       findingsTruncated = false;
+    // kSarifFindingsMax; `cutFiles` holds the files of those past it.
+    QJsonArray    findings;
+    QSet<QString> cutFiles;
     // ANTS-3395 — a JSON-emitting tool logged a fatal abort (e.g. trivy
     // "run error: fs scan error") and produced no parseable findings doc.
     // The runner promotes this to a "crashed" status so the tool surfaces in
@@ -1169,7 +1169,7 @@ ParsedOutput parseToolOutput(const QString &tool,
             if (!context.isEmpty()) f["ctx"] = context;
             out.findings.append(f);
         } else {
-            out.findingsTruncated = true;
+            out.cutFiles.insert(AuditDelta::fileOf(s, root));
         }
         if (out.samples.size() < sampleCap) out.samples.append(s);
     };
@@ -1273,7 +1273,7 @@ ParsedOutput parseToolOutput(const QString &tool,
             // total so a clean scan reports 0, not 1.
             // ANTS-6622 — not capped at kSarifFindingsMax: suppressedCount is
             // not, so `raw - suppressed` came out too low past the cap. The
-            // SARIF's own cap is flagged by findingsTruncated.
+            // SARIF's own cap is flagged by cutFiles.
             out.rawCount = arr.size() - emptyEntries - outOfScopeEntries;
             out.outOfScopeCount = outOfScopeEntries;
             return out;
@@ -2406,7 +2406,7 @@ ParsedCounts parseWithSuppression(const QString &tool, const QString &raw,
     c.afterFilterCount      = p.rawCount - p.suppressedCount;
     c.sampleCount           = static_cast<int>(p.samples.size());
     c.findingsCount        = static_cast<int>(p.findings.size());
-    c.findingsTruncated     = p.findingsTruncated;
+    c.findingsTruncated     = !p.cutFiles.isEmpty();
     c.allFindingsHaveHexFp  = allHex;
     c.aborted               = p.aborted;  // ANTS-3395
     c.parseFailureFiles     = p.parseFailureFiles;  // ANTS-3585
@@ -3069,6 +3069,8 @@ struct RecordedFindings {
     // under since-last-run, the current set under auto/full.
     QJsonArray mergedForRecord;
     bool       mergedTruncated = false;
+    // ANTS-5228 — what the caps shed; empty with mergedTruncated: not known.
+    AuditDelta::CutFiles cutFiles;
     // Whether this run moves the since-last-run anchor to HEAD; if not, the
     // anchor it keeps.
     bool        advanceAnchor = true;
@@ -3215,7 +3217,8 @@ void writeArtifacts(const RunRequest &req, const QString &canonProject,
     // with no findings writes no sidecar, and the next since-last-run then
     // reports no_prior_findings.
     const AuditCache::RecordedRun run = AuditCache::recordRun(
-        canonProject, lastRunJson, &prior, recorded.mergedForRecord);
+        canonProject, lastRunJson, &prior, recorded.mergedForRecord,
+        recorded.cutFiles);
     r.priorRun = std::move(prior);
     // ANTS-8093 — the report is there (sarif_path), but nothing points to it.
     if (!run.ok) {
@@ -3394,7 +3397,7 @@ public:
     // out of ToolResult so the envelope stays lean. Feeds the carry-forward
     // SARIF, the delta, and the recorded sidecar.
     QHash<QString, QJsonArray> fullFindingsByTool;
-    bool                       anyFindingsTruncated = false;
+    AuditDelta::CutFiles       cutFiles;   // ANTS-5228 — past the per-tool cap
 
 private:
     const QString        &m_canonProject;
@@ -3459,7 +3462,7 @@ bool ToolRecorder::record(const QString &tool, const QString &status,
     tr.parseFailureFiles = parsed.parseFailureFiles;      // ANTS-3585
     tr.parseFailureReasons = parsed.parseFailureReasons;  // ANTS-3706
     fullFindingsByTool[tool] = parsed.findings;           // ANTS-1870
-    if (parsed.findingsTruncated) anyFindingsTruncated = true;
+    if (!parsed.cutFiles.isEmpty()) cutFiles[tool] = parsed.cutFiles;
     m_r.byTool[tool]    = std::move(tr);
     return true;
 }
@@ -3709,23 +3712,24 @@ void summarise(const RunRequest &req, RunResult &r) {
 }
 
 
-// ANTS-8093 — the files `findings` name that are no longer there.
-QSet<QString> goneFiles(const QJsonArray &findings, const QString &canonProject) {
-    QSet<QString> seen, gone;
-    for (const QJsonValue &v : findings) {
-        const QString file = AuditDelta::fileOf(v, canonProject);
-        if (file.isEmpty() || seen.contains(file)) continue;
-        seen.insert(file);
-        if (!QFileInfo::exists(QDir(canonProject).filePath(file))) gone.insert(file);
-    }
-    return gone;
+// ANTS-8093 — the files `findings` and `cut` name that are no longer there.
+QSet<QString> goneFiles(const QJsonArray &findings, const AuditDelta::CutFiles &cut,
+                        const QString &canonProject) {
+    QSet<QString> named;
+    for (const QJsonValue &v : findings) named.insert(AuditDelta::fileOf(v, canonProject));
+    for (const QSet<QString> &files : cut) named.unite(files);
+    named.remove(QString());
+    named.removeIf([dir = QDir(canonProject)](const QString &file) {
+        return QFileInfo::exists(dir.filePath(file));
+    });
+    return named;
 }
 
 // ── ANTS-1870 / since-last-run findings delta + carry-forward set.
 //
 // Build the flat whole-of-this-run finding set from the per-tool full
-// findings, then (for a narrowed since-last-run with a readable,
-// untruncated baseline) diff it against the prior sidecar. The
+// findings, then (for a narrowed since-last-run with a readable baseline
+// that says what a cap cut from it) diff it against the prior sidecar. The
 // carry-forward array feeds the SARIF; `mergedForRecord` is the
 // whole-tree set persisted to the next sidecar (current ∪
 // priorOnUntouched), so a chain of since-last-run calls does not shed
@@ -3741,7 +3745,8 @@ RecordedFindings recordedFindings(const RunRequest &req, const ScopePlan &scope,
 
     RecordedFindings recorded;
     recorded.mergedForRecord = currentFindings;  // default: auto/full = current
-    recorded.mergedTruncated = rec.anyFindingsTruncated;
+    recorded.cutFiles = rec.cutFiles;
+    bool cutUnknown = false;   // an older build recorded no cut_files
 
     // What this run looked at. A tool that failed, or was handed no file,
     // re-checked nothing; so did clang-tidy, in part, under `checks`.
@@ -3790,8 +3795,11 @@ RecordedFindings recordedFindings(const RunRequest &req, const ScopePlan &scope,
             const AuditDelta::DeltaResult d = AuditDelta::computeDelta(
                 currentFindings, prior.findings,
                 scope.sinceLastRunChangedFiles, checked, canonProject,
-                goneFiles(prior.findings, canonProject));
+                goneFiles(prior.findings, prior.cutFiles, canonProject), rec.cutFiles,
+                prior.cutFiles);
             recorded.mergedForRecord = d.merged;
+            recorded.cutFiles        = d.cut;
+            cutUnknown = prior.truncated && prior.cutFiles.isEmpty();
             // carriedForward ∖ current = priorOnUntouched ∖ current (the
             // current ∩ prior half is already emitted by the per-tool SARIF
             // runs, so only the untouched-file findings need tagging).
@@ -3802,11 +3810,9 @@ RecordedFindings recordedFindings(const RunRequest &req, const ScopePlan &scope,
                 if (!curFps.contains(
                         v.toObject().value(QStringLiteral("fp")).toString()))
                     recorded.carriedForwardForSarif.append(v);
-            recorded.mergedTruncated = rec.anyFindingsTruncated || prior.truncated
-                || recorded.mergedForRecord.size() > kSarifFindingsMax;
-            if (prior.truncated || rec.anyFindingsTruncated) {
-                // Truncated either side → the diff would mis-report; suppress
-                // the envelope delta but still write the merged SARIF/sidecar.
+            if (cutUnknown) {
+                // The diff would mis-report; suppress the envelope delta but
+                // still write the merged SARIF/sidecar.
                 r.deltaUnavailableReason =
                     QStringLiteral("findings_truncated");
             } else {
@@ -3818,6 +3824,8 @@ RecordedFindings recordedFindings(const RunRequest &req, const ScopePlan &scope,
                 delta[QStringLiteral("removed_count")] = d.removedCount;
                 delta[QStringLiteral("carried_forward_count")] =
                     d.carriedForwardCount;
+                if (d.notComparedCount > 0)
+                    delta[QStringLiteral("not_compared_count")] = d.notComparedCount;
                 r.delta = std::move(delta);
             }
         }
@@ -3828,23 +3836,28 @@ RecordedFindings recordedFindings(const RunRequest &req, const ScopePlan &scope,
         const AuditCache::SidecarLoad prior = AuditCache::readFindingsSidecar(
             canonProject,
             priorLastRun.value(QStringLiteral("findings_file")).toString());
+        const auto keeps = [&](const QString &tool) { return narrow || !checked.contains(tool); };
         QJsonArray kept;
         for (const QJsonValue &v : prior.findings)
-            if (narrow || !checked.contains(
-                    v.toObject().value(QStringLiteral("tool")).toString()))
+            if (keeps(v.toObject().value(QStringLiteral("tool")).toString()))
                 kept.append(v);
-        if (!kept.isEmpty()) {
-            recorded.mergedForRecord = AuditDelta::computeDelta(
+        AuditDelta::CutFiles keptCut = prior.cutFiles;
+        keptCut.removeIf([&](AuditDelta::CutFiles::iterator it) { return !keeps(it.key()); });
+        if (!kept.isEmpty() || !keptCut.isEmpty()) {
+            const AuditDelta::DeltaResult d = AuditDelta::computeDelta(
                 currentFindings, kept, {}, {}, canonProject,
-                goneFiles(kept, canonProject)).merged;
-            recorded.mergedTruncated = rec.anyFindingsTruncated || prior.truncated;
+                goneFiles(kept, keptCut, canonProject), rec.cutFiles, keptCut);
+            recorded.mergedForRecord = d.merged;
+            recorded.cutFiles        = d.cut;
+            cutUnknown = prior.truncated && prior.cutFiles.isEmpty();
         }
     }
     // ANTS-5085 — ANTS-1870 § 2.5 bounds the set the sidecar records,
     // current findings first; it was written whole. A cut marks it truncated.
-    if (AuditDelta::capRecordedFindings(recorded.mergedForRecord,
-                                        kSarifFindingsMax))
-        recorded.mergedTruncated = true;
+    AuditDelta::capRecordedFindings(recorded.mergedForRecord, kSarifFindingsMax,
+                                    canonProject, recorded.cutFiles);
+    recorded.mergedTruncated = cutUnknown || !recorded.cutFiles.isEmpty();
+    if (cutUnknown) recorded.cutFiles.clear();
     r.findingsTruncated = recorded.mergedTruncated;
     return recorded;
 }
@@ -3991,7 +4004,7 @@ RunResult runAudit(const RunRequest &given) {
     const RecordedFindings recorded =
         recordedFindings(req, scope, canonProject, rec, r);
     applyBaseline(canonProject, req, rec.fullFindingsByTool,
-                  shownFindingsByTool, rec.anyFindingsTruncated, r);
+                  shownFindingsByTool, !rec.cutFiles.isEmpty(), r);
     writeArtifacts(req, canonProject, rec.rawByTool, rec.fullFindingsByTool,
                    recorded, elapsed, r);
 

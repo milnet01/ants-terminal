@@ -111,6 +111,10 @@ no `cache_path`; `sarif_path` still names the report.
 **INV-22 (ANTS-8094)** — a file whose name git quotes (a space, an accent) is
 listed under the name it has on disk.
 
+**INV-23 (ANTS-5228)** — a prior set over the findings cap still gives a `delta`.
+One written before `cut_files` existed gives `findings_truncated` instead
+(docs/specs/ANTS-1870-audit-run-precise-since-last.md § 2.7).
+
 ## Out of scope
 
 - The precise `delta:{added,removed,carried_forward}` — deferred to the v2

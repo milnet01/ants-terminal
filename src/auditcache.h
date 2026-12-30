@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "auditdelta.h"   // CutFiles
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
@@ -98,10 +100,11 @@ Manifest loadManifest(const QString &canonProject);
 // `priorRunOut` is filled with the manifest's pre-existing
 // `last_run` (so the caller can surface it as `RunResult.priorRun`).
 //
-// ANTS-1870 — when `mergedFindings` is non-empty, a sibling findings
+// ANTS-1870 — when `mergedFindings` or `cutFiles` is non-empty, a sibling findings
 // sidecar `findings-<iso>-<sha>.json` (version 1) is written in the same
 // atomic flow and its basename recorded as `last_run.findings_file`; the
-// sidecar's `truncated` flag mirrors `last_run.findings_truncated`. The
+// sidecar's `truncated` flag mirrors `last_run.findings_truncated`, and its
+// `cut_files` holds `cutFiles` when there are any. The
 // default (empty) preserves the no-findings back-compat path. The param
 // trails `priorRunOut` because a defaulted parameter cannot precede a
 // non-defaulted one.
@@ -115,7 +118,8 @@ struct RecordedRun {
 RecordedRun recordRun(const QString &canonProject,
                       const QJsonObject &lastRunJson,
                       QJsonObject *priorRunOut,
-                      const QJsonArray &mergedFindings = {});
+                      const QJsonArray &mergedFindings = {},
+                      const AuditDelta::CutFiles &cutFiles = {});
 
 // ANTS-1870 — read a findings sidecar by basename (resolved under
 // `<canonProject>/.audit_cache/`). `present` is set when the referenced
@@ -129,6 +133,8 @@ struct SidecarLoad {
     bool       present = false;
     bool       valid = false;
     bool       truncated = false;
+    // ANTS-5228 — what a cap shed. Empty on a truncated sidecar: not known.
+    AuditDelta::CutFiles cutFiles;
     QJsonArray findings;
     QString    commit;         // as recorded; empty when absent
     QString    isoTimestamp;

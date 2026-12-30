@@ -238,13 +238,11 @@ struct RunResult {
     QJsonArray                 parseFailuresDetail;
     // ANTS-1870 — since-last-run findings delta. `delta` carries
     // {added[], removed[], added_count, removed_count,
-    // carried_forward_count} and is present only for an actually-narrowed,
-    // non-empty `since-last-run` with a readable, untruncated prior
-    // baseline. `deltaUnavailableReason` (no_prior_findings /
+    // carried_forward_count, not_compared_count?} and is present only for an
+    // actually-narrowed, non-empty `since-last-run` with a readable prior
+    // baseline that says what a cap cut from it. `deltaUnavailableReason` (no_prior_findings /
     // prior_findings_unreadable / findings_truncated) is the mutually
-    // exclusive fallback. `findingsTruncated` is the OR over the run's
-    // per-tool ParsedOutput.findingsTruncated (a tool hit the
-    // kSarifFindingsMax finding ceiling).
+    // exclusive fallback. `findingsTruncated`: a cap cut the recorded set.
     QJsonObject                delta;
     QString                    deltaUnavailableReason;
     bool                       findingsTruncated = false;

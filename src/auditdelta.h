@@ -12,11 +12,16 @@
 
 #pragma once
 
+#include <QHash>
 #include <QJsonArray>
 #include <QSet>
 #include <QString>
 
 namespace AuditDelta {
+
+// ANTS-5228 — the files, by tool, that lost a finding to a cap: a finding of
+// that tool in that file cannot be told new from shed.
+using CutFiles = QHash<QString, QSet<QString>>;
 
 struct DeltaResult {
     QJsonArray added;            // current ∖ prior
@@ -26,6 +31,8 @@ struct DeltaResult {
     int addedCount = 0;
     int removedCount = 0;
     int carriedForwardCount = 0;
+    CutFiles cut;                // the files `merged` is still not whole for
+    int notComparedCount = 0;    // files `added` or `removed` may leave out
 };
 
 // `current` — this run's findings (changed-set under since-last-run).
@@ -40,23 +47,29 @@ struct DeltaResult {
 //                  `changedFiles` project-relative.
 // `goneFiles`    — ANTS-8093: files that no longer exist. A finding in one is
 //                  removed, whichever tools ran.
+// `currentCut`, `priorCut` — ANTS-5228: what a cap shed from each set. A
+//                  finding those files make undecidable is in neither
+//                  `added` nor `removed`.
 DeltaResult computeDelta(const QJsonArray &current,
                          const QJsonArray &prior,
                          const QSet<QString> &changedFiles,
                          const QSet<QString> &toolsRanOk,
                          const QString &projectRoot = QString(),
-                         const QSet<QString> &goneFiles = {});
+                         const QSet<QString> &goneFiles = {},
+                         const CutFiles &currentCut = {},
+                         const CutFiles &priorCut = {});
 
 // ANTS-6622 — the project-relative path of a finding's `file`: some tools
-// (ruff) report an absolute one.
+// (ruff) report an absolute one, others (bandit) a `./` one.
 QString fileOf(const QJsonValue &finding, const QString &projectRoot);
 
 // ANTS-5085 — bound the set the recorded sidecar persists to `maxEntries`,
 // keeping the head. `merged` lists current findings before carried-forward
 // ones, so the overflow shed is carried-forward first (ANTS-1870 § 2.5).
-// Returns true when entries were dropped; the sidecar then records
-// truncated:true. A negative `maxEntries` means no cap.
-bool capRecordedFindings(QJsonArray &merged, int maxEntries);
+// The files of the entries dropped are added to `cut`, and the sidecar then
+// records truncated:true.
+void capRecordedFindings(QJsonArray &merged, int maxEntries,
+                         const QString &projectRoot, CutFiles &cut);
 
 // ANTS-1706 — the findings in `current` whose `fp` is absent from
 // `baseline`, in `current`'s order: what is new since a pinned baseline.

@@ -29,10 +29,14 @@ SARIF merge. Full design: `docs/specs/ANTS-1870-audit-run-precise-since-last.md`
 - **INV-9** — `computeDelta` + the delta module are pure (no `QProcess`,
   no filesystem) — source-scrape of `auditdelta.cpp`.
 - **INV-11** (ANTS-5085) — `capRecordedFindings(merged, max)` keeps the
-  first `max` entries (current findings lead `merged`) and returns true when
-  it dropped any; `runAudit` calls it on `mergedForRecord` with
+  first `max` entries (current findings lead `merged`) and adds the files of
+  the rest to `cut`; `runAudit` calls it on `mergedForRecord` with
   `kSarifFindingsMax` before `AuditCache::recordRun`, marking the sidecar
   `truncated` on a cut (docs/specs/ANTS-1870-audit-run-precise-since-last.md § 2.5).
+- **INV-12** (ANTS-5228) — a finding whose tool and file a cap cut is in neither
+  `added` nor `removed`; `notComparedCount` counts those files. A file
+  re-scanned whole leaves `cut`. The cut files round-trip through the sidecar
+  (INV-4's case).
 
 ## Out of scope
 

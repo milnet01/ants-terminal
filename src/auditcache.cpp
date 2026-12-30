@@ -215,7 +215,8 @@ Manifest loadManifest(const QString &canonProject) {
 RecordedRun recordRun(const QString &canonProject,
                       const QJsonObject &lastRunJson,
                       QJsonObject *priorRunOut,
-                      const QJsonArray &mergedFindings) {
+                      const QJsonArray &mergedFindings,
+                      const AuditDelta::CutFiles &cutFiles) {
     RecordedRun out;
     if (!ensureCacheDir(canonProject)) {
         if (priorRunOut) *priorRunOut = {};
@@ -279,7 +280,7 @@ RecordedRun recordRun(const QString &canonProject,
     // colon form (forManifest); the filename takes the colons→hyphens form
     // sarifPathFor uses, so the stem matches the run's sarif/html siblings.
     QJsonObject lastRun = lastRunJson;
-    if (!mergedFindings.isEmpty()) {
+    if (!mergedFindings.isEmpty() || !cutFiles.isEmpty()) {
         QString fnIso = out.iso;
         fnIso.replace(QLatin1Char(':'), QLatin1Char('-'));
         const QString findingsBasename =
@@ -292,6 +293,15 @@ RecordedRun recordRun(const QString &canonProject,
             lastRunJson.value(QStringLiteral("scope"));
         sidecar[QStringLiteral("truncated")] =
             lastRunJson.value(QStringLiteral("findings_truncated")).toBool(false);
+        if (!cutFiles.isEmpty()) {
+            QJsonObject cut;
+            for (auto it = cutFiles.cbegin(); it != cutFiles.cend(); ++it) {
+                QStringList files = it.value().values();
+                files.sort();
+                cut[it.key()] = QJsonArray::fromStringList(files);
+            }
+            sidecar[QStringLiteral("cut_files")] = cut;
+        }
         sidecar[QStringLiteral("findings")]      = mergedFindings;
         const QString sidecarPath =
             dir + QLatin1Char('/') + findingsBasename;
@@ -433,6 +443,10 @@ AuditCache::SidecarLoad readFindingsSidecar(const QString &canonProject,
     if (o.value(QStringLiteral("version")).toInt(0) != 1) return s;
     s.valid     = true;
     s.truncated = o.value(QStringLiteral("truncated")).toBool(false);
+    const QJsonObject cut = o.value(QStringLiteral("cut_files")).toObject();
+    for (auto it = cut.constBegin(); it != cut.constEnd(); ++it)
+        for (const auto files = it.value().toArray(); const QJsonValue &v : files)
+            s.cutFiles[it.key()].insert(v.toString());
     s.findings  = o.value(QStringLiteral("findings")).toArray();
     s.commit    = o.value(QStringLiteral("commit")).toString();
     s.isoTimestamp = o.value(QStringLiteral("iso_timestamp")).toString();

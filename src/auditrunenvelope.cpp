@@ -153,8 +153,8 @@ QJsonObject doneEnvelope(const RunResult &r) {
         env["project_ignore_files"] = toArray(r.projectIgnoreFiles);
     if (r.projectSkippedCount > 0) env["project_skipped_count"] = r.projectSkippedCount;
     // ANTS-1870 — `delta` and `delta_unavailable_reason` are mutually
-    // exclusive; `findings_truncated` flags a run that hit the per-tool
-    // finding ceiling.
+    // exclusive; `findings_truncated`: a cap cut the recorded findings, in
+    // this run or an earlier one.
     if (!r.delta.isEmpty()) env["delta"] = r.delta;
     if (!r.deltaUnavailableReason.isEmpty())
         env["delta_unavailable_reason"] = r.deltaUnavailableReason;

@@ -59,6 +59,12 @@ for security-relevant changes.
 
 ### Changed
 
+- **Saving to a large roadmap is quicker when several changes are made in a row** (ANTS-7960)
+  The check that nothing else changed the roadmap is remembered between saves, instead of being worked out from every item each time.
+
+- **On a project with more than 10,000 audit findings, a re-audit now says what is new and what is fixed** (ANTS-5228)
+  Files where some findings had to be left out of the saved list are counted as not compared, until they are checked again.
+
 - **Ants removes its index files for projects you have not used for a month** (ANTS-5635)
   They are rebuilt when you use the project again. Notes that Claude saved for a project stay.
 
