@@ -14,6 +14,12 @@ for security-relevant changes.
 
 ### Added
 
+- **A Stop button for a running AI review** (ANTS-7014)
+  Stop sends no more requests, hangs up on those still out, and keeps the answers that already came. The next Dispatch of a stopped test audit sends only what is left.
+
+- **A tab shows what the program in it reports about itself** (ANTS-8107)
+  A program can say that it is working, waiting for you, finished or failed, with a percentage and a short text (the OSC 7501 sequence). The tab dot, its hover text, the tab list, the Waiting page and the notices show it as they do for Claude. A split tab speaks for the pane you used last.
+
 - **Click the Context meter to see what fills a Claude chat, and be warned before it is full** (ANTS-5174)
   The window lists what takes up the chat: tool calls, replies, instructions and more, as Claude Code counts them. Settings → General has "Warn when a chat is", set to 80% full. The meter now measures against the size Claude Code really uses for the chat.
 
@@ -142,6 +148,10 @@ for security-relevant changes.
   It was off unless you turned it on. The status bar still suggests a model that fits the work, and a click still switches; the tip now says that a switch makes the new model re-read the whole conversation, which costs tokens. Your home model setting stays. The `model_switch_stats` tool is gone.
 
 ### Fixed
+
+- **quotation_check finds a sentence quoted from a code comment that runs over several lines** (ANTS-8147)
+
+- **quotation_check reads a bracket after a name, as in handlers["go"](event), as code and not as a link** (ANTS-8146)
 
 - **Claude Code starts in an Ants opened from a tab of another Ants**
   Each copy of Ants skips the other's claude starter and finds the real program.

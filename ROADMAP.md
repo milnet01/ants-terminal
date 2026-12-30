@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8145 -->
+<!-- ants-roadmap-id-high-water: ANTS=8147 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -102446,7 +102446,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (bug).
   Lanes: model-switching.
 
-- 📋 [ANTS-7014] **Make an aborted LLM dispatcher job still report done, once a live cancel caller exists.**
+- ✅ [ANTS-7014] **Make an aborted LLM dispatcher job still report done, once a live cancel caller exists.**
   llmdispatcher's cancelAll() never calls `done` for an aborted job.
   Latent today: its only caller, ~ReviewDialogBase, disconnects first.
   User decision 2026-11-28 (option c then a): start this only when
@@ -106334,6 +106334,24 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** The model name and thinking level on the status bar kept vanishing and coming back during a session. They now stay put.
   Kind: fix.
   Source: user report, 2026-12-21 (screenshot).
+
+- ✅ [ANTS-8146] **quotation_check reads x["y"](z) as a link and misses the quotation.**
+  The script it follows was corrected in ~/.claude 2b5d1e4 (CFG-1052): a
+  bracket after a letter, digit or underscore is code, and link text holds
+  no bracket. Our own test compares the two and failed on the change.
+  **Layman:** The tool that checks quotations said a line of code was missing when it was there.
+  Kind: fix.
+  Source: ANTS-8107 test run 2026-12-30.
+  Lanes: mcp.
+
+- ✅ [ANTS-8147] **quotation_check misses a quotation from a wrapped comment that the script finds.**
+  After a miss the script tries again without the comment markers, # or //,
+  that repeat on each wrapped line (CFG-0849, ~/.claude 585aad1). The verb
+  has no such retry, so the two answers differ.
+  **Layman:** A sentence quoted from a comment that runs over two lines is reported missing, though it is there.
+  Kind: fix.
+  Source: ANTS-8107 test run 2026-12-30.
+  Lanes: mcp.
 
 ### Speed and memory (2026-12-03 review)
 
@@ -134735,7 +134753,7 @@ plans,
 
 are left out.
 
-- 📋 [ANTS-8107] **Show in the tab when any program reports it is working, finished, failed or waiting (Program Status Protocol, OSC 7501).**
+- ✅ [ANTS-8107] **Show in the tab when any program reports it is working, finished, failed or waiting (Program Status Protocol, OSC 7501).**
   Programs send OSC 7501 to report their own state; kitty 0.50, iTerm2,
   Rio and Termius already read it. Today the tab dot knows only Claude
   Code. Feed the report into the same dot and the ANTS-7220 board.
