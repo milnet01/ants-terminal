@@ -14,6 +14,12 @@ for security-relevant changes.
 
 ### Added
 
+- **`project_settings` adds or removes one entry of a list setting, and `get` shows every setting a project has.** (ANTS-8106)
+
+- **`trace` follows callers and callees up to three calls away.** (ANTS-5734)
+  `depth` 2 or 3 adds the callers of each caller, and `include:["callees"]`
+  lists what a definition calls and where each of those is defined.
+
 - **`project_settings` holds a project's release commands: one to rehearse, one to publish.** (ANTS-1108)
 
 - **`version_bump` changes a project's version in every file its `.claude/bump.json` lists, or in none.** (ANTS-1108)
@@ -78,6 +84,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`duplicate_blocks` leaves TypeScript type and interface declarations out when names are normalised, and `max_diff` shortens its reply.** (ANTS-8138)
+
 - **`source_scrapes` follows a Python test that opens a file with `with open(...) as f` and reads `f`.** (ANTS-8133)
 
 - **Saving to a large roadmap is quicker when several changes are made in a row** (ANTS-7960)
@@ -101,6 +109,8 @@ for security-relevant changes.
   It was off unless you turned it on. The status bar still suggests a model that fits the work, and a click still switches; the tip now says that a switch makes the new model re-read the whole conversation, which costs tokens. Your home model setting stays. The `model_switch_stats` tool is gone.
 
 ### Fixed
+
+- **`trace` finds the callers of a TypeScript method in `.tsx` files too.** (ANTS-8144)
 
 - **`roadmap_query mode:"ledger"` finds a newly imported project's own item numbers in its commits.** (ANTS-8143)
 
