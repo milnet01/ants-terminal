@@ -14,6 +14,10 @@ for security-relevant changes.
 
 ### Added
 
+- **Tools → Claude Code → Reconnect Ants MCP in Every Session: one click makes every Claude session use a newly built Ants MCP server. A busy session does it when its reply ends.** (ANTS-6727)
+
+- **Import a theme file made for another terminal: View → Themes → Import Theme. The new theme is used at once and appears in the Themes menu.** (ANTS-7878)
+
 - **Advice when a big Claude chat has gone cold** (ANTS-7207)
   The cache pill in the status bar shows the size of a big chat whose cache has run out, and its hover text says what costs least from there.
 
@@ -100,6 +104,8 @@ for security-relevant changes.
   For example `Context 43% · 2×`.
 
 ### Changed
+
+- **Reload User Themes repaints every open window at once when the theme in use has changed on disk.**
 
 - **Cancel in Settings discards what was typed, and turning a plugin on or off reports the result on the status bar.** (ANTS-5181)
 

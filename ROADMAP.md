@@ -90069,7 +90069,7 @@ it look feasible, and the one that bounds what is achievable, are on the item.
   Source: review-contract ANTS-1855 2026-10-19 (ANTS-5707 gate, out of radius).
   Lanes: mcp.
 
-- 📋 [ANTS-6727] **One button reconnects Ants MCP in every running Claude Code session.**
+- ✅ [ANTS-6727] **One button reconnects Ants MCP in every running Claude Code session.**
   Today each session needs its own /mcp reconnect after an ants-mcpd
   rebuild. Investigate first: whether Claude Code reconnects a stdio
   server on its own when the process exits, and whether the terminal
@@ -131875,7 +131875,7 @@ can at worst look bad. The loader already reads
 ~/.config/ants-terminal/themes/*.json and View → Reload User Themes picks up new
 files.
 
-- 📋 [ANTS-7878] **Import a theme file from View → Themes → Import…, with a report of what the checks found.**
+- ✅ [ANTS-7878] **Import a theme file from View → Themes → Import…, with a report of what the checks found.**
   Run the checks Themes::loadUserThemes already makes (1 MiB cap, JSON parse, invalid colour falls back, text/background contrast under 3:1) and show their result in a dialog; today they reach only qWarning. Report and ignore unknown keys. Ask before a theme whose name matches an existing one (built-in or user) replaces it: mergeUserThemes replaces silently. Copy the file into ~/.config/ants-terminal/themes/ and reload. Themes stay colours-only. Hot reload: copies or writes a file and calls Themes::reload, as Reload User Themes does; no relaunch. No running state and no own process (a menu action), so no stop/start control.
   **Layman:** Pick a theme file someone shared; Ants checks it, tells you in plain words what it found, and adds it to the Themes menu.
   Kind: feature.
