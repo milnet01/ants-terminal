@@ -73,12 +73,13 @@ Listed only where behavior isn't obvious from the name.
   hooks, which hides secret values from Claude through `secrets.js`.
   ANTS-7225. Its `limits.js` writes the Claude plan's use for `planusage`, its
   `requests.js` does what `claudeaddon` asks of a session, and its `context.js`
-  writes how big a chat's window is and what fills it.
+  writes how big a chat's window is and what fills it. Its `repeats.js` tells
+  Claude and `claudeaddon` when Claude goes round in circles (ANTS-5164).
 - `claudeaddon` (`ants_claude_lib`) — asks Claude Code sessions to do something, by
   adding a line to a file the add-on listens to: compact one chat (the status
   bar's Compact button, ANTS-7212), reconnect Ants MCP in every session (Tools →
   Claude Code, ANTS-6727), or write down what fills a chat (ANTS-5174). It also
-  reads how big each chat's window is.
+  reads how big each chat's window is, and which chats go round in circles.
 - `mainwindow` (`ants_chrome_lib`) — the window: tabs, panes, menus,
   sessions, quake mode, the MCP providers that read tab state. Its
   implementation is `src/mainwindow.cpp` plus the `src/mainwindow_*.cpp`

@@ -864,9 +864,11 @@
         "packaging/claude-mod/hooks/limits.js",
         "packaging/claude-mod/hooks/masking.js",
         "packaging/claude-mod/hooks/register.js",
+        "packaging/claude-mod/hooks/repeats.js",
         "packaging/claude-mod/hooks/requests.js",
         "packaging/claude-mod/hooks/rules.js",
         "packaging/claude-mod/hooks/secrets.js",
+        "packaging/claude-mod/hooks/settings.js",
         "packaging/claude-wrapper/claude"
       ]
     }

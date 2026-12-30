@@ -10,14 +10,26 @@ import {
   aroundCall, attachmentFailed, callFailed, hideAttachment, hideRow, rowFailed,
 } from './masking.js'
 import { noteLimits } from './limits.js'
+import { noteScript, noticeRepeat, noteUserSpoke } from './repeats.js'
 import { listen, noteCompact, noteState } from './requests.js'
+
+// The repeats come after the masking. A failure there must not reach callFailed,
+// which withholds the answer.
+async function onCall($, e, next) {
+  const answer = await aroundCall($, e, next)
+  return noticeRepeat($, e, answer).catch(() => answer)
+}
 
 export function register(on) {
   // ANTS-7225 — hide secret values from Claude. Each hook carries a .catch:
   // Claude Code skips a hook that fails without one.
   on('session.append', hideRow).catch(rowFailed)
   on('prompt.attachment', hideAttachment).catch(attachmentFailed)
-  on('tool.call', aroundCall).catch(callFailed)
+  on('tool.call', onCall).catch(callFailed)
+
+  // ANTS-5164 — say so when Claude goes round in circles; onCall has the rest.
+  on('prompt.submit', noteUserSpoke)
+  on('tool.call', { tool: 'REPL' }, noteScript)
 
   // ANTS-5182 — how much of the plan is used, for the status bar.
   on('session.measure', noteLimits)

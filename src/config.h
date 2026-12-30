@@ -261,6 +261,8 @@ public:
     void        setClaudeUpdateBeforeSession(bool enabled);
     bool        claudeMaskSecrets() const;                    // default true, ANTS-7225
     void        setClaudeMaskSecrets(bool enabled);
+    bool        claudeWarnRepeats() const;                    // default true, ANTS-5164
+    void        setClaudeWarnRepeats(bool enabled);
     ClaudeOverride claudeOverride() const;                    // default off, ANTS-6838
     void           setClaudeOverride(const ClaudeOverride &override);
     // ANTS-3579 — per-project tokens-saved store: {"<canonicalRoot>": {monthly,

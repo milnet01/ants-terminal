@@ -1,11 +1,12 @@
 // ANTS-7225 — hides secret values from Claude, and puts them back when a
 // command needs them. Finding and swapping is secrets.js's; this file reads
-// the project's .env files and the switch, and answers the hooks register.js
-// puts it on. No value may reach a log line, a reason or a context.
-// Contract: docs/specs/ANTS-7225-secret-masking-mod.md § 2.4 to § 2.6.
+// the project's .env files, and answers the hooks register.js puts it on. No
+// value may reach a log line, a reason or a context.
+// Contract: docs/specs/ANTS-7225-secret-masking-mod.md §§ 2.4 and 2.5.
 
 import { BINARY_TYPE, FILE_TOOLS, PUBLISHES, SHELL_SAFE } from './rules.js'
 import { createVault, labelsIn, standIn } from './secrets.js'
+import { readSettings, settings } from './settings.js'
 
 const SWITCH = 'Settings → General in Ants Terminal turns hiding off, as "claude.mask_secrets": false in its config.json does.'
 const UNCHECKED = '[Ants could not check this text for secrets, so it is not shown. ' + SWITCH + ']'
@@ -17,29 +18,12 @@ const repoRoots = new Map()     // folder -> the top folder of its working tree
 const announced = new Set()     // labels the user was told of
 const unreadable = new Set()    // files and folders the user was told cannot be read
 const told = new Set()          // loops told what a stand-in is
-let config = { checkedAt: 0, stamp: '', on: true }
 
 const stampOf = s => s.mtimeMs + ':' + s.size
 const parentOf = path => path.slice(0, Math.max(path.lastIndexOf('/'), 1))
 
 // is_secret() in hooks/ants-env-guard.sh, for a file that exists.
 const isEnvName = name => /^\.env(?:\..*)?$/s.test(name) && !/\.(?:example|sample|template|dist)$/.test(name)
-
-async function readSwitch($) {
-  if (Math.abs(Date.now() - config.checkedAt) < 1000) return   // the clock can be set back
-  const home = (await $.env.get('XDG_CONFIG_HOME')) || (await $.env.get('HOME')) + '/.config'
-  const path = home + '/ants-terminal/config.json'
-  const found = await $.fs.stat(path).catch(() => undefined)
-  const stamp = found ? stampOf(found) : 'none'
-  if (stamp !== config.stamp) {
-    let on = true
-    // A file caught half-written keeps the last answer and is read again.
-    try { if (found) on = JSON.parse(await $.fs.read(path))['claude.mask_secrets'] !== false }
-    catch { config.checkedAt = Date.now(); return }
-    config = { ...config, stamp, on }
-  }
-  config.checkedAt = Date.now()
-}
 
 // The nearest folder up from here that holds .git. $.session.repo() gives a
 // linked worktree's main tree instead.
@@ -139,8 +123,8 @@ function rewriteRow(message, change) {
 
 export async function hideRow($, e, next) {
   if (e.door === 'response') return next(e)
-  await readSwitch($)
-  if (!config.on) return next(e)
+  await readSettings($)
+  if (!settings.maskSecrets) return next(e)
   await learnEnvFiles($)
   const labels = new Set()
   const message = hideOver(change => rewriteRow(e.message, part => mapText(part, change)), labels)
@@ -161,8 +145,8 @@ export async function rowFailed($, e, next) {
 
 export async function hideAttachment($, e, next) {
   const answer = await next(e)
-  await readSwitch($)
-  if (!config.on || !answer.text) return answer
+  await readSettings($)
+  if (!settings.maskSecrets || !answer.text) return answer
   await learnEnvFiles($)
   const { text, labels } = vault.hide(answer.text)
   if (!labels.length) return answer
@@ -253,7 +237,7 @@ const EXPLAINED = 'Ants, the terminal this session runs in, hides secret values 
   'Do not ask the user for the value, and do not try to read it another way.'
 
 export async function aroundCall($, e, next) {
-  await readSwitch($)
+  await readSettings($)
   let input = e, notes = []
   if (labelsIn(JSON.stringify(e)).length) {
     await learnEnvFiles($)
@@ -267,7 +251,7 @@ export async function aroundCall($, e, next) {
 
   const labels = new Set()
   let { result, text } = answer
-  if (config.on) {
+  if (settings.maskSecrets) {
     await learnEnvFiles($)
     // A failed call's record is not a hook's to change; its row is hidden in hideRow.
     const hidden = hideOver(change => mapText({ result, text }, change), labels)

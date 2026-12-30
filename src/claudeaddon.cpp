@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QList>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUuid>
 
@@ -29,11 +30,6 @@ bool ask(const QByteArray &request) {
     return f.write(line) == line.size();
 }
 
-// Written by the add-on's context.js.
-QString contextsDir() {
-    return QFileInfo(requestsPath()).path() + QStringLiteral("/contexts/");
-}
-
 bool isSessionId(const QString &text) {
     // fromString() lets text after the id pass.
     const QUuid id = QUuid::fromString(text);
@@ -54,6 +50,12 @@ QString requestsPath() {
            QStringLiteral("/ants-terminal/session-requests");
 }
 
+QString contextsDir() {
+    const QString dir = QFileInfo(requestsPath()).path() + QStringLiteral("/contexts/");
+    QDir().mkpath(dir);
+    return dir;
+}
+
 bool askToCompact(const QString &sessionId) {
     return isSessionId(sessionId) && ask("compact " + sessionId.toLatin1());
 }
@@ -70,6 +72,20 @@ qint64 contextWindow(const QString &sessionId, qint64 otherwise) {
     if (!isSessionId(sessionId)) return otherwise;
     const qint64 tokens = readAll(contextsDir() + sessionId + QStringLiteral(".window")).toLongLong();
     return tokens > 0 ? tokens : otherwise;
+}
+
+std::optional<QString> takeRepeatedTool(const QString &sessionId) {
+    if (!isSessionId(sessionId)) return std::nullopt;
+    const QFileInfo report(contextsDir() + sessionId + QStringLiteral(".repeat"));
+    if (!report.exists()) return std::nullopt;
+    // Older: from before this terminal watched the chat, and no news.
+    constexpr int kNewsForSecs = 120;
+    const bool isNews = report.lastModified().secsTo(QDateTime::currentDateTime()) < kNewsForSecs;
+    // An MCP tool is named mcp__<server>__<tool>.
+    const QString tool = QString::fromUtf8(readAll(report.filePath())).section(QStringLiteral("__"), -1);
+    QFile::remove(report.filePath());
+    static const QRegularExpression kName(QStringLiteral("\\A[\\w.-]{1,64}\\z"));
+    return isNews && kName.match(tool).hasMatch() ? std::optional(tool) : std::nullopt;
 }
 
 void tidyContexts() {

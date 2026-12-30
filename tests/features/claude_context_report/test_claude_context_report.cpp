@@ -254,6 +254,10 @@ TEST(ClaudeContextReport, AFullChatIsToldAndItsMeterAnswersAClick) {
     ASSERT_NE(said, nullptr);
     EXPECT_TRUE(ants_test::waitUntil([&] { return said->fullText().contains("85% full"); }))
         << said->fullText().toStdString();
+    // ANTS-5164 — the other thing told about a chat (../claude_repeats/spec.md INV-6).
+    ants_test::writeFile(dataDir + "/contexts/" + id + ".repeat", "mcp__x__read_region");
+    EXPECT_TRUE(ants_test::waitUntil([&] { return said->fullText().contains("circles: it used read_region"); }))
+        << said->fullText().toStdString();
     auto *meter = w.findChild<QProgressBar *>();
     ASSERT_NE(meter, nullptr);
     EXPECT_TRUE(ants_test::waitUntil([&] { return meter->isVisible() && meter->value() == 85; })) << meter->value();
@@ -297,6 +301,8 @@ TEST(ClaudeContextReport, AFullChatIsToldAndItsMeterAnswersAClick) {
          R"({"type":"user","timestamp":")" + QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs).toUtf8()
              + R"(","message":{"role":"user","content":"go on"}})" + '\n');
     EXPECT_TRUE(ants_test::waitUntil([&] { return ants_test::slurpBytes(notice).contains("99% full"); }));
+    ants_test::writeFile(dataDir + "/contexts/0a1b2c3d-1111-4222-8333-444455556666.repeat", "Bash");
+    EXPECT_TRUE(ants_test::waitUntil([&] { return ants_test::slurpBytes(notice).contains("circles: it used Bash"); }));
     ASSERT_TRUE(QMetaObject::invokeMethod(&w, "closeTab", Q_ARG(int, 1)));
     ASSERT_TRUE(ants_test::waitUntil([&] { return meter->isVisible() && meter->value() == 99; })) << meter->value();
 

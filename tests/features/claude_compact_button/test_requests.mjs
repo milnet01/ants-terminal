@@ -186,7 +186,7 @@ test('Ants5174 Claude Code can load every file', async () => {
 
 test('Inv3 each event is hooked once', () => {
   const events = []
-  register(name => { events.push(name); return { catch() {} } })
+  register((name, only) => { events.push(name + (only.tool ?? '')); return { catch() {} } })
   assert.deepEqual(events, [...new Set(events)])
   assert.ok(events.includes('tool.call') && events.includes('session.state'))
 })

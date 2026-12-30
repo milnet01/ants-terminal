@@ -713,13 +713,21 @@ void Config::setClaudeUpdateBeforeSession(bool enabled) {
     if (!storeIfChanged("claude.update_before_session", enabled)) return;
     save();
 }
-// ANTS-7225 — the add-on reads this key from config.json itself, while a
-// session runs; keep its name in step with packaging/claude-mod/hooks/masking.js.
+// ANTS-7225, ANTS-5164 — the add-on reads these two keys from config.json
+// itself, while a session runs; keep their names in step with
+// packaging/claude-mod/hooks/settings.js.
 bool Config::claudeMaskSecrets() const {
     return m_data.value("claude.mask_secrets").toBool(true);
 }
 void Config::setClaudeMaskSecrets(bool enabled) {
     if (!storeIfChanged("claude.mask_secrets", enabled)) return;
+    save();
+}
+bool Config::claudeWarnRepeats() const {
+    return m_data.value("claude.warn_repeats").toBool(true);
+}
+void Config::setClaudeWarnRepeats(bool enabled) {
+    if (!storeIfChanged("claude.warn_repeats", enabled)) return;
     save();
 }
 // ANTS-6838 — the claude wrapper reads these keys from config.json itself, at

@@ -215,6 +215,13 @@ together behind a single `Config::save()` at fold time (never per MCP call).
   Contract:
   [`../specs/ANTS-7225-secret-masking-mod.md`](../specs/ANTS-7225-secret-masking-mod.md).
 
+## A warning when Claude goes round in circles (ANTS-5164)
+
+- `claude.warn_repeats` (bool, default **true**) — Settings → General ("Warn
+  when Claude goes round in circles"). The add-on reads it as it does
+  `claude.mask_secrets`. Contract:
+  [`../../tests/features/claude_repeats/spec.md`](../../tests/features/claude_repeats/spec.md).
+
 ## Shrinking a big chat (ANTS-7207, ANTS-7212)
 
 - `claude.compact_offer_tokens` (int, default 100000) — a chat holding this many

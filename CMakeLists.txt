@@ -950,9 +950,11 @@ qt_add_resources(ants_core_lib "claude_mod"
         packaging/claude-mod/hooks/limits.js
         packaging/claude-mod/hooks/masking.js
         packaging/claude-mod/hooks/register.js
+        packaging/claude-mod/hooks/repeats.js
         packaging/claude-mod/hooks/requests.js
         packaging/claude-mod/hooks/rules.js
-        packaging/claude-mod/hooks/secrets.js)
+        packaging/claude-mod/hooks/secrets.js
+        packaging/claude-mod/hooks/settings.js)
 # ANTS-3582: build_info_values.cpp holds the extern definitions for
 # src/build_info.h (build date / minute / SHA / type). It compiles into
 # ants_mcpcore_lib (ANTS-4932) so the symbols resolve for every consumer that
@@ -1969,6 +1971,13 @@ if(ANTS_TESTS)
     add_test(NAME claude_requests_add_on
              COMMAND node "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/claude_compact_button/test_requests.mjs")
     set_tests_properties(claude_requests_add_on PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 60)
+
+    # ANTS-5164 — when the add-on says that Claude goes round in circles.
+    add_test(NAME claude_repeats_add_on
+             COMMAND node "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/claude_repeats/test_repeats.mjs")
+    set_tests_properties(claude_repeats_add_on PROPERTIES
         LABELS "features;fast"
         TIMEOUT 60)
 
@@ -4073,6 +4082,7 @@ if(ANTS_TESTS)
                 tests/features/claude_mcp_reconnect/test_claude_mcp_reconnect.cpp
                 tests/features/claude_model_choice/test_claude_model_choice.cpp
                 tests/features/claude_context_report/test_claude_context_report.cpp
+                tests/features/claude_repeats/test_claude_repeats.cpp
                 tests/features/program_status/test_program_status_window.cpp
                 tests/features/claude_waiting/test_claude_waiting.cpp)
     # claude_status_bar et al. use QSignalSpy (Qt6::Test); also pulls

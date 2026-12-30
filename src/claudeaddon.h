@@ -2,11 +2,15 @@
 
 // Asks Claude Code sessions to do something through Ants's add-on
 // (packaging/claude-mod/hooks/requests.js), so nothing is typed into a terminal.
+// Reads what the add-on tells in return.
 // Contracts: tests/features/claude_compact_button/spec.md (ANTS-7212),
-// tests/features/claude_mcp_reconnect/spec.md (ANTS-6727) and
-// tests/features/claude_context_report/spec.md (ANTS-5174).
+// tests/features/claude_mcp_reconnect/spec.md (ANTS-6727),
+// tests/features/claude_context_report/spec.md (ANTS-5174) and
+// tests/features/claude_repeats/spec.md (ANTS-5164).
 
 #include <QString>
+
+#include <optional>
 
 #include <sys/types.h>
 
@@ -32,6 +36,14 @@ QString contextAnswerPath(const QString &sessionId);
 // The size, in tokens, that Claude Code measures the chat `sessionId` against,
 // as its add-on reported, or `otherwise` where it has not.
 qint64 contextWindow(const QString &sessionId, qint64 otherwise);
+
+// The tool Claude called again and again in the chat `sessionId` with the same
+// answer, where the add-on has just said so. Each report is given once.
+std::optional<QString> takeRepeatedTool(const QString &sessionId);
+
+// Where the add-on writes about chats. Makes the folder where there is none.
+QString contextsDir();
+
 // Deletes old answers and sizes. A chat still in use that lost its size writes
 // it again when Claude next starts in it.
 void tidyContexts();

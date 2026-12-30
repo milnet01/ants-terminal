@@ -480,6 +480,16 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
         "On by default.");
     layout->addRow(m_claudeMaskSecrets);
 
+    // ANTS-5164 — as above.
+    m_claudeWarnRepeats = new QCheckBox("Warn when Claude goes round in circles", tab);
+    m_claudeWarnRepeats->setObjectName(QStringLiteral("claudeWarnRepeats"));
+    m_claudeWarnRepeats->setToolTip(
+        "When Claude does the very same thing three times and gets the same "
+        "answer each time, Ants tells Claude to try another way, and tells you: "
+        "in the status bar for the tab you are looking at, as a desktop notice "
+        "for another. In sessions started in an Ants tab. On by default.");
+    layout->addRow(m_claudeWarnRepeats);
+
     // ANTS-1897 — MCP discoverability via SessionStart hook. On by
     // default. Installs a small script + a hook entry in
     // ~/.claude/settings.json that prints a short cheat-sheet at every
@@ -1278,6 +1288,7 @@ std::span<const SettingsDialog::GeneralCheck> SettingsDialog::generalChecks() {
         {&D::m_claudeUpdateBeforeSession, &C::claudeUpdateBeforeSession,
          &C::setClaudeUpdateBeforeSession},
         {&D::m_claudeMaskSecrets, &C::claudeMaskSecrets, &C::setClaudeMaskSecrets},
+        {&D::m_claudeWarnRepeats, &C::claudeWarnRepeats, &C::setClaudeWarnRepeats},
         // ANTS-1897 — add or remove the hook entry now, not at the next launch.
         {&D::m_claudeMcpOrientation, &C::claudeMcpOrientationEnabled,
          &C::setClaudeMcpOrientationEnabled,

@@ -3,14 +3,15 @@
 // both in src/claudeaddon.cpp and src/claudecontextreport.cpp.
 // Contract: tests/features/claude_context_report/spec.md.
 
-function fileOf($, name) {
+// Where the add-on leaves word of a chat for Ants.
+export function chatFile($, name) {
   return $.plugin.root + '/../contexts/' + name
 }
 
 async function measure($) {
   const { context } = await $.session.usage({ breakdown: 'summary' })
   const id = await $.session.id()
-  await $.fs.write(fileOf($, id + '.window'), String(context.breakdown.rawMaxTokens))
+  await $.fs.write(chatFile($, id + '.window'), String(context.breakdown.rawMaxTokens))
   return { id, ...context.breakdown }
 }
 
@@ -18,7 +19,7 @@ async function measure($) {
 // this answers.
 export async function tellWhatFillsIt($, ask) {
   const { id: chat, categories, rawMaxTokens, autoCompactThreshold, messageBreakdown: said } = await measure($)
-  await $.fs.write(fileOf($, chat + '.json'), JSON.stringify({
+  await $.fs.write(chatFile($, chat + '.json'), JSON.stringify({
     ask,
     window: rawMaxTokens,
     autoCompactAt: autoCompactThreshold,

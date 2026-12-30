@@ -57,6 +57,7 @@ async function session(more = {}) {
   const { register } = await import(pathToFileURL(join(dir, 'hooks/register.js')).href)
   const hooks = {}
   register((event, hook) => {
+    if (typeof hook !== 'function') return   // for one tool only, and not the masking's
     hooks[event] = { hook }
     return { catch: handler => { hooks[event].failed = handler } }
   })

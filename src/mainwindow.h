@@ -467,8 +467,9 @@ private:
     void makeClaudePanel();
     QList<ClaudeIdleTab> idleClaudeTabs() const;   // ANTS-7220
     void makeClaudeWaitAlerts();   // ANTS-5181
-    // ANTS-5174 — tells the user when a chat has just filled up.
-    void warnOfFullChats();
+    // Tells the user when a chat has just filled up (ANTS-5174), or goes round
+    // in circles (ANTS-5164).
+    void warnAboutChats();
     void goToTerminal(QObject *terminal);
     void answerClaude(ClaudeWaitingPage *page, QObject *terminal, const QString &answer);   // ANTS-7222
     // Every side panel that shows, at its side and width; and those widths
@@ -884,7 +885,7 @@ private:
     QAction *m_claudePanelAction = nullptr;
     ClaudeWaitAlerts *m_waitAlerts = nullptr;
     ClaudeFillWatch m_fillWatch;
-    QTimer m_fillLook;   // between a state change and warnOfFullChats()
+    QTimer m_chatLook;   // between a state change and warnAboutChats()
     int m_claudesWaiting = 0;    // the count the window title starts with
     QString m_windowTitleText;   // onTitleChanged's last argument
     QAction *m_tabListHidesBarAction = nullptr;

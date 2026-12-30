@@ -35,7 +35,8 @@ value (§ 7).
 | Part | Where |
 |---|---|
 | The mod | `packaging/claude-mod/`: `.claude-plugin/plugin.json` (name `ants-terminal`), `hooks/hooks.json`, `hooks/register.js` |
-| Answering the hooks: `.env` files, the switch, §§ 2.4 to 2.6 | `packaging/claude-mod/hooks/masking.js` |
+| Answering the hooks: `.env` files, §§ 2.4 and 2.5 | `packaging/claude-mod/hooks/masking.js` |
+| Reading the switch, § 2.6 | `packaging/claude-mod/hooks/settings.js` |
 | Finding and swapping, free of Claude Code's API | `packaging/claude-mod/hooks/secrets.js` |
 | Key shapes and word lists, data only | `packaging/claude-mod/hooks/rules.js` |
 | Installing it | `ClaudeUpdateWrapper::installForTabs()` writes it to `<data>/ants-terminal/claude-mod/`, from the program's built-in copy |
