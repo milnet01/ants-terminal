@@ -28,7 +28,7 @@ What is missing today:
 | Argument | Shape | Meaning |
 |---|---|---|
 | `caller_cwd` | string, required | Resolves the project root. |
-| `symbol` | string | The name to trace. Either a bare name matching `^[A-Za-z_][A-Za-z0-9_]{0,127}$` (the `SymbolQuery` boundary), or up to four such segments joined by `::` or `.`. The last segment is the name. The others must equal the definition's innermost enclosing scopes, in order, so `Foo::bar` matches `ns::Foo::bar` and `ns::bar` does not. The scopes narrow `definitions`; every other section matches the last segment, and `callers`, `references` and `tests` keep only the language families (§ 2.5) of the definitions found. |
+| `symbol` | string | The name to trace. Either a bare name matching `^[A-Za-z_][A-Za-z0-9_]{0,127}$` (the `SymbolQuery` boundary), or up to four such segments joined by `::` or `.`. The last segment is the name; it may end in one `?` or `!`, as a Ruby or Elixir name does (ANTS-8145). The others must equal the definition's innermost enclosing scopes, in order, so `Foo::bar` matches `ns::Foo::bar` and `ns::bar` does not. The scopes narrow `definitions`; every other section matches the last segment, and `callers`, `references` and `tests` keep only the language families (§ 2.5) of the definitions found. |
 | `path` | string | A project-relative or absolute path to any file. Selects path mode (§ 2.7). |
 | `lang` | string, optional | Restrict parsing to one language id from § 2.3. |
 | `include` | array, optional | A subset of `definitions`, `callers`, `callees`, `references`, `tests`, `docs`, `spec_invariants`, `roadmap_items`. Default for a `symbol`: `definitions`, `callers`, `references` and `tests` (ANTS-7368). Default for a `path`: all that the current ship supports. |

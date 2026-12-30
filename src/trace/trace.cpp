@@ -376,7 +376,7 @@ std::optional<QJsonObject> parseRequest(const QJsonObject &args, const QString &
         return refuse("bad_args", QStringLiteral("give exactly one of \"symbol\" and \"path\""));
 
     static const QRegularExpression symbolRe(QStringLiteral(
-        "^[A-Za-z_][A-Za-z0-9_]{0,127}(?:(?:::|\\.)[A-Za-z_][A-Za-z0-9_]{0,127}){0,3}$"));
+        "^[A-Za-z_][A-Za-z0-9_]{0,127}(?:(?:::|\\.)[A-Za-z_][A-Za-z0-9_]{0,127}){0,3}[?!]?$"));   // Ruby's empty?, save!
     if (req.hasSymbol) {
         req.symbolArg = args.value(QStringLiteral("symbol")).toString();
         if (!args.value(QStringLiteral("symbol")).isString() || !symbolRe.match(req.symbolArg).hasMatch())

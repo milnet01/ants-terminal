@@ -1,4 +1,4 @@
-;; limits: calls without parentheses or arguments, apply, captures (&name/1), functions a macro writes, and a module renamed by alias as: are not followed; a name ending in ? or ! cannot be asked for.
+;; limits: calls without parentheses or arguments, apply, captures (&name/1), functions a macro writes, and a module renamed by alias as: are not followed.
 ;; ANTS-5734 § 2.4 — trace queries for Elixir. Starts from upstream's tags.scm. `def` and an ordinary call are the same node, so the predicates tell them apart.
 
 (call

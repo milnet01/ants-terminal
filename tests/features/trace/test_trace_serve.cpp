@@ -1050,6 +1050,22 @@ TEST_F(TraceServe, Ship3FourthBatchDefinitionsAndCallers) {
 }
 
 // § 2.3, ship 3's fifth batch — the same shape with its own probe name.
+// § 2.1 (ANTS-8145) — a name may end in ? or !, and is then that name only.
+TEST_F(TraceServe, NameEndingInAMark) {
+    const auto rows = [this](const char *symbol, const char *section, const char *field) {
+        QList<int> lines;
+        for (const QJsonValue &v : arr(traceSymbol(QLatin1String(symbol)), section))
+            lines << v.toObject().value(QLatin1String(field)).toInt();
+        return lines;
+    };
+    EXPECT_EQ(rows("batch_ready?", "definitions", "line"), (QList<int>{9}));
+    EXPECT_EQ(rows("batch_ready?", "callers", "call_line"), (QList<int>{14, 15}));
+    EXPECT_EQ(rows("batch_ready", "definitions", "line"), (QList<int>{13}));
+    for (const char *bad : {"batch?ready", "batch_ready??", "?", "batch?.ready"})
+        EXPECT_EQ(traceSymbol(QLatin1String(bad)).value(QStringLiteral("code")).toString(),
+                  QStringLiteral("bad_args")) << bad;
+}
+
 TEST_F(TraceServe, Ship3FifthBatchDefinitionsAndCallers) {
     const QJsonObject r = traceSymbol(QStringLiteral("shipThreeBatchFive"));
     ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
