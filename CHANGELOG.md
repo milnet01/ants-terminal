@@ -83,6 +83,9 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Links in Ants windows can be read on a dark theme.**
+  They take the theme's text colour, in Help → About and every other window.
+
 - **A command-line call to a second copy of Ants leaves the running terminal's Claude helper files alone.**
   They are installed only when a window opens.
 

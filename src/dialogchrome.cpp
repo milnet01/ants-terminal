@@ -6,6 +6,7 @@
 #include "themes.h"
 #include "titlebar.h"
 
+#include <QApplication>
 #include <QCursor>
 #include <QDialog>
 #include <QEvent>
@@ -155,6 +156,14 @@ private:
 
 void setActiveTheme(const QString &name) {
     g_activeTheme = name;
+    // Qt's own dark blue link cannot be read on a dark theme; the underline
+    // still marks it. Set on the application: under the app stylesheet a
+    // dialog's palette does not reach its labels, and a text read from
+    // Markdown takes the application's colour.
+    QPalette links;
+    links.setColor(QPalette::Link, Themes::byName(name).textPrimary);
+    links.setColor(QPalette::LinkVisited, Themes::byName(name).textPrimary);
+    QApplication::setPalette(links);
 }
 
 void setConfig(Config *config) {

@@ -3,6 +3,7 @@
 
 #include "config.h"
 #include "dialogchrome.h"
+#include "themes.h"
 
 #include <gtest/gtest.h>
 
@@ -18,6 +19,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QPoint>
 #include <QRegularExpression>
 #include <QShowEvent>
@@ -450,4 +452,27 @@ TEST(DialogChromeAffordances, INV16_ListsKeepTheStylesheetTextColour) {
     QApplication::processEvents();
     EXPECT_EQ(tree->palette().color(QPalette::Text), QColor(QStringLiteral("#cdd6f4")));
     qApp->setStyleSheet(QString());
+}
+
+// INV-17 — a link in a themed dialog has the theme's text colour, not Qt's own
+// dark blue, under the app stylesheet too.
+TEST(DialogChromeAffordances, INV17_LinksCanBeRead) {
+    const QPalette before = QApplication::palette();
+    const QString themeBefore = DialogChrome::activeTheme();
+    qApp->setStyleSheet(QStringLiteral("QWidget { color: #cdd6f4; }"));
+    for (const QString &theme : {QStringLiteral("Dark"), QStringLiteral("Nord")}) {
+        DialogChrome::setActiveTheme(theme);
+        const QColor text = Themes::byName(theme).textPrimary;
+        QDialog dlg;
+        const auto chrome = DialogChrome::install(&dlg);
+        auto *label = new QLabel(QStringLiteral("<a href=\"x\">x</a>"), chrome.contentArea);
+        dlg.show();
+        QApplication::processEvents();
+        EXPECT_EQ(label->palette().color(QPalette::Link), text) << theme.toStdString();
+        EXPECT_EQ(label->palette().color(QPalette::LinkVisited), text) << theme.toStdString();
+        EXPECT_EQ(QApplication::palette().color(QPalette::Link), text) << "Markdown takes this one";
+    }
+    qApp->setStyleSheet(QString());
+    DialogChrome::setActiveTheme(themeBefore);
+    QApplication::setPalette(before);
 }

@@ -62,6 +62,9 @@ function dialogs need no `Config` plumbing).
 - **INV-16 / lists keep their text colour (ANTS-8141).** `install` polishes
   the dialog before it sets the palette, so a list in it takes the app
   stylesheet's text colour. Qt 6.2 can otherwise draw it in black.
+- **INV-17 / links can be read.** `setActiveTheme` gives links the theme's
+  text colour in every window, a text read from Markdown included. Qt's own is
+  a dark blue that cannot be read on a dark theme.
 
 ## Test scope
 
