@@ -14,9 +14,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QFileDialog>
-#include <QInputDialog>
 #include <QFont>
-#include <QMessageBox>
 #include <QSignalBlocker>
 #include <QThread>
 
@@ -71,7 +69,7 @@ ClaudeProjectsDialog::ClaudeProjectsDialog(ClaudeIntegration *integration,
     dirRow->addWidget(removeDirBtn);
 
     auto *newProjBtn = new QPushButton("New Project...", this);
-    newProjBtn->setToolTip("Create a new project folder and start Claude Code in it");
+    newProjBtn->setToolTip("Create a project from a template, or an empty folder, and start Claude Code in it");
     connect(newProjBtn, &QPushButton::clicked, this, &ClaudeProjectsDialog::onNewProjectInDir);
     dirRow->addWidget(newProjBtn);
 
@@ -497,40 +495,7 @@ void ClaudeProjectsDialog::onNewSession() {
 }
 
 void ClaudeProjectsDialog::onNewProjectInDir() {
-    // Get the selected project directory (or pick one)
-    QString baseDir;
-    if (m_projectDirCombo->count() > 0) {
-        baseDir = m_projectDirCombo->currentText();
-    }
-
-    if (baseDir.isEmpty()) {
-        baseDir = QFileDialog::getExistingDirectory(this,
-            "Select parent directory for the new project", QDir::homePath());
-        if (baseDir.isEmpty()) return;
-    }
-
-    // Ask for new project name
-    bool ok;
-    QString projectName = QInputDialog::getText(this, "New Project",
-        QString("Project name (will be created in %1):").arg(baseDir),
-        QLineEdit::Normal, "", &ok);
-    if (!ok || projectName.trimmed().isEmpty()) return;
-
-    QString name = projectName.trimmed();
-    if (name.contains('/') || name.contains("..")) {
-        QMessageBox::warning(this, "Error", "Invalid project name (cannot contain '/' or '..')");
-        return;
-    }
-    QString projectPath = baseDir + "/" + name;
-
-    // Create the directory
-    if (!QDir().mkpath(projectPath)) {
-        QMessageBox::warning(this, "Error",
-            "Failed to create directory: " + projectPath);
-        return;
-    }
-
-    emit newSession(projectPath);
+    emit newProject(m_projectDirCombo->currentText());
     accept();
 }
 

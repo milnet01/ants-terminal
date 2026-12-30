@@ -1251,6 +1251,9 @@ add_library(ants_dialogs_lib STATIC
     src/claudeplugincli.cpp
     # ANTS-5570 — the Settings switch for the bundled workflow pack.
     src/workflowpack.cpp
+    # ANTS-1057 — File → New Project: a project from a template.
+    src/projecttemplate.cpp
+    src/newprojectdialog.cpp
     # ANTS-5560 — the AppImage self-updater.
     src/selfupdate.cpp
     src/updatedialog.cpp
@@ -3240,6 +3243,8 @@ if(ANTS_TESTS)
                 tests/features/claude_fresh_start/test_claude_fresh_start.cpp
                 # ANTS-5570 — the workflow-pack switch.
                 tests/features/claude_workflow_pack/test_claude_workflow_pack.cpp
+                # ANTS-1057 — File → New Project, from a template folder.
+                tests/features/new_project/test_new_project.cpp
                 # ANTS-7307 — inject-key reaches window shortcuts.
                 tests/features/remote_control_inject_key/test_remote_control_inject_key.cpp
                 # ANTS-4932 — ants-mcpd, run as a child process.
@@ -4123,6 +4128,8 @@ if(ANTS_TESTS)
                         tests/features/claude_session_request/test_claude_session_request.cpp
                         # ANTS-7802 — the snapshot a real ants-mcpd writes.
                         tests/features/mcpd_usage_snapshots/test_mcpd_usage_snapshots.cpp
+                        # ANTS-1057 INV-7 — registers a project with the real one.
+                        tests/features/new_project/test_new_project.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         ANTS_MCPD_BIN="$<TARGET_FILE:ants-mcpd>"
         ANTS_TERMINAL_BIN="$<TARGET_FILE:ants-terminal>")

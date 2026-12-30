@@ -208,6 +208,9 @@ Even with Claude out of the picture, it's a fast, capable terminal:
 - **Looks the way you like** — 11 built-in colour themes, adjustable
   see-through background, and optional automatic dark/light switching.
 - **Plugins** — extend it with small Lua scripts ([PLUGINS.md](PLUGINS.md)).
+- **Start a project from a template** — File → New Project copies a starter
+  project, or a folder of your own, fills in the name and makes the first
+  commit. Claude is not used.
 - **Built-in code checker** — Tools → Project Audit checks your project and
   shows the results in one place. Some checks are built in; others use tools
   such as `cppcheck` or `ruff` when they are installed, and say so when they

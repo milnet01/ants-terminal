@@ -54,6 +54,7 @@
 #include "claudeprojects.h"
 #include "claudetranscriptdialog.h"
 #include "aboutdialogs.h"          // ANTS-1181 — About-Ants/About-Qt
+#include "newprojectdialog.h"      // ANTS-1057 — File → New Project
 #include "welcomedialog.h"         // ANTS-5558 — first-run welcome
 #include "selfupdate.h"           // ANTS-5560 — the self-updater
 #include "auditdialog.h"
@@ -2024,6 +2025,9 @@ void MainWindow::openClaudeProjectsDialog() {
                                 .arg(shellQuote(projectPath), claudeLaunch(projectPath)));
         });
 
+        connect(m_claudeProjects, &ClaudeProjectsDialog::newProject,
+                this, &MainWindow::openNewProjectDialog);
+
         connect(m_claudeProjects, &QDialog::finished, this, [this]() {
             if (auto *t = focusedTerminal()) t->setFocus();
         });
@@ -2035,6 +2039,19 @@ void MainWindow::openClaudeProjectsDialog() {
 
     m_claudeProjects->show();
     m_claudeProjects->raise();
+}
+
+void MainWindow::openNewProjectDialog(const QString &parentDir) {
+    auto *dlg = new NewProjectDialog(&m_config, NewProjectDialog::detect(), this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    if (!parentDir.isEmpty()) dlg->setParentFolder(parentDir);
+    connect(dlg, &NewProjectDialog::projectReady, this,
+            [this](const QString &path, bool startClaude) {
+                newTabForRemote(path, startClaude ? claudeLaunch(path) + QLatin1Char('\n') : QString());
+            });
+    dlg->show();
+    dlg->raise();
+    dlg->activateWindow();
 }
 
 void MainWindow::moveEvent(QMoveEvent *event) {

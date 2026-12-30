@@ -35,6 +35,9 @@ signals:
     void continueProject(const QString &projectPath);
     // Emitted when user wants to start a new session in a project/directory
     void newSession(const QString &projectPath);
+    // ANTS-1057 — New Project was clicked; `parentDir` is the folder shown,
+    // or empty.
+    void newProject(const QString &parentDir);
 
 private slots:
     void onProjectSelected();

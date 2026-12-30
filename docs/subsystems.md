@@ -311,6 +311,10 @@ Listed only where behavior isn't obvious from the name.
 - `claudeplugincli` (`ants_dialogs_lib`) — the `claude plugin` commands the
   two Settings switches run in the background, and the readers for their
   `--json` listings.
+- `projecttemplate`, `newprojectdialog` (`ants_dialogs_lib`) — File › New
+  Project: copies a template folder, fills its `{{NAME}}` blanks, runs git,
+  turns on the template's hooks, registers the project through
+  `ants-mcpd --call` and commits, on a worker thread. ANTS-1057.
 - `workflowpack` (`ants_dialogs_lib`) — `WorkflowPackSwitch`, the Settings
   switch that installs the Claude Code workflow pack Ants carries
   (`share/ants-terminal/claude-workflow/`) after a token-cost warning.

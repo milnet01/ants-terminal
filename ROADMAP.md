@@ -71457,7 +71457,7 @@ minor tag (next: pre-0.8.0).
   Source: code-review-2026-12-27.
   Lanes: mcp-infra.
 
-- 📋 [ANTS-8133] **source_scrapes gives no anchors for a Python test that reads a file with `with open(...) as f`.**
+- ✅ [ANTS-8133] **source_scrapes gives no anchors for a Python test that reads a file with `with open(...) as f`.**
   Found while building ANTS-8131, which follows reads by path. A test
   that binds the open file and searches f.read() is counted in
   not_covered, but its searched text is not listed.
@@ -71652,7 +71652,7 @@ minor tag (next: pre-0.8.0).
 
 ### 🎨 Claude Code template integration (user request 2026-04-28)
 
-- 📋 [ANTS-1057] **Claude Code project-template offload.**
+- ✅ [ANTS-1057] **Claude Code project-template offload.**
   User ask: "I am
   busy with a Claude Code template for any new project. Once I
   have fully laid it out, I want Ants Terminal to do as much of

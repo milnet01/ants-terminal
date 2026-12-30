@@ -137,6 +137,11 @@ void MainWindow::setupFileMenu() {
         win->show();
     });
 
+    // ANTS-1057 — a project from a template, made without Claude.
+    QAction *newProjectAction = fileMenu->addAction(tr("New Pro&ject..."));
+    newProjectAction->setObjectName(QStringLiteral("fileNewProjectAction"));
+    connect(newProjectAction, &QAction::triggered, this, [this]() { openNewProjectDialog(); });
+
     fileMenu->addSeparator();
 
     // SSH Manager

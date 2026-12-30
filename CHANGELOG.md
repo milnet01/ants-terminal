@@ -14,6 +14,11 @@ for security-relevant changes.
 
 ### Added
 
+- **File → New Project starts a project from a template.** (ANTS-1057)
+  It asks for the name and folder, copies the template with your answers filled
+  in, starts git, and opens the project in a new tab. A folder of your own can be
+  a template too.
+
 - **Claude no longer sees your passwords and keys** (ANTS-7225)
   When one shows up in a command's output, a file or your message, Claude gets a placeholder in its place. When Claude uses the placeholder in a command, the command gets the real value. Ants knows the values in the project's `.env` files and the usual kinds of key. It works in every Claude Code session started in an Ants tab. Turn it off in Settings → General.
 

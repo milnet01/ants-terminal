@@ -459,6 +459,10 @@ public:
     // Claude Code project directories (where to look for / create projects)
     QStringList claudeProjectDirs() const;
     void setClaudeProjectDirs(const QStringList &dirs);
+    // ANTS-1057 — the template folder the user last chose in New Project;
+    // empty when they used one Ants lists itself.
+    QString newProjectTemplate() const;
+    void setNewProjectTemplate(const QString &dir);
     // ANTS-7884 — the Claude Projects list's order: "name" (the default) or
     // "recent". Any other value reads as "name" and is not stored.
     QString claudeProjectSort() const;

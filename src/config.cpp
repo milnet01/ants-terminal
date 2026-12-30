@@ -1432,6 +1432,16 @@ void Config::setClaudeProjectDirs(const QStringList &dirs) {
     save();
 }
 
+QString Config::newProjectTemplate() const {
+    return m_data.value("new_project_template").toString();
+}
+
+void Config::setNewProjectTemplate(const QString &dir) {
+    if (!acceptablePathValue(dir)) return;
+    if (!storeIfChanged("new_project_template", dir)) return;
+    save();
+}
+
 QString Config::claudeProjectSort() const {
     return m_data.value("claude_project_sort").toString() == QLatin1String("recent")
                ? QStringLiteral("recent") : QStringLiteral("name");

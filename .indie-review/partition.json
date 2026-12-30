@@ -738,6 +738,10 @@
         "src/settingsdialog.h",
         "src/sshdialog.cpp",
         "src/sshdialog.h",
+        "src/newprojectdialog.cpp",
+        "src/newprojectdialog.h",
+        "src/projecttemplate.cpp",
+        "src/projecttemplate.h",
         "src/workflowpack.cpp",
         "src/workflowpack.h"
       ]
