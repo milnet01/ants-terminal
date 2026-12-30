@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # ANTS-7225 — hide secret values from Claude, and put them back when a command needs them
 
-**Status:** spec draft (2026-12-30).
+**Status:** accepted, cold-eyes loops 1 + 2 folded (2026-12-30).
 **Kind:** feature.
 **Source:** ROADMAP ANTS-7225 (claude-code-mods secret-box review, user
 2026-12-02; the idea is that project's, no code is copied).
@@ -68,8 +68,8 @@ ordinary words (`production`, `localhost`, `postgres`, `changeme` and such), and
 
 - `NAME` has a secret word in it (`KEY`, `TOKEN`, `SECRET`, `PASS`, `PWD`,
   `CREDENTIAL`, `AUTH`, `PRIVATE`, `SALT`, `DSN`, `WEBHOOK`, `COOKIE`), has neither
-  `PUBLIC` nor the word `AUTHOR` in it, and the value is not all digits, a file path, or a URL that
-  carries no password (a `WEBHOOK` URL does count);
+  `PUBLIC` nor the word `AUTHOR` in it, and the value is not all digits, a file
+  path, or a URL that carries no password (a `WEBHOOK` URL does count);
 - B matches the whole value;
 - the value passes C's random-text test and is not a file path, and `NAME` has no
   `PUBLIC` in it.
@@ -91,10 +91,10 @@ of entropy a character.
 Random text on its own is not a secret here. Commit ids, checksums and lock-file
 hashes look the same, and hiding them would break ordinary work.
 
-A value found once is hidden wherever it appears later in the session. Where JSON
-or a URL writes it differently, that form is a value of its own, labelled
-`LABEL-json` or `LABEL-url`, so putting it back gives what was there. Longer
-values are replaced first. A match that touches a stand-in already in the text is
+A value found once is hidden wherever it appears later in the session, within the
+limits of §§ 6 and 11. Where JSON or a URL writes it differently, that form is a
+value of its own, labelled `LABEL-json` or `LABEL-url`, so putting it back gives
+what was there. Longer values are replaced first. A match that touches a stand-in already in the text is
 dropped: a tool result is searched twice, by `tool.call` and by `session.append`.
 
 ### 2.4 Hiding
@@ -120,13 +120,13 @@ In `tool.call`, before the tool runs. A call with no stand-in passes untouched.
 | Tool | Rule |
 |---|---|
 | `Bash`, `Monitor`, `PowerShell`: `command` | the value goes in when it holds only `A-Z a-z 0-9 _ . / : @ % + = , -` (in `PowerShell`, not `@` or `,` either). Otherwise the call is refused: the shell would read the value's own characters. The reason says to load the file and use the variable where the value came from a `.env`, and to use the file that holds it where not |
-| the same, where `rules.js`'s list of commands that publish text matches (`git commit`, `git tag`, `git notes`, `gh` making or editing an issue, a pull request, a release or a gist) | the stand-in stays as written |
+| the same, where `rules.js`'s list of commands that publish text matches (`git commit`, `git tag`, `git notes`, and `gh issue`, `gh pr`, `gh release`, `gh gist` and `gh api` whatever follows) | the stand-in stays as written |
 | `Edit`, `Write`, `NotebookEdit` | a value goes in only where the target file already holds it, or is a file § 2.3 A names, in one of the folders it names. Elsewhere the stand-in stays as written |
 | any other tool | the stand-in stays as written |
 
-A stand-in this session does not know stays as written: a resumed session meets
-one until the value is seen again. In every *stays as written* case the call's
-`context` says so, with the label, so Claude does not take the text for the value.
+A stand-in this session does not know stays as written: it is met after a
+resume or a reload of the mod, until the value is seen again. In every *stays as
+written* case the call's `context` says so, with the label, so Claude does not take the text for the value.
 
 ### 2.6 The switch while running
 
@@ -156,15 +156,17 @@ runs `register.js` against a stand-in `$` and `on`. Every key in them is made up
   `SecretRedact::detail::rules()` (`generic_secret`'s is found by C), the list of
   kinds read from `src/secretredact.h` so a new rule there fails the test until it
   has a sample; and a text of commit ids, UUIDs, npm lock hashes, *basic
-  responsibilities*, `postgres://postgres:postgres@localhost`, `token = parser.nextToken()`
-  and `password: string` comes back unchanged. *Breaks when:* C drops its secret
+  responsibilities*, `postgres://postgres:postgres@localhost`,
+  `token = aaaaaaaaaaaaaa11`, `token = parser.nextToken()` and `password: string`
+  comes back unchanged. *Breaks when:* C drops its secret
   word or its entropy test.
 - **INV-4** — Ordinary settings in a `.env` stay readable. *Test:* `secrets`:
   `NODE_ENV=production`, `PORT=8080`, `SESSION_KEY_TTL=86400000`,
   `SSL_KEY_FILE=/etc/ssl/a.pem`, `AUTH_URL=https://a.example/login`,
   `API_URL=https://api2.example.com/v10`, `CACHE_DIR=/var/cache2/build10/objects`,
-  `GIT_AUTHOR_NAME=Jane Example` and `PUBLIC_KEY=pk_live_1234567890` give no value; `DB_PASSWORD='p#ss w0rd'` and
-  `export API_KEY=abcd1234 # note` give exactly `p#ss w0rd` and `abcd1234`.
+  `GIT_AUTHOR_NAME=Jane Example` and `PUBLIC_KEY=pk_live_1234567890` give no value;
+  `DB_PASSWORD='p#ss w0rd'` and `export API_KEY=abcd1234 # note` give exactly
+  `p#ss w0rd` and `abcd1234`.
   *Breaks when:* every `.env` value counts, or a comment is taken into one.
 - **INV-5** — Hiding and putting back are exact opposites, one label for one
   value. *Test:* `secrets`: for texts holding several values, one inside another,
@@ -179,14 +181,16 @@ runs `register.js` against a stand-in `$` and `on`. Every key in them is made up
   the value; a plain value goes in. *Breaks when:* the value is pasted unchecked.
 - **INV-7** — A value never goes into a file that does not hold it, or into a
   command that publishes text. *Test:* `mod`: `Write` to `README.md`, or to a
-  `.env` in another project's folder, keeps the stand-in; `Edit` of a file that holds the value, and `Write` to `.env.local`,
-  get the value; `git commit -m`, also after `cd x &&` and with `git -C x`, and
-  `gh pr create` keep the stand-in; each kept one adds `context`. *Breaks when:*
+  `.env` in another project's folder, keeps the stand-in; `Edit` of a file that
+  holds the value, and `Write` to `.env.local`, get the value; `git commit -m`, also
+  after `cd x &&` and with `git -C x`, `gh pr create` and `gh pr comment` keep the
+  stand-in; each kept one adds `context`. *Breaks when:*
   putting back runs over every string of every call.
 - **INV-8** — A failure hides too much rather than too little, but for the user's own
   words. *Test:* `mod`: with `secrets.js`'s hiding made to throw, a row reaches
   `next` with its text replaced by a line saying Ants could not check it and naming
-  the switch, but a `prompt` or `queue` row passes, with a line to the user; a tool
+  the switch, but a `prompt` or `queue` row whose `origin.kind` is `composer` or
+  `bridge` passes, with a line to the user; a tool
   that ran resolves to `{ deny }`, which withholds its record; and a call whose
   putting back throws is refused without running. *Breaks when:* a hook has no
   `.catch`, which makes Claude Code skip it.
@@ -196,8 +200,8 @@ runs `register.js` against a stand-in `$` and `on`. Every key in them is made up
   the text it failed on.
 - **INV-10** — The switch works in a running session. *Test:* `mod`: with
   `claude.mask_secrets` changed to `false` in the file and a second gone by, the
-  next row passes unchanged and a known stand-in is still put back; changed to `true`, hiding
-  resumes. *Breaks when:* the setting is read once at start.
+  next row passes unchanged and a known stand-in is still put back; changed to
+  `true`, hiding resumes. *Breaks when:* the setting is read once at start.
 - **INV-11** — Only a session started in an Ants tab loads the mod, and never at
   the cost of the session. *Test:* `tests/features/claude_update_wrapper/`: the
   fake `claude` gets `--plugin-dir <folder>` for a session, and does not for
@@ -241,8 +245,9 @@ before Claude does. **Stop control:** the switch, at once (§ 2.6).
   if that fails too the user runs the command or turns the switch off.
 - **The mod's files change while a session loads them**: a load of mixed files can
   fail; the next change loads again. Each file is replaced in one step.
-- **A stand-in from before a resume** is unknown until its value is seen again.
-  A `.env` value is known at once.
+- **A resume, or a reload of the mod, forgets the values found by shape.** Until one
+  is found again its stand-in is unknown, and the value on its own is not hidden. A
+  `.env` value is known at once.
 - **An ordinary value is hidden by mistake**: Claude can still use it in commands,
   and the line shown to the user names it.
 
@@ -257,7 +262,10 @@ Permanent, each a limit the README states:
 - what a command does with a value, sending it elsewhere included;
 - sessions outside an Ants tab, `claude -p`, and Ants under Flatpak, which the
   wrapper does not reach;
-- text already in the conversation before a value was known.
+- text already in the conversation before a value was known;
+- two copies Claude Code keeps on disk (measured on 2.1.358, 2026-12-30): a long tool
+  output, saved whole in a file beside the transcript, and a settings hook's raw
+  output, in the transcript but not in what Claude reads.
 
 ## 8. Decisions
 
@@ -292,7 +300,8 @@ recipes.
 ## 11. RAM / build cost
 
 In Claude Code's process: the known values and their labels, at most 500, the
-oldest found by shape dropped first; a dropped one is found again when seen. A row
+oldest found by shape dropped first. One found by its place (beside a secret word,
+in a header or in a URL) is dropped last, as on its own it is not found again. A row
 is searched once for each value and shape, in time linear in its length. No new
 library. Node is needed to run the tests, not to build or use Ants.
 
