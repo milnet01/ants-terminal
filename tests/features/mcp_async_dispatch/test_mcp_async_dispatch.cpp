@@ -458,6 +458,48 @@ TEST(McpAsyncDispatch, Inv15DeferredReplyIsWrittenOnceWithoutBlocking) {
         << ticks.load() << ")";
 }
 
+// INV-15 — a client's notifications/cancelled ends the deferred call it names,
+// once and unanswered, and the verb's late reply says it reached nobody. The
+// same id on another channel is another client's call and goes on.
+TEST(McpAsyncDispatch, Inv15ACancelledDeferredCallIsEndedUnanswered) {
+    Harness h;
+    ASSERT_TRUE(h.dir.isValid());
+    std::vector<std::function<bool(QString)>> held;
+    h.ci.registerToolProvider(
+        QStringLiteral("ants_cancel_probe"),
+        ClaudeIntegration::CallerCwdContract::Required,
+        ClaudeIntegration::DeferredToolHandler{
+            [&held](const QJsonObject &, const std::function<bool(QString)> &reply) {
+                held.push_back(reply);
+            }});
+    struct Client {
+        QByteArray lines;
+        int ended = 0;
+        McpReplyChannel out{[this](const QByteArray &l) { lines += l; ++ended; },
+                            [this] { ++ended; }, [] { return true; }};
+    } mine, other;
+    const QByteArray call = toolsCall(QStringLiteral("ants_cancel_probe"), h.dir.path());
+    h.ci.handleMcpLine(call, &mine.out);
+    h.ci.handleMcpLine(call, &other.out);
+    ASSERT_EQ(held.size(), 2u);
+    const int tracesBefore = h.ci.mcpTraceSizeForTest();
+
+    h.ci.handleMcpLine(R"({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":9}})",
+                       &mine.out);
+    EXPECT_EQ(mine.ended, 1) << "an unknown id ends only the notification";
+    h.ci.handleMcpLine(R"({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}})",
+                       &mine.out);
+    EXPECT_EQ(mine.ended, 3) << "the notification and the call it names";
+
+    EXPECT_FALSE(held.at(0)(QStringLiteral("{\"ok\":true}")));
+    EXPECT_EQ(h.ci.mcpTraceSizeForTest(), tracesBefore + 1) << "the cancelled call is on record";
+    EXPECT_TRUE(held.at(1)(QStringLiteral("{\"ok\":true}")));
+    EXPECT_TRUE(mine.lines.isEmpty()) << mine.lines.constData();
+    EXPECT_EQ(mine.ended, 3);
+    EXPECT_TRUE(other.lines.contains("result")) << other.lines.constData();
+    EXPECT_EQ(other.ended, 1);
+}
+
 // INV-17 — destroying one ClaudeIntegration refuses onGuiThread marshals from
 // its own worker only. File → New Window builds a second MainWindow with its
 // own ClaudeIntegration and deletes it on close; the first window's

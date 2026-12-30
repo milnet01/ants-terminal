@@ -858,6 +858,17 @@ private slots:
                                 const QJsonObject *error);
 
 private:
+    // ANTS-8132 — the calls a deferred verb has yet to answer. `ended` is set
+    // by the reply, or by the client's cancellation, whichever comes first.
+    struct DeferredCall {
+        McpCallContext        ctx;
+        std::shared_ptr<bool> ended;
+    };
+    QList<DeferredCall> m_deferredCalls;
+    void endDeferredCall(const std::shared_ptr<bool> &ended);
+    void cancelDeferredCall(const QJsonValue &requestId,
+                            const QPointer<McpReplyChannel> &channel);
+
     // ANTS-6223 — one member per MCP method, called by handleMcpRequest.
     // The first two return the JSON-RPC result; the last two write their
     // own reply, now or from a worker.

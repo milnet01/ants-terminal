@@ -437,10 +437,11 @@ thread stops joining it.
 **Handler type.** `claudeintegration.h` gains:
 
 ```cpp
-// reply must be called exactly once, on the GUI thread, on every path.
+// reply must be called exactly once, on the GUI thread, on every path. It
+// returns false when the client had cancelled the call.
 using DeferredToolHandler =
     std::function<void(const QJsonObject &args,
-                       std::function<void(QString)> reply)>;
+                       std::function<bool(QString)> reply)>;
 void registerToolProvider(const QString &name,
                           CallerCwdContract contract,
                           DeferredToolHandler handler);
@@ -450,7 +451,10 @@ A deferred handler runs on the GUI thread, like a bare `ToolHandler`, and must
 return promptly. The dispatcher builds the `McpCallContext` as its off-thread
 branch does, `toolHandled` included, and passes a `reply` that calls
 `finishToolDispatch` with it. A second call to `reply` writes
-nothing. A deferred verb does not count against the § 2.6 cap.
+nothing. A client's `notifications/cancelled` ends a deferred call on that
+client's channel with no reply (ANTS-8132); the verb still runs to its end. The
+trace ring records that call as `cancelled`. A call `ants-mcpd` forwards to the
+terminal is still answered. A deferred verb does not count against the § 2.6 cap.
 
 **`audit_run`.** It registers through that overload. Its refusals and its
 `async:true` branch call `reply` before returning. The synchronous branch starts

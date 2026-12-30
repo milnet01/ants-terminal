@@ -70,6 +70,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`roadmap_log` refuses an entry whose headline, plain-language line, source, lane or evidence path is too long** (ANTS-8135)
+  The reply names the field, its length and the limit. Nothing is cut.
+
+- **Claude is told about a password or key you save after cancelling its request** (ANTS-8132)
+  The next time Claude asks for the same one, within ten minutes, it gets that answer instead of opening another window.
+
 - **The Plugins page in Settings shows each plugin's description in the theme's own text colour** (ANTS-8142)
 
 - **The File Map window's rows are readable in dark themes in the AppImage** (ANTS-8141)

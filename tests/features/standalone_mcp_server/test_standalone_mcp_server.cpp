@@ -817,6 +817,7 @@ TEST(StandaloneMcpServer, Ants8074HungTeardownIsKilledByItsDeadline) {
         ::testing::KilledBySignal(SIGALRM), "");
     const std::string main =
         ants_test::slurpFile(std::string(ANTS_SOURCE_DIR) + "/src/mcpdmain.cpp");
-    EXPECT_NE(main.find("if (inFlight > 0) ants::armExitDeadline("), std::string::npos)
-        << "ants-mcpd does not arm the deadline with requests unanswered";
+    // Always: a cancelled call's worker still runs and is not counted (ANTS-8132).
+    EXPECT_NE(main.find("\n    ants::armExitDeadline("), std::string::npos)
+        << "ants-mcpd does not arm the deadline at every exit";
 }

@@ -206,13 +206,21 @@ void SecretRequests::finish(const QString &key, const QJsonObject &answer) {
     w.process->closeWriteChannel();
     if (w.process->state() == QProcess::NotRunning) w.process->deleteLater();
     else connect(w.process, &QProcess::finished, w.process, &QObject::deleteLater);
-    if (w.calls.isEmpty())
-        m_kept.insert(key, {answer, QDateTime::currentMSecsSinceEpoch() + m_keepMs});
+    bool delivered = false;
+    const bool cancelled = !w.calls.isEmpty();   // while none of them takes it
     for (const Call &call : w.calls) {
         call.patience->stop();
         call.patience->deleteLater();
-        call.reply(answer);
+        if (call.reply(answer)) delivered = true;
     }
+    // After a cancelled call only a saved value is news: the user who cancelled
+    // and closed the window can still ask Claude to try again.
+    if (delivered || (cancelled && answer.value(QStringLiteral("status")) != QLatin1String("saved")))
+        return;
+    QJsonObject late = answer;
+    late.insert(QStringLiteral("note"), QStringLiteral(
+        "the user answered this before the present call; to ask again, make the same call again"));
+    m_kept.insert(key, {late, QDateTime::currentMSecsSinceEpoch() + m_keepMs});
 }
 
 void SecretRequests::closeAll() {

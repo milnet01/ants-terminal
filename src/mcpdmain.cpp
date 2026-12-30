@@ -470,8 +470,9 @@ int main(int argc, char **argv) {
 
     const int exitCode = QCoreApplication::exec();
     // Teardown joins the workers, so a verb that never returns would keep this
-    // process alive past stdin's end or a signal.
+    // process alive past stdin's end or a signal. A cancelled call's worker
+    // still runs and is not in `inFlight` (ANTS-8132).
     constexpr unsigned kTeardownSeconds = 10;
-    if (inFlight > 0) ants::armExitDeadline(kTeardownSeconds);
+    ants::armExitDeadline(kTeardownSeconds);
     return exitCode;
 }

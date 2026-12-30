@@ -59,10 +59,11 @@ struct OffThreadHandler {
 };
 
 // ANTS-2132 § 2.8 — a verb that replies later. Runs on the GUI thread and
-// must return promptly; `reply` is called exactly once, on that thread.
+// must return promptly; `reply` is called exactly once, on that thread. It
+// returns false when the client had cancelled the call, so nobody got the answer.
 using DeferredToolHandler =
     std::function<void(const QJsonObject &args,
-                       std::function<void(QString)> reply)>;
+                       std::function<bool(QString)> reply)>;
 
 // What a registration list registers against. ClaudeIntegration is the
 // production sink in both hosts.

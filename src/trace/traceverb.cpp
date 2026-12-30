@@ -23,7 +23,7 @@ void registerRequestSecret(ToolSink &sink, const RegistryHost &host,
                            std::shared_ptr<SecretRequests> secrets) {
     if (!secrets) secrets = std::make_shared<SecretRequests>();
     DeferredToolHandler handler = [roots = host.roots, secrets = std::move(secrets)](
-                                      const QJsonObject &args, std::function<void(QString)> reply) {
+                                      const QJsonObject &args, std::function<bool(QString)> reply) {
         QJsonObject refused;
         const QString cwd =
             ants::requiredCallerCwd(roots, args, QStringLiteral("request_secret"), &refused);
@@ -32,7 +32,9 @@ void registerRequestSecret(ToolSink &sink, const RegistryHost &host,
             return;
         }
         secrets->ask(RunTraceVerb::projectRootFor(cwd), args,
-                     [reply = std::move(reply)](const QJsonObject &answer) { reply(compactJson(answer)); });
+                     [reply = std::move(reply)](const QJsonObject &answer) {
+                         return reply(compactJson(answer));
+                     });
     };
     sink.registerToolProvider("request_secret", CallerCwdContract::Required, std::move(handler));
 }

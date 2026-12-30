@@ -19,7 +19,8 @@ class QTimer;
 class SecretRequests : public QObject {
     Q_OBJECT
 public:
-    using Reply = std::function<void(const QJsonObject &)>;
+    // Returns false when the call was cancelled, so nobody got the answer.
+    using Reply = std::function<bool(const QJsonObject &)>;
 
     // The ants-secret-box beside this program.
     static QString installedProgram();
@@ -57,7 +58,7 @@ private:
 
     const QString m_program;
     QHash<QString, Window> m_windows;   // by root, file and name
-    QHash<QString, Kept> m_kept;        // answers no call was waiting for
+    QHash<QString, Kept> m_kept;        // answers that reached no call
     int m_waitMs = 5 * 60 * 1000;
     int m_keepMs = 10 * 60 * 1000;
 };

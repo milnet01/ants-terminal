@@ -67,8 +67,10 @@ Replies, all with `ok:true`, `name` and `file` (relative to the root):
 
 - **One window per root, file and name.** The same call while its window is open
   joins it: both get the answer. The first call's reason stays.
-- After a `waiting` reply, an answer nobody is waiting for is kept for ten
-  minutes and given to the next same call, once.
+- An answer that reaches no call is kept for ten minutes and given to the next
+  same call, once, with a `note` saying that it is an earlier one. After a
+  cancelled call only a `saved` answer is kept: a window closed then refuses
+  nothing, and the next call opens a new one.
 - At most three windows are open for one `ants-mcpd`; the next call refuses.
 - The windows close when the client closes `ants-mcpd`'s input, or `ants-mcpd`
   ends. On end of input `src/mcpdmain.cpp` closes them itself and their calls are
@@ -240,10 +242,12 @@ with a stand-in program). Each uses a temporary project.
   `test_secret_box.cpp`: a reason of `<b>x</b>` with a line break and a
   right-to-left override shows its tags, on one line, without the override.
   *Breaks when:* a label is left on `Qt::AutoText`.
-- **INV-9** — Every call gets exactly one reply. *Test:*
+- **INV-9** — Every call gets exactly one reply, or none once the client cancels
+  it. *Test:*
   `test_secret_requests.cpp`, with the wait shortened: two same calls start one
   program and both get its answer; a slow one gives `waiting`, and the next same
-  call gets the answer, the one after opens a new window; a program that is
+  call gets the answer, the one after opens a new window; the answer to a
+  cancelled call goes to the next same call; a program that is
   missing, dies, or prints something else gives `prompt_unavailable`; a program
   still working when the server ends is let finish; a fourth
   window gives `too_many_open`; closing the windows answers the calls still
@@ -279,8 +283,8 @@ terminal.
   shows it running. After five minutes the reply is `waiting`.
 - **The client or `ants-mcpd` goes away while the window is open** (`/mcp`, the
   session closing): the window closes and nothing is saved.
-- **The user cancels the call, then saves**: the value is stored and nothing tells
-  Claude. The next same call opens a window that says the name is already there.
+- **The user cancels the call, then saves**: the window stays open and the value
+  is stored. The next same call within ten minutes is told so.
 - **The machine stops during the write**: the old file stays whole. A temporary
   file beside it can hold the value; git does not ignore it.
 - **The user saves the file in an editor in the moment between step 3's read and

@@ -51,7 +51,9 @@ explicit socket path and the GUI bundle's `main` already builds a
 - **INV-15** — a `DeferredToolHandler`'s first `reply` writes one JSON-RPC reply
   through `finishToolDispatch`, and the GUI thread is not blocked before it. A
   second `reply` writes nothing; the trace ring is what shows it, because the
-  first reply disconnects the client.
+  first reply disconnects the client. A client's `notifications/cancelled` ends
+  the call it names, unanswered, and that call's `reply` returns `false`; the
+  trace ring gets one record of it.
 - **INV-17** — destroying one `ClaudeIntegration` refuses `onGuiThread`
   marshals from its own worker only. Another instance's off-thread verbs are
   still served.

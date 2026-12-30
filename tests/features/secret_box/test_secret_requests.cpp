@@ -27,6 +27,7 @@ struct Verb {
     std::unique_ptr<SecretRequests> owned = std::make_unique<SecretRequests>(stage.filePath("program"));
     SecretRequests &requests = *owned;
     QList<QJsonObject> replies;
+    bool cancelled = false;   // the calls reach nobody, as after Esc in Claude Code
 
     explicit Verb(const QByteArray &body) {
         QFile f(stage.filePath("program"));
@@ -39,7 +40,10 @@ struct Verb {
     void ask(const QString &name, QJsonObject more = {}) {
         QJsonObject args{{"name", name}, {"reason", "for a test"}};
         for (auto it = more.constBegin(); it != more.constEnd(); ++it) args.insert(it.key(), it.value());
-        requests.ask(project.path(), args, [this](const QJsonObject &r) { replies.append(r); });
+        requests.ask(project.path(), args, [this](const QJsonObject &r) {
+            if (!cancelled) replies.append(r);
+            return !cancelled;
+        });
     }
     bool until(const std::function<bool()> &done) const {
         QElapsedTimer t;
@@ -146,6 +150,41 @@ TEST(SecretRequests, Inv9ASlowAnswerGoesToTheNextSameCallOnce) {
     v.ask("KEY");
     ASSERT_TRUE(v.answered(3));
     EXPECT_EQ(v.asked().size(), 2) << "a kept answer is given once";
+}
+
+TEST(SecretRequests, Inv9TheAnswerToACancelledCallGoesToTheNextSameCall) {
+    Verb v(QByteArray(kWaitForGo) + kSaved + "\necho done >> ended");
+    v.ask("KEY");
+    ASSERT_TRUE(v.until([&] { return !v.asked().isEmpty(); }));
+    v.cancelled = true;
+    v.go();
+    ASSERT_TRUE(v.until([&] { return QFile::exists(v.stage.filePath("ended")); }));
+    for (int i = 0; i < 20; ++i) {
+        QCoreApplication::processEvents();
+        QThread::msleep(5);
+    }
+    EXPECT_TRUE(v.replies.isEmpty());
+    v.cancelled = false;
+    v.ask("KEY");
+    ASSERT_EQ(v.replies.size(), 1) << "the kept answer is given at once";
+    EXPECT_EQ(v.last("status"), "saved");
+    EXPECT_FALSE(v.last("note").isEmpty()) << "an earlier answer says so";
+    EXPECT_EQ(v.asked().size(), 1);
+
+    // A window closed after the cancellation refuses nothing: the next call asks.
+    Verb closed(QByteArray(kWaitForGo) + R"(echo '{"status":"declined"}'; echo done >> ended)");
+    closed.ask("KEY");
+    ASSERT_TRUE(closed.until([&] { return !closed.asked().isEmpty(); }));
+    closed.cancelled = true;
+    closed.go();
+    ASSERT_TRUE(closed.until([&] { return QFile::exists(closed.stage.filePath("ended")); }));
+    for (int i = 0; i < 20; ++i) {
+        QCoreApplication::processEvents();
+        QThread::msleep(5);
+    }
+    closed.cancelled = false;
+    closed.ask("KEY");
+    ASSERT_TRUE(closed.until([&] { return closed.asked().size() == 2; }));
 }
 
 TEST(SecretRequests, Inv9AProgramWithNoAnswerIsReported) {

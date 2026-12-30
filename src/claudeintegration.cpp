@@ -564,7 +564,7 @@ void ClaudeIntegration::registerToolProvider(
     if (auto it = m_toolProviders.find(name); it != m_toolProviders.end())
         it->second.deferred =
             [name, inner = std::move(handler)]
-            (const QJsonObject &args, const std::function<void(QString)> &reply) {
+            (const QJsonObject &args, const std::function<bool(QString)> &reply) {
                 // A throw before `reply` runs answers the call once; the
                 // dispatcher drops any second reply.
                 try {
@@ -1829,6 +1829,9 @@ void ClaudeIntegration::handleMcpRequest(const QJsonDocument &doc,
                && m_verifyTrustPromptHandler) {
         mcpVerifyTrustPrompt(request, reqId, guard);
         return;
+    } else if (method == "notifications/cancelled") {
+        // Itself a notification, so sendMcpResponse below ends it unanswered.
+        cancelDeferredCall(request.value("params").toObject().value("requestId"), guard);
     } else {
         // JSON-RPC -32601 = Method not found
         error["code"] = -32601;
@@ -1838,6 +1841,30 @@ void ClaudeIntegration::handleMcpRequest(const QJsonDocument &doc,
     sendMcpResponse(guard, reqId,
                     haveResult ? &result : nullptr,
                     haveResult ? nullptr : &error);
+}
+
+void ClaudeIntegration::endDeferredCall(const std::shared_ptr<bool> &ended) {
+    *ended = true;
+    m_deferredCalls.removeIf([&ended](const DeferredCall &c) { return c.ended == ended; });
+}
+
+// ANTS-8132 — the client gave up on this call. MCP asks for no reply to it, and
+// the verb learns so when it answers. An unknown id is ignored: the reply and
+// the cancellation can cross.
+void ClaudeIntegration::cancelDeferredCall(const QJsonValue &requestId,
+                                           const QPointer<McpReplyChannel> &channel) {
+    for (const DeferredCall &listed : std::as_const(m_deferredCalls)) {
+        if (listed.ctx.socket != channel || listed.ctx.requestId != requestId) continue;
+        const DeferredCall call = listed;   // a copy: the next line removes `listed`
+        endDeferredCall(call.ended);
+        recordDispatch(call.ctx.toolName, call.ctx.args,
+                       QJsonDocument(call.ctx.args).toJson(QJsonDocument::Compact).size(),
+                       /*rawBytes=*/call.ctx.requestBytes, /*outBytes=*/0, /*wrapBytes=*/0,
+                       call.ctx.traceTimer.nsecsElapsed() / 1000, /*cachedHit=*/false,
+                       call.ctx.toolUseId, QStringLiteral("cancelled"));
+        if (McpReplyChannel *open = channel.data()) open->finish();
+        return;
+    }
 }
 
 QJsonObject ClaudeIntegration::mcpInitialize() {
@@ -3694,15 +3721,17 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
                 // this thread, through the same pipeline.
                 const McpCallContext dctx = dispatchContext(true);
                 const QPointer<ClaudeIntegration> self(this);
-                const auto replied = std::make_shared<bool>(false);
+                const auto ended = std::make_shared<bool>(false);
+                m_deferredCalls.append({dctx, ended});
                 it->second.deferred(argsObj,
-                    [self, dctx, replied](const QString &body) {
+                    [self, dctx, ended](const QString &body) {
                         // The first reply is written; any later
-                        // one is dropped.
-                        if (*replied || !self) return;
-                        *replied = true;
+                        // one, or one to a cancelled call, is dropped.
+                        if (*ended || !self) return false;
+                        self->endDeferredCall(ended);
                         self->finishToolDispatch(
                             dctx, transformReply(dctx, body));
+                        return true;
                     });
                 return;  // the reply follows from the verb
             }

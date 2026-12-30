@@ -39,5 +39,5 @@ unmodified.
 process's store and never the user's. `ANTS_MCP_SOCKET` is always set, to a stub
 or to a path with no listener, so no case forwards to a running terminal.
 
-ANTS-8074: with requests still unanswered at exit, `ants-mcpd` is killed ten
-seconds later if its teardown has not finished.
+ANTS-8074: `ants-mcpd` is killed ten seconds after it starts to exit if its
+teardown has not finished, whether or not a request is unanswered.
