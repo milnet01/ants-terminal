@@ -22,6 +22,9 @@ Build-Depends: debhelper-compat (= 13),
 # workspace_search / co_change_family shell out to rg with no skip path, so
 # an absent ripgrep FAILS those tests rather than skipping them (ANTS-4717).
                ripgrep,
+# The secret_masking test runs the Claude Code add-on under Node.js, with no
+# skip path (ANTS-7225).
+               nodejs (>= 18),
 # The suite needs GTest and git, and the build must not fetch either over the
 # network. The SQLite driver is Qt's plugin for the roadmap store.
                libgtest-dev (>= 1.13),

@@ -231,6 +231,14 @@ together behind a single `Config::save()` at fold time (never per MCP call).
   wrapper an Ants tab runs reads it at each launch. Contract:
   [`../../tests/features/claude_update_wrapper/spec.md`](../../tests/features/claude_update_wrapper/spec.md).
 
+## Hide secret values from Claude (ANTS-7225)
+
+- `claude.mask_secrets` (bool, default **true**) — Settings → General ("Hide
+  passwords and keys from Claude"). The add-on in each Claude Code session
+  started in an Ants tab reads it from `config.json` while the session runs.
+  Contract:
+  [`../specs/ANTS-7225-secret-masking-mod.md`](../specs/ANTS-7225-secret-masking-mod.md).
+
 ## Colony workers (ANTS-4909)
 
 - `colony_max_workers` (int, default 2, clamp `[0, 16]`) — how many git

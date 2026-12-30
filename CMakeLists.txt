@@ -942,6 +942,19 @@ qt_add_resources(ants_core_lib "claude_wrapper"
     PREFIX "/claude-wrapper"
     BASE "packaging/claude-wrapper"
     FILES packaging/claude-wrapper/claude)
+# ANTS-7225 — the add-on Claude Code loads in an Ants tab, as :/claude-mod/.
+# ClaudeUpdateWrapper::installMod writes it out at start.
+qt_add_resources(ants_core_lib "claude_mod"
+    PREFIX "/claude-mod"
+    BASE "packaging/claude-mod"
+    FILES
+        packaging/claude-mod/.claude-plugin/plugin.json
+        packaging/claude-mod/package.json
+        packaging/claude-mod/hooks/hooks.json
+        packaging/claude-mod/hooks/masking.js
+        packaging/claude-mod/hooks/register.js
+        packaging/claude-mod/hooks/rules.js
+        packaging/claude-mod/hooks/secrets.js)
 # ANTS-3582: build_info_values.cpp holds the extern definitions for
 # src/build_info.h (build date / minute / SHA / type). It compiles into
 # ants_mcpcore_lib (ANTS-4932) so the symbols resolve for every consumer that
@@ -1910,6 +1923,14 @@ if(ANTS_TESTS)
         TIMEOUT ${ANTS_TEST_HANG_LIMIT}
         SKIP_RETURN_CODE 77
         ENVIRONMENT "PREPUSH_HOOK=${CMAKE_CURRENT_SOURCE_DIR}/tools/local-ci.sh")
+
+    # ANTS-7225 — the add-on that hides secret values from Claude, run under
+    # Node; see tests/features/secret_masking/spec.md. No skip: without node it fails.
+    add_test(NAME secret_masking
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/secret_masking/test_secret_masking.sh")
+    set_tests_properties(secret_masking PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 60)
 
     # ANTS-7912 — Ants' copy of Intelligent UI: the licence hash (INV-10),
     # the template (INV-7) and the resume button (INV-8); see

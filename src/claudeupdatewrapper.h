@@ -10,6 +10,10 @@
 #include <QList>
 #include <QString>
 
+// ANTS-7225 — the wrapper also loads Ants's add-on (packaging/claude-mod, built
+// in as :/claude-mod/) into each session. Contract:
+// docs/specs/ANTS-7225-secret-masking-mod.md.
+
 namespace ClaudeUpdateWrapper {
 
 // <data>/ants-terminal/claude-wrapper, where installForTabs() writes it.
@@ -19,7 +23,12 @@ QString defaultDir();
 // already there. True when dir/claude is the built-in wrapper afterwards.
 bool install(const QString &dir);
 
-// Startup: install() into defaultDir() and export ANTS_CLAUDE_WRAPPER_DIR,
+// Writes the add-on's files under dir, leaving identical copies alone. The one
+// that makes it loadable, hooks/hooks.json, is written last. The wrapper looks
+// for the folder `claude-mod` beside its own.
+bool installMod(const QString &dir);
+
+// Startup: install() into defaultDir(), installMod() beside it, and export ANTS_CLAUDE_WRAPPER_DIR,
 // which tabEnv() reads. Does nothing under Flatpak, whose host shell does not
 // receive the terminal's environment.
 void installForTabs();

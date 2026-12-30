@@ -138,6 +138,15 @@ a running total of what the tools have saved you this session.
   small window opens, you type it there, and Ants saves it in the project's
   `.env` file and tells git to leave that file out. Claude is told only its
   name.
+- **Keep passwords and keys out of Claude's sight** — if one shows up in a
+  command's output, a file or your message, Claude sees a placeholder instead.
+  When Claude uses the placeholder in a command, the command gets the real
+  value. Ants knows the values in your project's `.env` files and the usual
+  kinds of key. It guards against accidents, so some things get past it: a
+  value in a picture, one split up or encoded, a `.env` file in another folder,
+  a session started outside Ants or with `claude -p`, and Ants under Flatpak. A
+  very long output is also kept in full in a file on your computer. You can
+  turn it off in Settings → Preferences → General.
 - **Follow the plan** — when a project has a to-do list in a file named
   `ROADMAP.md` ([the format](docs/standards/roadmap-format.md)), a **Roadmap**
   button in the bottom bar opens it in a searchable window. Items line up in tidy

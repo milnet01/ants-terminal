@@ -824,5 +824,16 @@
         "claude-plugins/ants-intelligent-ui/render/md.typ"
       ]
     }
+    },
+    {
+      "name": "claude-mod",
+      "summary": "The add-on Ants loads into Claude Code sessions started in its tabs (ANTS-7225): hides secret values from Claude and puts them back in commands. JavaScript run inside Claude Code.",
+      "sourcePaths": [
+        "packaging/claude-mod/hooks/masking.js",
+        "packaging/claude-mod/hooks/register.js",
+        "packaging/claude-mod/hooks/rules.js",
+        "packaging/claude-mod/hooks/secrets.js",
+        "packaging/claude-wrapper/claude"
+      ]
   ]
 }

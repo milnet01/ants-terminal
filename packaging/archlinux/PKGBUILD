@@ -47,6 +47,9 @@ makedepends=(
   # co_change_family shell out to rg with no skip path, so an absent
   # ripgrep FAILS those tests rather than skipping them (ANTS-4717).
   'ripgrep'
+  # The secret_masking test runs the Claude Code add-on under Node.js, with no
+  # skip path (ANTS-7225).
+  'nodejs'
   # The suite needs both; without a system GTest, CMake fetches it over the
   # network.
   'gtest>=1.13'

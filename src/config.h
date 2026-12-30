@@ -301,6 +301,8 @@ public:
     void        setClaudeTokensSavedChipEnabled(bool enabled);
     bool        claudeUpdateBeforeSession() const;            // default true, ANTS-7844
     void        setClaudeUpdateBeforeSession(bool enabled);
+    bool        claudeMaskSecrets() const;                    // default true, ANTS-7225
+    void        setClaudeMaskSecrets(bool enabled);
     // ANTS-3579 — per-project tokens-saved store: {"<canonicalRoot>": {monthly,
     // lifetime, since, updated}}. Store-only (folded behind MainWindow's single
     // save(), INV-6). See docs/specs/ANTS-3579-scope-tokens-saved-status-bar.md § 2.3.

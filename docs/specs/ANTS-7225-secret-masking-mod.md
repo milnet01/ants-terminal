@@ -35,6 +35,7 @@ value (§ 7).
 | Part | Where |
 |---|---|
 | The mod | `packaging/claude-mod/`: `.claude-plugin/plugin.json` (name `ants-terminal`), `hooks/hooks.json`, `hooks/register.js` |
+| Answering the hooks: `.env` files, the switch, §§ 2.4 to 2.6 | `packaging/claude-mod/hooks/masking.js` |
 | Finding and swapping, free of Claude Code's API | `packaging/claude-mod/hooks/secrets.js` |
 | Key shapes and word lists, data only | `packaging/claude-mod/hooks/rules.js` |
 | Installing it | `ClaudeUpdateWrapper::installForTabs()` writes it to `<data>/ants-terminal/claude-mod/`, from the program's built-in copy |
@@ -53,14 +54,17 @@ The mod is for other Ants features too (ANTS-7209, ANTS-7212), so
   `{{ants-secret:github_pat-3fa91c}}`.
 
 One value has one label for the life of the mod's module, and one label means one
-value. A label already taken by another value gets `-2`, then `-3`. The hash need
-not be cryptographic: it only makes the label the same after a resume.
+value. Where two `.env` values have one name, each label is the name and such a
+hash (`DB_PASSWORD-3fa91c`): plain names would swap when a resume reads the files in
+another order. A value Claude was already given keeps its label. A label otherwise
+taken gets `-2`, then `-3`. The hash need not be cryptographic: it only makes the
+label the same after a resume.
 
 ### 2.3 What counts as a secret
 
 **A. Values in `.env` files.** The files are those `is_secret()` in
-`ants-env-guard.sh` protects by name, in the working folder, the top folder of its
-repository and the folders between them. They are read again when their
+`ants-env-guard.sh` protects by name, in the working folder, the nearest folder up
+from it that holds `.git`, and the folders between them. They are read again when their
 modification time or size changes. Lines are `[export ]NAME=value`; quotes
 around the value, and a comment after an unquoted one, are not part of it. A
 value counts when it has 8 characters or more, is not in `rules.js`'s list of
@@ -69,13 +73,16 @@ ordinary words (`production`, `localhost`, `postgres`, `changeme` and such), and
 - `NAME` has a secret word in it (`KEY`, `TOKEN`, `SECRET`, `PASS`, `PWD`,
   `CREDENTIAL`, `AUTH`, `PRIVATE`, `SALT`, `DSN`, `WEBHOOK`, `COOKIE`), has neither
   `PUBLIC` nor the word `AUTHOR` in it, and the value is not all digits, a file
-  path, or a URL that carries no password (a `WEBHOOK` URL does count);
+  path, or a URL that carries no password (a `WEBHOOK` URL does count). A value of
+  plain words (`myproject`, `key-cloak`) counts only where `NAME` holds `PASS`,
+  `PWD` or `SECRET`: `REDIS_KEY_PREFIX=myproject` would hide the project's name in
+  every path;
 - B matches the whole value;
 - the value passes C's random-text test and is not a file path, and `NAME` has no
   `PUBLIC` in it.
 
-A URL with a password (`postgres://user:pw@host/db`) counts as a whole, and its
-password alone counts too, by B.
+A URL whose password B finds (`postgres://user:pw@host/db`) counts as a whole, and
+that password alone counts too.
 
 **B. Known key shapes**: every kind `SecretRedact::detail::rules()` lists in
 `src/secretredact.h` but `generic_secret`, whose place C takes, written for
@@ -83,18 +90,23 @@ JavaScript. Of a `Bearer` or `Basic` header, and of a URL's `user:password@`, on
 the key is replaced, and only one of 8 characters or more that is not an ordinary
 word; a header's must also have a digit or an `=` in it.
 
-**C. Random text beside a secret word**: `word = value` or `"word": "value"`,
-where the word is one of A's and the value passes the **random-text test**: 16 or
-more of `A-Za-z0-9+/=_-`, with a letter, at least two digits, and 3.5 bits or more
-of entropy a character.
+**C. Random text beside a secret word**: `word = value`, `"word": "value"`, and the
+same with `:=`, `=>` or quotes written `\"`, wherever the pair stands
+(`12:API_KEY=…`, `--env=API_KEY=…`). The word is one of A's. The value runs to a
+space, a quote, a bracket, or one of `,;&|\`; `12|…` is one value. It is not a file path
+or a called function's name, and up to its first other mark it passes the
+**random-text test**: 16 or more of `A-Za-z0-9+/_-`, then `=` as padding, with a
+letter, at least two digits, and 3.5 bits or more of entropy a character.
 
 Random text on its own is not a secret here. Commit ids, checksums and lock-file
 hashes look the same, and hiding them would break ordinary work.
 
 A value found once is hidden wherever it appears later in the session, within the
-limits of §§ 6 and 11. Where JSON or a URL writes it differently, that form is a
-value of its own, labelled `LABEL-json` or `LABEL-url`, so putting it back gives
-what was there. Longer values are replaced first. A match that touches a stand-in already in the text is
+limits of §§ 6 and 11. All the text of one row, or of one tool's answer, is searched
+before any of it is changed: the last part can name a secret the first one holds.
+Where JSON, a URL or the `.env` file itself writes a value differently, that form is
+a value of its own, labelled `LABEL-json`, `LABEL-url` or `LABEL-file`, so putting it
+back gives what was there. Longer values are replaced first. A match that touches a stand-in already in the text is
 dropped: a tool result is searched twice, by `tool.call` and by `session.append`.
 
 ### 2.4 Hiding
@@ -119,8 +131,8 @@ In `tool.call`, before the tool runs. A call with no stand-in passes untouched.
 
 | Tool | Rule |
 |---|---|
-| `Bash`, `Monitor`, `PowerShell`: `command` | the value goes in when it holds only `A-Z a-z 0-9 _ . / : @ % + = , -` (in `PowerShell`, not `@` or `,` either). Otherwise the call is refused: the shell would read the value's own characters. The reason says to load the file and use the variable where the value came from a `.env`, and to use the file that holds it where not |
-| the same, where `rules.js`'s list of commands that publish text matches (`git commit`, `git tag`, `git notes`, and `gh issue`, `gh pr`, `gh release`, `gh gist` and `gh api` whatever follows) | the stand-in stays as written |
+| `Bash`, `Monitor`, `PowerShell`: `command` | the value goes in when it holds only `A-Z a-z 0-9 _ . / : @ % + = , -` (in `PowerShell`, not `@` or `,` either). Otherwise the call is refused: the shell would read the value's own characters. The reason gives a `sed` command that reads the value from its `.env` line into a variable. Where that cannot give the exact value (PowerShell, an escape in quotes, a repeated name), or the value came from elsewhere, it says to have the program read the file. It never says to load the file in the shell, which would run the value's own characters |
+| the same, where the command names `git` and, anywhere after it, the word `commit`, `tag` or `notes`; or `gh` and `issue`, `pr`, `release`, `gist` or `api` (`rules.js`) | the stand-in stays as written: these publish text. Taking in too many commands costs Claude a second one |
 | `Edit`, `Write`, `NotebookEdit` | a value goes in only where the target file already holds it, or is a file § 2.3 A names, in one of the folders it names. Elsewhere the stand-in stays as written |
 | any other tool | the stand-in stays as written |
 
@@ -150,7 +162,8 @@ runs `register.js` against a stand-in `$` and `on`. Every key in them is made up
 - **INV-2** — The tool's own record is hidden too. *Test:* `mod`: a Bash result
   whose `stdout` holds the value resolves to the same object but for that text; a
   result without one is returned as the very object `next` gave. *Breaks when:*
-  only `text` is changed, or every result is rebuilt and loses its `ref`.
+  only `text` is changed, or every result is rebuilt and loses its `ref`. The
+  answer's own `text` is hidden with it (INV-9).
 - **INV-3** — Every shape of § 2.3 B is found and nothing is taken for one in
   ordinary text. *Test:* `secrets`: one made-up sample for each kind in
   `SecretRedact::detail::rules()` (`generic_secret`'s is found by C), the list of
@@ -172,18 +185,19 @@ runs `register.js` against a stand-in `$` and `on`. Every key in them is made up
   value. *Test:* `secrets`: for texts holding several values, one inside another,
   one in its JSON form, and two values under one variable name in two files,
   putting back what was hidden gives the first text; hiding hidden text again,
-  `Bearer {{ants-secret:X}}` included, changes nothing; labels differ; a second run
-  gives the same labels.
+  `Bearer {{ants-secret:X}}` included, changes nothing; labels differ; a second run,
+  and one that reads the files in the other order, give the same labels.
   *Breaks when:* the shorter value is replaced first, or two values share a label.
 - **INV-6** — A value put into a shell command cannot end a quote or start another
   command. *Test:* `mod`: a value with a space, `'`, `"`, `$`, `;` or a line break
   gives `{ deny }`, `next` is not called, and the reason holds the label and not
-  the value; a plain value goes in. *Breaks when:* the value is pasted unchecked.
+  the value; the command a reason gives, run in `sh`, yields the very value; a plain
+  value goes in. *Breaks when:* the value is pasted unchecked.
 - **INV-7** — A value never goes into a file that does not hold it, or into a
   command that publishes text. *Test:* `mod`: `Write` to `README.md`, or to a
   `.env` in another project's folder, keeps the stand-in; `Edit` of a file that
   holds the value, and `Write` to `.env.local`, get the value; `git commit -m`, also
-  after `cd x &&` and with `git -C x`, `gh pr create` and `gh pr comment` keep the
+  after `cd x &&` and with `git -C x` or `git -c user.name="A B"`, `gh pr create` and `gh pr comment` keep the
   stand-in; each kept one adds `context`. *Breaks when:*
   putting back runs over every string of every call.
 - **INV-8** — A failure hides too much rather than too little, but for the user's own
@@ -248,6 +262,10 @@ before Claude does. **Stop control:** the switch, at once (§ 2.6).
 - **A resume, or a reload of the mod, forgets the values found by shape.** Until one
   is found again its stand-in is unknown, and the value on its own is not hidden. A
   `.env` value is known at once.
+- **A folder or `.env` file cannot be read**: its values are not known, the user is
+  told once, and the rest works.
+- **A tool's own record holds a value as a field's name**: it stays there. The text
+  Claude reads is hidden.
 - **An ordinary value is hidden by mistake**: Claude can still use it in commands,
   and the line shown to the user names it.
 
@@ -299,9 +317,11 @@ recipes.
 
 ## 11. RAM / build cost
 
-In Claude Code's process: the known values and their labels, at most 500, the
-oldest found by shape dropped first. One found by its place (beside a secret word,
-in a header or in a URL) is dropped last, as on its own it is not found again. A row
+In Claude Code's process: the known values and their labels. Those from `.env` files
+all stay, as a file is read again only when it changes. Of the rest at most 500 stay,
+the oldest found by shape dropped first; one found by its place (beside a secret
+word, in a header or in a URL) is dropped last, as on its own it is not found again.
+None is dropped while a text is being hidden. A row
 is searched once for each value and shape, in time linear in its length. No new
 library. Node is needed to run the tests, not to build or use Ants.
 

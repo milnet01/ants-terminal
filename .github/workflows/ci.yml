@@ -107,7 +107,7 @@ jobs:
             build-essential cmake ninja-build pkg-config ccache mold
             qt6-base-dev qt6-base-dev-tools
             libqt6opengl6-dev libqt6openglwidgets6
-            liblua5.4-dev libsodium-dev cppcheck ripgrep shellcheck python3-yaml
+            liblua5.4-dev libsodium-dev cppcheck ripgrep nodejs shellcheck python3-yaml
             appstream desktop-file-utils groff zsh fish
           version: 1.0
 
@@ -287,7 +287,7 @@ jobs:
             build-essential cmake ninja-build pkg-config ccache mold
             qt6-base-dev qt6-base-dev-tools
             libqt6opengl6-dev libqt6openglwidgets6
-            liblua5.4-dev libsodium-dev ripgrep python3-yaml
+            liblua5.4-dev libsodium-dev ripgrep nodejs python3-yaml
           version: 1.0
 
       - name: Restore ccache (asan)

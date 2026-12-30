@@ -5,7 +5,8 @@
 # starts the real claude with the same arguments, so the session begins on the
 # newest version instead of finding an update once it is working. The session
 # is named after its project's roadmap slug unless the arguments name it
-# (ANTS-7877).
+# (ANTS-7877). The session loads Ants's add-on, which hides secret values from
+# Claude (ANTS-7225).
 #
 # Ants writes this file at start from packaging/claude-wrapper/claude; edit
 # that copy. Each launch re-reads this file and the switch below.
@@ -170,5 +171,9 @@ fi
 # check sits as close to that as it can.
 name=
 $session && ! names_itself "$@" && name=$(session_name)
-[ -n "$name" ] && exec "$real" -n "$name" "$@"
+[ -n "$name" ] && set -- -n "$name" "$@"
+# ANTS-7225 — Ants's add-on, beside this file's folder. Its own switch is
+# "claude.mask_secrets" in config.json, which it reads while the session runs.
+mod=${self_dir%/*}/claude-mod
+$session && [ -f "$mod/hooks/hooks.json" ] && set -- --plugin-dir "$mod" "$@"
 exec "$real" "$@"

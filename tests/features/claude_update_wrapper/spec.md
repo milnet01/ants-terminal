@@ -16,7 +16,8 @@ The wrapper is `packaging/claude-wrapper/claude`. Ants writes it into
 
 **INV-1 — a session launch updates first.** On a terminal, `claude` with no
 arguments, with options only, or with a prompt runs `claude update`, then
-the real claude with the same arguments.
+the real claude with the same arguments, after INV-9's name and INV-14's
+add-on.
 
 **INV-2 — other uses do not update.** A subcommand (`mcp`, `update`,
 `doctor` and the rest of `claude --help`'s list), `-p`/`--print`,
@@ -59,7 +60,7 @@ session already answers to the slug, the next one is `<slug>-2`, then
 folder names it and its pid is running.
 
 **INV-11 — no project, no name.** With no store, no matching project, or no
-`sqlite3` command, the real claude gets the arguments unchanged, and
+`sqlite3` command, the real claude gets no name, and
 Claude Code names the session itself.
 
 **INV-12 — one update serves every tab for 10 minutes (ANTS-7876).** A
@@ -72,6 +73,12 @@ updates, another waits for it, for at most `ANTS_CLAUDE_UPDATE_TIMEOUT`
 seconds, and then starts without an update of its own. The lock and the
 record of the last update are `.update.lock` and `.updated` beside the
 wrapper. Without the `flock` command every tab updates for itself.
+
+**INV-14 — a session loads Ants's add-on (ANTS-7225).** A session launch
+(INV-1's cases) adds `--plugin-dir <folder>`, the folder `claude-mod` beside
+the wrapper's own, when that holds `hooks/hooks.json`. Its contract is
+[`docs/specs/ANTS-7225-secret-masking-mod.md`](../../../docs/specs/ANTS-7225-secret-masking-mod.md)
+INV-11.
 
 ## Test surface
 

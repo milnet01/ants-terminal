@@ -14,6 +14,7 @@
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>
+#include <QDirIterator>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
@@ -416,6 +417,48 @@ TEST(ClaudeUpdateWrapper, OneUpdatePerTenMinutesAcrossTabs) {
     Harness h;
     ASSERT_TRUE(h.setUp());
     checkOneUpdate(h.s);
+    EXPECT_EQ(0, expect_finish());
+}
+
+// ANTS-7225-INV-11 — a session, and nothing else, loads the add-on, and only
+// where it is installed. Installing copies the built-in files.
+TEST(ClaudeUpdateWrapper, SessionLoadsTheAddOn) {
+    expect_reset();
+    Harness h;
+    ASSERT_TRUE(h.setUp());
+    Sandbox &s = h.s;
+    const QString mod = s.tmp.path() + "/claude-mod";
+    expect(ClaudeUpdateWrapper::installMod(mod), "ANTS-7225-INV-11", "installMod() into an empty folder failed");
+    const QString source = QDir::cleanPath(QStringLiteral(SRC_DIR) + "/../packaging/claude-mod");
+    int files = 0;
+    for (QDirIterator it(source, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories); it.hasNext();) {
+        const QString rel = it.next().mid(source.size());
+        // Claude Code writes these where it loads an add-on from.
+        if (rel == "/tsconfig.json" || rel.startsWith("/.claude-plugin/types/")) continue;
+        ++files;
+        expect(ants_test::slurpBytes(mod + rel) == ants_test::slurpBytes(source + rel), "ANTS-7225-INV-11",
+               "not installed as it is in the source tree: " + rel.toStdString());
+    }
+    expect(files >= 7, "ANTS-7225-INV-11", "packaging/claude-mod was not found");
+    const QByteArray hooks = QFile::encodeName(mod + "/hooks/hooks.json");
+    struct utimbuf old{1000000000, 1000000000};
+    ::utime(hooks.constData(), &old);
+    expect(ClaudeUpdateWrapper::installMod(mod) &&
+               QFileInfo(mod + "/hooks/hooks.json").lastModified().toSecsSinceEpoch() == 1000000000,
+           "ANTS-7225-INV-11", "re-installing an identical add-on rewrote it");
+
+    const QByteArray flag = "--plugin-dir " + QFile::encodeName(mod);
+    QByteArray log = runCase(s, "");
+    check(log.endsWith("update\nrun:" + flag + "|X=\n"), "ANTS-7225-INV-11", "a session must load the add-on", log);
+    log = runCase(s, "'fix the mcp'");
+    check(log.endsWith("run:" + flag + " fix the mcp|X=\n"), "ANTS-7225-INV-11", "a prompt must stay behind the flag", log);
+    for (const char *args : {"mcp list", "-p hi", "--version"}) {
+        log = runCase(s, args);
+        check(!log.contains("--plugin-dir"), "ANTS-7225-INV-11", std::string("claude ") + args + " must not get the flag", log);
+    }
+    QFile::remove(mod + "/hooks/hooks.json");
+    log = runCase(s, "");
+    check(log.endsWith("update\nrun:|X=\n"), "ANTS-7225-INV-11", "with no add-on installed there must be no flag", log);
     EXPECT_EQ(0, expect_finish());
 }
 

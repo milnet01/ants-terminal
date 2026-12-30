@@ -25,8 +25,9 @@ by a build.
 every carrier in the ENVIRONMENTS set.
 
 **REQUIRED** holds tools the test suite invokes with **no skip path**: a
-missing one is a test failure, not a skipped check. `ripgrep` is its only
-member today. `cited_by`, `workspace_search` and `co_change_family` all start
+missing one is a test failure, not a skipped check. `nodejs` is there for
+`secret_masking`, which runs the Claude Code add-on under Node (ANTS-7225).
+`ripgrep` is there because `cited_by`, `workspace_search` and `co_change_family` start
 `rg` through `rcRunRg()`, and their tests assert on real results rather than
 tolerating a refusal.
 
@@ -77,8 +78,9 @@ comments before searching — a marker all four carriers share.
   not parse, and a wrong parse would be worse than this bound.
 - **It does not strip trailing comments**, only whole-line ones. None of these
   carriers puts a package name in a trailing comment.
-- **It assumes one package name across distros.** True of `ripgrep`; a tool
-  whose name diverges needs a per-environment spelling the table does not yet
+- **It assumes one package name across distros**, or one that holds it:
+  openSUSE's `nodejs-default` counts as `nodejs`. A tool whose name diverges
+  more needs a per-environment spelling the table does not yet
   carry.
 - **It does not verify the package name installs the binary.** `ripgrep` the
   Debian package provides `rg` the executable; nothing here proves that.

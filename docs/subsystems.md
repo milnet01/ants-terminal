@@ -62,7 +62,10 @@ Listed only where behavior isn't obvious from the name.
 - `claudeupdatewrapper` (`ants_core_lib`) — writes the `claude` wrapper
   (`packaging/claude-wrapper/claude`) at start and gives each tab's shell its
   PATH entry and bash function, so Claude Code updates before a session.
-  ANTS-7844.
+  ANTS-7844. It also writes the add-on (`packaging/claude-mod/`) the wrapper
+  loads into each session: `register.js` puts `masking.js` on Claude Code's
+  hooks, which hides secret values from Claude through `secrets.js`.
+  ANTS-7225.
 - `mainwindow` (`ants_chrome_lib`) — the window: tabs, panes, menus,
   sessions, quake mode, the MCP providers that read tab state. Its
   implementation is `src/mainwindow.cpp` plus the `src/mainwindow_*.cpp`

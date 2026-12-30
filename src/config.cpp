@@ -774,6 +774,15 @@ void Config::setClaudeUpdateBeforeSession(bool enabled) {
     if (!storeIfChanged("claude.update_before_session", enabled)) return;
     save();
 }
+// ANTS-7225 — the add-on reads this key from config.json itself, while a
+// session runs; keep its name in step with packaging/claude-mod/hooks/masking.js.
+bool Config::claudeMaskSecrets() const {
+    return m_data.value("claude.mask_secrets").toBool(true);
+}
+void Config::setClaudeMaskSecrets(bool enabled) {
+    if (!storeIfChanged("claude.mask_secrets", enabled)) return;
+    save();
+}
 
 bool Config::claudeAutoModelUndoEnabled() const {
     return m_data.value("claude.auto_model_undo_enabled").toBool(true);

@@ -81,14 +81,17 @@ TEST(CiWorkflowDeps, RequiredToolsAreDeclared) {
         {"the Debian control (dh_auto_test)", SRC_DEBIAN_CONTROL_PATH},
     };
 
-    // {package, the binary it provides, why it has no skip path}. The
-    // package name is the same on every distro here; a tool whose name
-    // diverges needs a per-environment spelling, which nothing needs yet.
+    // {package, the binary it provides, why it has no skip path}. The name is
+    // matched as a substring, so openSUSE's nodejs-default counts as nodejs; a
+    // tool whose name diverges more needs a per-environment spelling.
     const std::vector<std::vector<std::string>> required = {
         {"ripgrep", "rg",
          "cited_by / workspace_search / co_change_family start it through "
          "rcRunRg() and their tests assert on real results, so an absent rg "
          "is a FAILED test (rg_failed), not a skipped one"},
+        {"nodejs", "node",
+         "secret_masking runs the Claude Code add-on under it and fails "
+         "without it (ANTS-7225)"},
     };
 
     for (const auto &env : environments) {

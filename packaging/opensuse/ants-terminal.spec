@@ -82,6 +82,14 @@ BuildRequires:  git-core
 # line below reddens the suite. Declaring it makes those tests RUN instead
 # of failing the build.
 BuildRequires:  ripgrep
+# ANTS-7225 — the secret_masking test runs the Claude Code add-on under
+# Node.js, with no skip path. On openSUSE several packages provide `nodejs`,
+# which OBS cannot choose between; nodejs-default names one.
+%if 0%{?suse_version}
+BuildRequires:  nodejs-default
+%else
+BuildRequires:  nodejs
+%endif
 # ANTS-4718 — a monospace font. The card-grid case measures laid-out column
 # positions, and a chroot with NO fonts installed makes Qt fall back to
 # something no user has: `fc-match monospace` resolves to Liberation Mono here,

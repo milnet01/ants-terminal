@@ -420,6 +420,18 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
         "when Ants thinks a different Claude model suits the current work. "
         "Clicking it switches; nothing switches on its own. On by default.");
     layout->addRow(m_claudeModelSuggestionChip);
+    // ANTS-7225 — running sessions follow this too: the add-on re-reads it.
+    m_claudeMaskSecrets = new QCheckBox(
+        "Hide passwords and keys from Claude", tab);
+    m_claudeMaskSecrets->setToolTip(
+        "When on, a password or key that shows up in a command's output, a "
+        "file or your message is replaced by a placeholder before Claude "
+        "reads it, in sessions started in an Ants tab. When Claude uses the "
+        "placeholder in a command, the command gets the real value. It finds "
+        "the values in the project's .env files and the usual kinds of key. "
+        "On by default.");
+    layout->addRow(m_claudeMaskSecrets);
+
 
     // ANTS-1735 §2.7 — single prominent toggle for the autonomous
     // model switcher. Quietly swaps Claude Code between Haiku /
@@ -1308,6 +1320,7 @@ std::span<const SettingsDialog::GeneralCheck> SettingsDialog::generalChecks() {
         // ANTS-2085, ANTS-2094 — push these to the dispatcher directly: the
         // config watcher skips Ants' own writes. The offload threshold and
         // head size stay config-file-only.
+        {&D::m_claudeMaskSecrets, &C::claudeMaskSecrets, &C::setClaudeMaskSecrets},
         {&D::m_claudeMcpTerse, &C::claudeMcpTerseResponses, &C::setClaudeMcpTerseResponses,
          [](const Config &, bool, bool now) { mcp::setTerseDefault(now); }},
         {&D::m_claudeMcpOffload, &C::claudeMcpOffloadLargeResults,

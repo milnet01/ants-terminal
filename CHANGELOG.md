@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **Claude no longer sees your passwords and keys** (ANTS-7225)
+  When one shows up in a command's output, a file or your message, Claude gets a placeholder in its place. When Claude uses the placeholder in a command, the command gets the real value. Ants knows the values in the project's `.env` files and the usual kinds of key. It works in every Claude Code session started in an Ants tab. Turn it off in Settings → General.
+
 - **`source_scrapes` follows a file read written inside a JavaScript or TypeScript template string, and one passed straight to a pattern's `exec()` or `test()`.** (ANTS-8136)
 
 - **`doc_lint` reads a project's version from `package.json` when it has no other version file, so it can check the version numbers a Node project's documents state.** (ANTS-8137)

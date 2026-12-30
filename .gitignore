@@ -178,3 +178,5 @@ build-obs/
 # a shell reads ~/.bashrc (it runs `gh auth token`) with HOME unset. Never
 # project content.
 /.local/
+# ANTS-7225 — Claude Code writes this where it loads an add-on from.
+/packaging/claude-mod/tsconfig.json

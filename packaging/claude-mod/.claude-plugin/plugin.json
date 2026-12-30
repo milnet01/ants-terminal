@@ -1,0 +1,6 @@
+{
+  "name": "ants-terminal",
+  "version": "1.0.0",
+  "description": "Ants Terminal's add-on for Claude Code sessions started in its tabs. Hides secret values from Claude and puts them back when a command needs them.",
+  "author": { "name": "Ants Terminal" }
+}
