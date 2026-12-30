@@ -850,6 +850,41 @@ TEST(ClaudeTabStatusIndicator, ProcessBackedBinding) {
     ASSERT_EQ(failures, 0);
 }
 
+// INV-4 — a Claude that is gone waits for nothing, however it ended.
+TEST(ClaudeTabStatusIndicator, Inv4AnEndedClaudeWaitsForNothing) {
+    const QString sleepBin = QStandardPaths::findExecutable(QStringLiteral("sleep"));
+    if (sleepBin.isEmpty()) GTEST_SKIP() << "no 'sleep' on PATH";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard envGuard;
+    envGuard.setEnv("HOME", tmp.path().toUtf8());
+    envGuard.unsetEnv("CLAUDE_CONFIG_DIR");   // ANTS-7269 — it outranks HOME
+    const QString fakeClaude = tmp.filePath(QStringLiteral("claude"));
+    ASSERT_TRUE(QFile::link(sleepBin, fakeClaude));
+    QProcess proc;
+    const auto stopProc = qScopeGuard([&]() {
+        proc.kill();
+        proc.waitForFinished(3000);
+    });
+    ASSERT_NE(startFakeClaude(proc, fakeClaude, tmp.path()), 0);
+
+    ClaudeTabTracker tracker;
+    const pid_t shell = ::getpid();
+    tracker.trackShell(shell);
+    tracker.markShellAwaitingInput(shell, true, QStringLiteral("Bash(ls)"));
+    const auto poll = [&tracker]() {
+        return QMetaObject::invokeMethod(&tracker, "pollAllShells", Qt::DirectConnection);
+    };
+    ASSERT_TRUE(poll());
+    EXPECT_TRUE(tracker.shellState(shell).awaitingInput) << "Claude still runs and still waits";
+
+    proc.kill();   // no hook and no redraw says the prompt went away
+    ASSERT_TRUE(proc.waitForFinished(3000));
+    ASSERT_TRUE(poll());
+    EXPECT_FALSE(tracker.shellState(shell).awaitingInput);
+    EXPECT_TRUE(tracker.shellState(shell).awaitingRule.isEmpty());
+}
+
 // Spec MUSTs 4 and 5 — the wiring lives in the status bar and MainWindow.
 TEST(ClaudeTabStatusIndicator, ConfigGateAndTabSwitchKeepEntries) {
     const std::string csw = ants_test::slurpClaudeStatusWidgets();

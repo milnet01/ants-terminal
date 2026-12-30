@@ -229,6 +229,12 @@ void ClaudeTabTracker::detectClaudeChild(
                 releaseWatch(entry.transcriptPath);
                 entry.transcriptPath.clear();
             }
+            // A process that ended waits for nothing. The -1 sentinel names no
+            // process, and with none seen yet a hook may be ahead of this poll.
+            if (entry.claudePid > 0) {
+                entry.state.awaitingInput = false;
+                entry.state.awaitingRule.clear();
+            }
             entry.claudePid = 0;
         }
         entry.state.state = ClaudeState::NotRunning;

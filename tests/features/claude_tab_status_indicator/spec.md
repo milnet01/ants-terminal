@@ -110,7 +110,8 @@ tracker class) rather than pixel-level painting:
    synthetic transcript whose tail maps to `ToolUse`, calling
    `markShellAwaitingInput(shellPid, true)` sets
    `shellState(shellPid).awaitingInput`. Calling it with `false`
-   clears the flag; `state` stays `ToolUse` throughout.
+   clears the flag; `state` stays `ToolUse` throughout. The flag also
+   clears when the Claude process ends.
 
 5. **INV-5 Plan mode latching.** Plan mode follows the same
    latched-across-tail-window rule as `ClaudeIntegration`: if the
