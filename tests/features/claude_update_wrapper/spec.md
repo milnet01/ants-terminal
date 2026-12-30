@@ -45,7 +45,9 @@ Claude Code's own folder first on PATH (a common `~/.bashrc` line) therefore
 does not bypass it in bash; other shells rely on the PATH entry.
 
 **INV-8 — install.** Installing writes the wrapper executable, byte for
-byte the built-in copy, and leaves an identical copy untouched.
+byte the built-in copy, and leaves an identical copy untouched. Only a
+terminal that opens a window installs it: a command-line call, such as
+`--remote-json`, does not (`ClaudeSessionRequest.Inv6ClientExitCodes`).
 
 **INV-9 — a session is named after its project (ANTS-7877).** A session
 launch (INV-1's cases) with no `-n`, `--name` or `--name=…` in its

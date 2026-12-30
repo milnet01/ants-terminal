@@ -397,8 +397,6 @@ int main(int argc, char *argv[]) {
     app.setApplicationVersion(ANTS_VERSION);
     // ANTS-1078 — register the screen-reader adapter for every TerminalWidget.
     installTerminalAccessibilityFactory();
-    // ANTS-7844 — before the first tab starts, so every tab reaches it.
-    ClaudeUpdateWrapper::installForTabs();
     // Wrap Fusion in NoAnimStyle so SH_Widget_Animation_Duration reports 0.
     // QProxyStyle takes ownership of the inner QStyle. See note on the
     // NoAnimStyle class for rationale. The application owns the style; the
@@ -505,6 +503,11 @@ int main(int argc, char *argv[]) {
     // --e2e instance must not outlive the process that launched it.
     if (e2eMode && !ants::dieWithParent())
         return 0;
+
+    // ANTS-7844 — before the first tab starts, so every tab reaches it. Not
+    // above the command-line calls: one made by another build would put that
+    // build's files in the running terminal's place.
+    ClaudeUpdateWrapper::installForTabs();
 
     // Application icon (taskbar, window manager, dialogs)
     QIcon appIcon = QIcon::fromTheme("ants-terminal");

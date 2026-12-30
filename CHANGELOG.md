@@ -83,6 +83,9 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A command-line call to a second copy of Ants leaves the running terminal's Claude helper files alone.**
+  They are installed only when a window opens.
+
 - **`roadmap_log` refuses an entry whose headline, plain-language line, source, lane or evidence path is too long** (ANTS-8135)
   The reply names the field, its length and the limit. Nothing is cut.
 

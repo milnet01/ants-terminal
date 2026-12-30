@@ -71,7 +71,9 @@ struct Sandbox {
                 return false;
             guard.setEnv(name, path.toUtf8());
         }
-        for (const char *name : {"ANTS_MCP_SOCKET", "ANTS_CLAUDE_HOOK_SOCKET", "CLAUDE_CONFIG_DIR"})
+        for (const char *name : {"ANTS_MCP_SOCKET", "ANTS_CLAUDE_HOOK_SOCKET", "CLAUDE_CONFIG_DIR",
+                                 // Run from an Ants tab, the wrapper adds an argument.
+                                 "ANTS_CLAUDE_WRAPPER_DIR"})
             guard.unsetEnv(name);   // the window sets its own
         // A shown window asks KWin to place it. No bus here, so the real
         // desktop is never asked.
@@ -92,7 +94,7 @@ struct Sandbox {
         // No first-run dialog, no update check over the network.
         if (!writeTextFile(tmp.filePath(QStringLiteral("config/ants-terminal/config.json")),
                            QStringLiteral(R"({"colony_max_workers": 3, "shell_command": "/bin/sh",
-                               "session_persistence": true, "ui.welcome_shown": true,
+                               "session_persistence": true, "ui.welcome_shown": true, "ui.last_seen_version": "9999",
                                "update.check_on_startup": false})")))
             return false;
 

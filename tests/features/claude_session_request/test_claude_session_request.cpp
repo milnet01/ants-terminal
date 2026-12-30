@@ -379,10 +379,12 @@ TEST(ClaudeSessionRequest, Inv5MessageFileIsPrivateAndDeleted) {
 TEST(ClaudeSessionRequest, Inv6ClientExitCodes) {
     Sandbox box;
     FakeWindow fw;
+    const QString clientData = box.base.path() + "/client-data";
     const auto runClient = [&](const QString &file) {
         QProcess p;
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
         env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("XDG_DATA_HOME"), clientData);
         p.setProcessEnvironment(env);
         p.start(QStringLiteral(ANTS_TERMINAL_BIN),
                 {QStringLiteral("--claude-session"), file, QStringLiteral("--remote-cwd"),
@@ -405,6 +407,8 @@ TEST(ClaudeSessionRequest, Inv6ClientExitCodes) {
 
     // No listener.
     EXPECT_EQ(runClient(good).first, 3);
+    EXPECT_FALSE(QFileInfo::exists(clientData + "/ants-terminal/claude-wrapper"))
+        << "a command-line call replaced the running terminal's claude wrapper (ANTS-7844 INV-8)";
     const auto tooBig = runClient(big);
     EXPECT_EQ(tooBig.first, 2) << "the cap refuses before connecting";
     EXPECT_EQ(codeOf(tooBig.second), QStringLiteral("message_too_large"));
