@@ -4,6 +4,7 @@
 // paths of TestAuditDialog : ReviewDialogBase. INV-8 is a construction
 // smoke. See tests/features/test_audit_dialog/spec.md + ANTS-1722-testauditdialog-native-app-test-suite.md.
 
+#include "config.h"
 #include "testauditdialog.h"
 #include "testauditengine.h"
 #include "reviewdialogbase.h"
@@ -22,6 +23,7 @@
 #include <QSet>
 #include <QSignalSpy>
 #include <QLabel>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QString>
 #include <QStringList>
@@ -56,6 +58,8 @@ public:
     using TestAuditDialog::prepareDispatch;
     using ReviewDialogBase::statusLabel;   // ANTS-2114 — observe resume hint
     using ReviewDialogBase::backgroundWorkPending;
+    using ReviewDialogBase::setJobRunner;
+    using ReviewDialogBase::startDispatch;
 
     // ANTS-7320 — round-end work runs on a worker: check it was handed off,
     // then wait for its GUI-thread step.
@@ -589,6 +593,76 @@ TEST(TestAuditDialog, INV11_PersistUnionsOnlyOnTokenMatch) {
         EXPECT_TRUE(ids.contains(first)) << "same token: " << sameToken;
         EXPECT_EQ(ids.contains(second), sameToken) << "same token: " << sameToken;
     }
+}
+
+// INV-19 (ANTS-7014) — a stopped audit says what its results hold, keeps the
+// summary when nothing was answered, and is resumed by the next Dispatch.
+TEST(TestAuditDialog, Inv19AStoppedAuditIsResumed) {
+    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+    QTemporaryDir mem; ASSERT_TRUE(mem.isValid());
+    buildBigSuite(tmp.path());
+    Config cfg;
+    cfg.setAiEndpoint(QStringLiteral("http://127.0.0.1:9/v1/chat/completions"));
+    Dlg dlg(tmp.path(), nullptr, &cfg);
+    dlg.setSessionMemBaseDir(mem.path());
+    const int chunks = int(dlg.chunks().size());
+    ASSERT_GE(chunks, 2);
+    int answers = 0;   // how many requests get one
+    QStringList sent;
+    dlg.setJobRunner([&](const LlmJob &job, const std::function<void(const LlmResult &)> &done) {
+        sent << job.id;
+        if (sent.size() > answers) return;
+        LlmResult r;
+        r.ok = true;
+        r.text = job.id == "synthesis" ? "SUMMARY" : "- [HIGH] tests/test_a.py:1 — x\n";
+        done(r);
+    });
+    QPushButton *stop = nullptr;
+    for (QPushButton *b : dlg.findChildren<QPushButton *>())
+        if (b->text() == QStringLiteral("Stop")) stop = b;
+    ASSERT_NE(stop, nullptr);
+    const auto shows = [&](const char *text) {
+        for (const QPlainTextEdit *view : dlg.findChildren<QPlainTextEdit *>())
+            if (view->toPlainText().contains(text)) return true;
+        return false;
+    };
+    const auto runAndStop = [&](int answered) {
+        answers = answered;
+        sent.clear();
+        dlg.startDispatch();
+        EXPECT_TRUE(pumpUntil([&] { return sent.size() > answered; }));
+        stop->click();
+        EXPECT_TRUE(pumpUntil([&] { return dlg.backgroundWorkPending() == 0; }));
+    };
+    const auto stoppedWith = [chunks](int answered, const char *rest) {
+        return QStringLiteral("Stopped with %1 of %2 lanes answered. ").arg(answered).arg(chunks) + rest;
+    };
+
+    runAndStop(0);
+    EXPECT_EQ(dlg.statusLabel()->text(), stoppedWith(0, "The results leave out the rest."));
+    EXPECT_FALSE(shows("Synthesis")) << "nothing was read, so nothing failed";
+
+    answers = 100;
+    sent.clear();
+    dlg.startDispatch();
+    ASSERT_TRUE(pumpUntil([&] { return shows("SUMMARY"); }));
+    ASSERT_EQ(sent.size(), chunks + 1);
+
+    runAndStop(0);
+    EXPECT_EQ(dlg.statusLabel()->text(), stoppedWith(0, "The rest keep their earlier answers."));
+    EXPECT_TRUE(shows("SUMMARY"));
+
+    runAndStop(1);
+    EXPECT_EQ(dlg.statusLabel()->text(), stoppedWith(1, "The rest keep their earlier answers."));
+    EXPECT_FALSE(sent.contains("synthesis"));
+    const QString done = sent.first();
+
+    answers = 100;
+    sent.clear();
+    dlg.startDispatch();
+    ASSERT_TRUE(pumpUntil([&] { return sent.contains("synthesis"); }));
+    EXPECT_EQ(sent.size(), chunks) << "the answered chunk was paid for again";
+    EXPECT_FALSE(sent.contains(done));
 }
 
 // INV-13 (ANTS-5102) — old report folders are pruned when a round writes its

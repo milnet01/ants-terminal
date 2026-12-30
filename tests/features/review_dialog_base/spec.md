@@ -81,6 +81,24 @@ subclasses fill four hooks and use the base services.
   on a worker: with the counter lock held elsewhere, `foldInFindings`
   returns within 300 ms and the busy reason arrives once the lock wait
   ends. *Test:* `INV31_FoldInDoesNotWaitOnTheGuiThread`.
+- **INV-32** (ANTS-7014) — the Stop button is on while a round or a follow-up
+  request runs. A stop ends the round at once through `onAllReportsCollected`,
+  with the answers that came before it. Nothing more is sent, the follow-up
+  included; `dispatchOne`'s callback then gets an empty failed result. An
+  answer that comes later is ignored. The status label says how many of the
+  round's lanes were answered and names the failed ones, and a lane left
+  without a report says so in its tab. A stopped re-review keeps the earlier
+  reports. The next round runs as if there had been no stop.
+- **INV-33** (ANTS-7014) — a stop while the round is prepared starts nothing. A
+  stop while a brief is built ends the round once the build ends; the brief is
+  neither applied nor sent.
+- **INV-34** (ANTS-7014) — a stop closes the connections of the requests that
+  are out. *Test:* `INV34_StopHangsUp`, against a local socket.
+- **INV-35** (ANTS-7014) — the Stop button is also on while the ended round's
+  results are put together. A stop then keeps the follow-up from being sent.
+
+**Reaches a running terminal:** no. The review windows run in the terminal's own
+process, so it needs the new build. Stop is the feature's own stop control.
 
 ## Test notes
 

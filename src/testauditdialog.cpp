@@ -219,7 +219,8 @@ void TestAuditDialog::setChunkLanes() {
     // A resume that would skip EVERY chunk (the prior run finished) leaves
     // nothing to dispatch — fall back to a full re-audit rather than stranding
     // the dialog with an empty job set.
-    if (lanes.isEmpty())
+    const bool startOver = lanes.isEmpty();
+    if (startOver)
         for (const TestAuditEngine::Chunk &c : std::as_const(m_chunks))
             lanes << laneFor(c);
     setLanes(lanes);
@@ -230,6 +231,12 @@ void TestAuditDialog::setChunkLanes() {
             + tr(" · resuming: %1 of %2 chunk(s) already reviewed")
                   .arg(m_persistedCollected.size())
                   .arg(m_chunks.size()));
+    if (resuming && startOver) {
+        // A new collection, so a stop halfway can be resumed (ANTS-7014). The
+        // reports themselves stay on disk.
+        m_collectedReports.clear();
+        m_persistedCollected.clear();
+    }
 }
 
 TestAuditDialog::RecoveredBrief TestAuditDialog::briefWithRecovery(
@@ -385,6 +392,10 @@ void TestAuditDialog::onAllReportsCollected(
                              end.failedReports.join(QStringLiteral(", "))));
             }
             m_lastSynth = end.synth;
+            if (!m_lastSynth.ok) m_synthText.clear();
+            // Stopped with no report yet: there was nothing to read, which is
+            // no failure to show.
+            if (!m_lastSynth.ok && stoppedUnanswered()) m_lastSynth.code.clear();
             renderResults();
             persistResumeState(sreq.partitionToken);
             maybeDispatchSynthesis();
@@ -415,7 +426,7 @@ TestAuditDialog::RoundEnd TestAuditDialog::writeReportsAndSynthesize(
 
 void TestAuditDialog::maybeDispatchSynthesis() {
     // Single synthesis follow-up to the model (does NOT re-enter this hook).
-    if (m_lastSynth.ok && config()
+    if (m_lastSynth.ok && !stoppedUnanswered() && config()
         && endpointDispatchable(config()->aiEndpoint())) {
         LlmJob job;
         job.id = QStringLiteral("synthesis");
@@ -430,6 +441,13 @@ void TestAuditDialog::maybeDispatchSynthesis() {
             renderResults();
         });
     }
+}
+
+bool TestAuditDialog::laneHasReport(const QString &id) const {
+    return ReviewDialogBase::laneHasReport(id)
+        || (!m_token.isEmpty()
+            && QFile::exists(projectCwd() + QChar('/') + reportsRelDir() + QChar('/') + id
+                             + QStringLiteral(".md")));
 }
 
 void TestAuditDialog::performFoldIn() {

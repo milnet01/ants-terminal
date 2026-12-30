@@ -75,6 +75,10 @@ smoke assertion.
 - **INV-18** (ANTS-7320) — a dimensions edit while the dispatch partition
   runs on its worker wins: the dialog partitions again for the new
   dimensions, then the round goes ahead once.
+- **INV-19** (ANTS-7014) — a stopped audit's status counts a chunk as kept when
+  its report file is there. Stopped before any answer, it keeps the earlier
+  summary, or shows none where no report exists. The next Dispatch sends only
+  the chunks it had not reached, also when the stopped audit was a repeat.
 
 Note: the spec names the cache-miss code `stale_token`; the engine
 actually returns `stale_partition` — the dialog (and this test) use the

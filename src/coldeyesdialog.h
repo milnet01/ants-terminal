@@ -43,7 +43,7 @@ public:
     // ANTS-2011 — one entry per dispatched round, oldest first.
     struct LoopEntry {
         int         loop = 0;          // 1-based round number
-        QStringList lanes;             // lanes that round dispatched, sorted
+        QStringList lanes;             // lanes that round got an answer or a failure for, sorted
         int         corroborated = 0;
         int         uncorroborated = 0;
     };
@@ -89,7 +89,7 @@ private:
     QHash<QString, QStringList>         m_staleByLane;   // laneName → findings
     Results                             m_results;
     QList<LoopEntry>                    m_loopLog;
-    QStringList                         m_roundLanes;  // lanes the pending round dispatched
+    QStringList                         m_lanesToLog;  // lanes the pending round dispatched
 
     // GUI (populated lazily; tests drive the logic via the public surface).
     QComboBox      *m_scopeCombo = nullptr;

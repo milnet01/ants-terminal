@@ -433,6 +433,45 @@ TEST(ColdEyesDialog, INV9_LoopLogTracksDispatchedRoundsNotMergedReports) {
         << "a collection with no dispatched round pending must not log";
 }
 
+// INV-9 (ANTS-7014) — a stopped round logs the lanes it reached, and one that
+// reached none logs nothing.
+TEST(ColdEyesDialog, INV9_AStoppedRoundLogsWhatItReached) {
+    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+    buildDocTree(tmp.path());
+    Config cfg;
+    cfg.setAiEndpoint(QStringLiteral("http://127.0.0.1:9/v1/chat/completions"));
+    Dlg dlg(tmp.path(), nullptr, &cfg);
+    ASSERT_GE(dlg.engineLanes().size(), 2);
+    QStringList answered;
+    int calls = 0;
+    bool answers = false;
+    dlg.setJobRunner([&](const LlmJob &job, const std::function<void(const LlmResult &)> &done) {
+        if (++calls > 1 || !answers) return;
+        answered << job.id;
+        LlmResult r;
+        r.ok = true;
+        done(r);
+    });
+    QPushButton *stop = nullptr;
+    for (QPushButton *b : dlg.findChildren<QPushButton *>())
+        if (b->text() == QStringLiteral("Stop")) stop = b;
+    ASSERT_NE(stop, nullptr);
+
+    dlg.startDispatch();
+    ASSERT_TRUE(pumpUntil([&] { return calls > 0; }));
+    stop->click();
+    ASSERT_TRUE(pumpUntil([&] { return dlg.backgroundWorkPending() == 0; }));
+    EXPECT_TRUE(dlg.loopLog().isEmpty());
+
+    calls = 0;
+    answers = true;
+    dlg.startDispatch();
+    ASSERT_TRUE(pumpUntil([&] { return calls > 1; }));
+    stop->click();
+    ASSERT_TRUE(pumpUntil([&] { return dlg.loopLog().size() == 1; }));
+    EXPECT_EQ(dlg.loopLog().at(0).lanes, answered);
+}
+
 // ANTS-5101 — stale citations belong to the partition they were found in.
 // m_staleByLane outlived a re-partition, so a citation already fixed, on a
 // lane that was not re-briefed, kept surfacing as a finding.

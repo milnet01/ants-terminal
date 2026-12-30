@@ -122,6 +122,7 @@ void IndieReviewDialog::onAllReportsCollected(
             m_results = Results{};
             m_results.corroborated = std::move(split.corroborated);
             m_results.uncorroborated = std::move(split.singleLane);
+            if (m_lastReports.isEmpty()) m_synthText.clear();
             renderResultsWidget();
             maybeDispatchSynthesis();
         };
@@ -129,7 +130,7 @@ void IndieReviewDialog::onAllReportsCollected(
 }
 
 void IndieReviewDialog::maybeDispatchSynthesis() {
-    if (m_lastReports.isEmpty()) return;
+    if (m_lastReports.isEmpty() || stoppedUnanswered()) return;
     if (!config() || !endpointDispatchable(config()->aiEndpoint())) return;
     dispatchSynthesis();
 }

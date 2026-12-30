@@ -28,6 +28,10 @@
 #include <QPushButton>
 #include <QSemaphore>
 #include <QString>
+#include <QTabWidget>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTextEdit>
 #include <QTemporaryDir>
 #include <QThread>
 
@@ -53,6 +57,7 @@ public:
 
     using ReviewDialogBase::ComposedBrief;
     using ReviewDialogBase::allocateFoldInIds;
+    using ReviewDialogBase::answeredLanes;
     using ReviewDialogBase::dispatchOne;
     using ReviewDialogBase::foldInFindings;
     using ReviewDialogBase::lastFoldInError;
@@ -72,6 +77,7 @@ public:
     bool holdPrepare = false;
     std::function<void()> heldProceed;
     int foldInCalls = 0;   // INV-30
+    std::function<void()> roundEnd;   // INV-35 — what collecting the results does
 
 protected:
     void prepareDispatch(const std::function<void()> &proceed) override {
@@ -86,6 +92,7 @@ protected:
     }
     void onAllReportsCollected(const QHash<QString, QString> &) override {
         ++allCollectedCalls;
+        if (roundEnd) roundEnd();
     }
     void performFoldIn() override { ++foldInCalls; }
 };
@@ -97,6 +104,25 @@ QPushButton *findDispatchButton(QWidget *w) {
         if (b->text() == QStringLiteral("Dispatch to AI")) return b;
     }
     return nullptr;
+}
+
+QPushButton *findStopButton(QWidget *w) {
+    for (QPushButton *b : w->findChildren<QPushButton *>())
+        if (b->text() == QStringLiteral("Stop")) return b;
+    return nullptr;
+}
+
+QString laneTabText(QWidget *w, int lane) {
+    const auto *tabs = w->findChild<QTabWidget *>();
+    const auto *view = tabs ? qobject_cast<QTextEdit *>(tabs->widget(lane)) : nullptr;
+    return view ? view->toPlainText() : QString();
+}
+
+LlmResult answer(const char *text) {
+    LlmResult r;
+    r.ok = true;
+    r.text = QString::fromUtf8(text);
+    return r;
 }
 
 // ANTS-5624 — a brief is built on a worker, so a round's jobs start once the
@@ -305,12 +331,17 @@ TEST(ReviewDialogBase, INV19_DtorAbortsOwnClientsBeforeCancelAll) {
     // explanatory comments mentioning abort/cancelAll don't skew the order.
     const int ds = src.indexOf(QStringLiteral("ReviewDialogBase::~ReviewDialogBase("));
     ASSERT_GE(ds, 0) << "destructor missing";
-    const int abortPos = src.indexOf(QStringLiteral("c->abort();"), ds);
+    const int abortPos = src.indexOf(QStringLiteral("abortClients();"), ds);
     const int cancelPos = src.indexOf(QStringLiteral("m_dispatcher->cancelAll();"), ds);
     ASSERT_GE(abortPos, 0) << "destructor must abort its own clients";
     ASSERT_GE(cancelPos, 0) << "destructor must still cancelAll the dispatcher";
     EXPECT_LT(abortPos, cancelPos)
         << "own-client abort must precede dispatcher cancelAll";
+    const int body = src.indexOf(QStringLiteral("void ReviewDialogBase::abortClients()"));
+    ASSERT_GE(body, 0);
+    const int cut = src.indexOf(QStringLiteral("disconnect(c, nullptr, this, nullptr);"), body);
+    ASSERT_GE(cut, 0) << "a client must be disconnected first";
+    EXPECT_GT(src.indexOf(QStringLiteral("c->abort();"), body), cut);
 }
 
 // INV-20 (regression) — onJobFinished must not store a failed job's
@@ -805,4 +836,221 @@ TEST(ReviewDialogBase, INV27_DialogClosedMidBuildDropsJob) {
     pumpUntil([] { return false; }, 200);
     EXPECT_EQ(st->applied, 0) << "INV-27: apply ran after the dialog closed";
     EXPECT_EQ(st->sent, 0) << "INV-27: a job was sent after the dialog closed";
+}
+
+// INV-32 (ANTS-7014) — Stop ends a round: what was answered is collected, and
+// nothing more is sent.
+TEST(ReviewDialogBase, INV32_StopEndsTheRoundAndKeepsItsAnswers) {
+    Config cfg;
+    cfg.setAiEndpoint(QStringLiteral("http://127.0.0.1:9/v1/chat/completions"));
+    TestReviewDialog dlg(QString(), nullptr, &cfg);
+    QHash<QString, std::function<void(const LlmResult &)>> out;
+    dlg.setJobRunner([&](const LlmJob &job, std::function<void(const LlmResult &)> done) {
+        out.insert(job.id, std::move(done));
+    });
+    dlg.setLanes({ ReviewLane{"a", "a", ""}, ReviewLane{"b", "b", "about b"}, ReviewLane{"c", "c", ""},
+                   ReviewLane{"d", "d", ""} });
+    QPushButton *stop = findStopButton(&dlg);
+    ASSERT_NE(stop, nullptr);
+    EXPECT_FALSE(stop->isEnabled()) << "nothing runs";
+
+    dlg.startDispatch();
+    EXPECT_TRUE(stop->isEnabled());
+    ASSERT_TRUE(pumpUntil([&] { return out.contains("a") && out.contains("b"); }));
+    out.value("a")(answer("REPORT-A"));
+    ASSERT_TRUE(pumpUntil([&] { return out.contains("c"); }));
+    ASSERT_EQ(dlg.allCollectedCalls, 0);
+
+    stop->click();
+    EXPECT_EQ(dlg.allCollectedCalls, 1) << "a stopped round never ends";
+    EXPECT_FALSE(stop->isEnabled());
+    EXPECT_TRUE(findDispatchButton(&dlg)->isEnabled());
+    EXPECT_EQ(dlg.reports(), (QHash<QString, QString>{{"a", "REPORT-A"}}));
+    EXPECT_EQ(dlg.statusLabel()->text(), "Stopped with 1 of 4 lanes answered. The results leave out the rest.");
+    EXPECT_EQ(dlg.answeredLanes(), QSet<QString>{"a"});
+    EXPECT_EQ(laneTabText(&dlg, 0), "REPORT-A");
+    for (const int lane : {1, 2, 3})
+        EXPECT_EQ(laneTabText(&dlg, lane), "[Stopped before this lane was reviewed]") << lane;
+
+    // An answer that comes after all changes nothing, and the follow-up to the
+    // round is not sent.
+    out.value("b")(answer("LATE"));
+    QCoreApplication::processEvents();
+    EXPECT_FALSE(dlg.reports().contains("b"));
+    int followUps = 0;
+    dlg.dispatchOne(LlmJob{"synthesis", {}}, [&followUps](const LlmResult &r) { followUps += r.ok ? 10 : 1; });
+    EXPECT_EQ(followUps, 1);
+    pumpUntil([] { return false; }, 100);
+    EXPECT_FALSE(out.contains("d") || out.contains("synthesis")) << "sent after the stop";
+    EXPECT_EQ(dlg.allCollectedCalls, 1);
+
+    // A stopped re-review leaves the earlier answers standing.
+    out.clear();
+    dlg.redispatch({"a"});
+    EXPECT_TRUE(dlg.statusLabel()->text().isEmpty());
+    ASSERT_TRUE(pumpUntil([&] { return out.contains("a"); }));
+    stop->click();
+    EXPECT_EQ(dlg.reports().value("a"), "REPORT-A");
+    EXPECT_EQ(laneTabText(&dlg, 0), "REPORT-A");
+    EXPECT_EQ(dlg.statusLabel()->text(), "Stopped with 0 of 1 lanes answered. The rest keep their earlier answers.");
+
+    // The next round runs as ever.
+    out.clear();
+    dlg.redispatch({"b"});
+    ASSERT_TRUE(pumpUntil([&] { return out.contains("b"); }));
+    out.value("b")(answer("REPORT-B"));
+    EXPECT_EQ(dlg.reports().value("b"), "REPORT-B");
+    EXPECT_TRUE(dlg.statusLabel()->text().isEmpty()) << dlg.statusLabel()->text().toStdString();
+}
+
+// INV-32 — a stop names the lanes that failed before it.
+TEST(ReviewDialogBase, INV32_StopStillNamesAFailedLane) {
+    Config cfg;
+    cfg.setAiEndpoint(QStringLiteral("http://127.0.0.1:9/v1/chat/completions"));
+    TestReviewDialog dlg(QString(), nullptr, &cfg);
+    QHash<QString, std::function<void(const LlmResult &)>> out;
+    dlg.setJobRunner([&](const LlmJob &job, std::function<void(const LlmResult &)> done) {
+        out.insert(job.id, std::move(done));
+    });
+    dlg.setLanes({ ReviewLane{"a", "a", ""}, ReviewLane{"b", "b", ""} });
+    dlg.startDispatch();
+    ASSERT_TRUE(pumpUntil([&] { return out.size() == 2; }));
+    LlmResult failed;
+    failed.error = "HTTP 500";
+    out.value("a")(failed);
+    findStopButton(&dlg)->click();
+    const QString failure = "AI request failed for a (HTTP 500) — those lanes are missing from the results.";
+    EXPECT_EQ(dlg.statusLabel()->text(),
+              "Stopped with 0 of 2 lanes answered. The results leave out the rest.\n" + failure);
+    EXPECT_TRUE(laneTabText(&dlg, 0).contains("HTTP 500"));
+
+    // So does one of the follow-up.
+    out.clear();
+    dlg.startDispatch();
+    ASSERT_TRUE(pumpUntil([&] { return out.size() == 2; }));
+    out.value("a")(failed);
+    out.value("b")(answer("REPORT-B"));
+    ASSERT_EQ(dlg.allCollectedCalls, 2);
+    EXPECT_FALSE(findStopButton(&dlg)->isEnabled()) << "the round is over";
+    dlg.dispatchOne(LlmJob{"synthesis", {}}, [](const LlmResult &) {});
+    findStopButton(&dlg)->click();
+    const QString stopped = "Stopped before a new summary was written.\n" + failure;
+    EXPECT_EQ(dlg.statusLabel()->text(), stopped);
+
+    // The hint about a missing address gives the message back.
+    cfg.setAiEndpoint(QString());
+    dlg.startDispatch();
+    EXPECT_NE(dlg.statusLabel()->text(), stopped);
+    cfg.setAiEndpoint(QStringLiteral("http://127.0.0.1:9/v1/chat/completions"));
+    dlg.show();
+    dlg.activateWindow();
+    EXPECT_TRUE(pumpUntil([&] { return dlg.statusLabel()->text() == stopped; })) << dlg.statusLabel()->text().toStdString();
+}
+
+// INV-35 (ANTS-7014) — while the results are put together, a stop keeps the
+// follow-up from being sent.
+TEST(ReviewDialogBase, INV35_StopWhileTheResultsArePutTogether) {
+    Config cfg;
+    cfg.setAiEndpoint(QStringLiteral("http://127.0.0.1:9/v1/chat/completions"));
+    TestReviewDialog dlg(QString(), nullptr, &cfg);
+    QStringList sent;
+    dlg.setJobRunner([&](const LlmJob &job, const std::function<void(const LlmResult &)> &done) {
+        sent << job.id;
+        done(answer("REPORT"));
+    });
+    dlg.setLanes({ ReviewLane{"a", "a", ""} });
+    QPushButton *stop = findStopButton(&dlg);
+    QSemaphore collect;
+    int followUps = 0;
+    dlg.roundEnd = [&] {
+        dlg.runOffGuiThread([&]() -> std::function<void()> {
+            collect.acquire();
+            return [&] {
+                dlg.dispatchOne(LlmJob{"synthesis", {}}, [&](const LlmResult &r) { followUps += r.ok ? 10 : 1; });
+            };
+        });
+    };
+    dlg.startDispatch();
+    ASSERT_TRUE(pumpUntil([&] { return dlg.allCollectedCalls == 1; }));
+    EXPECT_TRUE(stop->isEnabled());
+    stop->click();
+    EXPECT_EQ(dlg.statusLabel()->text(), "Stopped before a new summary was written.");
+    collect.release();
+    EXPECT_TRUE(pumpUntil([&] { return followUps > 0; }));
+    EXPECT_EQ(followUps, 1);
+    EXPECT_EQ(sent, QStringList{"a"});
+
+    // Not stopped, it goes out, and Stop is off once it is answered.
+    dlg.startDispatch();
+    collect.release();
+    EXPECT_TRUE(pumpUntil([&] { return followUps > 1; }));
+    EXPECT_EQ(followUps, 11);
+    EXPECT_TRUE(pumpUntil([&] { return !stop->isEnabled(); }));
+}
+
+// INV-33 (ANTS-7014) — a stop before a request is out: while the round is
+// prepared, and while a lane's brief is built.
+TEST(ReviewDialogBase, INV33_StopBeforeAnythingIsSent) {
+    Config cfg;
+    cfg.setAiEndpoint(QStringLiteral("http://127.0.0.1:9/v1/chat/completions"));
+    TestReviewDialog dlg(QString(), nullptr, &cfg);
+    int sent = 0;
+    dlg.setJobRunner([&](const LlmJob &, const std::function<void(const LlmResult &)> &) { ++sent; });
+    dlg.setLanes({ ReviewLane{"a", "a", ""} });
+    QPushButton *stop = findStopButton(&dlg);
+
+    dlg.holdPrepare = true;
+    dlg.startDispatch();
+    EXPECT_TRUE(stop->isEnabled());
+    stop->click();
+    EXPECT_FALSE(stop->isEnabled());
+    dlg.heldProceed();
+    EXPECT_EQ(dlg.composeCalls, 0);
+    EXPECT_EQ(dlg.statusLabel()->text(), "Stopped before anything was sent.");
+    EXPECT_TRUE(findDispatchButton(&dlg)->isEnabled());
+
+    dlg.holdPrepare = false;
+    QSemaphore entered, release;
+    std::atomic<int> applied{0};
+    dlg.work = [&] {
+        entered.release();
+        release.acquire();
+        return TestReviewDialog::ComposedBrief{ LlmRequest{}, [&applied] { ++applied; } };
+    };
+    dlg.startDispatch();
+    const bool building = entered.tryAcquire(1, 5000);
+    stop->click();
+    EXPECT_EQ(dlg.statusLabel()->text(), "Stopping the review…");
+    EXPECT_FALSE(findDispatchButton(&dlg)->isEnabled()) << "the round has yet to end";
+    release.release();
+    ASSERT_TRUE(building);
+    EXPECT_TRUE(pumpUntil([&] { return dlg.allCollectedCalls == 1; }));
+    EXPECT_EQ(sent, 0);
+    EXPECT_EQ(applied, 0);
+    EXPECT_TRUE(pumpUntil([&] { return findDispatchButton(&dlg)->isEnabled(); }));
+}
+
+// INV-34 (ANTS-7014) — the follow-up can be stopped, and a stop hangs up: the
+// service sees that nobody waits for the answer.
+TEST(ReviewDialogBase, INV34_StopHangsUp) {
+    QTcpServer service;
+    ASSERT_TRUE(service.listen(QHostAddress::LocalHost));
+    LlmJob job;
+    job.id = QStringLiteral("synthesis");
+    job.request.endpoint = QStringLiteral("http://127.0.0.1:%1/v1/chat/completions").arg(service.serverPort());
+    TestReviewDialog dlg(QString(), nullptr, nullptr);
+    int answers = 0;
+    dlg.dispatchOne(job, [&answers](const LlmResult &r) { answers += r.ok ? 10 : 1; });
+    ASSERT_TRUE(pumpUntil([&] { return service.hasPendingConnections(); }));
+    QTcpSocket *call = service.nextPendingConnection();
+    ASSERT_TRUE(pumpUntil([&] { return call->bytesAvailable() > 0; }));
+
+    QPushButton *stop = findStopButton(&dlg);
+    ASSERT_TRUE(stop->isEnabled());
+    stop->click();
+    EXPECT_EQ(answers, 1);
+    EXPECT_EQ(dlg.statusLabel()->text(), "Stopped before a new summary was written.");
+    EXPECT_TRUE(pumpUntil([&] { return call->state() == QAbstractSocket::UnconnectedState; }));
+    EXPECT_EQ(answers, 1);
+    EXPECT_FALSE(stop->isEnabled());
 }

@@ -27,6 +27,7 @@
 #include <QWidget>
 
 #include <memory>
+#include <utility>
 
 ReviewDialogBase::ReviewDialogBase(QString projectCwd, QWidget *parent,
                                    Config *config)
@@ -79,6 +80,10 @@ ReviewDialogBase::ReviewDialogBase(QString projectCwd, QWidget *parent,
     connect(m_dispatchBtn, &QPushButton::clicked, this,
             &ReviewDialogBase::startDispatch);
     m_contentLayout->addWidget(m_dispatchBtn);
+    m_stopBtn = new QPushButton(tr("Stop"), this);
+    m_stopBtn->setToolTip(tr("Send nothing more. The answers that have come are kept."));
+    connect(m_stopBtn, &QPushButton::clicked, this, &ReviewDialogBase::stopRequests);
+    m_contentLayout->addWidget(m_stopBtn);
 
     m_resultsHost = new QWidget(this);
     (void)new QVBoxLayout(m_resultsHost);
@@ -134,7 +139,7 @@ ReviewDialogBase::ReviewDialogBase(QString projectCwd, QWidget *parent,
             }
         }
         if (!lane) {
-            m_runner(job, std::move(done));
+            sendRequest(job, std::move(done));
             return;
         }
         // ANTS-5624 — a brief reads and hashes the lane's files, over a
@@ -144,6 +149,10 @@ ReviewDialogBase::ReviewDialogBase(QString projectCwd, QWidget *parent,
                          done = std::move(done)]() -> std::function<void()> {
             auto brief = std::make_shared<ComposedBrief>(work());
             return [this, job, brief, done]() {
+                if (m_stopped) {
+                    done(LlmResult{});
+                    return;
+                }
                 if (brief->apply) brief->apply();
                 if (!brief->failure.isEmpty()) {
                     LlmResult failed;
@@ -153,7 +162,7 @@ ReviewDialogBase::ReviewDialogBase(QString projectCwd, QWidget *parent,
                 }
                 LlmJob composed = job;
                 composed.request = std::move(brief->request);
-                m_runner(composed, done);
+                sendRequest(composed, done);
             };
         });
     });
@@ -170,15 +179,7 @@ ReviewDialogBase::~ReviewDialogBase() {
     // dialog. Disconnect each from this before abort() (which itself nulls
     // m_reply to suppress finished — see LlmClient::abort) so no late
     // completion lambda fires, then drop the handles.
-    const auto clients = m_activeClients;
-    m_activeClients.clear();
-    for (const QPointer<LlmClient> &c : clients) {
-        if (c) {
-            disconnect(c, nullptr, this, nullptr);
-            c->abort();
-            c->deleteLater();
-        }
-    }
+    abortClients();
 
     // Detach the dispatcher: cancelAll may emit allFinished, and by the time
     // the base dtor runs the derived vtable is gone — routing it to the
@@ -187,6 +188,61 @@ ReviewDialogBase::~ReviewDialogBase() {
         disconnect(m_dispatcher, nullptr, this, nullptr);
         m_dispatcher->cancelAll();
     }
+}
+
+void ReviewDialogBase::abortClients() {
+    const auto clients = std::exchange(m_activeClients, {});
+    for (const QPointer<LlmClient> &c : clients) {
+        if (c) {
+            disconnect(c, nullptr, this, nullptr);
+            c->abort();
+            c->deleteLater();
+        }
+    }
+}
+
+void ReviewDialogBase::sendRequest(const LlmJob &job, std::function<void(const LlmResult &)> done) {
+    const quint64 number = ++m_lastRequest;
+    m_requests.insert(number, std::move(done));
+    refreshDispatchButton();
+    m_runner(job, [this, number](const LlmResult &r) { finishRequest(number, r); });
+}
+
+void ReviewDialogBase::finishRequest(quint64 number, const LlmResult &result) {
+    const auto done = m_requests.take(number);
+    if (!done) return;   // stopped, and answered after all
+    refreshDispatchButton();
+    done(result);
+}
+
+void ReviewDialogBase::stopRequests() {
+    if (!canStop()) return;
+    m_stopped = true;
+    refreshDispatchButton();
+    if (m_roundInFlight || m_preparing) {
+        sayStopped(tr("Stopping the review…"));
+    } else {
+        QString said = tr("Stopped before a new summary was written.");
+        if (!m_failedLanes.isEmpty()) said += QLatin1Char('\n') + m_failureStatus;
+        sayStopped(said);
+    }
+    abortClients();
+    m_dispatcher->cancelAll();
+    // The dispatcher waits for these. A brief still being built answers for
+    // its own lane when it is ready.
+    const QList<quint64> out = m_requests.keys();
+    for (const quint64 number : out) finishRequest(number, LlmResult{});
+}
+
+void ReviewDialogBase::sayStopped(const QString &status) {
+    m_stopStatus = status;
+    if (m_statusLabel) m_statusLabel->setText(status);
+}
+
+void ReviewDialogBase::clearStop() {
+    m_stopped = false;
+    if (m_statusLabel && !m_stopStatus.isEmpty() && m_statusLabel->text() == m_stopStatus) m_statusLabel->clear();
+    m_stopStatus.clear();
 }
 
 bool ReviewDialogBase::endpointDispatchable(const QString &endpoint) {
@@ -223,6 +279,7 @@ void ReviewDialogBase::runOffGuiThread(
     connect(worker, &QThread::finished, this, [this, step]() {
         --m_backgroundWork;
         if (*step) (*step)();
+        if (m_backgroundWork == 0) m_collecting = false;
         refreshDispatchButton();
     }, Qt::QueuedConnection);
     startWaitedForAtQuit(worker);
@@ -236,6 +293,7 @@ void ReviewDialogBase::refreshDispatchButton() {
     const bool ok = m_config && endpointDispatchable(m_config->aiEndpoint());
     // ANTS-5004 — a second click mid-round wiped the reports and paid again.
     if (m_dispatchBtn) m_dispatchBtn->setEnabled(ok && !roundBusy());
+    if (m_stopBtn) m_stopBtn->setEnabled(canStop());
 }
 
 void ReviewDialogBase::updateDispatchEnabled() {
@@ -250,7 +308,7 @@ void ReviewDialogBase::updateDispatchEnabled() {
         } else if (m_statusLabel->text() == disabledMsg) {
             // ANTS-1843 — endpoint fixed since we last disabled; drop the
             // stale hint (but leave any other status message alone).
-            m_statusLabel->clear();
+            m_statusLabel->setText(m_stopStatus);
         }
     }
 }
@@ -336,10 +394,15 @@ void ReviewDialogBase::startDispatch() {
     // lanes from it.
     // ANTS-7320 — the button stays off until the preparation finishes.
     m_preparing = true;
+    clearStop();
     updateDispatchEnabled();
     prepareDispatch([this]() {
         m_preparing = false;
         updateDispatchEnabled();
+        if (m_stopped) {
+            sayStopped(tr("Stopped before anything was sent."));
+            return;
+        }
         // ANTS-5006 — no lanes, no round. An empty batch used to "finish" at
         // once and report an empty review.
         if (m_lanes.isEmpty()) {
@@ -351,7 +414,7 @@ void ReviewDialogBase::startDispatch() {
         jobs.reserve(m_lanes.size());
         for (const ReviewLane &lane : std::as_const(m_lanes))
             jobs << LlmJob{ lane.id, LlmRequest{} };   // composed when the job starts
-        beginRound();
+        beginRound(jobs);
         m_dispatcher->enqueue(jobs);
     });
 }
@@ -369,12 +432,16 @@ void ReviewDialogBase::redispatch(const QStringList &laneIds) {
             jobs << LlmJob{ lane.id, LlmRequest{} };   // composed when the job starts
     }
     if (jobs.isEmpty()) return;
-    beginRound();
+    clearStop();
+    beginRound(jobs);
     m_dispatcher->enqueue(jobs);
 }
 
-void ReviewDialogBase::beginRound() {
+void ReviewDialogBase::beginRound(const QList<LlmJob> &jobs) {
     m_failedLanes.clear();
+    m_answeredLanes.clear();
+    m_roundLanes.clear();
+    for (const LlmJob &job : jobs) m_roundLanes << job.id;
     m_roundInFlight = true;
     updateDispatchEnabled();
     // ANTS-5010 — warn that a keyless plain-http round goes out unencrypted.
@@ -396,13 +463,17 @@ void ReviewDialogBase::dispatchOne(const LlmJob &job,
                                    std::function<void(const LlmResult &)> cb) {
     // Bypasses the dispatcher so it does NOT re-enter onAllReportsCollected
     // (e.g. test-audit's single synthesis follow-up).
-    m_runner(job, std::move(cb));
+    if (m_stopped)
+        cb(LlmResult{});
+    else
+        sendRequest(job, std::move(cb));
 }
 
 void ReviewDialogBase::onJobFinished(const QString &id, const LlmResult &result) {
     // ANTS-5003 — a failed request is not an empty report, which every
     // subclass reads as a clean lane. Keep it out of m_reports, drop any
     // earlier report for the lane, and show the error in its tab.
+    m_answeredLanes.insert(id);
     QString shown = result.text;
     if (result.ok) {
         m_reports.insert(id, result.text);
@@ -413,14 +484,15 @@ void ReviewDialogBase::onJobFinished(const QString &id, const LlmResult &result)
         m_failedLanes.insert(id, err);
         shown = tr("[AI request failed] %1").arg(err);
     }
-    if (m_laneTabs) {
-        for (int i = 0; i < m_lanes.size(); ++i) {
-            if (m_lanes[i].id == id) {
-                if (auto *view = qobject_cast<QTextEdit *>(m_laneTabs->widget(i)))
-                    view->setPlainText(shown);
-                break;
-            }
-        }
+    showInLaneTab(id, shown);
+}
+
+void ReviewDialogBase::showInLaneTab(const QString &laneId, const QString &text) {
+    if (!m_laneTabs) return;
+    for (int i = 0; i < m_lanes.size(); ++i) {
+        if (m_lanes[i].id != laneId) continue;
+        if (auto *view = qobject_cast<QTextEdit *>(m_laneTabs->widget(i))) view->setPlainText(text);
+        break;
     }
 }
 
@@ -445,7 +517,27 @@ void ReviewDialogBase::onAllFinished() {
             m_failureStatus.clear();
         }
     }
+    if (m_stopped) {
+        // ANTS-7014 — a lane without an answer must not read as a clean one.
+        // A re-review leaves the earlier answers.
+        bool leftOut = false;
+        for (const QString &id : std::as_const(m_roundLanes)) {
+            if (m_answeredLanes.contains(id) || laneHasReport(id)) continue;
+            leftOut = true;
+            showInLaneTab(id, tr("[Stopped before this lane was reviewed]"));
+        }
+        QString said = tr("Stopped with %1 of %2 lanes answered.")
+                           .arg(m_answeredLanes.size() - m_failedLanes.size())
+                           .arg(m_roundLanes.size());
+        said += QLatin1Char(' ')
+                + (leftOut ? tr("The results leave out the rest.") : tr("The rest keep their earlier answers."));
+        if (!m_failedLanes.isEmpty()) said += QLatin1Char('\n') + m_failureStatus;
+        sayStopped(said);
+    }
+    m_collecting = true;
     onAllReportsCollected(m_reports);
+    if (m_backgroundWork == 0) m_collecting = false;
+    refreshDispatchButton();
 }
 
 QList<int> ReviewDialogBase::allocateFoldInIds(const QString &cwd, int n,

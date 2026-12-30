@@ -6,6 +6,7 @@
 // assertion. See tests/features/indie_review_dialog/spec.md +
 // docs/specs/ANTS-1258-indiereviewdialog-native-app-independent.md.
 
+#include "config.h"
 #include "indiereviewdialog.h"
 #include "indiereviewengine.h"
 #include "reviewdialogbase.h"
@@ -54,7 +55,10 @@ public:
     using IndieReviewDialog::derivePartition;
     using IndieReviewDialog::dispatchSynthesis;
     using IndieReviewDialog::performFoldIn;
+    using IndieReviewDialog::redispatch;
+    using IndieReviewDialog::reports;
     using IndieReviewDialog::setJobRunner;
+    using IndieReviewDialog::startDispatch;
 
     int onAllCalls = 0;
     // Public on purpose: the tests call it directly, as the using-lines
@@ -289,6 +293,57 @@ TEST(IndieReviewDialog, INV5_SynthesisViaDispatchOneNoReentry) {
         << "synthesis result must be captured";
     EXPECT_EQ(dlg.onAllCalls, 1)
         << "synthesis must not re-enter onAllReportsCollected";
+}
+
+// INV-9 (ANTS-7014) — a stop with no answer yet leaves the summary where its
+// reports stand, and takes it away with them.
+TEST(IndieReviewDialog, INV9_AStoppedRoundKeepsTheSummaryOfItsReports) {
+    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+    buildProject(tmp.path());
+    Config cfg;
+    cfg.setAiEndpoint(QStringLiteral("http://127.0.0.1:9/v1/chat/completions"));
+    Dlg dlg(tmp.path(), nullptr, &cfg);
+    QHash<QString, std::function<void(const LlmResult &)>> out;
+    dlg.setJobRunner([&](const LlmJob &job, std::function<void(const LlmResult &)> done) {
+        out.insert(job.id, std::move(done));
+    });
+    const auto answer = [&](const char *id, const char *text) {
+        EXPECT_TRUE(pumpUntil([&] { return out.contains(id); })) << id;
+        LlmResult r;
+        r.ok = true;
+        r.text = QString::fromUtf8(text);
+        if (const auto done = out.take(id)) done(r);
+    };
+    QPushButton *stop = nullptr;
+    for (QPushButton *b : dlg.findChildren<QPushButton *>())
+        if (b->text() == QStringLiteral("Stop")) stop = b;
+    ASSERT_NE(stop, nullptr);
+
+    dlg.startDispatch();
+    answer("foo", "- [HIGH] src/foo.cpp:1 — x\n");
+    answer("bar", "");
+    answer("synthesis", "SUMMARY");
+    ASSERT_EQ(dlg.synthesisText(), "SUMMARY");
+
+    dlg.redispatch({"foo"});
+    ASSERT_TRUE(pumpUntil([&] { return out.contains("foo"); }));
+    stop->click();
+    dlg.settle();
+    EXPECT_EQ(dlg.onAllCalls, 2);
+    EXPECT_EQ(dlg.reports().size(), 2);
+    EXPECT_EQ(dlg.synthesisText(), "SUMMARY");
+    EXPECT_FALSE(out.contains("synthesis"));
+
+    out.clear();
+    dlg.startDispatch();
+    ASSERT_TRUE(pumpUntil([&] { return out.size() == 2; }));
+    stop->click();
+    dlg.settle();
+    EXPECT_EQ(dlg.onAllCalls, 3);
+    EXPECT_TRUE(dlg.reports().isEmpty());
+    EXPECT_TRUE(dlg.synthesisText().isEmpty()) << dlg.synthesisText().toStdString();
+    for (const QPlainTextEdit *view : dlg.findChildren<QPlainTextEdit *>())
+        EXPECT_FALSE(view->toPlainText().contains("SUMMARY"));
 }
 
 // INV-6 — re-review covers only finding lanes.

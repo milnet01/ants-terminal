@@ -128,8 +128,21 @@ protected:
     const QHash<QString, QString> &reports() const { return m_reports; }
     void    startDispatch();                                   // enqueue every lane
     void    redispatch(const QStringList &laneIds);            // re-run a subset; merges into reports()
+    // Ends the round, or the follow-up request, now (ANTS-7014). Nothing more
+    // is sent. What was answered before is kept and collected as at the end of
+    // any round; a request still out is given up.
+    void    stopRequests();
+    // The lanes the last round got an answer for, or a failure.
+    const QSet<QString> &answeredLanes() const { return m_answeredLanes; }
+    // The last round was stopped before any answer came, so the results are
+    // what they were.
+    bool    stoppedUnanswered() const { return m_stopped && m_answeredLanes.isEmpty(); }
+    // Whether the results hold a report for this lane, an earlier round's
+    // included.
+    virtual bool laneHasReport(const QString &id) const { return m_reports.contains(id); }
     // Follow-up single job (e.g. test-audit synthesis) that does NOT
-    // re-enter onAllReportsCollected:
+    // re-enter onAllReportsCollected. After a stop it is not sent, and `cb`
+    // gets an empty failed result.
     void    dispatchOne(const LlmJob &job, std::function<void(const LlmResult &)> cb);
 
     // Fold-in helpers the subclass composes inside its performFoldIn():
@@ -250,10 +263,21 @@ private:
     // applied (ANTS-5004, ANTS-7320).
     bool roundBusy() const { return m_roundInFlight || m_preparing || m_backgroundWork > 0; }
     void updateDispatchEnabled();
-    // The Dispatch button's half of updateDispatchEnabled; the status line is
-    // left alone.
+    // The Dispatch and Stop buttons' half of updateDispatchEnabled; the status
+    // line is left alone.
     void refreshDispatchButton();
-    void beginRound();
+    void beginRound(const QList<LlmJob> &jobs);
+    // Hands `job` to m_runner. `done` runs once: with the answer, or when the
+    // request is stopped.
+    void sendRequest(const LlmJob &job, std::function<void(const LlmResult &)> done);
+    void finishRequest(quint64 number, const LlmResult &result);
+    void abortClients();
+    bool canStop() const {
+        return !m_stopped && (m_roundInFlight || m_preparing || m_collecting || !m_requests.isEmpty());
+    }
+    void sayStopped(const QString &status);   // shown until the next round starts
+    void clearStop();
+    void showInLaneTab(const QString &laneId, const QString &text);
     void onJobFinished(const QString &id, const LlmResult &result);
     void onAllFinished();
 
@@ -273,8 +297,15 @@ private:
     QHash<QString, QString>  m_failedLanes;   // lane id → error, this round (ANTS-5003)
     QString                  m_failureStatus; // failure text last shown (ANTS-5003)
     QString                  m_plaintextStatus; // plain-http warning last shown (ANTS-5010)
+    QStringList              m_roundLanes;    // lane ids this round sends, or would have
+    QSet<QString>            m_answeredLanes; // of those, the ones answered or failed
+    QHash<quint64, std::function<void(const LlmResult &)>> m_requests;   // out, by number
+    quint64                  m_lastRequest = 0;
+    bool                     m_stopped = false;       // until the next round
+    QString                  m_stopStatus;
     bool                     m_roundInFlight = false;  // ANTS-5004
     bool                     m_preparing = false;      // ANTS-7320 — prepareDispatch not done
+    bool                     m_collecting = false;     // the round ended, its results are being put together
     int                      m_backgroundWork = 0;
     QString                  m_lastFoldInError;
     FoldInMode               m_foldInMode = FoldInMode::PerFinding;
@@ -285,6 +316,7 @@ private:
     QLabel      *m_statusLabel = nullptr;
     QTabWidget  *m_laneTabs = nullptr;
     QPushButton *m_dispatchBtn = nullptr;
+    QPushButton *m_stopBtn = nullptr;
     QPushButton *m_foldInBtn = nullptr;
     QVBoxLayout *m_contentLayout = nullptr;
     QWidget     *m_resultsHost = nullptr;

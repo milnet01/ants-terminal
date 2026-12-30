@@ -47,7 +47,8 @@ loop, beyond waiting for a fold-in's write, which runs on a worker. INV-8 is a c
   (`startDispatch()`) or a re-review (`redispatch()`, via the "Re-review
   lanes with findings" button) — appends exactly one `LoopEntry` to
   `loopLog()` (ANTS-2011): `loop` is the 1-based round number; `lanes` is
-  the lanes **that round dispatched**, sorted; `corroborated` /
+  the lanes **that round dispatched**, sorted, less those a stop came before
+  (ANTS-7014; a round stopped with none answered logs nothing); `corroborated` /
   `uncorroborated` are `results().corroborated.size()` /
   `results().uncorroborated.size()` after that round's collection. A
   re-review merges its reports into the earlier ones

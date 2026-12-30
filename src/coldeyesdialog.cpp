@@ -254,7 +254,9 @@ void ColdEyesDialog::onAllReportsCollected(
         stale << it.value();
     // ANTS-2011 — the round's lanes are taken now, while they are still
     // this round's.
-    QStringList roundLanes = std::exchange(m_roundLanes, {});
+    // ANTS-7014 — those a stopped round did not reach are not in it.
+    QStringList roundLanes = std::exchange(m_lanesToLog, {});
+    roundLanes.removeIf([this](const QString &id) { return !answeredLanes().contains(id); });
 
     // ANTS-5125 — one walk, split by lane count. ANTS-7320 — the walk takes
     // 0.1-0.2 s on a large project, so it runs on a worker.
@@ -294,13 +296,13 @@ void ColdEyesDialog::prepareDispatch(const std::function<void()> &proceed) {
     // A re-review merges into the last round instead; each re-briefed lane
     // replaces its own entry.
     m_staleByLane.clear();
-    m_roundLanes.clear();
-    for (const ReviewLane &lane : selectedReviewLanes()) m_roundLanes << lane.id;
+    m_lanesToLog.clear();
+    for (const ReviewLane &lane : selectedReviewLanes()) m_lanesToLog << lane.id;
     proceed();
 }
 
 void ColdEyesDialog::prepareReReview(const QStringList &lanes) {
-    m_roundLanes = lanes;
+    m_lanesToLog = lanes;
 }
 
 void ColdEyesDialog::performFoldIn() {

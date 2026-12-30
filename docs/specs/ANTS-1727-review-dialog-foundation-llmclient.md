@@ -158,8 +158,10 @@ job completes the dispatcher dequeues the next; it **does not retain**
 only in-flight buffers consume memory. `cancelAll` clears the queue and
 stops forwarding results; `allFinished` fires once the in-flight set
 drains. The dispatcher holds no `LlmClient`. The runner's owner creates
-them and aborts them if it must (ANTS-5009); `ReviewDialogBase` does
-(ANTS-2111).
+them and aborts them if it must (ANTS-5009); `ReviewDialogBase` does when it
+closes (ANTS-2111) and when the user presses Stop (ANTS-7014). An aborted client
+reports nothing, so on a stop the dialog completes each open job itself: a
+`cancelAll` whose jobs never complete never reaches `allFinished`.
 
 ### 2.3 `BriefDispatch` (`src/briefdispatch.{h,cpp}`, ants_core_lib)
 

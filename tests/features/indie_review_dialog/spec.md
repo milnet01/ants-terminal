@@ -41,3 +41,5 @@ construction smoke assertion.
 - **INV-8** — constructing the dialog with an unset/invalid `ai_endpoint`
   config leaves dispatch disabled (`endpointDispatchable` false); the
   dialog constructs without crashing.
+- **INV-9** (ANTS-7014) — a round stopped before any answer keeps the earlier
+  summary while the earlier reports stand, and clears it when there are none.

@@ -70,6 +70,9 @@ protected:
     BriefWork         briefWork(const ReviewLane &lane) override;
     void onAllReportsCollected(const QHash<QString, QString> &reportsById) override;
     void performFoldIn() override;
+    // The summary and the fold-in read the report files, so a lane's file from
+    // an earlier round counts.
+    bool laneHasReport(const QString &id) const override;
     // ANTS-1843 — refresh the partition (token + chunks + lanes) once before
     // the base dispatch loop, so briefFor() never re-partitions mid-loop.
     void prepareDispatch(const std::function<void()> &proceed) override;

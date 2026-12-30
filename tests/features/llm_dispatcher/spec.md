@@ -20,7 +20,9 @@ testable without a network.
 - **INV-9** — `cancelAll` clears the queue and emits `allFinished` once
   the in-flight set drains; no `jobFinished` for cancelled jobs. A
   `cancelAll` from inside a synchronous completion also ends the batch
-  with one `allFinished` (ANTS-5000).
+  with one `allFinished` (ANTS-5000). A runner owner that aborts a job still
+  completes it, or the batch never ends
+  (`../review_dialog_base/spec.md` INV-32).
 - **INV-14 (clamp)** — `maxConcurrent` is clamped to `[1, 4]`.
 - **INV-15** (regression) — `enqueue` ignores an empty job list: it must
   not run `pump()` (and so must not emit `allFinished`) for a batch that
