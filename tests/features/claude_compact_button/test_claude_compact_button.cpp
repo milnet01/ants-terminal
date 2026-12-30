@@ -2,7 +2,7 @@
 
 #include "../../_support/window_sandbox.h"
 
-#include "claudecompact.h"
+#include "claudeaddon.h"
 #include "claudestatuswidgets.h"
 #include "claudeupdatewrapper.h"
 
@@ -38,7 +38,7 @@ Offer bigChat(const QString &session = kMe) {
 }
 
 QByteArray asked() {
-    QFile f(ClaudeCompact::requestsPath());
+    QFile f(ClaudeAddon::requestsPath());
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 
@@ -46,7 +46,7 @@ class CompactButton : public ::testing::Test {
 protected:
     void SetUp() override {
         ASSERT_TRUE(m_box.init());
-        ASSERT_TRUE(QDir().mkpath(QFileInfo(ClaudeCompact::requestsPath()).path()));
+        ASSERT_TRUE(QDir().mkpath(QFileInfo(ClaudeAddon::requestsPath()).path()));
         m_bar = std::make_unique<QStatusBar>();
         m_bar->resize(1600, 30);
         m_controller = std::make_unique<ClaudeStatusBarController>(m_bar.get(), nullptr);
@@ -101,23 +101,23 @@ TEST_F(CompactButton, Inv4TheSizeIsASetting) {
 
 TEST_F(CompactButton, Inv4OnlyAProcessThatListens) {
     // This process stands in for Claude, with the add-on's own command.
-    EXPECT_FALSE(ClaudeCompact::hears(::getpid()));
+    EXPECT_FALSE(ClaudeAddon::hears(::getpid()));
     const auto tailOf = [](QProcess &tail, const QString &path) {
         tail.start(QStringLiteral("tail"), {"-q", "-n", "0", "-F", path});
         return tail.waitForStarted();
     };
-    const QString mod = QFileInfo(ClaudeCompact::requestsPath()).path() + QStringLiteral("/claude-mod");
+    const QString mod = QFileInfo(ClaudeAddon::requestsPath()).path() + QStringLiteral("/claude-mod");
     QProcess other, own;
     ASSERT_TRUE(tailOf(other, mod + QStringLiteral("/../another-file")));
-    EXPECT_FALSE(ClaudeCompact::hears(::getpid()));
-    ASSERT_TRUE(tailOf(own, mod + QStringLiteral("/../compact-requests")));
-    EXPECT_TRUE(ClaudeCompact::hears(::getpid()));
-    EXPECT_FALSE(ClaudeCompact::hears(0));
+    EXPECT_FALSE(ClaudeAddon::hears(::getpid()));
+    ASSERT_TRUE(tailOf(own, mod + QStringLiteral("/../session-requests")));
+    EXPECT_TRUE(ClaudeAddon::hears(::getpid()));
+    EXPECT_FALSE(ClaudeAddon::hears(0));
     for (QProcess *tail : {&other, &own}) {
         tail->kill();
         tail->waitForFinished();
     }
-    EXPECT_FALSE(ClaudeCompact::hears(::getpid()));
+    EXPECT_FALSE(ClaudeAddon::hears(::getpid()));
 }
 
 TEST_F(CompactButton, Inv4OnlyWhereThereIsRoom) {
@@ -142,15 +142,15 @@ TEST_F(CompactButton, Inv4OnlyWhereThereIsRoom) {
 }
 
 TEST_F(CompactButton, Inv5APressAsksOnce) {
-    // Beside the add-on's folder, where compact.js listens.
-    EXPECT_EQ(QFileInfo(ClaudeCompact::requestsPath()).path(),
+    // Beside the add-on's folder, where requests.js listens.
+    EXPECT_EQ(QFileInfo(ClaudeAddon::requestsPath()).path(),
               QFileInfo(ClaudeUpdateWrapper::defaultDir()).path());
     ASSERT_TRUE(shownFor(bigChat()));
     const mode_t umaskBefore = ::umask(022);
     m_button->click();
     ::umask(umaskBefore);
-    EXPECT_EQ(asked(), kMe.toLatin1() + '\n');
-    EXPECT_EQ(QFileInfo(ClaudeCompact::requestsPath()).permissions() & (QFile::ReadGroup | QFile::ReadOther),
+    EXPECT_EQ(asked(), "compact " + kMe.toLatin1() + '\n');
+    EXPECT_EQ(QFileInfo(ClaudeAddon::requestsPath()).permissions() & (QFile::ReadGroup | QFile::ReadOther),
               QFile::Permissions());
     EXPECT_FALSE(m_button->isHidden());
     EXPECT_EQ(m_button->text(), QStringLiteral("Compacting…"));
@@ -159,7 +159,7 @@ TEST_F(CompactButton, Inv5APressAsksOnce) {
     EXPECT_TRUE(shownFor(bigChat(kOther)));
     EXPECT_TRUE(m_button->isEnabled()) << "another tab's chat";
     m_button->click();
-    EXPECT_EQ(asked(), kMe.toLatin1() + '\n' + kOther.toLatin1() + '\n');
+    EXPECT_EQ(asked(), "compact " + kMe.toLatin1() + "\ncompact " + kOther.toLatin1() + '\n');
 
     Offer done = bigChat();
     done.compactions = 2;
@@ -193,8 +193,8 @@ TEST_F(CompactButton, Inv5AnUnansweredPressCanBeRepeated) {
 }
 
 TEST_F(CompactButton, Inv5OnlyASessionIdIsWritten) {
-    EXPECT_FALSE(ClaudeCompact::request(QStringLiteral("../x")));
-    EXPECT_FALSE(ClaudeCompact::request(QString()));
-    EXPECT_FALSE(ClaudeCompact::request(kMe + QLatin1Char('\n') + kOther));
+    EXPECT_FALSE(ClaudeAddon::askToCompact(QStringLiteral("../x")));
+    EXPECT_FALSE(ClaudeAddon::askToCompact(QString()));
+    EXPECT_FALSE(ClaudeAddon::askToCompact(kMe + QLatin1Char('\n') + kOther));
     EXPECT_TRUE(asked().isEmpty());
 }

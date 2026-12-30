@@ -25,7 +25,7 @@
 #include "claudeallowlist.h"
 #include "claudebgtasks.h"
 #include "claudecachereport.h"     // ANTS-7227
-#include "claudecompact.h"
+#include "claudeaddon.h"
 #include "claudereply.h"           // ANTS-7216
 #include "clauderequests.h"        // ANTS-7206
 #include "claudestateresolver.h"   // ANTS-1873
@@ -1675,7 +1675,7 @@ ClaudeStatusBarController::CompactOffer ClaudeStatusBarController::focusedCompac
             .compactions = ClaudeRequestTracker::compactions(m_requests->requests()),
             // Asked of /proc, so only where the answer matters.
             .hears = ((big > 0 && state.contextTokens >= big) || m_compactAsks.contains(session))
-                && ClaudeCompact::hears(m_tracker->claudePid(focused->shellPid())),
+                && ClaudeAddon::hears(m_tracker->claudePid(focused->shellPid())),
             .busy = state.awaitingInput || state.state != ClaudeState::Idle};
 }
 
@@ -1725,7 +1725,7 @@ void ClaudeStatusBarController::askForCompact()
         refreshCacheChip();
         return;
     }
-    if (!ClaudeCompact::request(m_compactOffer.session)) {
+    if (!ClaudeAddon::askToCompact(m_compactOffer.session)) {
         emit statusMessageRequested(tr("Could not ask Claude to shrink this chat."), 5000);
         return;
     }

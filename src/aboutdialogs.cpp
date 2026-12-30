@@ -143,13 +143,15 @@ QString staleMcpdLine(const QString &mcpdVersion,
     QString line;
     if (!staleTabs.isEmpty())
         line += QStringLiteral(
-            "<br/>⚠ Older Ants MCP in: %1. Type <code>/mcp</code> there "
-            "and reconnect <b>ants</b> to update.")
+            "<br/>⚠ Older Ants MCP in: %1. To update, choose Tools → Claude Code → "
+            "Reconnect Ants MCP in Every Session, or type <code>/mcp</code> there and "
+            "reconnect <b>ants</b>.")
             .arg(staleTabs.join(QStringLiteral(", ")).toHtmlEscaped());
     if (staleElsewhere > 0)
         line += QStringLiteral(
             "<br/>⚠ Claude Code sessions outside this window running an "
-            "older Ants MCP: %1. Reconnect them with <code>/mcp</code>.")
+            "older Ants MCP: %1. Tools → Claude Code → Reconnect Ants MCP in Every Session "
+            "reaches those in Ants tabs; type <code>/mcp</code> in any other.")
             .arg(staleElsewhere);
     return line;
 }

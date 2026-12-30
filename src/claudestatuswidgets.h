@@ -157,7 +157,7 @@ public:
         QString session;        // its id, empty for none
         qint64  tokens = 0;     // what it holds
         int     compactions = 0;
-        bool    hears = false;  // ClaudeCompact::hears
+        bool    hears = false;  // ClaudeAddon::hears
         bool    busy = false;   // Claude is at work
     };
     void offerCompact(const CompactOffer &offer, qint64 nowMs);

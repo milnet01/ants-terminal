@@ -4,8 +4,8 @@ Every message sends the whole chat again, so a big chat costs a lot. The status
 bar offers a **Compact** button, which asks Claude to put a summary in the
 chat's place, and says so when a big chat's cache has gone cold.
 
-Nothing is typed into the terminal. Ants adds the session's id to
-`<data>/ants-terminal/compact-requests`. Its add-on listens to that file in every
+Nothing is typed into the terminal. Ants adds the line `compact <session id>` to
+`<data>/ants-terminal/session-requests`. Its add-on listens to that file in every
 session and calls Claude Code's own `$.session.compact()`.
 
 ## Invariants
@@ -21,7 +21,7 @@ session and calls Claude Code's own `$.session.compact()`.
   (100000 unless set; 0 for never) whose Claude process has the add-on's
   listener as a child. It shows only where the bar keeps room to spare, and the plan
   pill gives way to it.
-- **INV-5** — A press writes one line, the session's id. The button then reads
+- **INV-5** — A press writes that one line. The button then reads
   "Compacting…" and cannot be pressed until that session has compacted. Where
   Claude has sat idle for five minutes instead, a message says so and the button
   can be pressed again. Another tab's chat keeps its own button.
@@ -35,5 +35,5 @@ session and calls Claude Code's own `$.session.compact()`.
   by a Flatpak Ants, has no add-on. Neither gets the button.
 - A session open in two tabs compacts in both.
 
-`test_claude_compact_button.cpp` covers INV-4 to INV-6, `test_compact.mjs` INV-1
+`test_claude_compact_button.cpp` covers INV-4 to INV-6, `test_requests.mjs` INV-1
 to INV-3 under Node.

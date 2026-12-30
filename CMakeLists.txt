@@ -945,10 +945,10 @@ qt_add_resources(ants_core_lib "claude_mod"
         packaging/claude-mod/.claude-plugin/plugin.json
         packaging/claude-mod/package.json
         packaging/claude-mod/hooks/hooks.json
-        packaging/claude-mod/hooks/compact.js
         packaging/claude-mod/hooks/limits.js
         packaging/claude-mod/hooks/masking.js
         packaging/claude-mod/hooks/register.js
+        packaging/claude-mod/hooks/requests.js
         packaging/claude-mod/hooks/rules.js
         packaging/claude-mod/hooks/secrets.js)
 # ANTS-3582: build_info_values.cpp holds the extern definitions for
@@ -1129,7 +1129,7 @@ add_library(ants_claude_lib STATIC
     src/claudecachereport.cpp
     src/claudereply.cpp
     src/planusage.cpp
-    src/claudecompact.cpp
+    src/claudeaddon.cpp
     # ANTS-7215 — the permission checks a chat records, and their window.
     src/claudepermissions.cpp
     src/claudepermissionsdialog.cpp
@@ -1958,10 +1958,10 @@ if(ANTS_TESTS)
         LABELS "features;fast"
         TIMEOUT 60)
 
-    # ANTS-7212 — the add-on's half of the Compact button.
-    add_test(NAME claude_compact_add_on
-             COMMAND node "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/claude_compact_button/test_compact.mjs")
-    set_tests_properties(claude_compact_add_on PROPERTIES
+    # ANTS-7212, ANTS-6727 — what the add-on does when Ants asks.
+    add_test(NAME claude_requests_add_on
+             COMMAND node "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/claude_compact_button/test_requests.mjs")
+    set_tests_properties(claude_requests_add_on PROPERTIES
         LABELS "features;fast"
         TIMEOUT 60)
 
@@ -4057,6 +4057,7 @@ if(ANTS_TESTS)
                 tests/features/theme_import/test_theme_import.cpp
                 tests/features/plan_usage/test_plan_usage.cpp
                 tests/features/claude_compact_button/test_claude_compact_button.cpp
+                tests/features/claude_mcp_reconnect/test_claude_mcp_reconnect.cpp
                 tests/features/claude_waiting/test_claude_waiting.cpp)
     # claude_status_bar et al. use QSignalSpy (Qt6::Test); also pulls
     # Qt6::Network for ClaudeIntegration's QLocalSocket/QLocalServer

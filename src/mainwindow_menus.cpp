@@ -17,6 +17,7 @@
 #include "aidialog.h"
 #include "sshdialog.h"
 #include "settingsdialog.h"
+#include "claudeaddon.h"
 #include "claudeallowlist.h"
 #include "claudeintegration.h"
 #include "claudeprojects.h"
@@ -528,6 +529,28 @@ void MainWindow::setupSplitMenu() {
     connect(closePane, &QAction::triggered, this, &MainWindow::closeFocusedPane);
 }
 
+void MainWindow::reconnectAntsMcp() {
+    const int asked = ClaudeAddon::listeners();
+    int deaf = 0;  // started before the add-on could hear, or without it
+    for (const TerminalWidget *t : liveTerminals()) {
+        const pid_t claude = ClaudeIntegration::findClaudeChildPid(t->shellPid());
+        if (claude > 0 && !ClaudeAddon::hears(claude)) ++deaf;
+    }
+    QStringList said;
+    if (asked == 0)
+        said << tr("No Claude session can be asked to reconnect Ants MCP. Type /mcp in each one and reconnect ants.");
+    else if (ClaudeAddon::askToReconnect())
+        said << tr("Claude sessions asked to reconnect Ants MCP: %1. A busy one does it when its reply ends.").arg(asked);
+    else
+        said << tr("The Claude sessions could not be asked: %1 cannot be written.").arg(ClaudeAddon::requestsPath());
+    if (asked > 0 && deaf > 0)
+        said << tr("Claude sessions in this window that cannot be asked: %1. Type /mcp there and reconnect ants.").arg(deaf);
+    auto *box = new QMessageBox(QMessageBox::Information, tr("Reconnect Ants MCP"), said.join(QStringLiteral("\n\n")),
+                                QMessageBox::Ok, this);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open();
+}
+
 void MainWindow::setupToolsMenu() {
     QMenu *toolsMenu = m_menuBar->addMenu("&Tools");
 
@@ -664,6 +687,9 @@ void MainWindow::setupToolsMenu() {
     QAction *permissions = claudeMenu->addAction("Permission &History...");
     connect(permissions, &QAction::triggered, this,
             [this] { showClaudePermissions(focusedTerminal()); });
+
+    connect(claudeMenu->addAction(tr("Re&connect Ants MCP in Every Session")), &QAction::triggered,
+            this, &MainWindow::reconnectAntsMcp);
 
     claudeMenu->addSeparator();
 

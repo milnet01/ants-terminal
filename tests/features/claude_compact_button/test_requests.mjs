@@ -1,4 +1,5 @@
-// Contract: spec.md beside this file (ANTS-7212), INV-1 to INV-3.
+// The add-on's half of what Ants asks a session. Contracts: spec.md beside this
+// file (ANTS-7212), INV-1 to INV-3, and ../claude_mcp_reconnect/spec.md (ANTS-6727).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { register } from '../../../packaging/claude-mod/hooks/register.js'
@@ -11,8 +12,8 @@ const settle = () => new Promise(done => setTimeout(done, 5))
 // A session with the add-on: what the file says goes in by hear(). refusals are
 // what Claude Code answers, in order, before it agrees.
 async function session(refusals = []) {
-  const { listen, noteCompact, noteState } = await import('../../../packaging/claude-mod/hooks/compact.js?' + Math.random())
-  const seen = { spawned: [], compacted: 0, id: ME }
+  const { listen, noteCompact, noteState } = await import('../../../packaging/claude-mod/hooks/requests.js?' + Math.random())
+  const seen = { spawned: [], compacted: 0, commands: [], id: ME }
   let hear
   const $ = {
     plugin: { root: '/data/ants-terminal/claude-mod' },
@@ -28,6 +29,13 @@ async function session(refusals = []) {
             await new Promise(resolve => { wake = resolve })
           }
         })()
+      },
+    },
+    command: {
+      run: async command => {
+        seen.commands.push(command)
+        if (command.args !== 'reconnect ants') throw new Error('unknown server')
+        return { text: 'Reconnected to ants' }
       },
     },
     session: {
@@ -50,10 +58,10 @@ async function session(refusals = []) {
 
 test('Inv1 only its own id compacts a session', async () => {
   const s = await session()
-  await s.hear(OTHER + '\n')
-  await s.hear("tail: cannot open '" + ME + "'\n" + ME + '\n', 'stderr')
+  await s.hear('compact ' + OTHER + '\n')
+  await s.hear("tail: cannot open '" + ME + "'\ncompact " + ME + '\n', 'stderr')
   assert.equal(s.seen.compacted, 0)
-  await s.hear(OTHER + '\n' + ME.slice(0, 9))
+  await s.hear('compact ' + OTHER + '\n' + ME + '\ncompact ' + ME.slice(0, 9))
   await s.hear(ME.slice(9))
   assert.equal(s.seen.compacted, 0, 'the line has not ended yet')
   await s.hear('\n')
@@ -61,12 +69,12 @@ test('Inv1 only its own id compacts a session', async () => {
   await s.become('idle')
   assert.equal(s.seen.compacted, 1, 'one request compacts once')
   assert.equal(s.seen.spawned.length, 1)
-  assert.equal(s.seen.spawned[0].at(-1), '/data/ants-terminal/claude-mod/../compact-requests')
+  assert.equal(s.seen.spawned[0].at(-1), '/data/ants-terminal/claude-mod/../session-requests')
 })
 
 test('Inv2 a request made during a turn waits for its end', async () => {
   const s = await session([BUSY, BUSY])
-  await s.hear(ME + '\n')
+  await s.hear('compact ' + ME + '\n')
   await s.become('waiting')
   assert.equal(s.seen.compacted, 0)
   await s.become('idle')
@@ -79,7 +87,7 @@ const BUSY = 'a turn is running (x); call it later'
 
 test('Inv2 a waiting request never reaches another chat', async () => {
   const s = await session([BUSY])
-  await s.hear(ME + '\n')
+  await s.hear('compact ' + ME + '\n')
   s.seen.id = OTHER   // /clear, or /resume
   await s.become('idle')
   assert.equal(s.seen.compacted, 0)
@@ -87,13 +95,13 @@ test('Inv2 a waiting request never reaches another chat', async () => {
 
 test('Inv2 a compaction that came first meets the request', async () => {
   const s = await session([BUSY])
-  await s.hear(ME + '\n')
+  await s.hear('compact ' + ME + '\n')
   await s.compactedBy('auto')
   await s.become('idle')
   assert.equal(s.seen.compacted, 0)
 
   const kept = await session([BUSY])
-  await kept.hear(ME + '\n')
+  await kept.hear('compact ' + ME + '\n')
   await kept.compactedBy('precompute')          // nothing is compacted yet
   await kept.compactedBy('auto', 'some-agent')  // another transcript
   await kept.become('idle')
@@ -102,8 +110,19 @@ test('Inv2 a compaction that came first meets the request', async () => {
 
 test('Inv2 any other refusal drops the request', async () => {
   const s = await session(['not available in a headless session'])
-  await s.hear(ME + '\n')
+  await s.hear('compact ' + ME + '\n')
   await s.become('idle')
+  assert.equal(s.seen.compacted, 0)
+})
+
+test('Ants6727 every session reconnects, when it is asked', async () => {
+  const s = await session()
+  await s.hear('reconn')
+  assert.deepEqual(s.seen.commands, [])
+  await s.hear('ect\nreconnect now\nmcp\n')
+  assert.deepEqual(s.seen.commands, [{ command: 'mcp', args: 'reconnect ants' }])
+  await s.hear('reconnect\nreconnect\n')
+  assert.equal(s.seen.commands.length, 2, 'two windows asking together count as one')
   assert.equal(s.seen.compacted, 0)
 })
 

@@ -5,8 +5,8 @@
 import {
   aroundCall, attachmentFailed, callFailed, hideAttachment, hideRow, rowFailed,
 } from './masking.js'
-import { listen, noteCompact, noteState } from './compact.js'
 import { noteLimits } from './limits.js'
+import { listen, noteCompact, noteState } from './requests.js'
 
 export function register(on) {
   // ANTS-7225 — hide secret values from Claude. Each hook carries a .catch:
@@ -18,7 +18,7 @@ export function register(on) {
   // ANTS-5182 — how much of the plan is used, for the status bar.
   on('session.measure', noteLimits)
 
-  // ANTS-7212 — the status bar's Compact button.
+  // ANTS-7212, ANTS-6727 — what Ants asks: compact the chat, reconnect Ants MCP.
   on('session.start', listen)
   on('session.state', noteState)
   on('session.compact', noteCompact)
