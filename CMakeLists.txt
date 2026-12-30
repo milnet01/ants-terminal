@@ -1519,7 +1519,7 @@ set_target_properties(ants-terminal PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # (each parser.c defines the same static names).
 set(_ants_ts_grammars c cpp python bash lua glsl javascript typescript tsx rust go java
     c_sharp ruby qmljs make css scala zig julia objc kotlin cmake haskell r nix
-    php ocaml ocaml_interface)
+    php ocaml ocaml_interface elixir dart swift perl sql)
 # A grammar vendored with keep_layout (MANIFEST.json) sits at its repository
 # path, so its scanner finds its own repository's common/scanner.h.
 set(_ants_ts_dir_php php/php)
@@ -1555,6 +1555,7 @@ add_library(ants_trace_lib STATIC
     src/trace/asmrows.cpp
     src/trace/languages.cpp
     src/trace/queries.cpp
+    src/trace/predicates.cpp
     src/trace/extract.cpp
     src/trace/depth.cpp
     src/trace/trace.cpp
@@ -1715,6 +1716,10 @@ foreach(_g IN LISTS _ants_ts_grammars)
     install(FILES third_party/tree-sitter-grammars/${_g}/LICENSE
             DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/ants-terminal/licenses
             RENAME LICENSE.tree-sitter-${_g})
+    # Apache-2.0 asks for a NOTICE file to travel too (elixir).
+    install(FILES third_party/tree-sitter-grammars/${_g}/NOTICE
+            DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/ants-terminal/licenses
+            RENAME NOTICE.tree-sitter-${_g} OPTIONAL)
 endforeach()
 
 # ANTS-5617 — demoreel, the headless demo recorder, shipped whole and pinned.

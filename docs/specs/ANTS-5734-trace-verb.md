@@ -73,7 +73,7 @@ Exactly one of `symbol` and `path` is required. These refuse the call with `bad_
   "spec_invariants": [{"spec": "ANTS-1248", "inv": "INV-3"}],
   "roadmap_items": [{"id": "ANTS-1248", "headline": "..."}],
   "counts": {"definitions": {"total": 1, "returned": 1}},
-  "not_covered": [{"reason": "no_grammar", "lang": "dart", "files": 2}],
+  "not_covered": [{"reason": "no_grammar", "lang": "erlang", "files": 2}],
   "scanned": {"files": 812, "files_parsed": 640, "files_with_parse_errors": 90,
               "languages": ["cpp", "python", "bash"], "walk_capped": false},
   "truncated": false,
@@ -124,11 +124,11 @@ The values in that example are illustrative, not measured. Rules on the shape:
 
   The manifest's `runtime` entry pins tree-sitter itself the same way. A grammar entry may also carry `subdir` (where one repository holds two grammars, as tree-sitter-typescript holds `typescript` and `tsx`), `extra` (shared files copied beside the grammars, such as that repository's `common/scanner.h`) `license_file` (where the licence is not named `LICENSE`) and `keep_layout` (below, under *Languages*), which changes where the first two land. An entry pinned past its latest tag carries `pin_reason`, saying why.
 
-  A grammar is pinned to its latest release (its latest tag where it publishes no release), or to a later commit where that commit fixes a defect the release still has. tree-sitter-ruby is pinned to `ad907a69`, which fixes heredoc serialization buffer overflows in its scanner (committed 2026-03-10; its latest release, v0.23.1, is from 2024-11). The OCaml grammars are pinned to `3b2e14e0`, one commit past v0.26.0, which stops deeply nested comments overflowing the stack.
+  A grammar is pinned to its latest release (its latest tag where it publishes no release, its newest commit where it has neither), or to a later commit where that commit fixes a defect the release still has. tree-sitter-ruby is pinned to `ad907a69`, which fixes heredoc serialization buffer overflows in its scanner (committed 2026-03-10; its latest release, v0.23.1, is from 2024-11). The OCaml grammars are pinned to `3b2e14e0`, one commit past v0.26.0, which stops deeply nested comments overflowing the stack.
 
   Where no upstream commit fixes a defect, the entry's `patches` lists patch files under `third_party/tree-sitter-grammars/patches/`, which `tools/vendor-grammars.sh` applies after each copy and stops on when one fails. tree-sitter-python carries `python-ants-6344.patch`, so a plain string nested in an f-string's field no longer ends the f-string for indentation (ANTS-6344).
 
-  `generated_by` is `upstream`: the repository commits `parser.c`. `tools/vendor-grammars.sh` has no generate step and exits 1 on a repository without one, so such a grammar is not vendored yet (tree-sitter-swift does not commit its `parser.c`). The batch that adds one adds the step, and `generated_by` then names the tree-sitter CLI version that generated the file. The runtime accepts grammar ABI 13 to 15 (`TREE_SITTER_MIN_COMPATIBLE_LANGUAGE_VERSION` and `TREE_SITTER_LANGUAGE_VERSION` in `api.h`). A refresh script, `tools/vendor-grammars.sh`, fetches each pinned commit, checks its hash, and copies the files. Nothing in the build fetches anything.
+  `generated_by` is `upstream`: upstream publishes `parser.c`. Where the repository does not commit it, the entry's `asset` names the file of its `tag`'s release that holds it, and `sha256` is that file's (`swift`, `perl`, `sql`). `tools/vendor-grammars.sh` has no generate step and exits 1 where neither has a `parser.c`. The runtime accepts grammar ABI 13 to 15 (`TREE_SITTER_MIN_COMPATIBLE_LANGUAGE_VERSION` and `TREE_SITTER_LANGUAGE_VERSION` in `api.h`). A refresh script, `tools/vendor-grammars.sh`, fetches each pinned commit, checks its hash, and copies the files. Nothing in the build fetches anything.
 - **Build.** A static C library, `ants_treesitter_lib`, holds the runtime and the grammars. A Qt6::Core library, `ants_trace_lib`, holds the engine (`src/trace/`). Both link into `ants-mcpd` and the trace test bundle only, never into `ants-terminal`.
 - **Languages.** A language is identified by file name, then by file extension, then by a shebang line for files with no extension. The names are `CMakeLists.txt` (`cmake`) and `Makefile`, `makefile` and `GNUmakefile` (`make`); `.mk` and `.mak` are `make` too. `.c` is `c`. Every other extension `SymbolQuery`'s `langForExt` maps to `Lang::Cpp`, `.h` included, is `cpp`.
 
@@ -137,9 +137,11 @@ The values in that example are illustrative, not measured. Rules on the shape:
 | 1 | `c`, `cpp`, `python`, `bash`, `lua`, `glsl`, `javascript`, `typescript`, `tsx`, `rust`, `go`, `java` |
 | 3 | `c_sharp`, `kotlin`, `swift`, `php`, `ruby`, `cmake`, `scala`, `dart`, `zig`, `elixir`, `haskell`, `ocaml`, `ocaml_interface`, `objc`, `r`, `julia`, `nix`, `qmljs`, `sql`, `perl`, `make`, `css` |
 
-  Ship 3 lands in batches. The first adds `c_sharp`, `ruby`, `qmljs`, `make` and `css` (the user's request through Groundwork, 2026-10-16). The second adds `scala`, `zig`, `julia` and `objc` (2026-10-20); `elixir` waits on query predicates (ANTS-5792). The third adds `kotlin`, `cmake`, `haskell`, `r` and `nix` (2026-10-20). The fourth adds `php`, `ocaml` and `ocaml_interface` (2026-12-23). `.mli` files have a grammar of their own, `ocaml_interface`, as upstream splits them. `sql` and `perl` commit no `parser.c` at their latest release, only on a generated branch, and `swift` commits none; all three wait on the generate step above. `dart` publishes no release or tag. `php` is the grammar for PHP mixed with HTML, from tree-sitter-php's `php` subdirectory. `qmljs` comes from `yuja/tree-sitter-qmljs`, a personal repository: no tree-sitter organisation hosts a QML grammar (`gh api repos/tree-sitter-grammars/tree-sitter-qmljs` → 404, 2026-10-16).
+  Ship 3 lands in batches. The first adds `c_sharp`, `ruby`, `qmljs`, `make` and `css` (the user's request through Groundwork, 2026-10-16). The second adds `scala`, `zig`, `julia` and `objc` (2026-10-20). The third adds `kotlin`, `cmake`, `haskell`, `r` and `nix` (2026-10-20). The fourth adds `php`, `ocaml` and `ocaml_interface` (2026-12-23). The fifth adds `elixir`, `dart`, `swift`, `perl` and `sql` (2026-12-30), which completes the table. `.mli` files have a grammar of their own, `ocaml_interface`, as upstream splits them. `php` is the grammar for PHP mixed with HTML, from tree-sitter-php's `php` subdirectory. `qmljs` comes from `yuja/tree-sitter-qmljs`, a personal repository: no tree-sitter organisation hosts a QML grammar (`gh api repos/tree-sitter-grammars/tree-sitter-qmljs` → 404, 2026-10-16).
 
   A grammar whose scanner includes its repository's `common/scanner.h` by relative path is vendored with `keep_layout:true` in its manifest entry: its files and its `extra` keep their repository paths under `<lang>/` (`php/php/src/parser.c`, `php/common/scanner.h`), so two repositories' headers never meet. `CMakeLists.txt` names each such grammar's directory in `_ants_ts_dir_<lang>`. `typescript` and `tsx` share one repository, so theirs stays beside the grammars.
+
+  `erlang` (`.erl`, `.hrl`) is known but has no grammar, so its files are reported as `no_grammar`: an Elixir project often holds some.
 
   Ship 1 covers every language `SymbolQuery::Lang` names except its `Generic` brace family, plus the most used modern languages. A ship-3 grammar is added only after its upstream repository has been checked as maintained, MIT- or Apache-licensed, and buildable from vendored sources. One that fails stays `no_grammar` and gets a roadmap note. A language with files present but no grammar is reported, never dropped (INV-9).
 
@@ -156,6 +158,14 @@ Each language has one query file, `trace-queries/<lang>.scm`, using these captur
 | `@reference.call` with a nested `@name` | A call site. |
 | `@reference.import` with a nested `@name` or `@path` | An import. |
 | `@scope` | A node whose `@name` child is a scope name for `definitions[].scope`. |
+| `@scope.rest` | The same, for a statement whose scope runs on from it: to the next such statement beside it, or the end of what holds it (Perl's `package Foo;`). |
+| `@body` beside a definition | The definition runs to this node's end. Dart's grammar gives a body as its signature's sibling. |
+| `@ignore` | No call inside this node counts: the names in an Elixir `@spec`. |
+| `@_<word>` | Nothing; it only gives a predicate something to test. |
+
+`#eq?`, `#not-eq?`, `#any-of?` and `#not-any-of?` are applied, each comparing one capture with words. A directive (`#set!`) is passed over. Any other predicate makes the file fail as below: left unapplied, it would match what it was written to rule out.
+
+Perl and Elixir give a name with its module as one word. `Foo::Bar::baz`, or `Foo.Bar`, is read as its last part inside the parts before it.
 
 A leading comment line `;; limits: <sentence>` supplies the language's `not_covered` `limits` entry. Where upstream ships a `tags.scm`, the file starts from it. Upstream's are not used as shipped: the C++ one has no call pattern, and its `function_declarator` pattern also matches prototypes (read from `/usr/share/tree-sitter/queries/cpp/tags.scm`, 2026-10-16).
 
@@ -207,7 +217,7 @@ Ship 1's build settled these. Each is what the code in `src/trace/` does.
 - **The 2 MiB limit applies to every text file**, Markdown and config included, each reported `file_too_large`.
 - **One offset spans every section.** `tests.files` rows and every other section's rows share one row sequence, in § 2.2's section order.
 - **The descriptor** carries a short `description` and a `detail` that `tool_info` serves, since an always-loaded verb's wire description is capped (`tests/features/mcp_eager_load/`). Its kind prefix is `[symbol]`, as `find_definition`'s.
-- **Licences** install to `share/ants-terminal/licenses/` as `LICENSE.tree-sitter` and `LICENSE.tree-sitter-<lang>`.
+- **Licences** install to `share/ants-terminal/licenses/` as `LICENSE.tree-sitter` and `LICENSE.tree-sitter-<lang>`, with `NOTICE.tree-sitter-<lang>` where the grammar has one.
 - **The fixture's roadmap** is `docs/roadmap.md`, named in its `.ants/project.json`, because a hook refuses a new file called `ROADMAP.md`.
 
 ## 3. Invariants
@@ -218,11 +228,11 @@ Fixtures live in `tests/features/trace/fixture/`, a small project with one file 
 - **INV-2** — A definition's `line` and `end_line` are the first and last lines of the whole definition node. *Test:* `tests/features/trace/` traces `spanFn` in `fixture/span.cpp`, a function that opens on line 3 and closes on line 9, expecting `line:3, end_line:9`. *Breaks when:* the range is taken from the `@name` node, which gives `end_line:3`.
 - **INV-3** — A C++ prototype and its definition are both listed, told apart by `is_declaration`, and two overloads give two entries. *Test:* `tests/features/trace/` traces `overloaded` in `fixture/overloads.{h,cpp}`, expecting one declaration entry and two definition entries. *Breaks when:* entries are de-duplicated by name, or the prototype pattern is captured as `@definition`.
 - **INV-4** — Each call site is one `callers` row, whose `caller` is the innermost enclosing definition. *Test:* `tests/features/trace/` traces `callee` in `fixture/calls.py`, where `outer` calls it twice and a nested `inner` once, expecting three rows: two naming `outer`, one naming `inner`. *Breaks when:* rows are merged per caller, or the outermost definition is chosen.
-- **INV-5** — Each occurrence gets exactly one `references` kind from § 2.2. *Test:* `tests/features/trace/` traces `kindProbe`, which the fixture names once in each of: an `#include`, a type use, a comment, a string literal, `fixture/config.json`, a file under `fixture/tests/`, and `fixture/script.dart`. It expects one row each of `import`, `code`, `comment`, `test` and `unparsed`, and two of `string_or_config`. *Breaks when:* a test file's hit is classed by its node type instead of `test`, or a config hit is dropped because the file is not parsed.
+- **INV-5** — Each occurrence gets exactly one `references` kind from § 2.2. *Test:* `tests/features/trace/` traces `kindProbe`, which the fixture names once in each of: an `#include`, a type use, a comment, a string literal, `fixture/config.json`, a file under `fixture/tests/`, and `fixture/script.erl`. It expects one row each of `import`, `code`, `comment`, `test` and `unparsed`, and two of `string_or_config`. *Breaks when:* a test file's hit is classed by its node type instead of `test`, or a config hit is dropped because the file is not parsed.
 - **INV-6** — A document match carries its nearest heading and that heading's line. *Test:* `tests/features/trace/` traces `docProbe`, which `fixture/docs/guide.md` names once under `## Setup` and once inside a fenced block, expecting exactly one `docs` row, with `heading:"Setup"` and its line. *Breaks when:* the heading is taken from the file's first heading, or a match inside a fenced block is counted.
 - **INV-7** — A spec invariant and a roadmap bullet naming the symbol are returned by id. *Test:* `tests/features/trace/` traces `specProbe`, named in INV-2 of `fixture/docs/specs/FIX-0001-probe.md` and in bullet `FIX-0002` of the fixture roadmap, expecting `{spec:"FIX-0001", inv:"INV-2"}` and `{id:"FIX-0002"}`. *Breaks when:* only the spec's header is searched, or the roadmap read is skipped.
 - **INV-8** — A capped reply is never trimmed silently, and paging rebuilds the whole answer. *Test:* `tests/features/trace/` traces `pagedProbe`, named on 300 fixture lines, with a `max_bytes` that fits about 50 rows, and follows `next_offset` to the end. It expects `truncated:true` on every page but the last, no row cut mid-way, and the pages joined equal to one uncapped call in the same order. *Breaks when:* the order is not total, so two rows on one line swap between calls, or the cap drops rows without setting `next_offset`.
-- **INV-9** — A source file in a language with no grammar is never dropped. *Test:* `tests/features/trace/` traces `kindProbe` and expects `not_covered` to hold `{reason:"no_grammar", lang:"dart", files:1}`, alongside INV-5's `unparsed` row. *Breaks when:* files of an unknown language are skipped by the walk.
+- **INV-9** — A source file in a language with no grammar is never dropped. *Test:* `tests/features/trace/` traces `kindProbe` and expects `not_covered` to hold `{reason:"no_grammar", lang:"erlang", files:1}`, alongside INV-5's `unparsed` row. *Breaks when:* files of an unknown language are skipped by the walk.
 - **INV-10** — A trace that finds nothing says what it looked at. *Test:* `tests/features/trace/` traces `noSuchSymbol`, expecting `ok:true`; `definitions`, `callers`, `references`, `tests.files`, `docs`, `spec_invariants` and `roadmap_items` empty; `scanned.files` above zero and `scanned.languages` listing the fixture's languages. *Breaks when:* an empty answer omits `scanned`, or refuses `not_found`.
 - **INV-11** — Path mode finds the tests, documents and config that name a file, and refuses a path outside the root. *Test:* `tests/features/trace/` calls with `path:"units/probe.service"`, named in `fixture/tests/test_units.py` and `fixture/docs/guide.md`, expecting one `tests.files` entry and one `docs` row. A call with `path:"../../etc/passwd"` expects `bad_path`. In a temporary copy of the fixture with a second `probe.service` under another directory, the first call expects a `not_covered` entry `{reason:"ambiguous_basename"}` and no row matched by the basename alone. *Breaks when:* a non-unique basename is searched, or path validation is skipped.
 - **INV-12** — The walk never follows a symlink. *Test:* `tests/features/trace/` adds a symlink to a temporary copy of the fixture, pointing at a directory outside it whose file names `kindProbe`, and expects no row from that directory. *Breaks when:* the walk follows a symlink into a directory.
@@ -249,6 +259,8 @@ Fixtures live in `tests/features/trace/fixture/`, a small project with one file 
 - **INV-33** — In a NASM file a call, a jump and a macro's use are callers, under the label or macro around them; a comment, a string and any other use are references of that kind (ANTS-6779). *Test:* `tests/features/trace/` traces `asmProbe`, `asmHelper` and `ASM_SAVE` in the same fixtures. *Breaks when:* a `;` inside a string starts a comment, or `jmp short name` names `short`.
 - **INV-34** — A level is walked only while its section holds fewer than 200 rows, and the reply says where it stopped. *Test:* `tests/features/trace/` writes a function with 199 callers, one of which has a caller, expecting 200 rows at `depth:2`; then one with 200, expecting no depth-2 row and a `depth_stopped` entry for `callers` at depth 1. *Breaks when:* the walk goes on regardless, or stops without saying so.
 - **INV-35** — A qualified symbol keeps the callers in its definition's language family. *Test:* `tests/features/trace/` traces `Store.loadAll`, defined in a `.ts` file and called from a `.tsx` one, expecting that caller. *Breaks when:* `tsx` is a family of its own.
+- **INV-36** — A query's predicates decide its matches, and one that cannot be applied fails the query (ANTS-5792). *Test:* `tests/features/trace/` runs the Elixir query over a module whose definitions, keywords, types and calls are one kind of node, expecting each in its place; then asks which predicate of a `#match?` query is unsupported. *Breaks when:* `ts_query_predicates_for_pattern` is not read, so every call is a definition.
+- **INV-37** — In Elixir, Dart, Swift, Perl and SQL each definition has its kind, scope and own lines, and each call its name and line (ANTS-5794). *Test:* `tests/features/trace/` runs each language's query over one sample and compares every row. *Breaks when:* a Dart body is left out of its definition, or a Perl name keeps its package.
 
 ## 4. Failure modes
 
@@ -256,7 +268,7 @@ Fixtures live in `tests/features/trace/fixture/`, a small project with one file 
 - **A query file has a syntax error.** That language reports `no_grammar` with the error (§ 2.4); other languages still answer.
 - **The roadmap or a spec is unreadable.** That section is empty, and `not_covered` names `{reason:"source_unreadable", source:"roadmap"}`. The call still succeeds.
 - **A common name.** A name like `init` matches thousands of rows. The byte cap and paging bound the reply (INV-8), and each section holds only the rows a page can reach (INV-26); the 200-row stop bounds a depth-N walk (§ 2.9).
-- **Two functions share a name.** Their callers merge (§ 2.5). A qualified symbol narrows callers and references too (ANTS-6204): a call whose written qualifier differs is left out, a call with none in a language with no receiver to read carries `scope_unresolved: true`, rows in a language no matching definition has are left out, and a qualifier matching no definition is named in `not_covered` as `qualifier_unmatched`. A Python module name matches the file; a Python call counts when it goes through that module, sits in that file, or follows a `from` import of the name.
+- **Two functions share a name.** Their callers merge (§ 2.5). A qualified symbol narrows callers and references too (ANTS-6204): a call whose written qualifier differs is left out, a call with none in a language with no receiver to read, or through Perl's `SUPER`, carries `scope_unresolved: true`, rows in a language no matching definition has are left out, and a qualifier matching no definition is named in `not_covered` as `qualifier_unmatched`. A Python module name matches the file; a Python call counts when it goes through that module, sits in that file, or follows a `from` import of the name.
 - **A file changes during a call.** The rows come from the parse that ran; the next call sees the new mtime and re-parses.
 - **A grammar's ABI is outside 13–15.** `ts_parser_set_language` fails at first use. That language becomes `no_grammar` with the reason. A load test in the bundle (§ 7) sets every vendored language once, so this is caught before release.
 
@@ -292,10 +304,11 @@ Feature test: `tests/features/trace/`, label `features`, its bundle taken from `
 - INV-14: the query re-read case, with `XDG_DATA_HOME` set for the test process.
 - INV-17: the `nm` and `ldd` commands, run by the bundle against the built `ants-mcpd`.
 - INV-21: runs the built `ants-mcpd` with `--call`.
+- INV-36 and INV-37: one case per language, calling `trace::extractRows` directly, and one on `trace::Predicates`.
 - INV-20: two cases, and INV-34 and INV-35: one each, calling `trace::serve` directly.
 - A load test sets each vendored language on a parser once. It locks the ABI failure mode in § 4, not an invariant.
 
-The fixture's `.dart` file is never parsed; it exists to be reported.
+The fixture's `.erl` file is never parsed; it exists to be reported.
 
 ## 8. Reload
 
@@ -329,7 +342,7 @@ The fixture's `.dart` file is never parsed; it exists to be reported.
 | INV-1 to INV-16 | `tests/features/trace/` |
 | INV-17 | **Partial:** `tests/features/trace/` (the `nm` and `ldd` checks) catches a shared link; nothing catches a `dlopen` of a system grammar |
 | INV-21 | `tests/features/trace/` |
-| INV-22, INV-23, INV-24, INV-25, INV-26, INV-27, INV-28, INV-29, INV-30, INV-31, INV-32, INV-33, INV-34, INV-35 | `tests/features/trace/` |
+| INV-22, INV-23, INV-24, INV-25, INV-26, INV-27, INV-28, INV-29, INV-30, INV-31, INV-32, INV-33, INV-34, INV-35, INV-36, INV-37 | `tests/features/trace/` |
 | INV-19, INV-20 | `tests/features/trace/` |
 | § 2.3 grammar pins match the vendored files | **nothing** — `tools/vendor-grammars.sh` checks hashes only when it runs; deferred; not yet queued |
 | § 2.8 preamble stays within 500 bytes | ANTS-1252 INV-3's test |

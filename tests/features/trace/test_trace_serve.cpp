@@ -471,10 +471,10 @@ TEST_F(TraceServe, Inv9NoGrammarLanguageIsReported) {
     const QJsonObject r = traceSymbol(QStringLiteral("kindProbe"));
     const auto ng = notCovered(r, QStringLiteral("no_grammar"));
     ASSERT_TRUE(ng.has_value()) << dump(arr(r, "not_covered"));
-    EXPECT_EQ(ng->value(QStringLiteral("lang")).toString(), QStringLiteral("dart"));
+    EXPECT_EQ(ng->value(QStringLiteral("lang")).toString(), QStringLiteral("erlang"));
     EXPECT_EQ(ng->value(QStringLiteral("files")).toInt(), 1);
     EXPECT_EQ(rowsWhere(arr(r, "references"), [](const QJsonObject &o) {
-                  return o.value(QStringLiteral("file")).toString() == QLatin1String("script.dart") &&
+                  return o.value(QStringLiteral("file")).toString() == QLatin1String("script.erl") &&
                          o.value(QStringLiteral("kind")).toString() == QLatin1String("unparsed");
               }).size(),
               1);
@@ -506,7 +506,9 @@ TEST_F(TraceServe, Inv10EmptyAnswerSaysWhatItScanned) {
         QStringLiteral("kotlin"),     QStringLiteral("cmake"), QStringLiteral("haskell"),
         QStringLiteral("r"),          QStringLiteral("nix"),
         QStringLiteral("php"),        QStringLiteral("ocaml"),
-        QStringLiteral("ocaml_interface"), QStringLiteral("asm")};
+        QStringLiteral("ocaml_interface"), QStringLiteral("elixir"), QStringLiteral("dart"),
+        QStringLiteral("swift"),      QStringLiteral("perl"), QStringLiteral("sql"),
+        QStringLiteral("asm")};
     EXPECT_EQ(langs, fixtureLangs) << dump(scanned);
 }
 
@@ -627,6 +629,22 @@ TEST_F(TraceServe, Ants6504SupersededQueryIsFreedOnceUnheld) {
 
     first = {};
     EXPECT_TRUE(old.expired()) << "the superseded query outlived its last holder";
+}
+
+// INV-36 (ANTS-5792) — a user's query with a predicate trace cannot apply is
+// refused by name, not run without it.
+TEST_F(TraceServe, Inv36UnknownPredicateStopsTheQuery) {
+    const QString dir = m_data.path() + QStringLiteral("/ants-terminal/trace-queries");
+    ASSERT_TRUE(QDir().mkpath(dir));
+    QFile user(dir + QStringLiteral("/python.scm"));
+    ASSERT_TRUE(user.open(QIODevice::WriteOnly));
+    user.write(trace::builtinQueryText(QStringLiteral("python"))
+               + "((function_definition name: (identifier) @name) @definition.function (#match? @name \"^x\"))\n");
+    user.close();
+    const trace::Query q = trace::queryFor(QStringLiteral("python"));
+    EXPECT_EQ(q.query, nullptr);
+    EXPECT_TRUE(q.error.contains(QLatin1String("#match?"))) << q.error.toStdString();
+    EXPECT_TRUE(q.error.contains(user.fileName())) << q.error.toStdString();
 }
 
 // INV-15 — a file whose parse has errors still yields its definitions.
@@ -1029,6 +1047,42 @@ TEST_F(TraceServe, Ship3FourthBatchDefinitionsAndCallers) {
     EXPECT_EQ(declFiles, QSet<QString>{QStringLiteral("probe.mli")})
         << dump(arr(r, "definitions"));
     EXPECT_EQ(callerFiles, files) << dump(arr(r, "callers"));
+}
+
+// § 2.3, ship 3's fifth batch — the same shape with its own probe name.
+TEST_F(TraceServe, Ship3FifthBatchDefinitionsAndCallers) {
+    const QJsonObject r = traceSymbol(QStringLiteral("shipThreeBatchFive"));
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+    QStringList defs, callers;
+    for (const QJsonValue &v : arr(r, "definitions")) defs << v.toObject().value(QStringLiteral("file")).toString();
+    for (const QJsonValue &v : arr(r, "callers")) {
+        const QJsonObject o = v.toObject();
+        callers << QStringLiteral("%1 %2").arg(o.value(QStringLiteral("file")).toString(),
+                                               o.value(QStringLiteral("caller")).toObject()
+                                                   .value(QStringLiteral("name")).toString());
+    }
+    EXPECT_EQ(defs, (QStringList{"probe.dart", "probe.ex", "probe.pl", "probe.sql", "probe.swift"}));
+    EXPECT_EQ(callers, (QStringList{
+        "probe.dart measure", "probe.dart batchFiveCaller", "probe.ex batchFiveCaller", "probe.ex batchFiveCaller",
+        "probe.pl batchFiveCaller", "probe.pl batchFiveCaller", "probe.pl batchFiveCaller", "probe.pl batchFiveCaller",
+        "probe.pl viaParent", "probe.sql batch_five_view", "probe.sql ", "probe.swift measure"}));
+
+    // A name written in one word with its module is found by its last part, in its module.
+    for (const char *symbol : {"Probe.Tools.shipThreeBatchFive", "Probe::Tools::shipThreeBatchFive"}) {
+        QStringList files;
+        for (const QJsonValue &v : arr(traceSymbol(QLatin1String(symbol)), "definitions"))
+            files << v.toObject().value(QStringLiteral("file")).toString();
+        EXPECT_EQ(files, (QStringList{"probe.ex", "probe.pl"})) << symbol;
+    }
+
+    // Perl's SUPER may be the module asked for, so the call is kept and marked.
+    bool parentCall = false;
+    for (const QJsonValue &v : arr(traceSymbol(QStringLiteral("Probe::Tools::shipThreeBatchFive")), "callers")) {
+        const QJsonObject o = v.toObject();
+        if (o.value(QStringLiteral("caller")).toObject().value(QStringLiteral("name")) != QLatin1String("viaParent")) continue;
+        parentCall = o.value(QStringLiteral("scope_unresolved")).toBool();
+    }
+    EXPECT_TRUE(parentCall);
 }
 
 // INV-32 (ANTS-6779) — a NASM file's functions, data, constants, macros,

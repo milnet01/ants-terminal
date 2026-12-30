@@ -4,6 +4,7 @@
 
 #include "trace/asmrows.h"
 #include "trace/languages.h"
+#include "trace/predicates.h"
 #include "utf8cut.h"
 
 #include <tree_sitter/api.h>
@@ -90,7 +91,7 @@ QString signatureOf(const QByteArray &text, TSNode node) {
         if (type.contains("body") || type == "block" || type == "compound_statement" ||
             type == "field_declaration_list" || type == "declaration_list" ||
             type == "statement_block" || type == "class_body" ||
-            type == "enumerator_list" || type == "do_group") {
+            type == "enumerator_list" || type == "do_group" || type == "do_block") {
             end = ts_node_start_byte(c);
             break;
         }
@@ -101,18 +102,25 @@ QString signatureOf(const QByteArray &text, TSNode node) {
     return QString::fromUtf8(raw);
 }
 
-bool isCommentType(const QByteArray &t) { return t.contains("comment"); }
+bool isCommentType(const QByteArray &t) {
+    return t.contains("comment") ||
+           t == "pod" || t == "data_section" ||   // Perl: documentation, and what follows __END__
+           t == "marginalia";                     // SQL's /* */
+}
 
 bool isStringType(const QByteArray &t) {
+    if (t == "bitstring") return false;   // Elixir's <<a, b>>
     return t.endsWith("string") || t.endsWith("string_literal") ||
            t == "template_string" || t == "char_literal" || t == "heredoc_body" ||
            t == "system_lib_string" || t == "raw_string" ||
-           t == "string_value";   // CSS
+           t == "string_value" ||   // CSS
+           t == "sigil" || t == "charlist" ||   // Elixir
+           t == "heredoc_content";   // Perl
 }
 
 // Comment and string ranges, outermost only (a string inside a comment is
 // part of the comment).
-void collectCommentsAndStrings(TSNode root, FileRows &rows) {
+void collectCommentsAndStrings(TSNode root, const QByteArray &text, FileRows &rows) {
     TSTreeCursor cur = ts_tree_cursor_new(root);
     for (;;) {
         const TSNode n = ts_tree_cursor_current_node(&cur);
@@ -122,7 +130,9 @@ void collectCommentsAndStrings(TSNode root, FileRows &rows) {
             if (isCommentType(t)) {
                 rows.comments.append(rangeOf(n));
                 descend = false;
-            } else if (isStringType(t)) {
+            } else if (isStringType(t) ||
+                       // SQL has one node for 'text' and 42.
+                       (t == "literal" && text.at(ts_node_start_byte(n)) == '\'')) {
                 rows.strings.append(rangeOf(n));
                 descend = false;
             }
@@ -145,10 +155,99 @@ struct ScopeNode {
     QString name;
 };
 
+// A scope that runs from its statement on: Perl's `package Foo;`.
+struct OpenScope {
+    const void *parent;
+    uint32_t start;       // of the statement
+    ByteRange rest;       // from its end to its parent's
+    QString name;
+};
+
+// Each open scope ends where the next in the same parent starts.
+void closeScopes(const QVector<OpenScope> &open, QVector<ScopeNode> &scopes) {
+    for (const OpenScope &o : open) {
+        ByteRange range = o.rest;
+        for (const OpenScope &next : open)
+            if (next.parent == o.parent && next.start > o.start) range.end = std::min(range.end, next.start);
+        scopes.append({range, o.name});
+    }
+}
+
+// What joins the parts of a name that the grammar gives as one word, or empty.
+QByteArray nameSeparator(const QString &langId) {
+    if (langId == QLatin1String("perl")) return "::";
+    if (langId == QLatin1String("elixir")) return ".";
+    return {};
+}
+
+struct SplitName {
+    QString name;
+    ByteRange range;
+    QString before;   // the parts before it, joined by ::
+};
+
+// `Foo::Bar::baz` is baz, in Foo::Bar. A Perl call may also start with &.
+SplitName splitName(const QByteArray &text, TSNode node, const QByteArray &separator) {
+    SplitName out{nodeText(text, node), rangeOf(node), {}};
+    if (separator.isEmpty()) return out;
+    QByteArray word = text.mid(out.range.start, out.range.end - out.range.start);
+    if (word.startsWith('&')) {
+        word.remove(0, 1);
+        ++out.range.start;
+    }
+    const qsizetype at = word.lastIndexOf(separator);
+    if (at >= 0) {
+        out.before = QString::fromUtf8(word.left(at)).replace(QLatin1String(separator), QLatin1String("::"));
+        word.remove(0, at + separator.size());
+        out.range.start = out.range.end - uint32_t(word.size());
+    }
+    out.name = QString::fromUtf8(word);
+    return out;
+}
+
 // Strict containment: a node is not its own scope.
 bool strictlyInside(const ByteRange &inner, const ByteRange &outer) {
     return outer.start <= inner.start && inner.end <= outer.end &&
            !(outer.start == inner.start && outer.end == inner.end);
+}
+
+// Scopes, outermost first; a qualifier (`Foo::` in `void Foo::bar()`) adds
+// its parts innermost.
+void setScopes(QVector<DefRow> &defs, const QVector<ScopeNode> &scopes) {
+    for (DefRow &d : defs) {
+        for (const ScopeNode &s : scopes)
+            if (strictlyInside(d.node, s.range)) d.scope << s.name.split(QStringLiteral("::"));
+        if (d.qualifier.isEmpty()) continue;
+        // "ns::Foo<T>" -> "ns", "Foo": template arguments are not names.
+        for (QString part : d.qualifier.split(QStringLiteral("::"), Qt::SkipEmptyParts)) {
+            const qsizetype lt = part.indexOf(QLatin1Char('<'));
+            if (lt >= 0) part.truncate(lt);
+            part = part.trimmed();
+            if (!part.isEmpty()) d.scope << part;
+        }
+    }
+}
+
+// A function definition is a method when its nearest enclosing class or
+// function definition is a class (ANTS-7050): a helper defined inside a method
+// stays a function. The candidate enclosers are collected once.
+void markMethods(QVector<DefRow> &defs) {
+    struct Encloser { ByteRange node; bool isClass; };
+    QVector<Encloser> enclosers;
+    for (const DefRow &e : std::as_const(defs)) {
+        const bool isClass = e.kind == QLatin1String("class");
+        if (isClass || (e.kind == QLatin1String("function") && !e.isDeclaration))
+            enclosers.append({e.node, isClass});
+    }
+    for (DefRow &d : defs) {
+        if (d.kind != QLatin1String("function")) continue;
+        const Encloser *nearest = nullptr;
+        for (const Encloser &e : std::as_const(enclosers))
+            if (strictlyInside(d.node, e.node) &&
+                (!nearest || strictlyInside(e.node, nearest->node)))
+                nearest = &e;
+        if (nearest && nearest->isClass) d.kind = QStringLiteral("method");
+    }
 }
 
 }  // namespace
@@ -215,14 +314,19 @@ std::shared_ptr<const FileRows> extractRows(const QString &langId, const TSQuery
         capName[int(i)] = QByteArray(s, int(len));
     }
 
+    const Predicates predicates(query);
+    const QByteArray separator = nameSeparator(langId);
     QVector<ScopeNode> scopes;
+    QVector<OpenScope> openScopes;
+    QVector<ByteRange> ignored;
     TSQueryCursor *qc = ts_query_cursor_new();
     QueryDeadline qd{&deadline};
     const TSQueryCursorOptions qopts{&qd, &haltPastDeadline};
     ts_query_cursor_exec_with_options(qc, query, root, &qopts);
     TSQueryMatch m;
     while (!qd.hit && ts_query_cursor_next_match(qc, &m)) {
-        TSNode outer{}, name{};
+        if (!predicates.hold(m, text)) continue;
+        TSNode outer{}, name{}, body{};
         bool haveOuter = false, haveName = false;
         QByteArray role;
         QString qualifier;
@@ -233,28 +337,44 @@ std::shared_ptr<const FileRows> extractRows(const QString &langId, const TSQuery
                 haveName = true;
             } else if (cn == "qualifier") {
                 qualifier = nodeText(text, m.captures[i].node);
-            } else {
+            } else if (cn == "body") {
+                body = m.captures[i].node;
+            } else if (!cn.startsWith('_')) {   // _name serves a predicate only
                 outer = m.captures[i].node;
                 role = cn;
                 haveOuter = true;
             }
         }
         if (!haveOuter) continue;
-        if (role == "scope") {
-            if (haveName) scopes.append({rangeOf(outer), nodeText(text, name)});
+        SplitName split;
+        if (haveName) split = splitName(text, name, separator);
+        if (qualifier.isEmpty()) qualifier = split.before;
+        if (role == "ignore") {
+            ignored.append(rangeOf(outer));
+        } else if (role == "scope" || role == "scope.rest") {
+            if (!haveName) continue;
+            const QString full = split.before.isEmpty() ? split.name : split.before + QLatin1String("::") + split.name;
+            if (role == "scope") {
+                scopes.append({rangeOf(outer), full});
+            } else {
+                const TSNode parent = ts_node_parent(outer);
+                openScopes.append({parent.id, ts_node_start_byte(outer),
+                                   {ts_node_end_byte(outer), ts_node_end_byte(parent)}, full});
+            }
         } else if (role.startsWith("definition.") || role.startsWith("declaration.")) {
             if (!haveName) continue;
             DefRow d;
-            d.name = nodeText(text, name);
+            d.name = split.name;
             d.isDeclaration = role.startsWith("declaration.");
             d.kind = QString::fromLatin1(role.mid(role.indexOf('.') + 1));
-            const TSPoint sp = ts_node_start_point(outer), ep = ts_node_end_point(outer);
+            const TSNode last = ts_node_is_null(body) ? outer : body;
+            const TSPoint sp = ts_node_start_point(outer), ep = ts_node_end_point(last);
             d.line = int(sp.row) + 1;
             // A node ending at column 0 ends on the line before (its newline).
             d.endLine = int(ep.row) + (ep.column == 0 && ep.row > sp.row ? 0 : 1);
             d.column = int(sp.column);
-            d.node = rangeOf(outer);
-            d.nameRange = rangeOf(name);
+            d.node = {ts_node_start_byte(outer), ts_node_end_byte(last)};
+            d.nameRange = split.range;
             d.signature = signatureOf(text, outer);
             d.qualifier = qualifier;
             rows->defs.append(d);
@@ -263,8 +383,9 @@ std::shared_ptr<const FileRows> extractRows(const QString &langId, const TSQuery
             // stores it as DefRow::qualifier, a call as CallRow::receiver.
             if (!haveName) continue;
             const TSPoint sp = ts_node_start_point(name);
-            rows->calls.append({nodeText(text, name), int(sp.row) + 1, int(sp.column),
-                                rangeOf(name), qualifier});
+            const uint32_t skipped = split.range.start - ts_node_start_byte(name);
+            rows->calls.append({split.name, int(sp.row) + 1, int(sp.column + skipped),
+                                split.range, qualifier});
         } else if (role == "reference.import") {
             rows->imports.append(rangeOf(outer));
         }
@@ -277,8 +398,9 @@ std::shared_ptr<const FileRows> extractRows(const QString &langId, const TSQuery
         timedOut->timedOut = true;
         return timedOut;
     }
-    collectCommentsAndStrings(root, *rows);
+    collectCommentsAndStrings(root, text, *rows);
     ts_tree_delete(tree);
+    closeScopes(openScopes, scopes);
 
     // A match can repeat (two patterns on one node): keep one row per node
     // and name.
@@ -290,9 +412,14 @@ std::shared_ptr<const FileRows> extractRows(const QString &langId, const TSQuery
                             [&](const auto &a, const auto &b) { return key(a) == key(b); }),
                 v.end());
     };
+    // One node matched as a definition and as a declaration is the definition.
+    std::stable_partition(rows->defs.begin(), rows->defs.end(), [](const DefRow &d) { return !d.isDeclaration; });
     dedupe(rows->defs, [](const DefRow &d) {
-        return std::make_tuple(d.node.start, d.node.end, d.nameRange.start, d.isDeclaration);
+        return std::make_tuple(d.node.start, d.node.end, d.nameRange.start);
     });
+    // One call matched with and without its receiver keeps the receiver.
+    std::stable_partition(rows->calls.begin(), rows->calls.end(),
+                          [](const CallRow &c) { return !c.receiver.isEmpty(); });
     dedupe(rows->calls, [](const CallRow &c) { return c.nameRange.start; });
     dedupe(scopes, [](const ScopeNode &s) { return std::make_pair(s.range.start, s.range.end); });
 
@@ -304,7 +431,10 @@ std::shared_ptr<const FileRows> extractRows(const QString &langId, const TSQuery
         for (const DefRow &d : std::as_const(rows->defs)) defNames.insert(d.nameRange.start);
         rows->calls.erase(std::remove_if(rows->calls.begin(), rows->calls.end(),
                                          [&](const CallRow &c) {
-                                             return defNames.contains(c.nameRange.start);
+                                             return defNames.contains(c.nameRange.start) ||
+                                                    std::any_of(ignored.cbegin(), ignored.cend(), [&c](const ByteRange &r) {
+                                                        return r.contains(c.nameRange.start);
+                                                    });
                                          }),
                           rows->calls.end());
     }
@@ -326,39 +456,8 @@ std::shared_ptr<const FileRows> extractRows(const QString &langId, const TSQuery
                          rows->defs.end());
     }
 
-    // Scopes, outermost first; a qualifier (`Foo::` in `void Foo::bar()`)
-    // adds its parts innermost.
-    for (DefRow &d : rows->defs) {
-        for (const ScopeNode &s : std::as_const(scopes))
-            if (strictlyInside(d.node, s.range)) d.scope << s.name;
-        if (d.qualifier.isEmpty()) continue;
-        // "ns::Foo<T>" -> "ns", "Foo": template arguments are not names.
-        for (QString part : d.qualifier.split(QStringLiteral("::"), Qt::SkipEmptyParts)) {
-            const qsizetype lt = part.indexOf(QLatin1Char('<'));
-            if (lt >= 0) part.truncate(lt);
-            part = part.trimmed();
-            if (!part.isEmpty()) d.scope << part;
-        }
-    }
-    // A function definition is a method when its nearest enclosing class or
-    // function definition is a class (ANTS-7050): a helper defined inside a
-    // method stays a function. The candidate enclosers are collected once.
-    struct Encloser { ByteRange node; bool isClass; };
-    QVector<Encloser> enclosers;
-    for (const DefRow &e : std::as_const(rows->defs)) {
-        const bool isClass = e.kind == QLatin1String("class");
-        if (isClass || (e.kind == QLatin1String("function") && !e.isDeclaration))
-            enclosers.append({e.node, isClass});
-    }
-    for (DefRow &d : rows->defs) {
-        if (d.kind != QLatin1String("function")) continue;
-        const Encloser *nearest = nullptr;
-        for (const Encloser &e : std::as_const(enclosers))
-            if (strictlyInside(d.node, e.node) &&
-                (!nearest || strictlyInside(e.node, nearest->node)))
-                nearest = &e;
-        if (nearest && nearest->isClass) d.kind = QStringLiteral("method");
-    }
+    setScopes(rows->defs, scopes);
+    markMethods(rows->defs);
     return rows;
 }
 

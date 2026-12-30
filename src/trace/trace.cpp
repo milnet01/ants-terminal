@@ -537,6 +537,8 @@ CallScope callScope(const CallRow &c, const Request &req, const QString &lang, c
         if (got == want) return CallScope::Match;
         if (python && (got == QLatin1String("self") || got == QLatin1String("cls")))
             return CallScope::Unresolved;
+        // Perl's SUPER is whichever parent class has the method.
+        if (lang == QLatin1String("perl") && got == QLatin1String("SUPER")) return CallScope::Unresolved;
         return CallScope::Other;
     }
     if (!python) return CallScope::Unresolved;

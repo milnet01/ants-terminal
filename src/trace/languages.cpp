@@ -38,6 +38,11 @@ const TSLanguage *tree_sitter_nix();
 const TSLanguage *tree_sitter_php();
 const TSLanguage *tree_sitter_ocaml();
 const TSLanguage *tree_sitter_ocaml_interface();
+const TSLanguage *tree_sitter_elixir();
+const TSLanguage *tree_sitter_dart();
+const TSLanguage *tree_sitter_swift();
+const TSLanguage *tree_sitter_perl();
+const TSLanguage *tree_sitter_sql();
 }
 
 namespace trace {
@@ -77,6 +82,12 @@ const std::vector<Language> &languages() {
         {"php", &tree_sitter_php},
         {"ocaml", &tree_sitter_ocaml},
         {"ocaml_interface", &tree_sitter_ocaml_interface},
+        // Ship 3, fifth batch.
+        {"elixir", &tree_sitter_elixir},
+        {"dart", &tree_sitter_dart},
+        {"swift", &tree_sitter_swift},
+        {"perl", &tree_sitter_perl},
+        {"sql", &tree_sitter_sql},
     };
     return all;
 }
@@ -131,13 +142,15 @@ const QHash<QString, QString> &extensionMap() {
         add("php", {"php"});
         add("ocaml", {"ml"});
         add("ocaml_interface", {"mli"});
-        add("asm", {"asm", "nasm", "inc"});   // ANTS-6779, as FileOutline::isAsmExt
-        // Ship 3: known, not yet vendored, so reported as no_grammar.
-        add("swift", {"swift"});
-        add("dart", {"dart"});
+        // Ship 3, fifth batch.
         add("elixir", {"ex", "exs"});
-        add("sql", {"sql"});
+        add("dart", {"dart"});
+        add("swift", {"swift"});
         add("perl", {"pl", "pm"});
+        add("sql", {"sql"});
+        add("asm", {"asm", "nasm", "inc"});   // ANTS-6779, as FileOutline::isAsmExt
+        // Known, not vendored, so reported as no_grammar: an Elixir project often has some.
+        add("erlang", {"erl", "hrl"});
         return m;
     }();
     return map;
@@ -181,6 +194,9 @@ QString languageForFile(const QString &fileName, const QByteArray &head) {
     if (interp == "perl") return QStringLiteral("perl");
     if (interp == "ruby") return QStringLiteral("ruby");
     if (interp == "php") return QStringLiteral("php");
+    if (interp == "elixir") return QStringLiteral("elixir");
+    if (interp == "dart") return QStringLiteral("dart");
+    if (interp == "swift") return QStringLiteral("swift");
     return {};
 }
 

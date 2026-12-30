@@ -30,6 +30,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/curl" <<'EOF'
 #!/bin/bash
+[[ -n "${STUB_URL_LOG:-}" ]] && echo "$*" >> "$STUB_URL_LOG"
 # INV-5: with STUB_CURL_DIR set, each download takes half a second and
 # records whether another was running at the same time.
 if [[ -n "${STUB_CURL_DIR:-}" ]]; then
@@ -169,6 +170,22 @@ check "the header its scanner includes is its own" \
       "$(grep -qs 'its own' "$g/k/sub/src/../../common/scanner.h" && echo 0 || echo 1)"
 check "the shared header beside the grammars is untouched" \
       "$(grep -q 'another grammar' "$g/common/scanner.h" && echo 0 || echo 1)"
+
+echo "an asset entry takes its release's own archive (ANTS-5794)"
+# The archive has no top directory, as tree-sitter-perl's has none.
+tar -czf "$tmp/asset.tar.gz" -C "$tmp/src/ts-abc" LICENSE src
+setup
+jq '.grammars = [{"lang": "a", "repo": "https://github.com/x/a", "tag": "v1.2", "commit": "def",
+                  "sha256": "", "asset": "a-src.tar.gz"}]' \
+    "$manifest" > "$tmp/m.json" && cp "$tmp/m.json" "$manifest"
+out=$(PATH="$tmp/bin:$PATH" TMPDIR="$tmp" STUB_TARBALL="$tmp/asset.tar.gz" STUB_URL_LOG="$tmp/urls" \
+      bash "$tree/tools/vendor-grammars.sh" --pin a 2>&1)
+rc=$?
+check "exit 0 (got $rc)" "$([[ $rc -eq 0 ]] && echo 0 || echo 1)"
+check "it asked the release for the file" \
+      "$(grep -qs 'https://github.com/x/a/releases/download/v1.2/a-src.tar.gz' "$tmp/urls" && echo 0 || echo 1)"
+check "the grammar was copied" \
+      "$([[ -f "$g/a/src/parser.c" && -f "$g/a/LICENSE" ]] && echo 0 || echo 1)"
 
 if [[ $failures -gt 0 ]]; then
     echo "FAILED: $failures assertion(s)"

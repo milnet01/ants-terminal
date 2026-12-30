@@ -295,6 +295,58 @@
         "common/scanner.h"
       ],
       "keep_layout": true
+    },
+    {
+      "lang": "elixir",
+      "repo": "https://github.com/elixir-lang/tree-sitter-elixir",
+      "tag": "v0.3.5",
+      "commit": "e2d9e6e0e76b0c436fa48a0b8c32a031d0cbdf49",
+      "sha256": "52dff618dfaea912e4b5757035ad723a18cc361cdcb92349d63fa94517f118c5",
+      "license": "Apache-2.0",
+      "generated_by": "upstream",
+      "extra": [
+        "NOTICE"
+      ],
+      "keep_layout": true
+    },
+    {
+      "lang": "dart",
+      "repo": "https://github.com/UserNobody14/tree-sitter-dart",
+      "commit": "0038280b774b65c1b89ba7fec50624d8baed9fe1",
+      "pin_reason": "The repository has no release and no tag; this is its newest commit of 2026-12-30.",
+      "sha256": "7d9f51b4ff20756a21935ce69a2386e6db1e2fda325835d41790e745270e0db8",
+      "license": "MIT",
+      "generated_by": "upstream"
+    },
+    {
+      "lang": "swift",
+      "repo": "https://github.com/alex-pinkus/tree-sitter-swift",
+      "tag": "release-0.7.6",
+      "commit": "f6f054343c4fcac573bf9a10af980ca62a9e393c",
+      "asset": "tree-sitter-swift.tar.gz",
+      "sha256": "2137cf74c51a7f955db38ff3cce196f06a6d83b04ddd78801e6ce3964f608f0c",
+      "license": "MIT",
+      "generated_by": "upstream"
+    },
+    {
+      "lang": "perl",
+      "repo": "https://github.com/tree-sitter-perl/tree-sitter-perl",
+      "tag": "v2.1.4",
+      "commit": "3a6b22bc7882eac642be12e6ec92a2e7e79f50df",
+      "asset": "tree-sitter-perl.tar.gz",
+      "sha256": "065a624bc5aee0371f5bd3d2b59eae323602e2a35ef121a1731084ba1dcbe524",
+      "license": "MIT",
+      "generated_by": "upstream"
+    },
+    {
+      "lang": "sql",
+      "repo": "https://github.com/DerekStride/tree-sitter-sql",
+      "tag": "v0.3.13",
+      "commit": "4cd7224bfcf1fee23227c4d626760341c9b26772",
+      "asset": "tree-sitter-sql-v0.3.13.tar.gz",
+      "sha256": "4c1c0317d44eaea101f37e15f32f4ce49fe06185642558fba4cec56b7c4c6f7a",
+      "license": "MIT",
+      "generated_by": "upstream"
     }
   ]
 }

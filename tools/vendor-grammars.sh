@@ -10,7 +10,8 @@
 #
 # Each pinned commit's tarball is fetched into a fresh temporary directory,
 # all of them at once, then each in turn has its sha256 checked and only the
-# files the build needs copied:
+# files the build needs copied. An entry with "asset" takes that file of its
+# "tag"'s release instead, for a repository that commits no parser.c:
 #   runtime  lib/src, lib/include, LICENSE  -> third_party/tree-sitter/
 #   grammar  [subdir/]src/parser.c, src/scanner.c where present, any other
 #            src/*.h, src/tree_sitter/*.h, LICENSE (or "license_file")
@@ -60,11 +61,13 @@ wanted() {
 # $work, and records curl's exit status beside it for fetch to read. Run in
 # the background, every entry at once (ANTS-7326).
 download() {
-    local repo commit rc=0
+    local repo commit asset url rc=0
     repo=$(jq -r "$1.repo" "$manifest")
     commit=$(jq -r "$1.commit" "$manifest")
-    curl -fsSL "https://codeload.github.com/${repo#https://github.com/}/tar.gz/$commit" \
-        -o "$work/$2.tar.gz" || rc=$?
+    asset=$(jq -r "$1.asset // empty" "$manifest")
+    url="https://codeload.github.com/${repo#https://github.com/}/tar.gz/$commit"
+    [ -z "$asset" ] || url="$repo/releases/download/$(jq -r "$1.tag" "$manifest")/$asset"
+    curl -fsSL "$url" -o "$work/$2.tar.gz" || rc=$?
     echo "$rc" > "$work/$2.rc"
 }
 
@@ -73,7 +76,7 @@ download() {
 # manifest. It runs inside $(...), where set -e is off, so each step that can
 # fail returns failure itself.
 fetch() {
-    local path=$1 name=$2 want got tarball dest
+    local path=$1 name=$2 want got tarball dest tops
     want=$(jq -r "$path.sha256 // empty" "$manifest")   # a missing key is no hash, not "null"
     tarball="$work/$name.tar.gz"
     [ "$(cat "$work/$name.rc" 2>/dev/null)" = 0 ] \
@@ -94,7 +97,10 @@ fetch() {
     fi
     dest="$work/$name"
     mkdir -p "$dest"
-    tar -xzf "$tarball" -C "$dest" --strip-components=1 || return 1
+    tar -xzf "$tarball" -C "$dest" || return 1
+    # A commit's tarball holds one directory; a release's own archive may not.
+    tops=("$dest"/*)
+    if [ ${#tops[@]} -eq 1 ] && [ -d "${tops[0]}" ]; then dest=${tops[0]}; fi
     printf '%s\n' "$dest"
 }
 

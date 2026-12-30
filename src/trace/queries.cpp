@@ -4,6 +4,7 @@
 
 #include "trace/asmrows.h"
 #include "trace/languages.h"
+#include "trace/predicates.h"
 
 #include <tree_sitter/api.h>
 
@@ -146,6 +147,11 @@ Query queryFor(const QString &langId) {
                           .arg(line)
                           .arg(out.userCopy ? QStringLiteral(" of ") + userPath
                                             : QString());
+        } else if (const QString bad = Predicates(q).unsupported(); !bad.isEmpty()) {
+            // Left unapplied, it would match what it was written to rule out.
+            c.query.reset();
+            c.error = QStringLiteral("%1 query uses %2, which trace cannot apply%3")
+                          .arg(langId, bad, out.userCopy ? QStringLiteral(", in ") + userPath : QString());
         }
     }
     out.query = c.query;

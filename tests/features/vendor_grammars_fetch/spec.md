@@ -30,6 +30,9 @@ Test contract for ANTS-6631. `tools/vendor-grammars.sh` runs `fetch` inside
   repository paths under `<lang>/`, its `extra` files included, so its
   scanner includes its own repository's header and the header another grammar
   put beside the grammars is untouched.
+- **INV-7 (ANTS-5794)** — an entry with `asset` downloads that file of its
+  `tag`'s release, not the commit's tarball, and an archive with no top
+  directory is unpacked too.
 
 ## Test plan
 
