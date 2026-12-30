@@ -10,6 +10,7 @@
 #include "procstat.h"         // fields of /proc/<pid>/stat by name
 #include "regexharden.h"     // ANTS-1665 — harden user search / rule patterns
 #include "secureio.h"        // ANTS-4456 — ensurePrivateDir / setOwnerOnlyPerms
+#include "sessionlogs.h"
 #include "selectiontail.h"   // ANTS-5623 — tail-capped selection assembly
 #include "shellhistory.h"    // ANTS-5685 — history read on a worker
 #include "shellutils.h"      // ANTS-3828 — shellQuote() for pasted file paths
@@ -695,8 +696,7 @@ void TerminalWidget::setSessionLogging(bool enabled) {
     if (m_logStopped) return;
     m_loggingEnabled = enabled;
     if (enabled && !m_logFile) {
-        QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
-                      + "/ants-terminal/logs";
+        const QString dir = SessionLogs::folder();
         // ANTS-4456 — this log is the terminal's whole byte stream: anything
         // a command printed, anything pasted. QDir::mkpath creates at the
         // process umask (0755 on a desktop), which lets any other local user
@@ -746,6 +746,8 @@ void TerminalWidget::setSessionLogging(bool enabled) {
             m_loggingEnabled = false;
             emit captureFailed(tr("Session logging is off: could not make %1 private")
                                    .arg(filename));
+        } else {
+            SessionLogs::hold(*m_logFile);
         }
     } else if (!enabled && m_logFile) {
         m_logFile->close();

@@ -5,19 +5,24 @@
 // Invariant 3 — destruction uses deleteLater, not raw delete.
 // Invariant 4 — invalidation lives only in dropSettingsDialog.
 //
-// Source-grep only. MainWindow is far too heavy to instantiate here —
-// it wires a PTY, builds the tab bar, wires a dozen dialogs; the
-// feature under test is a five-line invalidation block that is
-// structurally obvious from the source. A grep that fires on the
-// absence of the right tokens (or the presence of the wrong ones)
-// is both sufficient and much cheaper than a MainWindow harness.
+// Main greps the source: the invalidation block is a few lines, and tokens
+// that are missing or wrong show there. The Cancel test opens a real window.
 
 #include "../../_support/expect.h"
+#include "../../_support/window_sandbox.h"
+#include "elidedlabel.h"
+#include "mainwindow.h"
+#include "settingsdialog.h"
+#include "workflowpack.h"
+#include <QAction>
+#include <QLabel>
+#include <QSpinBox>
 
 #include <QCoreApplication>
 #include <QFile>
 #include <QString>
 
+#include <algorithm>
 #include <cstdio>
 
 
@@ -73,7 +78,7 @@ static int runMain() {
                && !retireBody.contains(QStringLiteral("->close()"))
                && retireBody.contains(QStringLiteral("m_settingsDialogStale =")),
            "I2/visible-dialog-left-open");
-    expect(src.contains(QStringLiteral("if (m_settingsDialogStale) dropSettingsDialog();")),
+    expect(src.contains(QStringLiteral("if (m_settingsDialogStale || result == QDialog::Rejected) dropSettingsDialog();")),
            "I2/stale-dialog-dropped-on-finish");
 
     // Invariant 3 — deleteLater, not raw delete.
@@ -148,4 +153,34 @@ static int runMain() {
 
 TEST(SettingsDialogConfigReload, Main) {
     ASSERT_EQ(0, runMain());
+}
+
+// Invariant 4 — a cancelled value is not there to be saved by a later OK.
+TEST(SettingsDialogConfigReload, CancelForgetsWhatWasChanged) {
+    ants_test::WindowSandbox box;
+    ASSERT_TRUE(box.init());
+    MainWindow w;
+    QAction *open = nullptr;
+    for (auto *action : w.findChildren<QAction *>())
+        if (action->text() == QLatin1String("&Preferences...")) open = action;
+    ASSERT_NE(open, nullptr);
+    const auto days = [&w] { return w.findChild<QSpinBox *>(QStringLiteral("sessionLogKeepDays")); };
+
+    open->trigger();
+    ASSERT_NE(days(), nullptr);
+    days()->setValue(7);
+    w.findChild<SettingsDialog *>()->reject();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    // A plugin switch still running then tells its result in the window.
+    auto *pack = w.findChild<WorkflowPackSwitch *>();
+    ASSERT_NE(pack, nullptr);
+    emit pack->finished(false, QStringLiteral("It did not turn on."));
+    const auto labels = w.findChildren<QLabel *>();
+    EXPECT_TRUE(std::any_of(labels.begin(), labels.end(), [](const QLabel *l) {
+        const auto *line = dynamic_cast<const ElidedLabel *>(l);
+        return line && line->fullText() == QLatin1String("It did not turn on.");
+    }));
+    open->trigger();
+    ASSERT_NE(days(), nullptr);
+    EXPECT_EQ(days()->value(), 30);
 }

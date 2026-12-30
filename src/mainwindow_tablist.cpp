@@ -17,6 +17,7 @@
 #include "claudestateresolver.h"
 #include "claudestatuswidgets.h"
 #include "claudetabtracker.h"
+#include "claudewaitalerts.h"
 #include "claudewaitingpage.h"
 #include "configpaths.h"
 #include "coloredtabbar.h"
@@ -147,6 +148,38 @@ QList<ClaudeIdleTab> MainWindow::idleClaudeTabs() const {
                       m_claudeTabTracker->shellState(t->shellPid()).awaitingRule}});
     }
     return tabs;
+}
+
+void MainWindow::makeClaudeWaitAlerts() {
+    const auto tabs = [this] {
+        QList<ClaudeWaitAlerts::Tab> found;
+        const QList<TerminalWidget *> terminals = liveTerminals();
+        for (TerminalWidget *t : terminals) {
+            QWidget *page = tabPageOf(m_tabWidget, t);
+            const claudestate::Resolved claude = claudestate::forPid(m_claudeTabTracker, t->shellPid());
+            // The mark of a prompt can outlive the Claude that asked.
+            if (!page || claude.base == ClaudeState::NotRunning) continue;
+            using State = ClaudeWaitAlerts::State;
+            found.append({t, page, m_tabFullTitles.value(page, m_tabWidget->tabText(m_tabWidget->indexOf(page))),
+                          claudestate::display(claude) == claudestate::Display::AwaitingInput ? State::Waiting
+                              // Claude goes on by itself when its background work ends.
+                              : claude.base == ClaudeState::Idle && claude.backgroundPending == 0 ? State::Finished
+                              : State::Busy,
+                          isActiveWindow() && page == m_tabWidget->currentWidget()});
+        }
+        return found;
+    };
+    m_waitAlerts = new ClaudeWaitAlerts(
+        tabs, [this] { return ClaudeWaitAlerts::modeFromName(m_config.claudeWaitAlerts()); },
+        [this](const QString &title, const QString &body) {
+            // As for a trigger: without notify-send the status bar says it.
+            if (!showDesktopNotification(title, body)) showStatusMessage(title + QStringLiteral(" — ") + body);
+        }, {}, this);
+    connect(m_waitAlerts, &ClaudeWaitAlerts::waitingCountChanged, this, [this](int count) {
+        m_claudesWaiting = count;
+        onTitleChanged(m_windowTitleText);
+    });
+    connect(m_claudeTabTracker, &ClaudeTabTracker::shellStateChanged, m_waitAlerts, &ClaudeWaitAlerts::noteChange);
 }
 
 void MainWindow::goToTerminal(QObject *terminal) {

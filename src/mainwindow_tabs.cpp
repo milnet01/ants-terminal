@@ -17,6 +17,7 @@
 #include "claudestateresolver.h"
 #include "claudestatuswidgets.h"
 #include "claudetabtracker.h"
+#include "claudewaitalerts.h"
 #include "configpaths.h"
 #include "sessionmanager.h"
 #include "colonyspawn.h"
@@ -679,6 +680,7 @@ void MainWindow::releaseTerminalShell(TerminalWidget *terminal) {
     if (pid <= 0) pid = terminal->lastShellPid();
     if (pid <= 0) return;
     if (m_claudeTabTracker) m_claudeTabTracker->untrackShell(pid);
+    if (m_waitAlerts) m_waitAlerts->noteChange();
     if (m_claudeStatusBarController) m_claudeStatusBarController->untrackBgShell(pid);
     // ANTS-1131 — also prune the ClaudeIntegration plan-mode cache for the
     // PID, so Linux PID reuse cannot hand a new shell a stale plan-mode flag.

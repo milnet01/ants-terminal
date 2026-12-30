@@ -606,6 +606,16 @@ void Config::setClaudeAutoModelHomeTier(const QString &tier) {
     save();
 }
 
+QString Config::claudeWaitAlerts() const {
+    const QString when = m_data.value("claude.wait_alerts").toString();
+    return when == QLatin1String("off") || when == QLatin1String("finished") ? when : QStringLiteral("waiting");
+}
+
+void Config::setClaudeWaitAlerts(const QString &when) {
+    if (!storeIfChanged("claude.wait_alerts", when)) return;
+    save();
+}
+
 QString Config::lastSeenVersion() const {
     return m_data.value("ui.last_seen_version").toString();
 }
@@ -1032,6 +1042,21 @@ bool Config::sessionLogging() const {
 
 void Config::setSessionLogging(bool enabled) {
     if (!storeIfChanged("session_logging", enabled)) return;
+    save();
+}
+
+int Config::sessionLogKeepDays() const {
+    // The user's answer is unknown where the file, or this value, cannot be
+    // read, so nothing is deleted then.
+    const QFileInfo file(configPath());
+    if (m_loadFailed || (file.isSymLink() && !file.exists())) return 0;
+    const QJsonValue days = m_data.value("session_log_keep_days");
+    if (days.isUndefined()) return 30;
+    return qBound(0, days.toInt(0), 3650);
+}
+
+void Config::setSessionLogKeepDays(int days) {
+    if (!storeIfChanged("session_log_keep_days", qBound(0, days, 3650))) return;
     save();
 }
 

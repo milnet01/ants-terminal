@@ -17,6 +17,7 @@
 #include "dialogchrome.h"
 #include "settingsdialog.h"
 #include "pluginpermissions.h"  // ANTS-7404
+#include "sessionlogs.h"
 #include "sessionmanager.h"
 #include "remotecontrol.h"
 #include "localsockethub.h"
@@ -27,6 +28,7 @@
 #include "hostexec.h"          // ANTS-5598 — git and gh run on the host inside a Flatpak
 #include "verifytrustmodal.h"  // ANTS-1337 Phase 2
 #include "verifytrustprompt.h" // ANTS-5464
+#include "workerthread.h"
 #include "branchchip.h"           // ANTS-1109 helper
 #include "gitrepo.h"              // ANTS-6187 — one finder, worktrees too
 #include "clipboardguard.h"       // ANTS-1014 clipboard funnel
@@ -640,10 +642,14 @@ MainWindow::MainWindow(bool quakeMode, bool e2eMode, QWidget *parent)
     onSystemColorSchemeChanged();
 #endif
 
-    // Cleanup old sessions at startup, then once every 24 h for long-running
-    // instances (desktop-wide Quake tile, tmux-like usage).
-    const auto cleanUp = [] {
+    // Cleanup old sessions and session logs at startup, then once every 24 h
+    // for long-running instances (desktop-wide Quake tile, tmux-like usage).
+    const auto cleanUp = [this] {
         if (SessionManager::ownsSavedTabs()) SessionManager::cleanupOldSessions(30);
+        // On a worker: one log can hold 1 GB, and deleting many takes a while.
+        if (const int days = m_config.sessionLogKeepDays(); days > 0)
+            startWaitedForAtQuit(QThread::create(
+                [days, logs = SessionLogs::folder()] { SessionLogs::removeOlderThan(days, logs); }));
     };
     cleanUp();
     auto *sessionCleanupTimer = new QTimer(this);
@@ -1179,6 +1185,7 @@ void MainWindow::applyFontSizeToAll(int size) {
 }
 
 void MainWindow::onTitleChanged(const QString &title) {
+    m_windowTitleText = title;
     // ANTS-1323: append a compact `version \u00b7 build-date build-time`
     // suffix so the running build is visible at a glance, without
     // opening Help \u2192 About. The full SHA + build type stay in the
@@ -1195,6 +1202,8 @@ void MainWindow::onTitleChanged(const QString &title) {
         windowTitle = title + QStringLiteral(" \u2014 Ants Terminal \u00b7 ")
                             + badge;
     }
+    // ANTS-5181 — first, so the taskbar shows it however short its button is.
+    if (m_claudesWaiting > 0) windowTitle.prepend(tr("(%1 waiting) ").arg(m_claudesWaiting));
     setWindowTitle(windowTitle);
     m_titleBar->setTitle(windowTitle);
 }
@@ -1780,6 +1789,7 @@ void MainWindow::setupClaudeServices() {
     // ANTS-5645 — the tab list's Claude dots follow the tab bar's.
     connect(m_claudeTabTracker, &ClaudeTabTracker::shellStateChanged, this,
             [this] { scheduleTabListRefresh(); });
+    makeClaudeWaitAlerts();
 
     connect(m_claudeStatusBarController, &ClaudeStatusBarController::reviewClicked,
             this, &MainWindow::showDiffViewer);
@@ -3149,6 +3159,10 @@ void MainWindow::reapplyConfig() {
 void MainWindow::syncClaudeSessionListener() {
     if (m_claudeSessionRequests)
         m_claudeSessionRequests->setListening(m_config.claudeReplyPagesEnabled());
+}
+
+void MainWindow::showPluginSwitchResult(bool, const QString &text) {
+    if (!m_settingsDialog && !text.isEmpty()) showStatusMessage(text);
 }
 
 void MainWindow::dropSettingsDialog() {

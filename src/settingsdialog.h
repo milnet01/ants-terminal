@@ -101,6 +101,7 @@ private:
     QLineEdit *m_shellCustom;
     QCheckBox *m_sessionPersistence;
     QCheckBox *m_sessionLogging;
+    QSpinBox *m_sessionLogKeepDays;
     QCheckBox *m_autoCopy;
     QCheckBox *m_menuAccessKeys;  // ANTS-6813
     QCheckBox *m_confirmDangerousPaste;
@@ -123,6 +124,7 @@ private:
     QCheckBox *m_claudeModelSuggestionChip = nullptr;
     // ANTS-1974 — home/baseline tier dropdown (haiku|sonnet|opus).
     QComboBox *m_claudeAutoModelHomeTier = nullptr;
+    QComboBox *m_claudeWaitAlerts = nullptr;
     QCheckBox *m_claudeTokensSavedChip    = nullptr;  // ANTS-3572
     QCheckBox *m_claudeUpdateBeforeSession = nullptr; // ANTS-7844
     QCheckBox *m_claudeMaskSecrets = nullptr;         // ANTS-7225

@@ -54,6 +54,7 @@ class ClaudeDrawings;
 struct ClaudeIdleTab;
 class ClaudeWaitingPage;
 class ClaudePanel;
+class ClaudeWaitAlerts;
 class TabListPanel;
 class QSplitter;
 class QFrame;
@@ -448,6 +449,7 @@ private:
     void applyClaudePanelConfig();
     void makeClaudePanel();
     QList<ClaudeIdleTab> idleClaudeTabs() const;   // ANTS-7220
+    void makeClaudeWaitAlerts();   // ANTS-5181
     void goToTerminal(QObject *terminal);
     void answerClaude(ClaudeWaitingPage *page, QObject *terminal, const QString &answer);   // ANTS-7222
     // Every side panel that shows, at its side and width; and those widths
@@ -859,6 +861,9 @@ private:
     ClaudePanel *m_claudePanel = nullptr;
     ClaudeDrawings *m_claudeDrawings = nullptr;   // ANTS-7219 — made with the panel
     QAction *m_claudePanelAction = nullptr;
+    ClaudeWaitAlerts *m_waitAlerts = nullptr;
+    int m_claudesWaiting = 0;    // the count the window title starts with
+    QString m_windowTitleText;   // onTitleChanged's last argument
     QAction *m_tabListHidesBarAction = nullptr;
     QAction *m_tabListRightAction = nullptr;  // ANTS-6743
     QActionGroup *m_tabListSortGroup = nullptr;  // ANTS-5656, data() = config key
@@ -905,6 +910,8 @@ private:
     // ANTS-7912 — attach this window to the session socket while
     // claude.reply_pages_enabled is on, else let go of it.
     void syncClaudeSessionListener();
+    // A Settings plugin switch's result, when its dialog has been dropped.
+    void showPluginSwitchResult(bool on, const QString &text);
     // Re-entrancy guard for onConfigFileChanged. Set true on entry, cleared
     // by a deferred singleShot that fires after Qt's event loop has had a
     // chance to drain any inotify events queued by save() calls inside the

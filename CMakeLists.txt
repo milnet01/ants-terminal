@@ -1134,6 +1134,8 @@ add_library(ants_claude_lib STATIC
     src/claudedrawings.cpp
     # ANTS-7220 — what each chat is waiting on the user for.
     src/claudewaits.cpp
+    # ANTS-5181 — when to tell the user that a Claude in another tab waits.
+    src/claudewaitalerts.cpp
     # ANTS-1897 — MCP discoverability via SessionStart hook installer.
     src/mcporientation.cpp
 )
@@ -2978,6 +2980,8 @@ if(ANTS_TESTS)
                 tests/features/session_capture_perms/test_session_capture_perms.cpp
                 # ANTS-6493 — each tab's session log stops at 1 GB and says so.
                 tests/features/session_log_cap/test_session_log_cap.cpp
+                # ANTS-5636 — session logs older than the user's limit are deleted.
+                tests/features/session_log_age/test_session_log_age.cpp
                 # ANTS-3828 — copied image FILE pastes its path, not a file:// URI.
                 tests/features/image_paste_uri_list/test_image_paste_uri_list.cpp
                 # ANTS-5077 — keys reach the shell through sendKeyData only; a failed
@@ -4030,6 +4034,7 @@ if(ANTS_TESTS)
                 tests/features/claude_permission_history/test_claude_permission_history.cpp
                 tests/features/claude_panel/test_claude_panel.cpp
                 tests/features/claude_drawings/test_claude_drawings.cpp
+                tests/features/claude_wait_alerts/test_claude_wait_alerts.cpp
                 tests/features/claude_waiting/test_claude_waiting.cpp)
     # claude_status_bar et al. use QSignalSpy (Qt6::Test); also pulls
     # Qt6::Network for ClaudeIntegration's QLocalSocket/QLocalServer

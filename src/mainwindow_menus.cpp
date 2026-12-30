@@ -21,6 +21,7 @@
 #include "claudeprojects.h"
 #include "claudetranscriptdialog.h"
 #include "aboutdialogs.h"          // ANTS-1181 — About-Ants/About-Qt
+#include "workflowpack.h"          // WorkflowPackSwitch
 #include "reportissue.h"           // ANTS-6911 — Help → Report an Issue
 #include "auditdialog.h"
 #include "coldeyesdialog.h"   // ANTS-1721 — native cold-eyes review dialog.
@@ -34,6 +35,7 @@
 #include <QUrl>
 #include <QStandardPaths>
 #include <QDir>
+#include <type_traits>
 #include <QThread>
 #include <QTimer>
 #include <QJsonArray>
@@ -996,8 +998,16 @@ void MainWindow::setupSettingsMenu() {
             if (auto *sw = findChild<ReplyPagesSwitch *>(QString(), Qt::FindDirectChildrenOnly))
                 connect(sw, &ReplyPagesSwitch::finished, this,
                         &MainWindow::syncClaudeSessionListener, Qt::UniqueConnection);
-            connect(m_settingsDialog, &QDialog::finished, this, [this]() {
-                if (m_settingsDialogStale) dropSettingsDialog();
+            const auto showResultOf = [this](auto *sw) {
+                if (sw)
+                    connect(sw, &std::remove_pointer_t<decltype(sw)>::finished, this,
+                            &MainWindow::showPluginSwitchResult, Qt::UniqueConnection);
+            };
+            showResultOf(findChild<ReplyPagesSwitch *>(QString(), Qt::FindDirectChildrenOnly));
+            showResultOf(findChild<WorkflowPackSwitch *>(QString(), Qt::FindDirectChildrenOnly));
+            connect(m_settingsDialog, &QDialog::finished, this, [this](int result) {
+                // Cancelled: the next open shows the saved settings again.
+                if (m_settingsDialogStale || result == QDialog::Rejected) dropSettingsDialog();
                 if (auto *t = focusedTerminal()) t->setFocus();
             });
         }

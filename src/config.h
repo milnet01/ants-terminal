@@ -130,6 +130,10 @@ public:
     // "haiku"|"sonnet"|"opus", default "sonnet"; an unrecognised value reads
     // and stores as "sonnet". Key claude.auto_model_home_tier.
     QString claudeAutoModelHomeTier() const;
+    // ANTS-5181 — when a desktop notice tells of a Claude in another tab:
+    // "waiting", "finished" (that too) or "off".
+    QString claudeWaitAlerts() const;
+    void setClaudeWaitAlerts(const QString &when);
     void setClaudeAutoModelHomeTier(const QString &tier);
 
     // ANTS-2171 — the newest version that has started with this config; empty
@@ -329,6 +333,11 @@ public:
 
     bool sessionLogging() const;
     void setSessionLogging(bool enabled);
+
+    // ANTS-5636 — days a session log is kept after its last write; 0 keeps it for
+    // good, and is the answer too when the settings cannot be read.
+    int sessionLogKeepDays() const;
+    void setSessionLogKeepDays(int days);
 
     bool autoCopyOnSelect() const;
     void setAutoCopyOnSelect(bool enabled);

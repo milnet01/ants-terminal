@@ -245,6 +245,17 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
     m_sessionLogging = new QCheckBox("Log session output to files", tab);
     layout->addRow(m_sessionLogging);
 
+    m_sessionLogKeepDays = new QSpinBox(tab);
+    m_sessionLogKeepDays->setObjectName(QStringLiteral("sessionLogKeepDays"));
+    m_sessionLogKeepDays->setRange(0, 3650);
+    m_sessionLogKeepDays->setSuffix(" days");
+    m_sessionLogKeepDays->setSpecialValueText("Forever");
+    m_sessionLogKeepDays->setToolTip(
+        "Ants deletes a session log this many days after it was last written.\n"
+        "It looks once a day, and when a window opens. The lowest value, "
+        "Forever, keeps every log.");
+    layout->addRow("Keep Session Logs:", m_sessionLogKeepDays);
+
     m_autoCopy = new QCheckBox("Auto-copy text on selection", tab);
     layout->addRow(m_autoCopy);
 
@@ -381,6 +392,18 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
         "Claude Code. Red means Claude is waiting on you in that tab: a "
         "permission prompt, a question, or a plan to approve.");
     layout->addRow(m_claudeTabStatusIndicator);
+
+    // ANTS-5181
+    m_claudeWaitAlerts = new QComboBox(tab);
+    m_claudeWaitAlerts->setObjectName(QStringLiteral("claudeWaitAlerts"));
+    m_claudeWaitAlerts->addItem("When it waits for my answer", "waiting");
+    m_claudeWaitAlerts->addItem("When it waits or finishes", "finished");
+    m_claudeWaitAlerts->addItem("Never", "off");
+    m_claudeWaitAlerts->setToolTip(
+        "Shows a desktop notice for a Claude in a tab you are not looking at. "
+        "Several at once share one notice. The window title always shows how "
+        "many tabs wait for your answer.");
+    layout->addRow("Tell Me About Claude:", m_claudeWaitAlerts);
 
     // ANTS-1901 — master on/off for the whole Ants MCP integration.
     // Sits above the per-feature toggles as the top of the hierarchy;
@@ -1274,9 +1297,11 @@ void SettingsDialog::loadGeneral(const Config &from) {
     m_editorCmd->setText(from.editorCommand());
     m_imagePasteDir->setText(from.imagePasteDir());
     m_notificationTimeout->setValue(from.notificationTimeoutMs() / 1000);
+    m_sessionLogKeepDays->setValue(from.sessionLogKeepDays());
     m_claudeContextWindow->setValue(from.claudeContextWindowTokens());
     // The getter only returns one of the combo's tiers.
     selectData(m_claudeAutoModelHomeTier, from.claudeAutoModelHomeTier());
+    selectData(m_claudeWaitAlerts, from.claudeWaitAlerts());
     for (const GeneralCheck &row : generalChecks())
         (this->*row.box)->setChecked((from.*row.get)());
 }
@@ -1422,8 +1447,10 @@ QJsonObject SettingsDialog::formValues() const {
     to.setEditorCommand(m_editorCmd->text().trimmed());
     to.setImagePasteDir(m_imagePasteDir->text().trimmed());
     to.setNotificationTimeoutMs(m_notificationTimeout->value() * 1000);
+    to.setSessionLogKeepDays(m_sessionLogKeepDays->value());
     to.setClaudeContextWindowTokens(m_claudeContextWindow->value());
     to.setClaudeAutoModelHomeTier(m_claudeAutoModelHomeTier->currentData().toString());
+    to.setClaudeWaitAlerts(m_claudeWaitAlerts->currentData().toString());
     for (const GeneralCheck &row : generalChecks())
         (to.*row.set)((this->*row.box)->isChecked());
 
