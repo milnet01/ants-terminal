@@ -37,7 +37,8 @@ here, which is the whole point of writing the test against the real code.
 - **INV-2 — click reuses `navigatePrompt`.** The prev chip's construction
   block contains `navigatePrompt(-1)`; the next chip's contains
   `navigatePrompt(1)` (bare `1`).
-- **INV-3 — visibility gated on scrolled-up + prompts exist.**
+- **INV-3 — visibility gated on scrolled-up + prompts exist.** Claude Code's
+  transcript view shows them too: `tests/features/claude_prompt_jump/spec.md`.
   `updateScrollToBottomButton`'s body references
   `m_grid->promptRegions().empty()` to gate the prompt chips, and hides both
   chips in the not-shown path.

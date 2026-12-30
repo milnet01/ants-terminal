@@ -206,7 +206,7 @@ TEST(TerminalWidgetHotPathPerf, Inv11NavigationUpdatesScrollBar) {
         ASSERT_FALSE(body.isEmpty()) << sig << " not found";
         EXPECT_TRUE(body.contains(QStringLiteral("scrollToGlobalLine(")))
             << sig << " does not move the view through scrollToGlobalLine";
-        EXPECT_FALSE(body.contains(QStringLiteral("m_scrollOffset =")))
+        EXPECT_FALSE(body.contains(QStringLiteral("m_scrollOffset = ")))
             << sig << " sets the view offset itself, skipping the scroll bar update";
     }
 }

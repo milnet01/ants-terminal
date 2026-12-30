@@ -436,7 +436,8 @@ void MainWindow::setupViewMenu() {
     });
 
     // OSC 133 prompt navigation — discoverable in menu + command palette.
-    // Works when the shell emits OSC 133 A/B/C markers (bash/zsh/fish integration).
+    // Works when the shell emits OSC 133 A/B/C markers (bash/zsh/fish integration),
+    // and in Claude Code (ANTS-1331).
     // No shortcut here: TerminalWidget::keyPressEvent intercepts Ctrl+Shift+Up/Down
     // directly (before Qt dispatches to menu shortcuts), which is why the label
     // shows the hint inline rather than relying on Qt's QAction shortcut display.

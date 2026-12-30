@@ -53,4 +53,8 @@ bool containsQuestionAnchor(const QString &line) {
     return line.contains(QLatin1String("enter to select"), Qt::CaseInsensitive);
 }
 
+bool isTranscriptFooter(const QString &line) {
+    return line.trimmed().startsWith(QLatin1String("Showing detailed transcript"));
+}
+
 }  // namespace ClaudePromptDetect

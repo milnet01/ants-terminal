@@ -395,6 +395,7 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
     styleScrollToBottomButton(m_grid->defaultBg(), m_grid->defaultFg(),
                               m_cursorColor, QColor());
     connect(m_scrollToBottomBtn, &QPushButton::clicked, this, [this]() {
+        if (claudeTranscriptShown()) ptyWrite("\x1b");  // Esc leaves it
         goToBottom();
         update();
     });
@@ -2295,7 +2296,7 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
             if (w.m_showPerfOverlay) w.m_perfFrameTimer.restart();
             w.update();
         }},
-        // Prompt navigation (OSC 133) and bookmarks.
+        // Prompt navigation and bookmarks.
         {Qt::Key_Up, true, [](TerminalWidget &w) { w.navigatePrompt(-1); }},
         {Qt::Key_Down, true, [](TerminalWidget &w) { w.navigatePrompt(1); }},
         {Qt::Key_B, false, [](TerminalWidget &w) { w.toggleBookmark(); }},
@@ -2724,6 +2725,10 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
              static_cast<long long>(batch->rawBytes.size()));
 
     updateScrollBar();
+    if (!m_transcriptOpening.hasExpired() && claudeTranscriptShown()) {
+        m_transcriptOpening.setRemainingTime(0);
+        navigateClaudeTranscript(-1);
+    }
     // ANTS-1862 follow-up — throttle, not a trailing-edge debounce. A
     // bare .start() restarts the single-shot timer on every PTY batch,
     // so while Claude Code streams its spinner (frames < the 300 ms
@@ -3861,31 +3866,73 @@ void TerminalWidget::clickToMoveCursor(int col, int row) {
     ptyWrite(arrows);
 }
 
-void TerminalWidget::navigatePrompt(int direction) {
-    const auto &regions = m_grid->promptRegions();
-    if (regions.empty()) return;
+bool TerminalWidget::claudeTranscriptShown() const {
+    return m_grid->altScreenActive() && m_scrollOffset == 0
+        && ClaudePromptDetect::isTranscriptFooter(lineText(m_grid->scrollbackSize() + m_grid->rows() - 1));
+}
 
+// Jumps in Claude Code's full-screen view, opening its transcript first.
+void TerminalWidget::navigateClaudeTranscript(int direction) {
+    if (claudeTranscriptShown()) {
+        ptyWrite(direction < 0 ? "{" : "}");
+        return;
+    }
+    // The transcript opens at the last prompt, so there is no next one. A
+    // second Ctrl+O before it shows would close it again.
+    if (direction > 0 || !m_transcriptOpening.hasExpired()
+        || foregroundProcess() != QLatin1String("claude"))
+        return;
+    m_transcriptOpening.setRemainingTime(3000);
+    ptyWrite("\x0f");  // Ctrl+O; onVtBatch jumps once the transcript shows
+}
+
+// Whether a prompt typed to Claude Code starts on this line, in its classic
+// view: it draws one as "❯ text" on a band of its own colour.
+bool TerminalWidget::claudePromptAt(int globalLine) const {
+    const Cell &mark = cellAtGlobal(globalLine, 0);
+    return mark.codepoint == 0x276F && mark.attrs.bg.isValid()
+        && !mark.attrs.bg.identical(CellColor(m_grid->defaultBg()));
+}
+
+// The nearest such prompt above `line` and below `stop`, or `stop`.
+int TerminalWidget::claudePromptAbove(int line, int stop) const {
+    while (--line > stop)
+        if (claudePromptAt(line)) return line;
+    return stop;
+}
+
+void TerminalWidget::navigatePrompt(int direction) {
+    if (m_grid->altScreenActive() && m_scrollOffset == 0) {
+        // A full-screen program: its prompts are not on lines of ours.
+        navigateClaudeTranscript(direction);
+        return;
+    }
+    const auto &regions = m_grid->promptRegions();
     const int scrollbackSize = m_grid->scrollbackSize();
     const int viewTop = scrollbackSize - m_scrollOffset;  // a global line
 
     // A prompt within one line of the view's top counts as the current
     // one, so a repeat press moves past it. Bookmarks do the same.
     if (direction < 0) {
-        for (int i = static_cast<int>(regions.size()) - 1; i >= 0; --i) {
-            if (regions[i].startLine < viewTop - 1) {
-                scrollToGlobalLine(regions[i].startLine);
-                return;
-            }
-        }
-        scrollToGlobalLine(0);  // already at the topmost prompt
+        int target = -1;
+        for (int i = static_cast<int>(regions.size()) - 1; i >= 0 && target < 0; --i)
+            if (regions[i].startLine < viewTop - 1) target = regions[i].startLine;
+        target = claudePromptAbove(viewTop - 1, target);
+        if (target < 0 && regions.empty()) return;
+        scrollToGlobalLine(std::max(target, 0));  // 0: already at the topmost prompt
     } else {
+        int target = scrollbackSize;  // already at the last prompt
         for (const auto &region : regions) {
             if (region.startLine > viewTop + 1) {
-                scrollToGlobalLine(region.startLine);
-                return;
+                target = std::min(target, region.startLine);
+                break;
             }
         }
-        scrollToGlobalLine(scrollbackSize);  // already at the last prompt
+        for (int line = viewTop + 2; line < target; ++line)
+            if (claudePromptAt(line)) target = line;
+        if (target == scrollbackSize && regions.empty() && claudePromptAbove(viewTop + 2, -1) < 0)
+            return;  // no prompt at all
+        scrollToGlobalLine(target);
     }
 }
 
@@ -6164,19 +6211,22 @@ void TerminalWidget::setPadding(int px) {
 
 void TerminalWidget::updateScrollToBottomButton() {
     if (!m_scrollToBottomBtn) return;
-    if (m_scrollOffset > 0) {
+    const bool transcript = claudeTranscriptShown();
+    if (m_scrollOffset > 0 || transcript) {
+        m_scrollToBottomBtn->setToolTip(transcript ? "Leave the transcript" : "Scroll to bottom");
         int x = width() - 52;
         int y = height() - 52;
         m_scrollToBottomBtn->move(x, y);
         m_scrollToBottomBtn->show();
         m_scrollToBottomBtn->raise();
         // ANTS-1330 — the prompt-jump chips stack above the back-to-bottom
-        // chip, reusing its x/y. Shown only when scrolled up AND at least one OSC
-        // 133 prompt has been recorded — a shell without shell-integration
-        // records none, so the chips would be inert; hide them rather than
-        // show dead controls.
+        // chip, reusing its x/y. Shown only in Claude Code's transcript view, or
+        // when scrolled up AND at least one OSC 133 prompt has been recorded:
+        // without shell integration they would be inert, but for prompts typed
+        // to a classic Claude Code. Finding those here would scan the scrollback
+        // on every batch.
         if (m_promptPrevBtn && m_promptNextBtn) {
-            if (!m_grid->promptRegions().empty()) {
+            if (transcript || !m_grid->promptRegions().empty()) {
                 m_promptNextBtn->move(x, y - 40);
                 m_promptNextBtn->show();
                 m_promptNextBtn->raise();

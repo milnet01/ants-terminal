@@ -21,6 +21,7 @@
 #include <QRegularExpression>
 #include <QTextLayout>
 #include <QFile>
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QStringDecoder>
 #include <QJsonArray>
@@ -363,7 +364,8 @@ public:
     // soft-wrapped rows joined.
     QString lastCommandOutput() const;
 
-    // Prompt navigation (OSC 133 shell integration). -1 = previous, +1 = next.
+    // Prompt navigation: shell prompts (OSC 133 shell integration) and those
+    // typed to Claude Code. -1 = previous, +1 = next.
     // Public so MainWindow can expose via menu / command palette entries.
     void navigatePrompt(int direction);
 
@@ -1465,13 +1467,20 @@ private:
 
     // Scroll-to-bottom button
     QPushButton *m_scrollToBottomBtn = nullptr;
-    // ANTS-1330 — prompt-jump chips (previous/next OSC 133 prompt): mouse
+    // ANTS-1330 — prompt-jump chips (previous/next prompt): mouse
     // companions to the Ctrl+Shift+Up/Down keyboard nav. Themed by
     // styleScrollToBottomButton, positioned/toggled by
     // updateScrollToBottomButton, and click-wired to navigatePrompt(-1)/(1).
     QPushButton *m_promptPrevBtn = nullptr;
     QPushButton *m_promptNextBtn = nullptr;
     void updateScrollToBottomButton();
+    // ANTS-1331 — prompts in Claude Code. In its full-screen view the screen
+    // holds no scrollback, so its own transcript view does the jumping.
+    bool claudeTranscriptShown() const;
+    void navigateClaudeTranscript(int direction);
+    bool claudePromptAt(int globalLine) const;
+    int claudePromptAbove(int line, int stop) const;
+    QDeadlineTimer m_transcriptOpening{0};  // running while Ctrl+O takes effect
     // ANTS-1984 — theme the floating scroll-to-bottom chip from the active
     // palette (it hard-coded its rgba colours before, ignoring the theme).
     void styleScrollToBottomButton(const QColor &bg, const QColor &fg,

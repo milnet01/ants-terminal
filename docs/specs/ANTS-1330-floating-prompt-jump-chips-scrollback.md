@@ -148,7 +148,8 @@ build never emits). Each chip is `raise()`d after `move()`/`show()`, exactly
 as the scroll-to-bottom chip is (`terminalwidget.cpp:4752`), so an earlier
 child is never occluded by the terminal surface.
 
-**Visibility predicate** — the prompt chips are shown iff
+**Visibility predicate** — outside Claude Code's transcript view (INV-3), the
+prompt chips are shown iff
 `m_scrollOffset > 0 && !m_grid->promptRegions().empty()`, and hidden
 otherwise. Two conditions, both required. First, `m_scrollOffset > 0` is the
 scroll-to-bottom chip's own "scrolled up" gate, so the three chips coexist
@@ -192,7 +193,8 @@ for a case no real session hits.
   `m_promptNextBtn->clicked` invokes `navigatePrompt(1)` (bare `1`, matching
   the codebase convention and the T-3 grep); no independent prompt-row lookup
   or `m_scrollOffset` arithmetic is duplicated in the handlers. _(T-3)_
-- **INV-3** — The prompt chips are shown iff
+- **INV-3** — Outside Claude Code's transcript view
+  (`tests/features/claude_prompt_jump/spec.md`), the prompt chips are shown iff
   `m_scrollOffset > 0 && !m_grid->promptRegions().empty()`, and hidden
   otherwise. _(T-4 asserts the full conjoined `&&` predicate verbatim.)_ Their
   geometry is recomputed from `width()`/`height()` inside

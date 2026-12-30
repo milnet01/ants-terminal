@@ -49,6 +49,10 @@ bool containsPermissionAnchor(const QString &line);
 // Code has printed it both capitalised and all lowercase.
 bool containsQuestionAnchor(const QString &line);
 
+// ANTS-1331 — true iff `line` is the bottom row of Claude Code's transcript
+// view (Ctrl+O), where { and } jump between prompts.
+bool isTranscriptFooter(const QString &line);
+
 }  // namespace ClaudePromptDetect
 
 #endif  // ANTS_CLAUDEPROMPTDETECT_H
