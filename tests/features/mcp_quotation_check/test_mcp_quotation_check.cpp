@@ -124,6 +124,12 @@ TEST(QuotationCheck, Inv1ScriptAgreesWithExpectations)
                      << "; the committed expectations were checked without it";
     for (const auto &[name, want] : expectations()) {
         QProcess p;
+        // The script asks the locale which characters are letters, and the push
+        // gate runs in the C one. The verb always reads UTF-8.
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.remove(QStringLiteral("LC_ALL"));
+        env.insert(QStringLiteral("LC_CTYPE"), QStringLiteral("C.UTF-8"));
+        p.setProcessEnvironment(env);
         p.setWorkingDirectory(kVectors);
         p.start(QStringLiteral("bash"), {script, name + ".subject", name + ".quote"});
         ASSERT_TRUE(p.waitForFinished(10000)) << name.toStdString();
