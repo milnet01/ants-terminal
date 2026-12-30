@@ -148125,7 +148125,7 @@ contributors don't duplicate research.
   Kind: fix.
   Source: sibling review of ANTS-5570, 2026-12-18.
 
-- 📋 [ANTS-8104] **Remove the automatic model switcher, its settings and its statistics.**
+- ✅ [ANTS-8104] **Remove the automatic model switcher, its settings and its statistics.**
   The user dropped automatic switching on 2026-12-26 (ANTS-1735). What is
   left is dormant code: modelautoswitch, modelswitchledger,
   modelnearmissledger, claudestatuswidgets_modelswitch.cpp, the
