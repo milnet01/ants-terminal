@@ -76453,7 +76453,7 @@ under one guard). The deferrals below.
 
 #### 🤖 Ants MCP gaps (found while running this sweep)
 
-- 📋 [ANTS-2017] **`indie_review_corroborate` only clusters findings at an *identical* `(file, line)`.**
+- 🚫 [ANTS-2017] **`indie_review_corroborate` only clusters findings at an *identical* `(file, line)`.**
   So a 32-lane sweep where each lane reads different files yields
   near-zero corroboration (it matched only shared doc-file references
   like CLAUDE.md/ROADMAP.md). The real cross-cutting signal is thematic
@@ -76462,6 +76462,10 @@ under one guard). The deferrals below.
   as one corroborated theme.
   **Layman:** The tool that spots "the same problem flagged by multiple reviewers" only counts it when it's the exact same file and line. Since each reviewer looks at different files, it almost never matches. Teach it to group by the *type* of problem.
   Kind: feature. Lanes: mcp, indie-review. Source: in-session-2026-06-04.
+  Dropped 2026-12-30: superseded by the shared_symbols grouping
+  (ANTS-4814). Measured on past review reports, the terms lanes share
+  are mostly noise, and review-code uses this verb only in a mode that
+  is off by default.
   Source: in-session-2026-06-04.
   Lanes: mcp, indie-review.
 
@@ -93583,7 +93587,7 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: in-session-2026-12-30 (ANTS-5734 ship 2).
 
-- 📋 [ANTS-8145] **trace accepts a name ending in ? or !, as Ruby, Elixir and Julia write them.**
+- ✅ [ANTS-8145] **trace accepts a name ending in ? or !, as Ruby, Elixir and Julia write them.**
   trace refuses the symbol `empty?` or `save!`, so a Ruby or Elixir function so named cannot be looked up, though its definition row is read. elixir.scm's limits line says so. Take one trailing ? or ! in the symbol check, match it literally at the end of the word in the text pass, and drop the limits text. Reload: rebuild ants-mcpd, then /mcp.
   **Layman:** The code lookup cannot be asked about names that end in a question or exclamation mark, which are normal in Ruby and Elixir.
   Kind: enhancement.
@@ -132610,7 +132614,7 @@ command ledger is the foundation several others read from.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5181] **Notify when a background tab's Claude session is waiting for input, and show a waiting count in the title.**
+- ✅ [ANTS-5181] **Notify when a background tab's Claude session is waiting for input, and show a waiting count in the title.**
   Research rank 20 of 24. The per-tab state dot and the
   command-complete notification (ANTS-1214) exist; add a rate-limited
   desktop notification when a background tab turns awaiting-input or
@@ -132623,7 +132627,7 @@ command ledger is the foundation several others read from.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5182] **Show Claude plan usage against the five-hour and weekly limits in the status bar.**
+- ✅ [ANTS-5182] **Show Claude plan usage against the five-hour and weekly limits in the status bar.**
   Research rank 21 of 24. Read the local Claude Code session logs, as
   the ccusage tool does, and show the current window, weekly use and a
   per-project estimate. token_usage counts MCP calls only.
@@ -133890,7 +133894,7 @@ structural and lives elsewhere. Closing all sites in one sweep
 **Theme:** big new capabilities. This is the "features you'd expect from
 a modern terminal" release.
 
-- 📋 [ANTS-5636] **Session Logging deletes its log files once they are older than a set age, 30 days by default.**
+- ✅ [ANTS-5636] **Session Logging deletes its log files once they are older than a set age, 30 days by default.**
   Session Logging writes to ~/.local/share/ants-terminal/logs
   (src/terminalwidget.cpp), on the system drive, whose capacity is
   limited. Nothing deletes those files today. Add a config key for the

@@ -14,6 +14,14 @@ for security-relevant changes.
 
 ### Added
 
+- **The status bar shows how much of your Claude plan is used: the five-hour limit and the week, with when each starts again.** (ANTS-5182)
+
+- **A desktop notice says when a background tab's Claude is waiting for you or has finished, and the window title counts the tabs that wait.** (ANTS-5181)
+
+- **Session logs older than a chosen age are deleted at start. Settings has "Keep Session Logs": 30 days unless you change it, or Forever.** (ANTS-5636)
+
+- **trace, find_definition and the other code lookups accept a name ending in ? or !, as Ruby and Elixir write them.** (ANTS-8145)
+
 - **`trace` reads Elixir, Dart, Swift, Perl and SQL.** (ANTS-5794)
   It finds their definitions, callers and references, as it does for the other languages.
 
@@ -87,6 +95,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Cancel in Settings discards what was typed, and turning a plugin on or off reports the result on the status bar.** (ANTS-5181)
+
 - **`duplicate_blocks` leaves TypeScript type and interface declarations out when names are normalised, and `max_diff` shortens its reply.** (ANTS-8138)
 
 - **`source_scrapes` follows a Python test that opens a file with `with open(...) as f` and reads `f`.** (ANTS-8133)
@@ -112,6 +122,8 @@ for security-relevant changes.
   It was off unless you turned it on. The status bar still suggests a model that fits the work, and a click still switches; the tip now says that a switch makes the new model re-read the whole conversation, which costs tokens. Your home model setting stays. The `model_switch_stats` tool is gone.
 
 ### Fixed
+
+- **A tab's red waiting dot goes out when its Claude process ends.** (ANTS-5181)
 
 - **`trace` finds the callers of a TypeScript method in `.tsx` files too.** (ANTS-8144)
 
