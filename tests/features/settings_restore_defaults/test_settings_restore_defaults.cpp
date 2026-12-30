@@ -13,6 +13,7 @@
 #include "settingsdialog.h"
 #include "workflowpack.h"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -332,4 +333,26 @@ TEST(SettingsRestoreDefaults, Ants8058ThePluginsTabHasAnOnOffSwitch) {
     cfg.setRawData(raw);
     cfg.setPluginEnabled(QStringLiteral("two"), true);
     EXPECT_EQ(cfg.enabledPlugins(), (QStringList{QStringLiteral("one"), QStringLiteral("two")}));
+}
+
+// ANTS-8142 — a plugin's description is drawn in the theme's text colour.
+TEST(SettingsRestoreDefaults, Ants8142ThePluginDescriptionFollowsTheTheme) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("XDG_CONFIG_HOME", tmp.path().toUtf8());
+    qApp->setStyleSheet(QStringLiteral("QLabel { color: #cdd6f4; }"));
+    Config cfg;
+    SettingsDialog dlg(&cfg);
+    SettingsDialog::PluginDisplay one;
+    one.folder = one.name = QStringLiteral("one");
+    one.description = QStringLiteral("Says hello");
+    dlg.setPlugins({one});
+    QLabel *description = nullptr;
+    for (QLabel *label : dlg.findChildren<QLabel *>())
+        if (label->text() == one.description) description = label;
+    ASSERT_NE(description, nullptr);
+    description->ensurePolished();
+    EXPECT_EQ(description->palette().color(QPalette::WindowText), QColor(QStringLiteral("#cdd6f4")));
+    qApp->setStyleSheet(QString());
 }

@@ -70,6 +70,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The Plugins page in Settings shows each plugin's description in the theme's own text colour** (ANTS-8142)
+
 - **The File Map window's rows are readable in dark themes in the AppImage** (ANTS-8141)
 
 - **Ants hides more kinds of password and key in what it logs, reports and sends to an AI** (ANTS-8140)

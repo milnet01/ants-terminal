@@ -1169,7 +1169,6 @@ void SettingsDialog::populatePluginsTab() {
         if (!info.description.isEmpty()) {
             auto *desc = new QLabel(info.description, group);
             desc->setWordWrap(true);
-            desc->setStyleSheet("color: palette(mid);");
             groupLayout->addWidget(desc);
         }
 
@@ -1177,6 +1176,7 @@ void SettingsDialog::populatePluginsTab() {
             auto *none = new QLabel(
                 "<i>This plugin declared no permissions.</i>", group);
             none->setTextFormat(Qt::RichText);
+            desc->setTextFormat(Qt::PlainText);   // the plugin's text, not ours
             groupLayout->addWidget(none);
         } else {
             QStringList granted = m_config->pluginGrants(info.name);

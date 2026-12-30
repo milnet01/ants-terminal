@@ -76,7 +76,7 @@ shortcut stays cleared.
 At runtime, Plugins: the tab's switch saves a plugin turned off to
 `disabled_plugins`, so a plugin added later still loads, and turning it back on
 clears it. Where `enabled_plugins` is set, turning one on adds it there
-(ANTS-8058).
+(ANTS-8058). A plugin's description takes the theme's text colour (ANTS-8142).
 
 ## Regression history
 
