@@ -131674,7 +131674,7 @@ TypeSafe judge (sends prompts to a third party), and helper effort
   Source: user-request-2026-12-02 (effortless mod review).
   Blocked-by: ANTS-7206.
 
-- 📋 [ANTS-7208] **Test what an Ants-owned Claude Code mod can do on the installed Claude Code version.**
+- ✅ [ANTS-7208] **Test what an Ants-owned Claude Code mod can do on the installed Claude Code version.**
   Mods (a plugin's hooks/hooks.json "modules") run inside Claude Code.
   The mods reference (code.claude.com/docs/en/plugins/mods/reference.md)
   says a turn.step hook can rewrite one request's effort and
@@ -131687,6 +131687,15 @@ TypeSafe judge (sends prompts to a third party), and helper effort
   (4) $.session.compact() works, and how a mod hears a request from Ants
   (a watched file or a socket). Record the answers in know_how. Gates
   the mod items in this section.
+  Tested 2026-12-30 on Claude Code 2.1.358; the answers are in know_how
+  claude-code-mod-capabilities. (1) An effort change works on the
+  request that carries the prompt, not on later steps of the same turn.
+  (2) Mods load in the terminal and under -p with no flag. (3) The cache
+  is kept on Opus 5.5 and 5.6, Sonnet 5.5 and 5.6. (4)
+  $.session.compact() works between turns and is refused during one; a
+  mod hears Ants by tailing a file through $.process.spawn. (5) A
+  tool.call hook can swap text in a Bash command and its output, in auto
+  mode too, and the transcript keeps only the stand-in.
   **Layman:** Before building, test what our own small add-on inside Claude Code is allowed to change.
   Kind: investigate.
   Source: user-request-2026-12-02 (effortless mod review).
@@ -131704,6 +131713,9 @@ TypeSafe judge (sends prompts to a third party), and helper effort
   being sent.
   Hot reload: the mod reloads with /reload-plugins; prompt, cases and
   limits are files it re-reads; nothing runs in the terminal process.
+  From ANTS-7208 (2026-12-30): the effort can change once per prompt, on
+  its first request; later steps of the turn keep that level. The cache
+  is kept.
   **Layman:** Write down exactly how our own add-on will choose how hard Claude thinks for each message, before building it.
   Kind: feature.
   Source: user-request-2026-12-02 (effortless mod review).
@@ -131744,6 +131756,9 @@ TypeSafe judge (sends prompts to a third party), and helper effort
   intro on Haiku summaries).
   Hot reload: the mod as in the spec item; the button first shows after
   a terminal relaunch.
+  From ANTS-7208 (2026-12-30): $.session.compact() is refused while a
+  turn runs, so the mod must hold a click until turn.complete. A tailed
+  request file works as the channel.
   **Layman:** One click on the status bar shrinks a long chat, done safely from inside Claude Code.
   Kind: feature.
   Source: user-request-2026-12-02 (effortless mod review).

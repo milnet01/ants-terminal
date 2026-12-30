@@ -183,6 +183,11 @@ because it reads as a list nobody filled in.
   personal access token (demoreel, 2026-10-31). List names only, with
   `compgen -e`. `hooks/env-dump-guard.sh` stops the common listing forms;
   it does not see `echo $NAME`.
+- **Never ask the user to paste a secret into the chat.** Where the
+  `mcp__ants__request_secret` verb is available, call it: the user types the
+  value in a window, it is saved in the project's `.env`, and you see only
+  the name. Otherwise ask them to put it in the file themselves. Nothing
+  checks this.
 - **A scanner match that is not a secret is excused by its fingerprint,
   never by a wider rule.** A published test password, a key header quoted
   as text: list each finding's exact fingerprint in `.gitleaksignore`,
