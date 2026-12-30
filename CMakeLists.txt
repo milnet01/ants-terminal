@@ -945,6 +945,7 @@ qt_add_resources(ants_core_lib "claude_mod"
         packaging/claude-mod/.claude-plugin/plugin.json
         packaging/claude-mod/package.json
         packaging/claude-mod/hooks/hooks.json
+        packaging/claude-mod/hooks/compact.js
         packaging/claude-mod/hooks/limits.js
         packaging/claude-mod/hooks/masking.js
         packaging/claude-mod/hooks/register.js
@@ -1127,6 +1128,7 @@ add_library(ants_claude_lib STATIC
     src/claudecachereport.cpp
     src/claudereply.cpp
     src/planusage.cpp
+    src/claudecompact.cpp
     # ANTS-7215 — the permission checks a chat records, and their window.
     src/claudepermissions.cpp
     src/claudepermissionsdialog.cpp
@@ -1952,6 +1954,13 @@ if(ANTS_TESTS)
     add_test(NAME plan_usage_add_on
              COMMAND node "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/plan_usage/test_limits.mjs")
     set_tests_properties(plan_usage_add_on PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 60)
+
+    # ANTS-7212 — the add-on's half of the Compact button.
+    add_test(NAME claude_compact_add_on
+             COMMAND node "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/claude_compact_button/test_compact.mjs")
+    set_tests_properties(claude_compact_add_on PROPERTIES
         LABELS "features;fast"
         TIMEOUT 60)
 
@@ -4045,6 +4054,7 @@ if(ANTS_TESTS)
                 tests/features/claude_drawings/test_claude_drawings.cpp
                 tests/features/claude_wait_alerts/test_claude_wait_alerts.cpp
                 tests/features/plan_usage/test_plan_usage.cpp
+                tests/features/claude_compact_button/test_claude_compact_button.cpp
                 tests/features/claude_waiting/test_claude_waiting.cpp)
     # claude_status_bar et al. use QSignalSpy (Qt6::Test); also pulls
     # Qt6::Network for ClaudeIntegration's QLocalSocket/QLocalServer

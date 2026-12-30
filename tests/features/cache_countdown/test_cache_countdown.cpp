@@ -351,6 +351,15 @@ void writeFile(const QString &path, const QByteArray &bytes) {
     f.write(bytes);
 }
 
+void startPane(TerminalWidget *pane, const QString &folder) {
+    ASSERT_TRUE(pane->startShell(folder, "/bin/sh"));
+    for (int i = 0; i < 1000 && pane->shellPid() <= 0; ++i) {
+        QCoreApplication::processEvents();
+        QThread::msleep(5);
+    }
+    ASSERT_GT(pane->shellPid(), 0);
+}
+
 }  // namespace
 
 // INV-13
@@ -382,14 +391,8 @@ TEST(CacheCountdown, Inv7ShownForTheFocusedClaude) {
     guard.setEnv("HOME", home.path().toUtf8());
     guard.setEnv("XDG_CONFIG_HOME", home.filePath("config").toUtf8());
     TerminalWidget plain, claude, other, away;
-    for (TerminalWidget *t : {&plain, &claude, &other, &away}) {
-        ASSERT_TRUE(t->startShell(home.path(), "/bin/sh"));
-        for (int i = 0; i < 1000 && t->shellPid() <= 0; ++i) {
-            QCoreApplication::processEvents();
-            QThread::msleep(5);
-        }
-        ASSERT_GT(t->shellPid(), 0);
-    }
+    for (TerminalWidget *t : {&plain, &claude, &other, &away}) startPane(t, home.path());
+    if (HasFatalFailure()) return;
     // 52 and a half minutes left, so the test has 30 s to read "52".
     QJsonObject turnOver = kTurnOver;
     turnOver.insert("durationMs", 5000);
@@ -465,6 +468,51 @@ TEST(CacheCountdown, Inv7ShownForTheFocusedClaude) {
     EXPECT_TRUE(chip->toolTip().isEmpty()) << "closes a window open on the other pane's figures";
     EXPECT_TRUE(chip->property(statusinfo::kDetailProperty).toString().isEmpty());
     EXPECT_TRUE(lastReply->isHidden());
+}
+
+// claude_compact_button INV-6
+TEST(CacheCountdown, Ants7207ABigColdChatSaysWhatToDo) {
+    QTemporaryDir home;
+    ASSERT_TRUE(home.isValid());
+    ants_test::XdgGuard env;
+    env.setEnv("HOME", home.path().toUtf8());
+    env.setEnv("XDG_CONFIG_HOME", home.path().toUtf8());
+    env.unsetEnv("CLAUDE_CONFIG_DIR");
+    TerminalWidget big, small, warm;
+    for (TerminalWidget *t : {&big, &small, &warm}) startPane(t, home.path());
+    if (HasFatalFailure()) return;
+    writeFile(home.filePath("big.jsonl"), startedAgo(reply("a", {.written1h = 120000}), 70 * kMinute));
+    writeFile(home.filePath("small.jsonl"), startedAgo(reply("a", {.written1h = 90000}), 70 * kMinute));
+    writeFile(home.filePath("warm.jsonl"),
+              startedAgo(reply("a", {.written1h = 120000}), 7 * kMinute + kMinute / 2));
+
+    ClaudeIntegration integration;
+    ClaudeTabTracker tracker;
+    QStatusBar bar;
+    ClaudeStatusBarController controller(&bar, nullptr);
+    controller.attach(&integration, &tracker, nullptr, nullptr);
+    TerminalWidget *pane = &big;
+    controller.setFocusedTerminalProvider([&] { return pane; });
+    controller.applyTheme("Dark");
+    tracker.forceRefreshForTest(big.shellPid(), home.filePath("big.jsonl"));
+    tracker.forceRefreshForTest(small.shellPid(), home.filePath("small.jsonl"));
+    tracker.forceRefreshForTest(warm.shellPid(), home.filePath("warm.jsonl"));
+    const auto *chip = bar.findChild<QLabel *>("claudeCacheChip");
+    ASSERT_NE(chip, nullptr);
+    // Without a tick: MainWindow's stops while the window is in the background.
+    EXPECT_EQ(chip->text(), QStringLiteral("Cold · 120K"));
+    const auto textIn = [&](TerminalWidget *shown) {
+        pane = shown;
+        controller.followFocusedPane();
+        controller.refreshCacheChip();
+        return chip->text();
+    };
+    EXPECT_EQ(textIn(&big), QStringLiteral("Cold · 120K"));
+    EXPECT_TRUE(chip->toolTip().contains("/clear")) << chip->toolTip().toStdString();
+    EXPECT_EQ(textIn(&small), "Cache cold");
+    EXPECT_FALSE(chip->toolTip().contains("/clear"));
+    EXPECT_EQ(textIn(&warm), "Cache 52 min");
+    EXPECT_FALSE(chip->toolTip().contains("/clear"));
 }
 
 // INV-8

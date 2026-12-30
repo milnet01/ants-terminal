@@ -305,6 +305,8 @@
         "src/claudetabtracker.h",
         "src/planusage.cpp",
         "src/planusage.h",
+        "src/claudecompact.cpp",
+        "src/claudecompact.h",
         "src/claudecachereport.cpp",
         "src/claudecachereport.h",
         "src/claudeagentcards.cpp",

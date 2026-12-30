@@ -611,6 +611,10 @@ QString Config::claudeWaitAlerts() const {
     return when == QLatin1String("off") || when == QLatin1String("finished") ? when : QStringLiteral("waiting");
 }
 
+qint64 Config::claudeCompactOfferTokens() const {
+    return qMax(qint64{0}, m_data.value("claude.compact_offer_tokens").toInteger(100000));
+}
+
 void Config::setClaudeWaitAlerts(const QString &when) {
     if (!storeIfChanged("claude.wait_alerts", when)) return;
     save();

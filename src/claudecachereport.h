@@ -28,6 +28,8 @@ QString groupedCount(qint64 n);
 QString missNote(const QList<ClaudeRequest> &requests);
 // When Claude Code may compact the chat by itself, "" where it will not.
 QString idleCompactionNote(const QList<ClaudeRequest> &requests, qint64 nowMs);
+// What a big chat whose cache went cold is best done with.
+QString coldAdvice(qint64 tokens);
 // The hover text after it did.
 QString compactedIdleNote(const ClaudeRequest &last, qint64 nowMs);
 // "" for none. `atLeast`: the transcript is longer than the part that was read.

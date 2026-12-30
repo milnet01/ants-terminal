@@ -25,6 +25,7 @@
 #include "claudeallowlist.h"
 #include "claudebgtasks.h"
 #include "claudecachereport.h"     // ANTS-7227
+#include "claudecompact.h"
 #include "claudereply.h"           // ANTS-7216
 #include "clauderequests.h"        // ANTS-7206
 #include "claudestateresolver.h"   // ANTS-1873
@@ -59,6 +60,10 @@ namespace {
 // From this percentage the context meter turns red and its tooltip says
 // "Nearly full".
 constexpr int kContextNearlyFullPercent = 80;
+
+int pillWidth(const QWidget *w) {   // with the slot pin() may have given it
+    return qMax(w->sizeHint().width(), w->minimumWidth());
+}
 
 QString contextMeterStyle(const Theme &th, const QString &chunkColor) {
     return QStringLiteral(
@@ -301,6 +306,13 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     m_planChip->setTextFormat(Qt::PlainText);
     m_planChip->setAccessibleName(tr("Claude plan used"));
     m_planChip->hide();
+    m_compactBtn = new QPushButton(tr("Compact"), m_statusBar);
+    m_compactBtn->setObjectName(QStringLiteral("claudeCompactBtn"));
+    m_compactBtn->setAccessibleName(tr("Shrink this chat"));
+    m_compactBtn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    m_compactBtn->hide();
+    connect(m_compactBtn, &QPushButton::clicked,
+            this, &ClaudeStatusBarController::askForCompact);
     m_requests = new ClaudeRequestTracker(this);
     connect(m_requests, &ClaudeRequestTracker::tasksChanged,
             this, &ClaudeStatusBarController::refreshCacheChip);
@@ -415,6 +427,7 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     // of its width moves no other pill (ANTS-7216).
     m_statusBar->addPermanentWidget(m_replyChip);
     m_statusBar->addPermanentWidget(m_planChip);
+    m_statusBar->addPermanentWidget(m_compactBtn);
     m_statusBar->addPermanentWidget(m_mailChip);
     m_statusBar->addPermanentWidget(m_bgTasksBtn);
     m_statusBar->addPermanentWidget(m_tasksBtn);
@@ -521,7 +534,11 @@ void ClaudeStatusBarController::attach(ClaudeIntegration *integration,
                 this, [this](pid_t shellPid) {
             auto *focused = m_focusedTerminalProvider
                 ? m_focusedTerminalProvider() : nullptr;
-            if (focused && focused->shellPid() == shellPid) apply();
+            if (!focused || focused->shellPid() != shellPid) return;
+            apply();
+            // The chat's size moves with the state; MainWindow's status tick
+            // stops while the window is in the background.
+            refreshCacheChip();
         });
     }
 
@@ -912,6 +929,7 @@ void ClaudeStatusBarController::resetForTabSwitch() {
     if (m_contextBar)  m_contextBar->hide();
     if (m_cacheChip)   m_cacheChip->hide();
     if (m_replyChip)   m_replyChip->hide();
+    if (m_compactBtn)  m_compactBtn->hide();
     if (m_bgTasksBtn)  m_bgTasksBtn->hide();
     // ANTS-1053 — per-PID trackers retain their transcript paths across
     // tab switches; only the button visibility is reset here. The next
@@ -1022,12 +1040,15 @@ void ClaudeStatusBarController::pinSlots() {
 
     statusbarslot::pin(m_statusLabel, states);
     statusbarslot::pin(m_cacheChip, {tr("Cache %1 min").arg(88), tr("Cache <1 min"),
-                                     tr("Cache cold"), tr("Compacted")});
+                                     tr("Cache cold"), tr("Cold · %1").arg(QStringLiteral("888.8K")),
+                                     tr("Compacted")});
     statusbarslot::pin(m_tokensSavedChip,
                        {QStringLiteral("↓ 888.8M saved"),
                         QStringLiteral("↓ 888.8B saved")});
     // ANTS-5762 — the occasional pills sit left of the steady ones and give
     // their slot back when hidden, so no gap is held for them.
+    statusbarslot::pin(m_compactBtn, {tr("Compact"), tr("Compacting…")},
+                       /*retainWhenHidden=*/false);
     statusbarslot::pin(m_mailChip, {tr("✉ %1 unread").arg(888)},
                        /*retainWhenHidden=*/false);
     statusbarslot::pin(m_reviewBtn, {QStringLiteral("Review Changes")});
@@ -1396,6 +1417,7 @@ void ClaudeStatusBarController::apply() {
         if (m_contextBar) m_contextBar->hide();
         if (m_cacheChip) m_cacheChip->hide();
         if (m_replyChip) m_replyChip->hide();
+        if (m_compactBtn) m_compactBtn->hide();
         return;
     }
 
@@ -1537,8 +1559,12 @@ void ClaudeStatusBarController::refreshMailChip()
 namespace {
 
 constexpr qint64 kMinuteMs = 60 * 1000;
-// Kept free for messages beside the plan pill, in pixels.
-constexpr int kPlanChipSpareWidth = 160;
+// Kept free for messages beside a pill that shows only where there is room, in
+// pixels.
+constexpr int kMessageWidth = 160;
+// Claude compacts once its work is done, and a big chat takes a few minutes. Idle
+// for longer than this, it is not going to.
+constexpr qint64 kCompactAskMs = 5 * kMinuteMs;
 
 qint64 cacheEndsMs(const ClaudeRequest &last) {
     return last.startedMs + last.cacheLifetimeMs;
@@ -1555,6 +1581,8 @@ void ClaudeStatusBarController::refreshCacheChip()
 
     refreshContextText();
     refreshReplyChip();
+    const CompactOffer offer = focusedCompactOffer(path);
+    offerCompact(offer, QDateTime::currentMSecsSinceEpoch());
 
     const QList<ClaudeRequest> &requests = m_requests->requests();
     const std::optional<ClaudeRequest> last = ClaudeRequestTracker::newestCached(requests);
@@ -1577,6 +1605,12 @@ void ClaudeStatusBarController::refreshCacheChip()
             m_cacheTick->start(static_cast<int>(leftMs % kMinuteMs) + 1);
         m_cacheChip->setText(cacheCountdownText(*last, nowMs));
         tip = cacheCountdownTooltip(*last, nowMs);
+        // ANTS-7207 — the next message of a big cold chat is a costly one.
+        if (const qint64 big = cachedConfig().claudeCompactOfferTokens();
+            big > 0 && offer.tokens >= big && cacheEndsMs(*last) <= nowMs) {
+            m_cacheChip->setText(tr("Cold · %1").arg(TokenUsageEngine::humanizeCount(offer.tokens)));
+            tip += QLatin1String("\n\n") + claudecachereport::coldAdvice(offer.tokens);
+        }
         if (const QString why = claudecachereport::missNote(requests); !why.isEmpty())
             tip += QLatin1String("\n\n") + why;
         if (const QString id = requests.constLast().id;
@@ -1614,11 +1648,90 @@ void ClaudeStatusBarController::refreshPlanChip()
         m_planChip->setToolTip(tip);
         m_planChip->setAccessibleDescription(tip);
     }
-    // Only where the bar has room to spare: a pill adds to the window's least
-    // width, and this one is not worth a window that cannot be made narrower.
-    const int width = m_planChip->sizeHint().width();
-    const int others = m_statusBar->minimumSizeHint().width() - (m_planChip->isHidden() ? 0 : width);
-    m_planChip->setVisible(!tip.isEmpty() && m_statusBar->width() >= others + width + kPlanChipSpareWidth);
+    m_planChip->setVisible(!tip.isEmpty() && spareWidth({m_planChip}) >= pillWidth(m_planChip));
+}
+
+// A pill adds to the window's least width. One that is not worth a window that
+// cannot be made narrower shows only where the bar has room to spare.
+int ClaudeStatusBarController::spareWidth(std::initializer_list<const QWidget *> without) const
+{
+    int others = m_statusBar->minimumSizeHint().width();
+    for (const QWidget *w : without)
+        if (!w->isHidden()) others -= pillWidth(w);
+    return m_statusBar->width() - others - kMessageWidth;
+}
+
+ClaudeStatusBarController::CompactOffer ClaudeStatusBarController::focusedCompactOffer(const QString &transcript) const
+{
+    if (transcript.isEmpty() || !m_tracker) return {};
+    const TerminalWidget *focused = m_focusedTerminalProvider ? m_focusedTerminalProvider() : nullptr;
+    // No request: the transcript is still being read, and the count with it.
+    if (!focused || m_requests->requests().isEmpty()) return {};
+    const ClaudeTabTracker::ShellState state = m_tracker->shellState(focused->shellPid());
+    const qint64 big = cachedConfig().claudeCompactOfferTokens();
+    const QString session = QFileInfo(transcript).completeBaseName();
+    return {.session = session,
+            .tokens = state.contextTokens,
+            .compactions = ClaudeRequestTracker::compactions(m_requests->requests()),
+            // Asked of /proc, so only where the answer matters.
+            .hears = ((big > 0 && state.contextTokens >= big) || m_compactAsks.contains(session))
+                && ClaudeCompact::hears(m_tracker->claudePid(focused->shellPid())),
+            .busy = state.awaitingInput || state.state != ClaudeState::Idle};
+}
+
+void ClaudeStatusBarController::offerCompact(const CompactOffer &offer, qint64 nowMs)
+{
+    const bool cameBack = offer.session != m_compactOffer.session;   // unseen until now
+    m_compactOffer = offer;
+    if (const auto ask = m_compactAsks.find(offer.session); ask != m_compactAsks.end()) {
+        if (offer.busy || cameBack) ask->busyMs = nowMs;
+        if (offer.compactions > ask->compactions) {
+            m_compactAsks.erase(ask);
+        } else if (nowMs - ask->busyMs > kCompactAskMs) {
+            m_compactAsks.erase(ask);
+            emit statusMessageRequested(tr("Claude did not shrink this chat. Try again, or type /compact."), 10000);
+        }
+    }
+    const bool asked = m_compactAsks.contains(offer.session);
+
+    using claudecachereport::groupedCount;
+    m_compactBtn->setEnabled(!asked);
+    m_compactBtn->setText(asked ? tr("Compacting…") : tr("Compact"));
+    const QString tip = asked
+        ? tr("Claude shrinks this chat now, or as soon as it finishes what it is doing.")
+        : tr("This chat holds %1 tokens, and every message sends them all again.\n"
+             "Compact asks Claude to put a summary in its place, so each message after "
+             "that costs less. Claude forgets what the summary leaves out.\n"
+             "It costs least while the cache is warm.").arg(groupedCount(offer.tokens));
+    m_compactBtn->setToolTip(tip);
+    m_compactBtn->setAccessibleDescription(tip);
+
+    const qint64 big = cachedConfig().claudeCompactOfferTokens();
+    const bool useful = !offer.session.isEmpty() && offer.hears
+        && (asked || (big > 0 && offer.tokens >= big));
+    // The plan pill gives way to it. Measured first: the bar's own width lags a
+    // change of what it shows.
+    const int spare = spareWidth({m_compactBtn, m_planChip}) - pillWidth(m_compactBtn);
+    m_compactBtn->setVisible(useful && spare >= 0);
+    if (!m_compactBtn->isHidden() && spare < pillWidth(m_planChip)) m_planChip->hide();
+}
+
+void ClaudeStatusBarController::askForCompact()
+{
+    // A split's other pane may have got the focus since the last tick. The
+    // button then shows that chat, for a press of its own.
+    if (TerminalWidget *focused = m_focusedTerminalProvider ? m_focusedTerminalProvider() : nullptr;
+        focused && QFileInfo(sessionPathOf(focused)).completeBaseName() != m_compactOffer.session) {
+        refreshCacheChip();
+        return;
+    }
+    if (!ClaudeCompact::request(m_compactOffer.session)) {
+        emit statusMessageRequested(tr("Could not ask Claude to shrink this chat."), 5000);
+        return;
+    }
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    m_compactAsks.insert(m_compactOffer.session, {m_compactOffer.compactions, nowMs});
+    offerCompact(CompactOffer(m_compactOffer), nowMs);
 }
 
 bool ClaudeStatusBarController::transcriptCut() const

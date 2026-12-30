@@ -76,6 +76,13 @@ QString idleCompactionNote(const QList<ClaudeRequest> &requests, qint64 nowMs) {
                               "in about %1 min, at %2.").arg(minutes).arg(clockText(*at, nowMs)));
 }
 
+QString coldAdvice(qint64 tokens) {
+    return QObject::tr("This is a big chat: %1 tokens. If its task is done, type /clear: a fresh "
+                       "chat costs far less. If there is a lot left to do, /compact reads this one "
+                       "once more and shrinks it, so every message after that costs less.")
+        .arg(groupedCount(tokens));
+}
+
 QString compactedIdleNote(const ClaudeRequest &last, qint64 nowMs) {
     return QObject::tr("Claude Code compacted this chat by itself at %1, while it was idle.\n"
                        "It did so before its memory of the chat went cold, so the next message "

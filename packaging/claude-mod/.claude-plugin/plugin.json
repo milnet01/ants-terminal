@@ -1,6 +1,6 @@
 {
   "name": "ants-terminal",
   "version": "1.0.0",
-  "description": "Ants Terminal's add-on for Claude Code sessions started in its tabs. Hides secret values from Claude and puts them back when a command needs them, and shows on the status bar how much of the Claude plan is used.",
+  "description": "Ants Terminal's add-on for Claude Code sessions started in its tabs. Hides secret values from Claude and puts them back when a command needs them, shows on the status bar how much of the Claude plan is used, and shrinks a chat when its Compact button is pressed.",
   "author": { "name": "Ants Terminal" }
 }

@@ -1,5 +1,5 @@
 // For a test that opens a real window: the process's own folders inside one
-// temporary folder, and no way to the desktop.
+// temporary folder, and no way to the desktop or the network.
 #pragma once
 
 #include "xdg_guard.h"
@@ -32,7 +32,12 @@ struct WindowSandbox {
         }
         // A shown window asks KWin to place it, and a notice goes to the desktop.
         guard.setEnv("DBUS_SESSION_BUS_ADDRESS", "unix:path=" + tmp.filePath(QStringLiteral("no-bus")).toUtf8());
-        return true;
+        // A window checks GitHub for an update five seconds after it opens.
+        const QString config = tmp.filePath(QStringLiteral("config/ants-terminal"));
+        QFile f(config + QStringLiteral("/config.json"));
+        return QDir().mkpath(config) && f.open(QIODevice::WriteOnly)
+            && f.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
+            && f.write("{\"update.check_on_startup\": false}") > 0;
     }
 };
 

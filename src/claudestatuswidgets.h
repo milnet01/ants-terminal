@@ -20,6 +20,7 @@
 #include <QString>
 #include <QStringList>   // ANTS-5753 — statusbarslot::pin candidates
 #include <functional>
+#include <initializer_list>
 #include <memory>     // ANTS-5620 — the mail chip's store handle
 
 #include "claudeintegration.h"
@@ -150,6 +151,16 @@ public:
     void refreshCacheChip();
     // ANTS-5182 — how much of the Claude plan is used. Called on the status tick.
     void refreshPlanChip();
+    // ANTS-7212 — the Compact button, for a chat big enough to be worth it.
+    // refreshCacheChip() offers the focused chat.
+    struct CompactOffer {
+        QString session;        // its id, empty for none
+        qint64  tokens = 0;     // what it holds
+        int     compactions = 0;
+        bool    hears = false;  // ClaudeCompact::hears
+        bool    busy = false;   // Claude is at work
+    };
+    void offerCompact(const CompactOffer &offer, qint64 nowMs);
     // ANTS-7216 — what Claude's last finished reply took, changed and cost.
     void refreshReplyChip();
     // ANTS-7217 — the compaction count on the gauge, and the gauge's hover text.
@@ -300,6 +311,14 @@ private:
     QLabel              *m_cacheChip = nullptr;        // ANTS-7206
     QLabel              *m_planChip = nullptr;
     PlanUsage            m_planUsage;                  // as last read
+    QPushButton         *m_compactBtn = nullptr;       // ANTS-7212
+    CompactOffer         m_compactOffer;               // the last one made
+    struct CompactAsk { int compactions = 0; qint64 busyMs = 0; };   // as last seen
+    QHash<QString, CompactAsk> m_compactAsks;          // by session, until it is done
+    void askForCompact();
+    CompactOffer focusedCompactOffer(const QString &transcript) const;
+    // The bar's free pixels, room for messages kept, with `without` taken out.
+    int spareWidth(std::initializer_list<const QWidget *> without) const;
     QLabel              *m_replyChip = nullptr;        // ANTS-7216
     ClaudeRequestTracker *m_requests = nullptr;        // what it counts from
     bool transcriptCut() const;   // it may have read only the transcript's tail

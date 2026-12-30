@@ -65,7 +65,11 @@ Listed only where behavior isn't obvious from the name.
   ANTS-7844. It also writes the add-on (`packaging/claude-mod/`) the wrapper
   loads into each session: `register.js` puts `masking.js` on Claude Code's
   hooks, which hides secret values from Claude through `secrets.js`.
-  ANTS-7225. Its `limits.js` writes the Claude plan's use for `planusage`.
+  ANTS-7225. Its `limits.js` writes the Claude plan's use for `planusage`, and
+  its `compact.js` compacts the chat when `claudecompact` asks.
+- `claudecompact` (`ants_core_lib`) — asks a Claude Code session to compact its
+  chat, by adding the session's id to a file the add-on listens to. The status
+  bar's Compact button uses it. ANTS-7212.
 - `mainwindow` (`ants_chrome_lib`) — the window: tabs, panes, menus,
   sessions, quake mode, the MCP providers that read tab state. Its
   implementation is `src/mainwindow.cpp` plus the `src/mainwindow_*.cpp`

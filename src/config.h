@@ -334,6 +334,9 @@ public:
     bool sessionLogging() const;
     void setSessionLogging(bool enabled);
 
+    // ANTS-7212 — a chat this big, in tokens, gets the Compact button and, once
+    // its cache is cold, the advice to shrink it (ANTS-7207). 0 turns both off.
+    qint64 claudeCompactOfferTokens() const;
     // ANTS-5636 — days a session log is kept after its last write; 0 keeps it for
     // good, and is the answer too when the settings cannot be read.
     int sessionLogKeepDays() const;

@@ -215,6 +215,15 @@ together behind a single `Config::save()` at fold time (never per MCP call).
   Contract:
   [`../specs/ANTS-7225-secret-masking-mod.md`](../specs/ANTS-7225-secret-masking-mod.md).
 
+## Shrinking a big chat (ANTS-7207, ANTS-7212)
+
+- `claude.compact_offer_tokens` (int, default 100000) — a chat holding this many
+  tokens gets the advice to shrink it once its cache is cold. Where the session
+  runs Ants's add-on and the status bar has room, it also gets the Compact
+  button. 0 turns both off. Read again when the file changes. Config-file-only.
+  Contract:
+  [`../../tests/features/claude_compact_button/spec.md`](../../tests/features/claude_compact_button/spec.md).
+
 ## Colony workers (ANTS-4909)
 
 - `colony_max_workers` (int, default 2, clamp `[0, 16]`) — how many git

@@ -296,7 +296,7 @@ TEST(ClaudeStateResolver, Inv10ShellStateChangedTriggersApply) {
     // within a single 800-char window (a typical connect lambda).
     const std::string attach = ants_test::slurpFunctionBody(
         src, "void ClaudeStatusBarController::attach(");
-    EXPECT_NE(attach.find("focused->shellPid() == shellPid) apply();"), std::string::npos)
+    EXPECT_NE(attach.find("focused->shellPid() != shellPid) return;\n            apply();"), std::string::npos)
         << "INV-10: attach() does not call apply() for the focused tab's change";
 
     bool foundPair = false;
