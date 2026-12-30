@@ -303,6 +303,8 @@
         "src/claudestatuswidgets_modelswitch.cpp",
         "src/claudetabtracker.cpp",
         "src/claudetabtracker.h",
+        "src/planusage.cpp",
+        "src/planusage.h",
         "src/claudecachereport.cpp",
         "src/claudecachereport.h",
         "src/claudeagentcards.cpp",

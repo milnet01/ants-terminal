@@ -65,7 +65,7 @@ Listed only where behavior isn't obvious from the name.
   ANTS-7844. It also writes the add-on (`packaging/claude-mod/`) the wrapper
   loads into each session: `register.js` puts `masking.js` on Claude Code's
   hooks, which hides secret values from Claude through `secrets.js`.
-  ANTS-7225.
+  ANTS-7225. Its `limits.js` writes the Claude plan's use for `planusage`.
 - `mainwindow` (`ants_chrome_lib`) — the window: tabs, panes, menus,
   sessions, quake mode, the MCP providers that read tab state. Its
   implementation is `src/mainwindow.cpp` plus the `src/mainwindow_*.cpp`
@@ -685,6 +685,10 @@ Listed only where behavior isn't obvious from the name.
   a request missed the cache, and idle compaction (ANTS-7226 to 7228).
 - `claudereply` — the newest finished turn of those requests as the status bar's
   last-reply pill: time, files edited, failures, cost (ANTS-7216).
+- `planusage` — reads how much of the Claude plan is used, which the add-on
+  writes, and words it for the status bar's plan pill (ANTS-5182).
+- `claudewaitalerts` — tells the user, by desktop notice, which background tab's
+  Claude waits for them, and counts those tabs for the window title (ANTS-5181).
 - `claudeagentcards` — what each running helper agent is doing, from its
   transcript. `claudeagentspage` shows it (ANTS-7218).
 - `claudedrawings` — the diagrams Claude drew in each terminal, picked out of

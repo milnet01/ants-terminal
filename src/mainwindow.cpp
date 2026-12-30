@@ -1714,6 +1714,9 @@ void MainWindow::setupStatusWidgets() {
     connect(m_statusTimer, &QTimer::timeout,
             m_claudeStatusBarController,
             &ClaudeStatusBarController::refreshCacheChip);
+    connect(m_statusTimer, &QTimer::timeout,
+            m_claudeStatusBarController,
+            &ClaudeStatusBarController::refreshPlanChip);
     // ANTS-1888 — passive per-tab model + thinking-level chip, same tick.
     // mtime short-circuit inside the method makes the per-tick cost zero
     // when the focused tab's transcript hasn't changed.

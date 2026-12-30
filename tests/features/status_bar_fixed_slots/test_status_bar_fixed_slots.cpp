@@ -149,7 +149,7 @@ TEST(StatusBarFixedSlots, Inv5RoadmapRetainedAllowlistInsertedLeft) {
 TEST(StatusBarFixedSlots, Inv6OccasionalLeftSteadyInOrder) {
     const std::string src = ants_test::slurpClaudeStatusWidgets();
     std::size_t at = 0;
-    for (const char *m : {"m_replyChip", "m_mailChip", "m_bgTasksBtn", "m_tasksBtn",
+    for (const char *m : {"m_replyChip", "m_planChip", "m_mailChip", "m_bgTasksBtn", "m_tasksBtn",
                           "m_errorLabel", "m_statusLabel",
                           "m_modelBtn", "m_modelStateBtn", "m_thinkingBtn",
                           "m_contextBar", "m_cacheChip",
@@ -175,6 +175,8 @@ TEST(StatusBarFixedSlots, Inv6OccasionalLeftSteadyInOrder) {
         << "the model pill fits its text";
     EXPECT_EQ(body.find("statusbarslot::pin(m_replyChip"), std::string::npos)
         << "the last-reply pill fits its text";
+    EXPECT_EQ(body.find("statusbarslot::pin(m_planChip"), std::string::npos)
+        << "the plan pill fits its text";
     // ANTS-6749 — so does the thinking pill beside it.
     EXPECT_EQ(body.find("statusbarslot::pin(m_thinkingBtn"), std::string::npos);
 }

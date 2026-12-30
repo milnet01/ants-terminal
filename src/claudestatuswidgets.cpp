@@ -294,6 +294,13 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     m_replyChip->setTextFormat(Qt::PlainText);
     m_replyChip->setAccessibleName(tr("Claude's last reply"));
     m_replyChip->hide();
+    // ANTS-5182 — how much of the Claude plan is used. The same in every tab;
+    // hidden until Claude Code has reported it.
+    m_planChip = new QLabel(m_statusBar);
+    m_planChip->setObjectName(QStringLiteral("claudePlanChip"));
+    m_planChip->setTextFormat(Qt::PlainText);
+    m_planChip->setAccessibleName(tr("Claude plan used"));
+    m_planChip->hide();
     m_requests = new ClaudeRequestTracker(this);
     connect(m_requests, &ClaudeRequestTracker::tasksChanged,
             this, &ClaudeStatusBarController::refreshCacheChip);
@@ -407,6 +414,7 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     // after them. The last-reply pill fits its text, so it goes first: a change
     // of its width moves no other pill (ANTS-7216).
     m_statusBar->addPermanentWidget(m_replyChip);
+    m_statusBar->addPermanentWidget(m_planChip);
     m_statusBar->addPermanentWidget(m_mailChip);
     m_statusBar->addPermanentWidget(m_bgTasksBtn);
     m_statusBar->addPermanentWidget(m_tasksBtn);
@@ -426,6 +434,7 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     statusinfo::attach(m_contextBar,      tr("Context"));
     statusinfo::attach(m_cacheChip,       tr("Chat cache"));
     statusinfo::attach(m_replyChip,       tr("Last reply"));
+    statusinfo::attach(m_planChip,        tr("Claude plan"));
     statusinfo::attach(m_tokensSavedChip, tr("Tokens saved"));
     statusinfo::attach(m_mailChip,        tr("Mail"));
     statusinfo::attach(m_modelStateBtn,   tr("Model"));
@@ -994,6 +1003,8 @@ void ClaudeStatusBarController::applyTheme(const QString &themeName) {
         m_cacheChip->setStyleSheet(sessionPillStyle(th));
     if (m_replyChip)
         m_replyChip->setStyleSheet(sessionPillStyle(th));
+    if (m_planChip)
+        m_planChip->setStyleSheet(sessionPillStyle(th));
     if (m_mailChip)   // ANTS-5620
         m_mailChip->setStyleSheet(mailChipStyle(th));
     pinSlots();   // ANTS-5753 — after the stylesheets the measure counts
@@ -1526,6 +1537,8 @@ void ClaudeStatusBarController::refreshMailChip()
 namespace {
 
 constexpr qint64 kMinuteMs = 60 * 1000;
+// Kept free for messages beside the plan pill, in pixels.
+constexpr int kPlanChipSpareWidth = 160;
 
 qint64 cacheEndsMs(const ClaudeRequest &last) {
     return last.startedMs + last.cacheLifetimeMs;
@@ -1583,6 +1596,29 @@ void ClaudeStatusBarController::refreshCacheChip()
         m_cacheChip->setAccessibleDescription(tip);
     }
     m_cacheChip->show();
+}
+
+void ClaudeStatusBarController::refreshPlanChip()
+{
+    const QString file = PlanUsage::path();
+    const QFileInfo now(file);
+    if (const qint64 stamp = now.exists() ? now.lastModified().toMSecsSinceEpoch() : 0; stamp != m_planUsage.readMs) {
+        // No value: Claude Code may be part-way through writing it. Look again
+        // on the next tick.
+        if (const std::optional<PlanUsage> read = PlanUsage::read(file)) m_planUsage = *read;
+    }
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    const QString tip = m_planUsage.tooltip(nowMs);
+    if (tip != m_planChip->toolTip()) {
+        m_planChip->setText(m_planUsage.face(nowMs));
+        m_planChip->setToolTip(tip);
+        m_planChip->setAccessibleDescription(tip);
+    }
+    // Only where the bar has room to spare: a pill adds to the window's least
+    // width, and this one is not worth a window that cannot be made narrower.
+    const int width = m_planChip->sizeHint().width();
+    const int others = m_statusBar->minimumSizeHint().width() - (m_planChip->isHidden() ? 0 : width);
+    m_planChip->setVisible(!tip.isEmpty() && m_statusBar->width() >= others + width + kPlanChipSpareWidth);
 }
 
 bool ClaudeStatusBarController::transcriptCut() const

@@ -23,6 +23,7 @@
 #include <memory>     // ANTS-5620 — the mail chip's store handle
 
 #include "claudeintegration.h"
+#include "planusage.h"
 #include "tokenusageengine.h"    // ANTS-7346 — PeerUsage member-typed
 
 class QStatusBar;
@@ -147,6 +148,8 @@ public:
     // ANTS-7206 — how long the focused session's prompt cache stays warm.
     // Called on the status tick, on a tab switch, and when a request lands.
     void refreshCacheChip();
+    // ANTS-5182 — how much of the Claude plan is used. Called on the status tick.
+    void refreshPlanChip();
     // ANTS-7216 — what Claude's last finished reply took, changed and cost.
     void refreshReplyChip();
     // ANTS-7217 — the compaction count on the gauge, and the gauge's hover text.
@@ -295,6 +298,8 @@ private:
     QProgressBar        *m_contextBar = nullptr;
     QLabel              *m_tokensSavedChip = nullptr;  // ANTS-3572
     QLabel              *m_cacheChip = nullptr;        // ANTS-7206
+    QLabel              *m_planChip = nullptr;
+    PlanUsage            m_planUsage;                  // as last read
     QLabel              *m_replyChip = nullptr;        // ANTS-7216
     ClaudeRequestTracker *m_requests = nullptr;        // what it counts from
     bool transcriptCut() const;   // it may have read only the transcript's tail
