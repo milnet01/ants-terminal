@@ -2455,7 +2455,7 @@ static QString docLintProjectVersion(const QString &rootCanonical) {
     const QDir root(rootCanonical);
     const auto firstMatch = [&rootCanonical](const QString &rel,
                                              const QString &pattern) -> QString {
-        const QRegularExpression re(pattern);
+        const QRegularExpression re = VersionCheck::versionRegex(pattern);
         if (rel.isEmpty() || !re.isValid()) return {};
         // The source must stay inside the project: bump.json is repository
         // content, and a `../` path would read an arbitrary file.

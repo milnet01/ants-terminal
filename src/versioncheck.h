@@ -8,6 +8,7 @@
 // Its own translation unit so a test links it without RemoteControl.
 
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QString>
 #include <QStringList>
 
@@ -16,6 +17,12 @@
 class QSaveFile;
 
 namespace VersionCheck {
+
+// A recipe's `version_pattern`, compiled the one way every reader uses it: ^ and
+// $ match at the start and end of any line.
+inline QRegularExpression versionRegex(const QString &pattern) {
+    return QRegularExpression(pattern, QRegularExpression::MultilineOption);
+}
 
 // `root` is the canonical project root. `trackedFiles` are project-relative. Its
 // emptiness means the file list could not be had: the unlisted scan is then named

@@ -118,7 +118,8 @@ QJsonObject readRecipe(const QString &root, const QString &verb, const QByteArra
         return refuse(verb, QStringLiteral("bad_recipe"), defect);
 
     const QString source = recipe.value(QStringLiteral("version_source")).toString();
-    const QRegularExpression versionRe(recipe.value(QStringLiteral("version_pattern")).toString());
+    const QRegularExpression versionRe =
+        versionRegex(recipe.value(QStringLiteral("version_pattern")).toString());
     if (!versionRe.isValid() || versionRe.captureCount() < 1)
         return refuse(verb, QStringLiteral("bad_recipe"),
                       QStringLiteral("version_pattern must be a valid regex with a capture group"));

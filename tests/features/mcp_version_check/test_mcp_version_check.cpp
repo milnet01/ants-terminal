@@ -64,6 +64,15 @@ TEST(McpVersionCheck, Ants5510AgreeingFilesAreClean) {
               QStringLiteral("ok"));
 }
 
+TEST(McpVersionCheck, AnchorsInTheVersionPatternMatchAnyLine) {
+    QTemporaryDir tmp;
+    write(tmp, "version.txt", "[project]\nversion = \"1.2.3\"\nlast = 1\n");
+    write(tmp, ".claude/bump.json",
+          R"j({"version_source":"version.txt","version_pattern":"^version = \"([0-9.]+)\"$","files":[]})j");
+    const QJsonObject env = VersionCheck::run(tmp.path(), {});
+    EXPECT_EQ(env.value("version").toString(), QStringLiteral("1.2.3")) << dump(env);
+}
+
 TEST(McpVersionCheck, Ants5510DriftAndStraySuffix) {
     QTemporaryDir tmp;
     write(tmp, "version.txt", "VERSION 1.2.3\n");

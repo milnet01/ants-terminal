@@ -323,12 +323,12 @@ QString writeVersionTruthFixture(const QTemporaryDir &tmp, const QString &name,
         const QByteArray bumpBody = QByteArray(
             "{\n"
             "  \"version_source\": \"docs/VERSION_TRUTH.txt\",\n"
-            "  \"version_pattern\": \"([0-9]+\\\\.[0-9]+\\\\.[0-9]+)\"\n"
+            "  \"version_pattern\": \"^([0-9]+\\\\.[0-9]+\\\\.[0-9]+)$\"\n"
             "}\n");
         if (bump.write(bumpBody) != bumpBody.size()) return {};
         QFile truth(proj + QStringLiteral("/docs/VERSION_TRUTH.txt"));
         if (!truth.open(QIODevice::WriteOnly)) return {};
-        const QByteArray truthBody = "2.0.0\n";
+        const QByteArray truthBody = "version\n2.0.0\nend\n";
         if (truth.write(truthBody) != truthBody.size()) return {};
     }
     QFile cmake(proj + QStringLiteral("/CMakeLists.txt"));
