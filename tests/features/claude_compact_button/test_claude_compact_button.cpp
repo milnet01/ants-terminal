@@ -104,7 +104,12 @@ TEST_F(CompactButton, Inv4OnlyAProcessThatListens) {
     EXPECT_FALSE(ClaudeAddon::hears(::getpid()));
     const auto tailOf = [](QProcess &tail, const QString &path) {
         tail.start(QStringLiteral("tail"), {"-q", "-n", "0", "-F", path});
-        return tail.waitForStarted();
+        if (!tail.waitForStarted()) return false;
+        // Linux shows a new program's command line a moment after it starts.
+        return ants_test::waitUntil([&] {
+            QFile line(QStringLiteral("/proc/%1/cmdline").arg(tail.processId()));
+            return line.open(QIODevice::ReadOnly) && line.readAll().contains("tail");
+        });
     };
     const QString mod = QFileInfo(ClaudeAddon::requestsPath()).path() + QStringLiteral("/claude-mod");
     QProcess other, own;

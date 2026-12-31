@@ -71,7 +71,8 @@ TEST(ClaudeMcpReconnect, AsksEverySessionThatListens) {
         tail->start("tail", {"-q", "-n", "0", "-F", folder + QLatin1String(name)});
         ASSERT_TRUE(tail->waitForStarted());
     }
-    EXPECT_EQ(ClaudeAddon::listeners(), 3);
+    // Linux shows a new program's command line a moment after it starts.
+    EXPECT_TRUE(waitUntil([] { return ClaudeAddon::listeners() == 3; }));
     EXPECT_TRUE(press(w).startsWith("Claude sessions asked to reconnect Ants MCP: 3."));
     EXPECT_EQ(ants_test::slurpBytes(requests), "reconnect\n");
     EXPECT_EQ(QFileInfo(requests).permissions() & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions());
