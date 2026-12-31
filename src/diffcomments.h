@@ -1,3 +1,6 @@
+// The comments a user puts on lines in Review Changes, and the one message that
+// gives them all to Claude.
+
 #pragma once
 
 #include <QStringList>

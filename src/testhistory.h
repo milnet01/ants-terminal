@@ -1,3 +1,6 @@
+// Remembers how each test ended on which code, to tell a flaky test from a
+// broken one.
+
 #pragma once
 
 #include "testrescache.h"

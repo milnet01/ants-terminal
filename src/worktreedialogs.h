@@ -1,3 +1,5 @@
+// The windows that start a Claude session on its own branch, and that end one.
+
 #pragma once
 
 #include "worktreesession.h"

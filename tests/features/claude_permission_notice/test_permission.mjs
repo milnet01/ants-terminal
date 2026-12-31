@@ -1,9 +1,11 @@
 // ANTS-8109 — how the add-on lets the user answer a permission question from
 // Ants's notice, run through register.js. Contract: spec.md beside this file.
 import assert from 'node:assert/strict'
+import { webcrypto } from 'node:crypto'
 import { test } from 'node:test'
 import { register } from '../../../packaging/claude-mod/hooks/register.js'
 
+globalThis.crypto ??= webcrypto   // Claude Code has it; Node 18, on GitHub's machines, does not
 const hooks = {}
 let clock = 0
 register((event, ...rest) => { hooks[event] = rest.at(-1); return { catch: () => {} } })

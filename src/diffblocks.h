@@ -1,3 +1,6 @@
+// Splits a change into blocks that Review Changes can keep or undo one by one,
+// and writes them back with a copy saved first.
+
 #pragma once
 
 #include <QByteArray>

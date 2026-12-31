@@ -1,3 +1,5 @@
+// Ranks the symbols nearest to the files being changed, for a short code map.
+
 #pragma once
 
 #include <QHash>

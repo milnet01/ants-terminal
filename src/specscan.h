@@ -1,3 +1,5 @@
+// Finds the specifications and decision records that name a project's files.
+
 #pragma once
 
 #include <QDateTime>

@@ -1,3 +1,5 @@
+// Sums up what the last Claude session in a project was doing.
+
 #pragma once
 
 #include <QJsonArray>

@@ -71,9 +71,9 @@ TEST(ReviewChangesScrollPreserve, Main) {
 
     // INV-3: skip-identical guard with early return.
     std::regex skipGuard(
-        R"(if\s*\(\s*view\.lastHtml\s*==\s*html\s*\)\s*\{\s*return\s*;)");
+        R"(if\s*\(\s*view\.lastHtml\s*==\s*html\s*&&\s*sameBlocks\s*\)\s*\{\s*return\s*;)");
     if (!std::regex_search(body, skipGuard)) {
-        fail("INV-3: finalize must `if (view.lastHtml == html) return;` — "
+        fail("INV-3: finalize must `if (view.lastHtml == html && sameBlocks) return;` — "
              "without the early-return setHtml runs on every probe completion "
              "and the scroll bar snaps to the top regardless of whether "
              "anything changed");

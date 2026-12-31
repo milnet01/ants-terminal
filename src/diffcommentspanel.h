@@ -1,3 +1,5 @@
+// The comment list and editor beside Review Changes' text.
+
 #pragma once
 
 #include "diffcomments.h"

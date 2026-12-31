@@ -59,8 +59,9 @@ piece of the fix that, if reverted, re-opens the bug.
   `lastHtml`. Without this, `finalize`'s comparison always sees an
   empty cache and the early-return never fires.
 - **INV-3** (skip identical renders):
-  `finalize` contains an `if (*lastHtml == html)` guard followed by
-  a `return;`. Without the guard, `setHtml` runs on every probe
+  `finalize` contains an `if (view.lastHtml == html && sameBlocks)` guard
+  followed by a `return;`. The second half is there because a block's
+  buttons act on the change they were drawn from. Without the guard, `setHtml` runs on every probe
   completion regardless of content, re-opening the bug.
 - **INV-4** (scroll-bar capture):
   `showRender` reads `verticalScrollBar()->value()` (and the

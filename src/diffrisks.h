@@ -1,3 +1,6 @@
+// Finds what is worth a closer look in a change: removed tests, code changed
+// without tests, large deletions and files a specification names.
+
 #pragma once
 
 #include <QByteArray>

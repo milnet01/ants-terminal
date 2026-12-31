@@ -335,7 +335,7 @@ void MainWindow::importTheme(const QString &file) {
     m_themeImportDialog = dialog;
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(tr("Import Theme"));
-    const auto chrome = DialogChrome::install(dialog, {}, /*resizable=*/true);
+    const auto chrome = DialogChrome::install(dialog, {}, /*resizable=*/true, QStringLiteral("ThemeImportDialog"));
     dialog->resize(520, 320);
 
     QStringList said = theme.notes;
