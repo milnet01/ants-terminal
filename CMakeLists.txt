@@ -801,6 +801,8 @@ add_library(ants_mcpcore_lib STATIC
     # ANTS-3368 — co_change_family pure seam (word split, run match, roles).
     src/cochangefamily.cpp
     src/gitwrap.cpp
+    src/turnstore.cpp         # ANTS-5171
+    src/turnsnapshot.cpp      # ANTS-5171
     # ANTS-5505 — git_state op:"hooks", its own TU so its test links it
     # without RemoteControl.
     src/githooksreport.cpp
@@ -1262,6 +1264,7 @@ target_link_libraries(ants_audit_dialog_lib
 set_target_properties(ants_audit_dialog_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(ants_dialogs_lib STATIC
+    src/turnundodialog.cpp    # ANTS-5171
     src/settingsdialog.cpp
     src/roadmapdialog.cpp
     src/roadmapshortcutsdialog.cpp
@@ -3586,6 +3589,9 @@ if(ANTS_TESTS)
                 tests/features/flatpak_host_tools/test_flatpak_host_tools.cpp
                 # ANTS-8008 — git runs no program a repository's config names.
                 tests/features/git_config_safety/test_git_config_safety.cpp
+                # ANTS-5171 — copies of the files before each Claude step.
+                tests/features/turn_snapshot/test_turn_snapshot.cpp
+                tests/features/turn_undo_dialog/test_turn_undo_dialog.cpp
                 # ANTS-4999 — read-only git calls skip optional index locks.
                 tests/features/git_optional_locks/test_git_optional_locks.cpp
                 # ANTS-3377 — git_state op:diff hunk-header parser.
@@ -4273,6 +4279,8 @@ if(ANTS_TESTS)
                         tests/features/new_project/test_new_project.cpp
                         # ANTS-1108 — the window's steps against the real one.
                         tests/features/workflow_window/test_workflow_window.cpp
+                        # ANTS-5171 — ants-mcpd --snapshot-turn.
+                        tests/features/turn_undo_dialog/test_turn_undo_dialog.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         ANTS_MCPD_BIN="$<TARGET_FILE:ants-mcpd>"
         ANTS_TERMINAL_BIN="$<TARGET_FILE:ants-terminal>")

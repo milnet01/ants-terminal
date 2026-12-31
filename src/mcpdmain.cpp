@@ -32,6 +32,7 @@
 #include "secureio.h"
 #include "tokenusageengine.h"
 #include "trace/traceverb.h"
+#include "turnsnapshot.h"
 #include "verifyengine.h"
 
 #include <QCoreApplication>
@@ -41,6 +42,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
@@ -268,6 +270,26 @@ private:
     QTimer m_flush;
 };
 
+// ANTS-5171 — the prompt hook's half of Go Back. Prints nothing: its output
+// would reach Claude.
+int snapshotTurn() {
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (!Config().claudeTurnSnapshots()) return 0;
+    QFile in;
+    if (!in.open(stdin, QIODevice::ReadOnly)) return 0;
+    const turnsnapshot::Taking what = turnsnapshot::fromHookPayload(in.readAll(), nowMs);
+    if (!turnsnapshot::take(what).pruneDue) return 0;
+    // Apart from this process, which Claude is waiting for.
+    QProcess prune;
+    prune.setProgram(QCoreApplication::applicationFilePath());
+    prune.setArguments({QStringLiteral("--snapshot-prune"), what.cwd});
+    prune.setStandardInputFile(QProcess::nullDevice());
+    prune.setStandardOutputFile(QProcess::nullDevice());
+    prune.setStandardErrorFile(QProcess::nullDevice());
+    prune.startDetached();
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -279,6 +301,14 @@ int main(int argc, char **argv) {
             writeStdout(mcpd::versionLine().toUtf8() + '\n');
             return 0;
         }
+    }
+
+    if (argc > 1 && std::strncmp(argv[1], "--snapshot-", 11) == 0) {
+        const QCoreApplication app(argc, argv);
+        if (std::strcmp(argv[1], "--snapshot-turn") == 0) return snapshotTurn();
+        if (std::strcmp(argv[1], "--snapshot-prune") == 0 && argc == 3)
+            turnsnapshot::prune(QString::fromLocal8Bit(argv[2]), QDateTime::currentMSecsSinceEpoch());
+        return 0;
     }
 
     // ANTS-5506 — read before stdin, like --version: `--call` never serves stdio.

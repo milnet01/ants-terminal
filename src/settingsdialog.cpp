@@ -512,6 +512,16 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
         "for another. In sessions started in an Ants tab. On by default.");
     layout->addRow(m_claudeWarnRepeats);
 
+    // ANTS-5171 — read at each prompt, so a change acts on the next one.
+    m_claudeTurnSnapshots = new QCheckBox(tr("Keep a copy of the files before each Claude step"), tab);
+    m_claudeTurnSnapshots->setObjectName(QStringLiteral("claudeTurnSnapshots"));
+    m_claudeTurnSnapshots->setToolTip(
+        tr("Lets you go back to before a step with Tools → Claude Code → Go Back to "
+           "Before a Step, also when Claude deleted a file with a command. In projects "
+           "that use Git, and with the Ants hook pack installed. The copies stay on this "
+           "computer for 7 days. On by default."));
+    layout->addRow(m_claudeTurnSnapshots);
+
     // ANTS-1897 — MCP discoverability via SessionStart hook. On by
     // default. Installs a small script + a hook entry in
     // ~/.claude/settings.json that prints a short cheat-sheet at every
@@ -1341,6 +1351,7 @@ std::span<const SettingsDialog::GeneralCheck> SettingsDialog::generalChecks() {
          &C::setClaudeUpdateBeforeSession},
         {&D::m_claudeMaskSecrets, &C::claudeMaskSecrets, &C::setClaudeMaskSecrets},
         {&D::m_claudeWarnRepeats, &C::claudeWarnRepeats, &C::setClaudeWarnRepeats},
+        {&D::m_claudeTurnSnapshots, &C::claudeTurnSnapshots, &C::setClaudeTurnSnapshots},
         // ANTS-1897 — add or remove the hook entry now, not at the next launch.
         {&D::m_claudeMcpOrientation, &C::claudeMcpOrientationEnabled,
          &C::setClaudeMcpOrientationEnabled,

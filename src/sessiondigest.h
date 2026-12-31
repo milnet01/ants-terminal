@@ -18,8 +18,10 @@ struct Call {
 
 struct Step {
     QString prompt;
-    qint64 startedMs;
+    qint64 startedMs = 0;
     QList<Call> calls;
+    // Of every tool call, those `calls` leaves out included; 0 without one.
+    qint64 firstCallMs = 0, lastCallMs = 0;
 };
 
 struct Chat {

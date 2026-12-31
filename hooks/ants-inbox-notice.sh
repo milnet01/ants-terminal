@@ -22,13 +22,12 @@
 # mailbox serves every registered project. ants-mcpd decides which project the
 # cwd belongs to, and an unregistered one refuses, which prints nothing.
 #
-# ants-mcpd is found via $ANTS_MCPD, then PATH, then the `ants-mcpd.path` file
-# install-hooks.sh writes beside this script. Fail-open: no binary, a failed
-# call or an unparseable reply all print nothing and exit 0.
+# Fail-open: no ants-mcpd (ants_mcpd in _common.sh finds it), a failed call or
+# an unparseable reply all print nothing and exit 0.
 
 set -u
 
-# For ants_validate_session_id only; the project gate is not called.
+# The project gate in it is not called.
 # shellcheck source=hooks/_common.sh disable=SC1091
 . "${0%/*}/_common.sh"
 
@@ -97,15 +96,8 @@ if [ "$event" = "SessionStart" ] && [ -n "$state" ]; then
     find "$state_dir" -maxdepth 1 -type f -mtime +7 -delete 2>/dev/null || true
 fi
 
-mcpd="${ANTS_MCPD:-}"
-if [ -z "$mcpd" ]; then
-    mcpd="$(command -v ants-mcpd 2>/dev/null || true)"
-fi
-if [ -z "$mcpd" ]; then
-    pathfile="$(dirname "$0")/ants-mcpd.path"
-    [ -r "$pathfile" ] && mcpd="$(head -n 1 "$pathfile")"
-fi
-[ -n "$mcpd" ] && [ -x "$mcpd" ] || exit 0
+mcpd="$(ants_mcpd)"
+[ -n "$mcpd" ] || exit 0
 
 # The session's own cwd from the hook payload, else ours.
 [ -n "$cwd" ] || cwd="$PWD"

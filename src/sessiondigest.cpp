@@ -348,7 +348,10 @@ Chat readSteps(const QString &path, const QString &initialCwd) {
         const auto type = entry[u"type"].toString();
         const auto text = stepPrompt(entry, ms, ends);
         if (!text.isEmpty() && !text.startsWith("[Request interrupted by user")) {
-            chat.steps.append({clean(text, 80).simplified(), ms, {}});
+            Step step;
+            step.prompt = clean(text, 80).simplified();
+            step.startedMs = ms;
+            chat.steps.append(step);
             return;
         }
         if (chat.steps.isEmpty()) return;
@@ -378,10 +381,13 @@ Chat readSteps(const QString &path, const QString &initialCwd) {
                 continue;
             }
             if (type != "assistant" || block[u"type"] != "tool_use") continue;
+            auto &step = chat.steps.last();
+            if (!step.firstCallMs) step.firstCallMs = ms;
+            step.lastCallMs = std::max(step.lastCallMs, ms);
             const auto id = block[u"id"].toString();
             if (id.isEmpty() || id.size() > 256 || pending.size() >= maxPending) continue;
             const auto name = block[u"name"].toString();
-            auto &calls = chat.steps.last().calls;
+            auto &calls = step.calls;
             const auto first = calls.size();
             if (name == "Bash" || name == "Shell"
                 || (name.startsWith("mcp__") && name != "mcp__ants__apply_edits"))

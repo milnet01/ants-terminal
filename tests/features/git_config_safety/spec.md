@@ -38,6 +38,10 @@ no `QProcess::start` with a bare `"git"`.
 a lookup in the launched process. When it fails, git does not run, and the
 caller sees a failed git call. No caller waits for the lookup.
 
+**INV-7 — Nor does keeping or restoring a copy of the files (ANTS-5171).** With
+each threat of INV-1 planted, taking a copy, listing, going back, putting back
+and pruning run none of them.
+
 ## Not covered
 
 The user's own git commands in the shell, which are theirs to run. The

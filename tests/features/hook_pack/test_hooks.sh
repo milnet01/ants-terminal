@@ -32,6 +32,7 @@ for f in "$HOOKS_DIR"/ants-session-preamble.sh \
          "$HOOKS_DIR"/ants-read-roadmap-veto.sh \
          "$HOOKS_DIR"/ants-inbox-notice.sh \
          "$HOOKS_DIR"/ants-know-how-notice.sh \
+         "$HOOKS_DIR"/ants-turn-snapshot.sh \
          "$HOOKS_DIR"/_common.sh; do
     if [ ! -x "$f" ]; then
         fail "missing or not executable: $f"
@@ -1348,6 +1349,39 @@ else
     fi
     rm -rf "$kh_tmp"
 fi
+
+# ---------- ANTS-5171 INV-8: the snapshot hook says nothing, whatever happens ----------
+SNAP="$HOOKS_DIR/ants-turn-snapshot.sh"
+sn_tmp="$(mktemp -d -t ants-snapshot.XXXXXX)"
+cat > "$sn_tmp/ants-mcpd" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" > "${0%/*}/args"
+cat > "${0%/*}/payload"
+echo noise; echo noise >&2
+exit 2
+EOF
+chmod +x "$sn_tmp/ants-mcpd"
+sn_payload='{"session_id":"s","cwd":"/p","prompt":"two words"}'
+sn_out="$(cd "$sn_tmp" && printf '%s' "$sn_payload" | ANTS_MCPD="$sn_tmp/ants-mcpd" timeout 5 bash "$SNAP" 2>&1)"
+sn_rc=$?
+if [ "$sn_rc" -eq 0 ] && [ -z "$sn_out" ]; then pass "ANTS-5171 a failing ants-mcpd is not seen"; else fail "ANTS-5171 exit $sn_rc, output: $sn_out"; fi
+if [ "$(cat "$sn_tmp/args" 2>/dev/null)" = "--snapshot-turn" ] && [ "$(cat "$sn_tmp/payload" 2>/dev/null)" = "$sn_payload" ]; then
+    pass "ANTS-5171 ants-mcpd gets the payload"
+else
+    fail "ANTS-5171 ants-mcpd got: $(cat "$sn_tmp/args" "$sn_tmp/payload" 2>&1)"
+fi
+sn_out="$(printf '%s' "$sn_payload" | ANTS_MCPD="$sn_tmp/none" timeout 5 bash "$SNAP" 2>&1)"
+sn_rc=$?
+if [ "$sn_rc" -eq 0 ] && [ -z "$sn_out" ]; then pass "ANTS-5171 silent with no ants-mcpd"; else fail "ANTS-5171 no ants-mcpd: exit $sn_rc, output: $sn_out"; fi
+if [ "$have_jq" -eq 1 ]; then
+    if bash "$INSTALLER" --dry-run --target "$sn_tmp/settings.json" --hooks-dir "$sn_tmp/hooks" 2>/dev/null \
+        | awk '/^\{/{j=1} j{print} /^\}/{exit}' | jq -e '[.hooks.UserPromptSubmit[]?.hooks[]? | select(.command | endswith("/ants-turn-snapshot.sh"))] | length == 1 and .[0].timeout == 10' >/dev/null 2>&1; then
+        pass "ANTS-5171 installer registers the hook with its time limit"
+    else
+        fail "ANTS-5171 installer does not register the hook with its time limit"
+    fi
+fi
+rm -rf "$sn_tmp"
 
 # ---------- INV-9: silent outside project ----------
 outside="$(mktemp -d -t ants-hook-pack-out.XXXXXX)"

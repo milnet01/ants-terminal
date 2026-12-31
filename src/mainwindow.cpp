@@ -63,6 +63,8 @@
 #include "auditdialog.h"
 #include "coldeyesdialog.h"   // ANTS-1721 — native cold-eyes review dialog.
 #include "testauditdialog.h"  // ANTS-1722 — native test-suite review dialog.
+#include "turnstore.h"         // ANTS-5171 — deleteOldStores
+#include "turnundodialog.h"
 #include "indiereviewdialog.h"  // ANTS-1258 — native independent code review.
 #include "shellutils.h"
 #include "projectsettings.h"    // ANTS-5728 — claude_chrome at launch
@@ -656,6 +658,9 @@ MainWindow::MainWindow(bool quakeMode, bool e2eMode, QWidget *parent)
         if (const int days = m_config.sessionLogKeepDays(); days > 0)
             startWaitedForAtQuit(QThread::create(
                 [days, logs = SessionLogs::folder()] { SessionLogs::removeOlderThan(days, logs); }));
+        // ANTS-5171 — the copies kept for a project nobody has used for a week.
+        startWaitedForAtQuit(QThread::create(
+            [] { turnsnapshot::deleteOldStores(QDateTime::currentMSecsSinceEpoch()); }));
     };
     cleanUp();
     auto *sessionCleanupTimer = new QTimer(this);
@@ -3072,6 +3077,16 @@ void MainWindow::restartForUpdate() {
     QApplication::closeAllWindows();
 }
 
+void MainWindow::openTurnUndo(const TerminalWidget *pane, const QString &folder) {
+    if (folder.isEmpty()) {
+        showStatusMessage(tr("Go Back: this tab has no project folder"), 4000);
+        return;
+    }
+    const QString transcript =
+        pane && m_claudeTabTracker ? m_claudeTabTracker->transcriptPath(pane->shellPid()) : QString();
+    (new TurnUndoDialog(folder, transcript, m_currentTheme, this))->show();
+}
+
 void MainWindow::showDiffViewer() {
     // Thin entry-point. Dialog body lives in diffviewer.{cpp,h}
     // (carved out in 0.7.73 / ANTS-1145). MainWindow keeps the
@@ -3113,7 +3128,7 @@ void MainWindow::showDiffViewer() {
             return giveComments(pane, comments);
         }, [this, pane = QPointer<TerminalWidget>(t)] {
             return pane && m_claudeTabTracker ? m_claudeTabTracker->transcriptPath(pane->shellPid()) : QString();
-        }, &m_config);
+        }, &m_config, [this, cwd, pane = QPointer<TerminalWidget>(t)] { openTurnUndo(pane, cwd); });
 
     connect(dialog, &QObject::destroyed, this, [this, reviewBtnGuard]() {
         if (reviewBtnGuard) {

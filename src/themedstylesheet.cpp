@@ -205,9 +205,21 @@ QString buildAppStylesheet(const Theme &theme) {
         "QTextEdit, QPlainTextEdit, QTextBrowser { background-color: %1; color: %3;"
         "  border: 1px solid %4; selection-background-color: %5; selection-color: %7; }"
         "QCheckBox { color: %3; spacing: 6px; background: transparent; }"
-        "QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid %4;"
+        "QCheckBox::indicator, QListWidget::indicator, QTreeView::indicator,"
+        "  QTableWidget::indicator { width: 14px; height: 14px; border: 1px solid %4;"
         "  background: %1; border-radius: 3px; }"
-        "QCheckBox::indicator:checked { background: %5; border-color: %5; }"
+        // Smaller than a row, so the boxes of two rows do not touch.
+        "QListWidget::indicator, QTreeView::indicator, QTableWidget::indicator"
+        "  { width: 10px; height: 10px; }"
+        "QCheckBox::indicator:checked, QListWidget::indicator:checked,"
+        "  QTreeView::indicator:checked, QTableWidget::indicator:checked"
+        "  { background: %5; border-color: %5; }"
+        // On the chosen row the accent colour is the background: filled still
+        // means ticked.
+        "QListWidget::indicator:selected, QTreeView::indicator:selected,"
+        "  QTableWidget::indicator:selected { background: %5; border-color: %7; }"
+        "QListWidget::indicator:checked:selected, QTreeView::indicator:checked:selected,"
+        "  QTableWidget::indicator:checked:selected { background: %7; }"
         "QRadioButton { color: %3; spacing: 6px; background: transparent; }"
         "QRadioButton::indicator { width: 14px; height: 14px; border: 1px solid %4;"
         "  background: %1; border-radius: 7px; }"
@@ -245,6 +257,8 @@ QString buildAppStylesheet(const Theme &theme) {
         "  alternate-background-color: %2; outline: none; }"
         "QListWidget::item:hover, QTreeView::item:hover, QTableWidget::item:hover"
         "  { background: %2; }"
+        "QListWidget::item:disabled, QTreeView::item:disabled,"
+        "  QTableWidget::item:disabled { color: %6; }"
         // ANTS-7301 — after the hover rule, so a selected row under the
         // pointer keeps the selection colours; the hover background is close
         // to the selection's text colour.

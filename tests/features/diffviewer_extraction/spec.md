@@ -13,7 +13,8 @@ asserts.
   `QDialog *show(QWidget *parent, const QString &cwd, const
   QString &themeName, const QString &roadmapPath = QString(),
   std::function<QString(const QList<diffcomments::Comment> &)> giveToClaude = {},
-  std::function<QString()> currentTranscript = {}, Config *config = nullptr);`. Locks parameter order/types so a future
+  std::function<QString()> currentTranscript = {}, Config *config = nullptr,
+  std::function<void()> goBack = {});`. Locks parameter order/types so a future
   "minor cleanup" PR can't silently reorder them.
 - **INV-2a** `src/diffviewer.cpp` contains the structural markers:
   `reviewChangesDialog` objectName, `struct ProbeState`,

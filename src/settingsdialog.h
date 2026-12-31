@@ -137,6 +137,7 @@ private:
     QCheckBox *m_claudeUpdateBeforeSession = nullptr; // ANTS-7844
     QCheckBox *m_claudeMaskSecrets = nullptr;         // ANTS-7225
     QCheckBox *m_claudeWarnRepeats = nullptr;         // ANTS-5164
+    QCheckBox *m_claudeTurnSnapshots = nullptr;       // ANTS-5171
     // ANTS-1901 — master on/off toggle for the whole Ants MCP
     // integration (default on). When off it greys the controls
     // mirrorMcpMaster in settingsdialog.cpp lists.

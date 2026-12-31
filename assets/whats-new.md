@@ -10,6 +10,7 @@ nothing under it. -->
 ## Unreleased
 
 - **Free memory without losing your chat.** In Tools → Claude Code → Session Manager, park idle chats and bring them back in the same tab. Ants warns when memory is low and parks idle chats when it gets critical.
+- **Go back to before a Claude step.** Ants keeps a copy of your files before each thing you ask Claude. Tools → Claude Code → Go Back to Before a Step brings back what a step changed or deleted, and you can change your mind afterwards. Turn it off in Settings → General.
 - **Work on one project with two Claude sessions.** File → New Claude Session on Its Own Branch gives the second session its own folder so they don't overwrite each other's files.
 - **Make your own colour theme.** Save a copy in View → Themes, or try someone else's colours in Import Theme before adding them.
 - **Claude gets a stand-in for your passwords and keys.** Ants swaps the ones in your project's `.env` files, and the usual kinds of key, out of what Claude reads in an Ants tab. Turn it off in Settings → General.

@@ -96,13 +96,14 @@ static int runMain() {
         "              const QString &roadmapPath = QString(),\n"
         "              std::function<QString(const QList<diffcomments::Comment> &)> giveToClaude = {},\n"
         "              std::function<QString()> currentTranscript = {},\n"
-        "              Config *config = nullptr);";
+        "              Config *config = nullptr,\n"
+        "              std::function<void()> goBack = {});";
     if (!contains(dvHeader, kSignature))
         fail("INV-1",
             "src/diffviewer.h does not declare the exact signature "
             "`QDialog *show(QWidget *parent, const QString &cwd, "
             "const QString &themeName, const QString &roadmapPath = "
-            "QString(), giveToClaude = {}, currentTranscript = {}, config = nullptr);` — refactor must preserve parameter order and "
+            "QString(), giveToClaude = {}, currentTranscript = {}, config = nullptr, goBack = {});` — refactor must preserve parameter order and "
             "types");
 
     // INV-2a: structural markers in diffviewer.cpp.

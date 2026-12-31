@@ -2,6 +2,9 @@
 // repositories.
 
 #include "hostexec.h"
+#include "turnsnapshot.h"
+
+#include "../../_support/xdg_guard.h"
 
 #include <gtest/gtest.h>
 
@@ -189,6 +192,44 @@ TEST(GitConfigSafety, Inv1RepositoryProgramsDoNotRun) {
         const bool isThreat = f.ranDuring([&] { f.git(f.repo, t.call); });
         EXPECT_TRUE(isThreat || t.newGitOnly)
             << "the fixture is no threat: plain git did not run the program";
+    }
+}
+
+// INV-7
+TEST(GitConfigSafety, Inv7KeepingAndRestoringCopiesRunsNoProgram) {
+    if (QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty()) GTEST_SKIP() << "no git";
+    for (const Threat &t : threats()) {
+        SCOPED_TRACE(t.name);
+        Fixture f;
+        ants_test::XdgGuard guard;
+        guard.setTestMode(false);
+        const QProcessEnvironment env = f.env();
+        for (const char *name : {"HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_NOSYSTEM"})
+            guard.setEnv(name, env.value(QLatin1String(name)).toUtf8());
+        guard.setEnv("XDG_DATA_HOME", f.tmp.filePath(QStringLiteral("data")).toUtf8());
+        QDir().mkpath(f.repo + QStringLiteral("/.git/hooks"));
+        t.plant(f);
+        f.touchUnchangedFile(1);
+        writeFile(f.repo + QStringLiteral("/new.txt"), "new\n");
+        EXPECT_FALSE(f.ranDuring([&] {
+            ASSERT_EQ(turnsnapshot::take({f.repo, QStringLiteral("s"), 1000000, 60000}).taken,
+                      turnsnapshot::Taken::Yes);
+            writeFile(f.repo + QStringLiteral("/f.txt"), "three\n");
+            QFile::remove(f.repo + QStringLiteral("/new.txt"));
+            const auto goBack = [&f](const turnsnapshot::Snapshot &to) {
+                const auto plan = turnsnapshot::plan(f.repo, to);
+                QStringList paths;
+                for (const auto &row : plan.rows)
+                    if (row.why.isEmpty()) paths << row.path;
+                if (paths.isEmpty()) return false;  // a filter covers every file
+                EXPECT_EQ(turnsnapshot::restore(f.repo, plan, paths).error, QString());
+                return true;
+            };
+            const auto copies = turnsnapshot::kept(f.repo, 0).steps;
+            ASSERT_EQ(copies.size(), 1);
+            if (goBack(copies.first())) goBack(turnsnapshot::kept(f.repo, 0).restores.value(0));
+            turnsnapshot::prune(f.repo, 2000000);
+        })) << "the repository's program ran";
     }
 }
 

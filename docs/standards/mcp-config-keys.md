@@ -232,6 +232,13 @@ together behind a single `Config::save()` at fold time (never per MCP call).
   `claude.mask_secrets`. Contract:
   [`../../tests/features/claude_repeats/spec.md`](../../tests/features/claude_repeats/spec.md).
 
+## A copy of the files before each Claude step (ANTS-5171)
+
+- `claude.turn_snapshots` (bool, default **true**) — Settings → General ("Keep a
+  copy of the files before each Claude step"). Read at each prompt by
+  `ants-mcpd --snapshot-turn`. Off keeps the copies already made for their 7 days.
+  Contract: [`../specs/ANTS-5171-undo-claude-step.md`](../specs/ANTS-5171-undo-claude-step.md).
+
 ## Shrinking a big chat (ANTS-7207, ANTS-7212)
 
 - `claude.compact_offer_tokens` (int, default 100000) — a chat holding this many

@@ -209,6 +209,13 @@ unset, and nothing with the file absent, in a directory with no
 `.ants-project`. `install-hooks.sh` registers it, and uninstall removes it. Its
 source names neither `ants-mcpd` nor `sqlite3`.
 
+## ANTS-5171 — a copy of the files before each prompt
+
+`ants-turn-snapshot.sh` runs on UserPromptSubmit. It hands its payload to
+`ants-mcpd --snapshot-turn`, prints nothing and exits 0, also when the program is
+missing or fails with output. `install-hooks.sh` registers it once, with a time
+limit of 10 seconds.
+
 ## ANTS-7309 — a retired hook leaves on install and uninstall
 
 `ants-drift-check.sh` and `ants-precompact-snapshot.sh` left the pack. From an

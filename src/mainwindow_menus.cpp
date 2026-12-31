@@ -790,6 +790,12 @@ void MainWindow::setupToolsMenu() {
     m_sessionManagerAction->setShortcut(QKeySequence(m_config.keybinding("session_manager")));
     connect(m_sessionManagerAction, &QAction::triggered, this, [this] { m_sessionManager->open(); });
 
+    connect(claudeMenu->addAction(tr("Go Back to Before a Step…")), &QAction::triggered, this,
+            [this] {
+                const TerminalWidget *pane = focusedTerminal();
+                openTurnUndo(pane, pane ? pane->shellCwd() : QString());
+            });
+
     QAction *viewTranscript = claudeMenu->addAction("View &Transcript...");
     connect(viewTranscript, &QAction::triggered, this, [this]() {
         if (!m_claudeTranscript) {

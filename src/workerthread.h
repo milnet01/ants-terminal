@@ -30,6 +30,7 @@ inline void startWaitedForAtQuit(QThread *worker) {
     auto &workers = workersWaitedForAtQuit();
     workers.removeIf([](const QPointer<QThread> &w) { return w.isNull(); });
     workers.append(worker);
+    QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
 
     // ~QCoreApplication runs each routine once and forgets it, so the routine
     // clears the flag for a later application object in the same process.

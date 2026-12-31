@@ -32,14 +32,16 @@ namespace diffviewer {
 // `giveToClaude` enables comments and returns an empty string on delivery
 // or the reason the comments were not given. Each round asks `currentTranscript`
 // for the tab's chat path, empty when there is none. The window's `config`
-// remembers the grouping when supplied.
+// remembers the grouping when supplied. `goBack` opens Go Back to Before a
+// Step (ANTS-5171); without it there is no button for that.
 QDialog *show(QWidget *parent,
               const QString &cwd,
               const QString &themeName,
               const QString &roadmapPath = QString(),
               std::function<QString(const QList<diffcomments::Comment> &)> giveToClaude = {},
               std::function<QString()> currentTranscript = {},
-              Config *config = nullptr);
+              Config *config = nullptr,
+              std::function<void()> goBack = {});
 
 // ANTS-7882 — show one commit of the repository at `cwd`: its message, the
 // files it changed and its diff. The caller has checked that `commit` exists.

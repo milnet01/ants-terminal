@@ -280,6 +280,8 @@ public:
     void        setClaudeMaskSecrets(bool enabled);
     bool        claudeWarnRepeats() const;                    // default true, ANTS-5164
     void        setClaudeWarnRepeats(bool enabled);
+    bool        claudeTurnSnapshots() const;                  // default true, ANTS-5171
+    void        setClaudeTurnSnapshots(bool enabled);
     ClaudeOverride claudeOverride() const;                    // default off, ANTS-6838
     void           setClaudeOverride(const ClaudeOverride &override);
     // ANTS-3579 — per-project tokens-saved store: {"<canonicalRoot>": {monthly,

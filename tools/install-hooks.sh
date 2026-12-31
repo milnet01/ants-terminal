@@ -92,7 +92,8 @@ hook_entries() {
       {"matcher": "*", "hooks": [{"type": "command", "command": "ants-know-how-notice.sh"}]}
     ],
     "UserPromptSubmit": [
-      {"hooks": [{"type": "command", "command": "ants-inbox-notice.sh", "timeout": 5}]}
+      {"hooks": [{"type": "command", "command": "ants-inbox-notice.sh", "timeout": 5}]},
+      {"hooks": [{"type": "command", "command": "ants-turn-snapshot.sh", "timeout": 10}]}
     ],
     "PreToolUse": [
       {"matcher": "Bash", "hooks": [{"type": "command", "command": "ants-bash-veto.sh"}]},

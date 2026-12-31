@@ -1374,7 +1374,8 @@ QDialog *show(QWidget *parent,
               const QString &roadmapPath,
               std::function<QString(const QList<diffcomments::Comment> &)> giveToClaude,
               std::function<QString()> currentTranscript,
-              Config *config) {
+              Config *config,
+              std::function<void()> goBack) {
     // Build the dialog BEFORE running any git command. No Qt modality:
     // ApplicationModal made the first open flaky on KWin with the frameless
     // parent. The call site instead disables the "Review Changes" button
@@ -1418,6 +1419,14 @@ QDialog *show(QWidget *parent,
     btnBox->addStretch();
     btnBox->addWidget(refreshBtn);
     btnBox->addWidget(copyBtn);
+    if (goBack) {
+        auto *goBackBtn = new QPushButton(QObject::tr("Go Back…"), dialog);
+        goBackBtn->setObjectName(QStringLiteral("reviewGoBack"));
+        goBackBtn->setToolTip(QObject::tr("Put the files back to how they were before one of Claude's steps, "
+                                          "deleted and new files included."));
+        btnBox->addWidget(goBackBtn);
+        QObject::connect(goBackBtn, &QPushButton::clicked, dialog, std::move(goBack));
+    }
     btnBox->addWidget(closeBtn);
     QObject::connect(closeBtn, &QPushButton::clicked, dialog, &QDialog::close);
 

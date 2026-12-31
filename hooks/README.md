@@ -19,6 +19,7 @@ Design contract: [`docs/specs/ANTS-1252-token-saving-hook-pack.md`](../docs/spec
 | `ants-env-guard.sh` | PreToolUse(Bash, Read, Grep) | Refuses a call that would print a `.env` file to Claude or put one into git (below). Runs in every project. |
 | `ants-know-how-notice.sh` | SessionStart | One line naming `know_how` once the machine-wide know-how store exists (ANTS-6310). Tests for the file and nothing else. Runs in every project; silent until some session has written. |
 | `ants-inbox-notice.sh` | SessionStart, UserPromptSubmit, PostToolUse | A notice, shown to the user and to Claude, when the project has unread `session_message` mail (ANTS-5553); mid-session only when new mail arrives, checked at most every 30 s (ANTS-5619). Runs in every project the roadmap store knows, not only Ants repos; silent elsewhere. |
+| `ants-turn-snapshot.sh` | UserPromptSubmit | Keeps a copy of the project's files before Claude's next step, for Go Back (ANTS-5171). Prints nothing. Runs in every git project; the switch is Settings → General. |
 | `_common.sh` | — | Shared helpers (sourced, not executed). |
 
 ## `ants-bash-veto.sh` — two routing classes

@@ -761,6 +761,7 @@ private:
     QString mcpGetEnvironment(const QJsonObject &args);
     QString mcpGetText(const QJsonObject &args);
     void showDiffViewer();
+    void openTurnUndo(const TerminalWidget *pane, const QString &folder);  // ANTS-5171
     // ANTS-7882 — opens the commit or roadmap item the user picked in
     // `terminal`, or says in the status bar that there is none.
     void openReference(TerminalWidget *terminal, const terminalref::Reference &reference);

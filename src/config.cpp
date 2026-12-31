@@ -733,6 +733,13 @@ void Config::setClaudeMaskSecrets(bool enabled) {
     if (!storeIfChanged("claude.mask_secrets", enabled)) return;
     save();
 }
+bool Config::claudeTurnSnapshots() const {
+    return m_data.value("claude.turn_snapshots").toBool(true);
+}
+void Config::setClaudeTurnSnapshots(bool enabled) {
+    if (!storeIfChanged("claude.turn_snapshots", enabled)) return;
+    save();
+}
 bool Config::claudeWarnRepeats() const {
     return m_data.value("claude.warn_repeats").toBool(true);
 }

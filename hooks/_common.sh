@@ -56,6 +56,19 @@ ants_validate_session_id() {
     printf '%s' "$sid"
 }
 
+# Prints the path of ants-mcpd: $ANTS_MCPD, then PATH, then the
+# `ants-mcpd.path` file install-hooks.sh writes beside the scripts. Prints
+# nothing when none of them is a program.
+ants_mcpd() {
+    local mcpd="${ANTS_MCPD:-}" pathfile="${0%/*}/ants-mcpd.path"
+    [ -n "$mcpd" ] || mcpd="$(command -v ants-mcpd 2>/dev/null || true)"
+    if [ -z "$mcpd" ] && [ -r "$pathfile" ]; then
+        IFS= read -r mcpd < "$pathfile" || true
+    fi
+    [ -n "$mcpd" ] && [ -x "$mcpd" ] && printf '%s' "$mcpd"
+    return 0
+}
+
 # Refuses the tool call, giving $1 as the reason, and ends the hook. A top-level
 # decision:"block" is deprecated for PreToolUse.
 ants_deny() {

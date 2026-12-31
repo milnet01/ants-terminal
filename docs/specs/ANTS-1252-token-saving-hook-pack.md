@@ -56,6 +56,7 @@ UserPromptSubmit injections.
 | 6 | **SessionStart**, **UserPromptSubmit**, **PostToolUse** | `ants-inbox-notice.sh` (ANTS-5553, ANTS-5619) | a notice while session_message mail is unread; on PostToolUse only when new mail arrived |
 | 7 | **SessionStart** | `ants-know-how-notice.sh` (ANTS-6310) | one `[ants:know-how]` line, only while the know-how store file exists |
 | 8 | **PreToolUse** (Bash, Read, Grep) | `ants-env-guard.sh` (ANTS-7224) | per-refusal |
+| 9 | **UserPromptSubmit** | `ants-turn-snapshot.sh` (ANTS-5171) | none: it prints nothing |
 
 Scripts live in `hooks/` at repo root. Install via
 `tools/install-hooks.sh`.
@@ -242,7 +243,8 @@ re-serialisation).
   `ants-know-how-notice.sh` (ANTS-6310) has no project gate, because
   the know-how store serves every project: it prints its one line only
   while the store file exists. `ants-env-guard.sh` (ANTS-7224) has none
-  either, because any project can hold a `.env`.
+  either, because any project can hold a `.env`. `ants-turn-snapshot.sh`
+  (ANTS-5171) runs in every git repository, since a step can go wrong in any.
 - **INV-10.** Withdrawn with the PreCompact snapshot hook (§ 1.5, ANTS-8009).
 - **INV-11.** Withdrawn with the drift-check hook (§ 1.4, ANTS-7309).
 - **INV-12.** Bash-veto block-reason text MUST NOT contain the

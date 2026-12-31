@@ -830,6 +830,7 @@ constexpr PackHook kPackHooks[] = {
     {"SessionStart",     "*",    "ants-inbox-notice.sh",        0},
     {"SessionStart",     "*",    "ants-know-how-notice.sh",     0},
     {"UserPromptSubmit", nullptr, "ants-inbox-notice.sh",       5},
+    {"UserPromptSubmit", nullptr, "ants-turn-snapshot.sh",      10},
     {"PreToolUse",       "Bash", "ants-bash-veto.sh",           0},
     {"PreToolUse",       "Bash|Read|Grep", "ants-env-guard.sh", 10},
     {"PreToolUse",       "Read", "ants-read-roadmap-veto.sh",   0},

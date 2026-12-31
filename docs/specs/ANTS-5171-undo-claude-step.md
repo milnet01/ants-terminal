@@ -31,9 +31,10 @@ holds no untracked file, so it cannot repair case 3. This spec replaces it.
 
 | Part | Where |
 |---|---|
-| Taking, listing and restoring snapshots | `src/turnsnapshot.{h,cpp}`, Qt6::Core, `GitWrap` and `HostExec` only |
+| Taking, listing and restoring snapshots | `src/turnsnapshot.{h,cpp}` |
+| The private store, its lock and its limits, and how git is run on it | `src/turnstore.{h,cpp}`. Both need only Qt6::Core, `GitWrap`, `GitSafety` and `HostExec` |
 | Starting one before a step | `hooks/ants-turn-snapshot.sh` on `UserPromptSubmit`, timeout 10 s, in `kPackHooks` and `tools/install-hooks.sh` |
-| The program it runs | `ants-mcpd --snapshot-turn`, read beside `--version` before any server start; hook JSON on stdin |
+| The program it runs | `ants-mcpd --snapshot-turn`, read beside `--version` before any server start; hook JSON on stdin. It starts `ants-mcpd --snapshot-prune <root>` once a day (§ 2.7) |
 | The window | `src/turnundodialog.{h,cpp}`, opened by **Tools → Claude Code → Go Back to Before a Step…** and by a **Go Back…** button in Review Changes |
 | The switch | `claude.turn_snapshots` in `config.json`, default `true`; a box in Settings → General |
 
@@ -45,13 +46,16 @@ the prompt. It runs in every git repository, with or without `.ants-project`.
 
 ```text
 <GenericDataLocation>/ants-terminal/turns/<16 hex of SHA-256 of the work tree's canonical root>/
-    root          the canonical root, one line
+    root          the canonical root, and `sha256` on a second line where the project
+                  uses it. Written last; missing or different, the store is made anew
     lock          flock held for every operation below
+    slow          how often in a row the budget ran out, and when last (§ 2.3)
+    pruned        when the daily prune last ran
     git/          a bare repository, same object format as the project
       objects/info/alternates   the project's common objects folder
       index                     kept between snapshots, so unchanged files are not read again
       refs/turns/<ms>-<session>  one commit per snapshot, <ms> 13 digits, UTC
-      refs/undone/<ms>           the state just before a restore
+      refs/undone/<ms>-<of>      the state just before a restore, `<of>` being `step` or `restore`
 ```
 
 `turns/` and each project's folder in it are 0700, which keeps other users out
@@ -63,14 +67,18 @@ A snapshot commit has no parent. Its message is one JSON object:
 
 ```json
 {"v": 1, "session": "<Claude session id>", "ms": 1798737352848, "head": "<commit id, or empty>",
- "skipped": {"big.iso": "size", "node_modules/": "ignored"}, "modes": {"id_rsa": "600"}}
+ "skipped": {"big.iso": "size", "node_modules/": "ignored"}, "modes": {"id_rsa": "600"},
+ "usual": {"644": "664"}}
 ```
 
 - `ms` is when the hook's payload was read.
 - `skipped` holds root-relative paths the snapshot does not vouch for, each with
   the reason § 2.3 gives. One ending in `/` stands for everything under it.
-- `modes` holds the permission bits of each file whose bits are not the 644 or
-  755 of its git entry. Git keeps only whether a file is executable.
+- `modes` holds the permission bits of each file whose bits are not the usual ones for
+  its git entry, 644 or 755, and of each folder not 755, its path ending in `/`. Git
+  keeps only whether a file is executable, and nothing of a folder. `usual` names
+  the bits most such files have here, where they are others: under a umask of 002 every
+  file would be in `modes`.
 
 A commit under `refs/undone` has a message of the same form, about the files it
 holds. It has one parent: a commit of the tree the restore set out to write.
@@ -80,25 +88,32 @@ holds. It has one parent: a commit of the tree the restore set out to write.
 Every git call runs in the project root through `HostExec::start` with
 `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY` and `GIT_ALTERNATE_OBJECT_DIRECTORIES` set
 to the store's paths after `GitWrap::readOnlyEnvironment()` has removed any
-inherited ones. One budget of 4 s covers the whole snapshot, the lock included.
+inherited ones. One budget of 4 s covers the whole snapshot, the lock included. After it
+ran out three times in a row, a project is tried once an hour until a snapshot succeeds,
+and the window says so: otherwise every prompt there would wait 4 s for nothing.
 
 - `commit-tree`, `prune` and every call that names a store ref take `--git-dir` with
   the store instead: under the three variables git looks for refs, and `update-ref`
   writes them, in the project's `.git`.
 - `commit-tree` is given a name and an address, since it fails where the user set none.
 - Every other call passes `-c core.splitIndex=false`, without which git writes a
-  shared index into the project's `.git`, and `-c core.safecrlf=false`, without which
-  one file with other line endings stops the snapshot.
+  shared index into the project's `.git`; `-c core.safecrlf=false`, without which one
+  file with other line endings stops the snapshot; and `-c core.ignoreStat=false`,
+  without which git never looks again at a file it added.
+- `GIT_NO_REPLACE_OBJECTS` is set, or a `git replace` would bring back other content.
 
 1. No snapshot, silently: the switch is off, no git repository at the payload's
    `cwd`, a bare repository, a sparse checkout, or an `agent_id` in the payload.
 2. No `git/index` yet → copy the project's own, which keeps its record of
-   unchanged files. Keep the copy's modification time: git compares it to find a
+   unchanged files. It gets the name `index` only at the end of this step, so a copy cut
+   short is never used. Keep the copy's modification time: git compares it to find a
    file changed in the same second. Clear the copy's assume-unchanged and
    skip-worktree marks, which hide a changed file from step 3. A leftover
    `index.lock` under our lock is removed.
-3. List the paths that differ from the index
-   (`ls-files -z --modified --others --exclude-standard`). Of these, `skipped` gets:
+3. Add the entries of files the project's own index has although git ignores them, where
+   ours lacks them: they would pass for ignored files. Then list the paths that differ
+   from the index (`ls-files -z --modified --others --exclude-standard`), and each entry
+   with a link above it, since git looks through the link. Of these, `skipped` gets:
    - `size`: a file over 20 MiB, and the largest ones while the rest exceed 50 MiB in
      all (190 MiB took 4 to 6 s here, over the budget at every prompt);
    - `unreadable`: a file or folder that cannot be read. Git only warns about a folder;
@@ -106,7 +121,7 @@ inherited ones. One budget of 4 s covers the whole snapshot, the lock included.
 
    Whether or not they differ, `skipped` also gets:
    - `repository`: each submodule. Git would bring one back as an empty folder;
-   - `filter`: each path whose `filter` attribute is set (`check-attr -z --stdin filter`,
+   - `filter`: each path on disk whose `filter` attribute is set (`check-attr -z --stdin filter`,
      over the index and the list): a large-file or encryption filter would write to
      the project's `.git`, or store one form and restore another;
    - `ignored`: what git ignores
@@ -159,26 +174,36 @@ also ran for a background task's notice, which is no step.
 
 ```cpp
 namespace turnsnapshot {
-struct Snapshot { QString id; QString session; qint64 ms = 0; QString head;
-                  QMap<QString, QString> skipped; };        // path, reason
+struct Snapshot { QString id; QString session; qint64 ms = 0;  // before a restore: its <of>
+                  QString head; QMap<QString, QString> skipped; };  // set by plan; path, reason
 enum class Change { ComesBack, ChangesBack, IsRemoved };
 struct Row { QString path; Change change = Change::ChangesBack;
              QString why; };                                // empty: can be restored
-struct Plan { Snapshot from; QString seen; QList<Row> rows; QString error; };
+struct Plan { Snapshot from; QString root; QString head;     // where paths start; HEAD now
+              QString seen; QList<Row> rows;
+              QSet<QString> restored;                       // see below
+              QString error; };
 struct Outcome { QString undone; QString error; };
+struct Kept { QList<Snapshot> steps, restores; bool paused; QString error; };
 
-QList<Snapshot> list(const QString &root);                  // newest first
+Kept kept(const QString &root, qint64 nowMs);               // newest first
 Plan plan(const QString &root, const Snapshot &from);        // reads the files as they are now
 Outcome restore(const QString &root, const Plan &plan, const QStringList &paths);
-QString lastUndone(const QString &root);                     // the newest `undone`, or empty
-Outcome putBack(const QString &root, const QString &undone); // an Outcome's `undone`
 }
 ```
 
-These wait for git and run on a worker. `plan` takes the tree of the files as they
-are now (`seen`) and compares it with the snapshot, renames shown as a removal and
-a return. A row is not covered when either side skipped its path or a folder above it;
-`why` is then that reason.
+These wait for git and run on a worker. `kept` reads no messages: each names every
+ignored file, and 200 of them with 20,000 files took 540 MB.
+
+`plan` takes the tree of the files as they are now (`seen`) and compares it with `from`,
+renames shown as a removal and a return. `from` may also be a state before a restore: a
+restore is taken back, whole or in part, the same way it was made. `restored` then holds
+the paths that restore changed and that are still as it left them, or gone.
+
+A row is not covered when either side skipped its path or a folder above it. What only one
+side skipped may be in neither tree, so it gets a row of its own, unless git ignores it:
+a file the snapshot skipped that is gone, and one that is skipped only now. `why` is
+the reason, or `name` where the file's name is not valid UTF-8.
 
 `restore`:
 
@@ -189,50 +214,63 @@ a return. A row is not covered when either side skipped its path or a folder abo
    and nothing can be put back.
 3. **Nothing may be in the way that is not kept or not chosen.** A path about to be
    written must be absent, or in the current tree under that very name, or a folder
-   holding nothing but files in the current tree that are chosen for removal. Each
+   holding nothing but files in the current tree that are chosen for removal; an empty one
+   holds nothing to lose. Each
    folder above it must be absent, or a real folder, or a file or link in the current
    tree that is chosen for removal. A link to a folder is a link. Otherwise refuse,
    naming what is in the way. Git itself replaces an ignored file, folder or link here
-   without a word (run on 2.98.0).
+   without a word (run on 2.98.0), so this is checked again right before step 6 writes.
 4. Build the target: the current tree with the chosen paths as in the snapshot.
-5. Commit the current tree as `refs/undone/<ms>`, its parent a commit of the target.
-   No commit, no restore.
-6. `git read-tree -m -u <current> <target>` on the store's index. Git writes the
+5. Commit the current tree as `refs/undone/<ms>-<of>`, its parent a commit of the target.
+   No commit, no restore. Then `syncfs` the store: git leaves new objects in memory, and
+   a file's only copy must be on the disk before the file is overwritten.
+6. `update-index -q --refresh`, or git refuses a file written again with the same content.
+   Then `git read-tree -m -u <current> <target>` on the store's index, under a umask of 077, so
+   no other user can open a private file before its bits are set. Git writes the
    files and links, removes emptied folders, and refuses before writing
-   anything if one of the files has changed since step 1. Then each file written gets
-   the bits its source has in `modes`, else exactly 644 or 755, whatever the umask.
-   When git failed and no chosen path is as in the target, it wrote nothing: the new
-   ref is dropped and `undone` is empty.
+   anything if one of the files has changed since step 1. Then each file written and each
+   folder made gets the bits its source has in `modes`, else in `usual`, else exactly 644
+   or 755.
 
-`putBack` does the same with `refs/undone/<ms>` as the source, for the paths where it
-differs from its parent, but for two steps:
-
-- Step 1: each path must be as one of those two trees has it, or gone. A restore that
-  was cut short leaves such a mix.
-- Step 5: no new ref, since this one holds both versions. It is dropped once the paths
-  are back, and `undone` is empty.
+   The new ref is dropped, and `undone` is empty, only when nothing was written: git refused
+   to start, or step 3 stopped it. When git stopped later, the store's index is given the
+   target's entries for the chosen paths. A file git did write then counts as unchanged;
+   otherwise one over 20 MiB would be skipped as too big and could not be put back.
 
 The project's own index, `HEAD` and branches are never written.
 
 ### 2.6 The window
 
-Left, the tab's steps, newest first: time and the first line of the prompt,
-scrubbed as Review Changes does. Right, the files that differ from before the
-chosen step, each with a box and one of "comes back", "changes back", "is removed".
+Left, one chat's steps, newest first: time and the first line of the prompt,
+scrubbed as Review Changes does. Between them stands a line "Before files went back" for
+each kept state before a restore. The chat is the tab's own; where Claude has ended there, the one with
+the newest copy. A box above the list offers the other chats that have copies here.
+
+Right, the files that differ from the chosen line's state, each with a box and one of
+"comes back", "changes back", "is removed".
 
 - The list covers every change since that step, whoever made it. A box starts
   ticked when this chat's steps from that one on account for the file
   (`changesteps::group`), or when the file is gone now, since bringing it back
   overwrites nothing. Any other starts unticked, marked "not changed by this chat".
   `group` gets each file's own path, not a link's target, and as `modifiedMs` the
-  later of its write time and its status-change time: `mv` keeps the write time.
-- Rows that are not covered have no box and say why.
+  later of its write time and its status-change time: `mv` keeps the write time. A moved
+  folder leaves both as they were on the files in it, so for a new file older than the
+  snapshot the folders above it count too.
+- For a state before a restore, the files in `restored` start ticked instead.
+- Rows that are not covered have no box and say why: "stays" or "cannot come back".
 - **Go Back** asks first: "Put back 3 files and remove 2 new ones? A copy of how
   they are now is kept for 7 days."
-- Afterwards a line says what was done, with **Put It Back**. It stays usable
-  after the window or Ants is closed: the newest `refs/undone` is offered on reopening.
-- Where `HEAD` is no longer the snapshot's `head`, a line says "Claude's commits stay. The
-  files that go back will show as changes."
+- Afterwards a line says what was done, with **Put It Back**: it chooses the line of the
+  state before that restore and asks, as Go Back does. A window opened later offers it
+  too, when the newest restore was one of a step.
+- The window cannot be closed while files are written. One comparison runs at a time:
+  each holds the lock the hook waits for.
+- Where `HEAD` is no longer the snapshot's `head`, a line says "Commits stay as they are
+  now. The files that go back will show as changes."
+- The window names the project, what is not covered, and, where no copies exist, why: the
+  switch is off, this is no git project, copying was too slow, or the hooks are not
+  installed or find no `ants-mcpd`.
 
 The text follows `docs/standards/dialogs.md`.
 
@@ -245,7 +283,7 @@ hook. While the store's own objects exceed 1 GiB after that and more than one sn
 is left, the older half goes and it prunes again. When the project lost a folder's tree
 object, git stops pruning at the commit that names it: each ref whose tree, or whose
 parent's, `git ls-tree -r` cannot read is dropped, and it prunes again. Ants deletes, at start and off the GUI thread,
-every store whose newest ref is over 7 days old. Turning the switch off deletes
+every store whose newest ref is over 7 days old, giving it another name first. Turning the switch off deletes
 nothing: those copies age out.
 
 ## 3. Invariants
@@ -256,7 +294,7 @@ nothing: those copies age out.
   by a folder, and a folder replaced by a link. *Test:* `tests/features/turn_snapshot`.
   *Breaks when:* snapshots leave out untracked files, as `git stash create` does, or
   step 4 of § 2.3 is one call.
-- **INV-2** — Taking, listing, restoring and putting back leave the project's
+- **INV-2** — Taking, listing and restoring leave the project's
   `.git` byte for byte as it was. *Test:* `tests/features/turn_snapshot`, a hash of
   every file under `.git` around each call, once with `core.splitIndex` on. *Breaks
   when:* a call runs without what § 2.3 gives it.
@@ -266,17 +304,18 @@ nothing: those copies age out.
   a change after `plan` and once through a test hook before step 6. *Breaks when:*
   the write-back overwrites without comparing.
 - **INV-4** — An ignored file or link, or a folder holding one, in the way of a
-  returning file stops the restore and is left as it was. *Test:*
+  returning file stops the restore and is left as it was, also when it appears between
+  step 1 and step 6. *Test:*
   `tests/features/turn_snapshot`. *Breaks when:* step 3 of § 2.5 is left out: git
   overwrites it and reports success.
-- **INV-5** — After any restore, one cut short included, `putBack` returns the chosen
-  paths to exactly what they were before it, § 9 aside, or refuses at a half-written
-  file (§ 4). *Test:*
-  `tests/features/turn_snapshot`, also with an object of a file's present version
-  deleted from the project: the restore refuses. *Breaks when:* the undone commit is
-  made after the write or leaves out untracked files, or step 2 of § 2.5 checks the
+- **INV-5** — After any restore, one that git stopped halfway included, restoring from its
+  `undone` returns the chosen paths to exactly what they were before it, § 9 aside.
+  *Test:* `tests/features/turn_snapshot`, also with a file over 20 MiB written before git
+  stopped, and with an object of a file's present version deleted from the project: that
+  restore refuses. *Breaks when:* the undone commit is made after the write or leaves out
+  untracked files, its ref is dropped after a write, or step 2 of § 2.5 checks the
   snapshot's side only.
-- **INV-6** — Paths not chosen are touched neither by `restore` nor by its `putBack`.
+- **INV-6** — `restore` does not touch paths that were not chosen.
   *Test:* `tests/features/turn_snapshot`, which compares their inode and
   modification time. *Breaks when:* the whole snapshot tree is checked out.
 - **INV-7** — A skipped file is never offered and never written, also when an older
@@ -285,7 +324,8 @@ nothing: those copies age out.
   when:* `skipped` is not recorded, so its old content is restored as if it were new.
 - **INV-8** — The hook prints nothing and exits 0 with no `ants-mcpd`, an old one
   without the option, a full disk, a held lock and a broken repository.
-  *Test:* `tests/features/hook_pack`. *Breaks when:* an error reaches stdout or the
+  *Test:* `tests/features/hook_pack`, with a program that prints and fails, and
+  `tests/features/turn_undo_dialog`, which runs the real one on a store it cannot write. *Breaks when:* an error reaches stdout or the
   exit code.
 - **INV-9** — No program named by the repository's own config runs during any
   operation. *Test:* `tests/features/git_config_safety`, extended with this verb.
@@ -316,8 +356,8 @@ nothing: those copies age out.
 |---|---|
 | The budget runs out, or another snapshot holds the lock | No snapshot for that step; the window says none was kept. The prompt goes on. |
 | The project ran `git gc --prune=now` after an amended commit | An object may be gone. A restore that needs it refuses at § 2.5 step 2 and changes nothing. |
-| The disk is full during a restore | Git reports it. Some files may already be written; the undone commit exists, and the window offers Put It Back. A half-written file is neither version, so Put It Back names it and refuses until it is deleted. |
-| Ants or the machine stops during a restore | The same: the newest `refs/undone` is offered on reopening. |
+| The disk is full during a restore | Git reports it. Some files may already be written; the undone commit exists, and the window offers Put It Back, which covers a half-written file too. One over 20 MiB is "too big" until it is deleted. |
+| Ants or the machine stops during a restore | The same, on reopening. A file over 20 MiB that was already written is "too big" until it is deleted. |
 | Another session works in the same folder | Its files are listed unticked, bar those it deleted (§ 2.6). A file both changed goes back whole; the box shows it before anything is written. |
 | An older `ants-mcpd` gets `--snapshot-turn` | It does not know the option, reads the payload as a request, and ends with its input. No snapshot. |
 
@@ -326,8 +366,8 @@ nothing: those copies age out.
 `tests/features/turn_snapshot/` (labels `features;fast`) covers INV-1 to INV-7 and
 INV-10 to INV-14 on throwaway repositories with real git.
 `tests/features/turn_undo_dialog/` covers § 2.6: default ticks, the question, the
-reasons for greyed rows, and Put It Back after reopening. INV-8 and INV-9 extend
-the suites they name. Each test is seen to fail with its *Breaks when* planted.
+reasons for greyed rows, the choice of chat, Put It Back after reopening, and the switch. INV-8 and INV-9
+extend the suites they name. Each test is seen to fail with its *Breaks when* planted.
 
 ## 6. Alternatives considered
 
@@ -355,7 +395,7 @@ and its steps. The switch is the stop and start control.
 
 No state is held between calls. The window holds one plan's rows, capped at 5,000
 with a line saying how many more there are; the capped rest is not restored. Disk
-is bounded by § 2.7. `src/turnsnapshot.cpp` joins `ants_mcpcore_lib`, where
+is bounded by § 2.7. `src/turnsnapshot.cpp` and `src/turnstore.cpp` join `ants_mcpcore_lib`, where
 `src/gitwrap.cpp` is, and the dialog joins `ants_dialogs_lib`. No new dependency.
 
 ## 9. Out of scope

@@ -90,6 +90,11 @@ Listed only where behavior isn't obvious from the name.
   kept, and how to keep, undo and restore them with a private copy. ANTS-8111.
 - `changesteps` (`ants_core_lib`) — groups files in Review Changes by the last
   prompt that changed them in the tab's Claude chat. ANTS-5170.
+- `turnsnapshot` (`ants_mcpcore_lib`) — a copy of a project's files before each
+  Claude step, and putting them back. `turnstore` is the private git store of those
+  copies, outside the project. `ants-mcpd --snapshot-turn` takes one, started by
+  `hooks/ants-turn-snapshot.sh`; `turnundodialog` (`ants_dialogs_lib`) is the
+  window. ANTS-5171.
 - `diffrisks` (`ants_core_lib`) — the “Worth a closer look” list and file notes
   in `diffviewer`. `specscan` (`ants_mcpcore_lib`) finds documents that name
   each path, sharing the first pass of `invariant_check`. ANTS-5179.
