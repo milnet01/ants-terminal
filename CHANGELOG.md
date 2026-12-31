@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **Go back to before a Claude step** (ANTS-5171)
+  Ants keeps a copy of a project's files before each prompt. Tools → Claude Code → Go Back to Before a Step lists a chat's steps and what each changed, and brings back the files you tick, also ones a shell command deleted, moved or made. What was there is kept for 7 days, so you can change your mind. It needs the hook pack; the switch is in Settings → General.
+
 - **One `session_message` call counts the unread mail of many projects** (ANTS-8149)
   `op:"unread"` takes up to 200 project folders and returns each one's unread
   count, with the newest message and its sender. It marks nothing as read.

@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8151 -->
+<!-- ants-roadmap-id-high-water: ANTS=8152 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -132545,7 +132545,7 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5171] **Snapshot the working tree at the start of each Claude turn so a turn can be undone, shell changes included.**
+- ✅ [ANTS-5171] **Snapshot the working tree at the start of each Claude turn so a turn can be undone, shell changes included.**
   Research rank 10 of 24. At each prompt start Ants records
   `git stash create` under a private ref (no commit, no branch);
   Review Changes gains a restore-to-before-this-turn action. Claude
@@ -132555,6 +132555,9 @@ command ledger is the foundation several others read from.
   2026-12-31: spec accepted, docs/specs/ANTS-5171-undo-claude-step.md
   (c8247de81). It replaces the stash idea: git stash create leaves
   untracked files out.
+  2026-12-31, 6859f62e2. Tools → Claude Code → Go Back to Before a Step,
+  and a Go Back button in Review Changes. The hook needs
+  tools/install-hooks.sh, the window a relaunch.
   **Layman:** An undo button for one of Claude's steps, which also covers files it deleted or moved with shell commands.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
@@ -132809,6 +132812,14 @@ command ledger is the foundation several others read from.
   **Layman:** The version-bump tool could not read the version in five other projects, so their releases needed a manual step.
   Kind: fix.
   Source: claude-config session request 2026-12-31.
+
+- 📋 [ANTS-8152] **Review Changes puts a file moved or linked by a step's shell command under another step, or under none.**
+  src/diffviewer.cpp groupByStep takes a file's write time, which mv keeps, and the
+  target of a link instead of the link. The Go Back window takes the later of
+  write time and status-change time, and the link itself. Share that.
+  **Layman:** Review Changes can list a file under the wrong step when Claude moved it with a command.
+  Kind: fix.
+  Source: ANTS-5171 code review 2026-12-31.
 
 ## CI speed and memory (review 2026-09-14)
 
