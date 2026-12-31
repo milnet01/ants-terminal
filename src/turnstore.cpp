@@ -99,7 +99,10 @@ bool privateFolder(const QString &path) {
 qint64 bytesUnder(const QString &folder) {
     qint64 total = 0;
     QDirIterator it(folder, QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
-    while (it.hasNext()) total += it.nextFileInfo().size();
+    while (it.hasNext()) {
+        it.next();
+        total += it.fileInfo().size();
+    }
     return total;
 }
 
