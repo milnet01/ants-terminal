@@ -515,6 +515,9 @@ Listed only where behavior isn't obvious from the name.
   (ANTS-5502).
 - `remotecontrol_session_cost` — thin handler for `session_cost`, which
   reports a session's context rent from its transcript; the seam is
+- `sessionload` — counts Claude Code startup instructions, rules and memory
+  for `session_load` in `remotecontrol_workspace` and the Context meter in
+  `claudestatuswidgets` (ANTS-5173).
   `sessioncostverb` (ANTS-5698). It also handles `session_returns`, which
   reads helper-agent returns back from the transcript; the seam is
   `sessionreturnsverb` (ANTS-4746). Its digest mode and the optional

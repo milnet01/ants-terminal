@@ -438,6 +438,7 @@ ClaudeIntegration::callerCwdContractFor(const QString &toolName) {
     // ANTS-5347 — github_file names its repository itself; Required because
     // every verb that starts a process for a session says which session.
     if (toolName == QStringLiteral("github_file")) return C::Required;
+    if (toolName == QStringLiteral("session_load")) return C::Required;
     // ANTS-5510 — version_check reads the bump recipe and what it lists.
     if (toolName == QStringLiteral("version_check"))      return C::Required;
     if (toolName == QStringLiteral("version_bump"))       return C::Required;   // ANTS-1108

@@ -27,6 +27,8 @@
 #include "claudebgtasks.h"
 #include "claudecachereport.h"     // ANTS-7227
 #include "claudecontextreport.h"   // ANTS-5174
+#include "futurecallback.h"
+#include "sessionload.h"
 #include "claudeaddon.h"
 #include "claudemodelchoice.h"     // ANTS-6838
 #include "hostexec.h"
@@ -1863,6 +1865,8 @@ void ClaudeStatusBarController::bindContextMeter(const QString &session)
 {
     if (session != m_contextAskedOf) {   // the window's table is about another chat
         m_contextWait->stop();
+        ++m_startupScan;
+        m_contextBar->setProperty(statusinfo::kStartupProperty, QString());
         statusinfo::setDetail(m_contextBar, QString());
     }
     m_contextWindow = ClaudeAddon::contextWindow(session, 0);
@@ -1878,6 +1882,17 @@ void ClaudeStatusBarController::askWhatFillsContext()
     if (!focused || !m_tracker) return;
     const QString session = QFileInfo(sessionPathOf(focused)).completeBaseName();
     m_contextAskedOf = session;
+    const auto scan = ++m_startupScan;
+    m_contextBar->setProperty(statusinfo::kStartupProperty, QString());
+    const QString cwd = focused->shellCwd();
+    if (!cwd.isEmpty()) {
+        onFutureFinished(runOnGlobalPool([cwd] {
+            return SessionLoad::summary(SessionLoad::run(cwd));
+        }), this, [this, scan](const QFuture<QString> &done) {
+            if (scan == m_startupScan)
+                m_contextBar->setProperty(statusinfo::kStartupProperty, done.result());
+        });
+    }
     if (HostExec::inFlatpak()) {   // no add-on is installed from there
         statusinfo::setDetail(m_contextBar, tr("To see what fills its memory, type /context to Claude."));
         return;

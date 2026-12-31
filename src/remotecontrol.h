@@ -698,6 +698,8 @@ public:
 
     // Finished commands in the caller's project, including closed tabs.
     QJsonDocument cmdCommandHistory(const QJsonObject &req);
+    // ANTS-5173 — instructions and memory loaded at startup.
+    QJsonDocument cmdSessionLoad(const QJsonObject &req);
     // ANTS-2021 — read_region: return a line range or a named symbol's
     // body from a caller_cwd-relative project file via ReadRegion::extract.
     QJsonDocument cmdReadRegion(const QJsonObject &req);

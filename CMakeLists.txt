@@ -719,6 +719,7 @@ add_library(ants_mcpcore_lib STATIC
     # the handler lives in ANTS_RC_SOURCES_REL.
     src/quotationcheckverb.cpp
     src/sessioncostverb.cpp
+    src/sessionload.cpp
     # ANTS-4746 — the session_returns seam; its handler is beside session_cost's.
     src/sessionreturnsverb.cpp
     src/sessiondigest.cpp
@@ -4037,6 +4038,7 @@ if(ANTS_TESTS)
                 # ANTS-5347 — github_file: the seam against a fake gh, and its wiring.
                 tests/features/mcp_github_file/test_mcp_github_file.cpp
                 # ANTS-7426 — the kind and category enums follow the writers' lists.
+                tests/features/session_load/test_session_load.cpp
                 tests/features/mcp_schema_canonical_enums/test_mcp_schema_canonical_enums.cpp
                 # ANTS-5510 — version_check: the seam, and its handler through RemoteControl.
                 tests/features/mcp_version_check/test_mcp_version_check.cpp

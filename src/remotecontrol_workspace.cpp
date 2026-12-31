@@ -14,6 +14,7 @@
 #include "buildtargets.h"        // ANTS-3745 — build_target_for engine
 #include "fileoutline.h"
 #include "readlog.h"
+#include "sessionload.h"
 #include "readregion.h"
 #include "mcpspill.h"        // ANTS-2094 — read_spill
 #include "applyedits.h"
@@ -5317,4 +5318,11 @@ QJsonDocument RemoteControl::cmdFindSources(const QJsonObject &req) {
             "sites); find_sources is best for a topical/prose description");
     }
     return QJsonDocument(out);
+}
+
+QJsonDocument RemoteControl::cmdSessionLoad(const QJsonObject &req) {
+    QJsonObject refusal;
+    const QString root = ants::requiredCallerCwd(m_roots, req, QStringLiteral("session_load"), &refusal);
+    if (root.isEmpty()) return QJsonDocument(refusal);
+    return QJsonDocument(SessionLoad::run(root));
 }

@@ -2087,6 +2087,7 @@ QString kindForName(const QString &name) {
         name == QLatin1String("tool_info") ||
         name == QLatin1String("token_usage") ||
         name == QLatin1String("session_cost") ||  // ANTS-5698
+        name == QLatin1String("session_load") ||  // ANTS-5173
         name == QLatin1String("session_returns") ||  // ANTS-4746
         name == QLatin1String("mcp_trace") ||
         name == QLatin1String("caller_cwd_info"))

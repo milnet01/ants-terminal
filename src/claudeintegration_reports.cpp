@@ -11,6 +11,26 @@
 namespace claudeintegrationdetail {
 
 void appendToolSchemasReports(QJsonArray &tools) {
+                {
+                    QJsonObject t;
+                    t["name"] = "session_load";
+                    t["selection_hint"] = QStringLiteral(
+                        "Use to see what takes up context before the first message or find stale instructions.");
+                    t["description"] = QStringLiteral(
+                        "List the files Claude Code loads at startup in order, with bytes, lines, estimated "
+                        "tokens, totals and findings. Read only. caller_cwd Required.");
+                    t["detail"] = QStringLiteral(
+                        "ANTS-5173. Contract: tests/features/session_load/spec.md. Check truncated before "
+                        "relying on the totals. Findings give the file, line when known, kind and message.");
+                    QJsonObject schema;
+                    schema["type"] = "object";
+                    QJsonObject props;
+                    props["caller_cwd"] = makeWalkCallerCwdProp();
+                    schema["properties"] = props;
+                    setInputSchema(t, schema, {"caller_cwd"});
+                    tools.append(t);
+                }
+
                 // ANTS-5515 — dependency_inventory: what the project pins, offline.
                 {
                     QJsonObject t;

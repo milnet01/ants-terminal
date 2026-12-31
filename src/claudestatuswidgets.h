@@ -330,6 +330,7 @@ private:
     QString              m_contextAsk;                 // the question it waits on
     QElapsedTimer        m_contextAsked;
     QString              m_contextAskedOf;             // the chat it asked
+    quint64              m_startupScan = 0;            // ignore answers from earlier clicks or chats
     void lookForContextAnswer();
     void bindContextMeter(const QString &session);
     qint64 m_contextWindow = 0;                        // the shown chat's own, 0 unknown

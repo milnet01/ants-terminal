@@ -329,7 +329,7 @@ TEST(McpVerbOffthreadGuard, Main) {
                   "indie_review_partition", "github_file"}},
         {"Verify", {"verify_changes"}},
         {"Read", {"workspace_search", "cited_by", "file_outline", "read_log", "command_history",
-                  "read_region", "read_regions"}},
+                  "read_region", "read_regions", "session_load"}},
     };
     for (const auto &[lane, verbs] : laneVerbs) {
         std::set<std::string> found;
@@ -350,6 +350,7 @@ TEST(McpVerbOffthreadGuard, Main) {
             {"workspace_search", "cmdWorkspaceSearch"}, {"cited_by", "cmdCitedBy"},
             {"file_outline", "cmdFileOutline"}, {"read_log", "cmdReadLog"},
             {"command_history", "cmdCommandHistory"},
+            {"session_load", "cmdSessionLoad"},
             {"read_region", "cmdReadRegion"}, {"read_regions", "cmdReadRegions"}};
         std::set<std::string> scanned;
         for (const auto &entry : readCmds) scanned.insert(entry.first);

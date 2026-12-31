@@ -14,6 +14,7 @@
 #include "dialogchrome.h"
 
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QEvent>
@@ -24,6 +25,7 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -33,6 +35,7 @@
 namespace statusinfo {
 
 inline constexpr char kDetailProperty[] = "statusInfoDetail";
+inline constexpr char kStartupProperty[] = "statusInfoStartup";
 
 // Rich text the window shows under the tooltip's; "" for none.
 inline void setDetail(QWidget *pill, const QString &html) {
@@ -51,7 +54,11 @@ public:
 
         auto *layout = new QVBoxLayout(chrome.contentArea);
         m_text = new QLabel(this);
-        m_text->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        connect(m_text, &QLabel::linkActivated, this, [](const QString &href) {
+            const QUrl url(href);
+            if (url.isLocalFile() && url.host().isEmpty())
+                QDesktopServices::openUrl(url);
+        });
         m_text->setAlignment(Qt::AlignLeft | Qt::AlignTop);
         m_scroll = new QScrollArea(this);
         m_scroll->setWidget(m_text);
@@ -69,7 +76,10 @@ public:
     // Shows the source's current tooltip, then grows or shrinks to fit it.
     void refresh() {
         if (!m_source) return;
-        const QString detail = m_source->property(kDetailProperty).toString();
+        const QString startup = m_source->property(kStartupProperty).toString();
+        const QString detail = m_source->property(kDetailProperty).toString() + startup;
+        m_text->setTextInteractionFlags(startup.isEmpty() ? Qt::TextSelectableByMouse
+            : Qt::TextSelectableByMouse | Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
         QString text = m_source->toolTip();
         if (!detail.isEmpty())
             text = QStringLiteral("<div>%1</div><br>").arg(

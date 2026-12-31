@@ -262,7 +262,15 @@ TEST(ClaudeContextReport, AFullChatIsToldAndItsMeterAnswersAClick) {
     ASSERT_NE(meter, nullptr);
     EXPECT_TRUE(ants_test::waitUntil([&] { return meter->isVisible() && meter->value() == 85; })) << meter->value();
 
-    QTest::mouseClick(meter, Qt::LeftButton);
+    // Deliver the click without pumping the event loop between release and the assertion.
+    const QPoint center = meter->rect().center();
+    for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+        QMouseEvent click(type, center, meter->mapToGlobal(center), Qt::LeftButton,
+                          type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(meter, &click);
+    }
+    EXPECT_TRUE(meter->property(statusinfo::kStartupProperty).toString().isEmpty())
+        << "The click must return before the background inventory arrives";
     const auto shown = [&](const char *text) {
         return ants_test::waitUntil([&] {
             const auto *window = w.findChild<QDialog *>("statusInfoWindow");
@@ -276,6 +284,7 @@ TEST(ClaudeContextReport, AFullChatIsToldAndItsMeterAnswersAClick) {
     ants_test::writeFile(ClaudeAddon::contextAnswerPath(id),
                          QByteArray(kAnswer).replace("\"42\"", '"' + line.section(' ', 2).trimmed().toUtf8() + '"'));
     EXPECT_TRUE(shown("What fills it"));
+    EXPECT_TRUE(shown("Loaded at the start of every chat"));
 
     chat(other, 1000);   // /clear
     // The status tick rests while another window is in front, and a click on
@@ -283,7 +292,8 @@ TEST(ClaudeContextReport, AFullChatIsToldAndItsMeterAnswersAClick) {
     w.findChild<QDialog *>("statusInfoWindow")->close();
     w.activateWindow();
     EXPECT_TRUE(ants_test::waitUntil([&] {
-        return meter->property(statusinfo::kDetailProperty).toString().isEmpty();
+        return meter->property(statusinfo::kDetailProperty).toString().isEmpty()
+            && meter->property(statusinfo::kStartupProperty).toString().isEmpty();
     })) << "the table is about the chat before";
 
     // A saved setting does not overrule the chat's own window.

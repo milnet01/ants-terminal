@@ -1211,6 +1211,29 @@ The contract is `docs/specs/ANTS-6399-ci-report-verb.md`.
 - **Slices are `read_region`'s**, secrets redacted the same way. Contract:
   [`tests/features/mcp_github_file/spec.md`](../../tests/features/mcp_github_file/spec.md).
 
+### `session_load` (ANTS-5173)
+
+Both servers require `caller_cwd` and use the Read lane. The reply lists
+`files` in startup order, `total` and `findings`. Token counts use the same
+bytes per token as the status bar. The Context window runs this scan in the
+background alongside Claude’s live figures. It links the five largest files
+and each finding. A complete clean scan says “No issues found.”
+
+- Each repository folder contributes its unconditional rules in load order.
+  Exclusions cannot hide managed instructions. A `skipped_link` names a
+  link whose target is outside the allowed folder.
+- Worktrees share the main checkout's memory unless a user-owned
+  `autoMemoryDirectory` overrides it. A cutoff reports the first affected
+  line. The full index and linked Markdown files count for coverage.
+- Repeated sentences give one finding per paragraph. Table rows, code
+  examples and dates alone never trigger a finding.
+- `truncated` means the scan skipped work because of a read or path check
+  or a limit. Limits include 4 MiB per instruction file, 16 MiB of reads,
+  4,096 directory entries, 512 instruction files and 256 findings.
+- The report quotes no instructions. File names are scrubbed before display.
+
+Contract in [session_load/spec.md](../../tests/features/session_load/spec.md).
+
 ## Cold-eyes loop log
 
 Moved to [`docs/reviews/mcp-behavioural-notes-review-log.md`](../reviews/mcp-behavioural-notes-review-log.md).

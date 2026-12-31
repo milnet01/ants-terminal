@@ -814,6 +814,10 @@ void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc) {
     sink.registerToolProvider("quotation_check",
         ClaudeIntegration::CallerCwdContract::Required,
         rcDelegate(rc, &RemoteControl::cmdQuotationCheck));
+    sink.registerToolProvider("session_load",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdSessionLoad, ClaudeIntegration::DispatchLane::Read));
+
     // ANTS-5698 — session_cost: a session's context rent, read from its
     // transcript. Required: the caller's cwd names the transcript folder.
     sink.registerToolProvider("session_cost",
