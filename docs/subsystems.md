@@ -82,6 +82,7 @@ Listed only where behavior isn't obvious from the name.
   short failure output in `commands.sqlite` on a worker. Both MCP servers read
   it with `command_history`. It shares `sqlitestore.h` with `knowhowstore`
   for connections and file permissions. ANTS-5163.
+  `recent_errors` uses it to link recurring failures to likely fixes (ANTS-5168).
 - `commandblockfile` (`ants_core_lib`) — a finished command's output in a private
   file, and the line that names it in a chat. `MainWindow::giveOutputToClaude`
   uses it. ANTS-5180.

@@ -278,15 +278,24 @@ void appendToolSchemasTerminal(QJsonArray &tools) {
                         "{category, file?, line?, column?, message, "
                         "text}], errors_count, lines_scanned, "
                         "truncated}. `category` is compiler/lint/lua/"
-                        "test/python. Use instead of re-running the "
-                        "command or `get_text`-ing the whole buffer to "
-                        "answer \"what just went wrong in this "
-                        "terminal?\". Optional `tab` (explicit index), "
+                        "test/python. `seen_before` can suggest past fixes "
+                        "for recurring failures. Optional `tab` (explicit index), "
                         "`caller_cwd` (anchors to your tab when `tab` "
                         "is omitted), `lines` (default 500, cap 10000), "
                         "`max_results` (default 50, cap 1000 — keeps the "
                         "newest when capped). Refuses `no_window` when "
                         "no terminal resolves.");
+                    t["detail"] = QStringLiteral(
+                        "Use this instead of running the command again or reading the whole "
+                        "buffer with get_text. With command history on, caller_cwd and no "
+                        "explicit tab, we check up to 50 distinct unresolved project failures "
+                        "from the last 24 hours, excluding exits 130 and 143. seen_before lists "
+                        "the five newest matches to earlier errors followed by a pass of the "
+                        "same command in the same folder. "
+                        "Each has command, fingerprint, last_seen (UTC) and, when available, "
+                        "fixed_by with a short commit ID, subject, up to five files and "
+                        "files_total if more changed. fix_lookup is timed_out if the shared "
+                        "Git time limit expired. Timing suggests a likely fix but cannot prove it.");
                     t["selection_hint"] = QStringLiteral(
                         "Use right after a build/test/lint command "
                         "fails — far cheaper than get_text + eyeballing. "

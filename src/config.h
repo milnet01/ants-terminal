@@ -540,6 +540,8 @@ public:
 
     // Keep finished shell commands on this computer. Default on.
     bool rememberCommands() const;
+    // Without a loaded config, read the saved setting without writing any files.
+    static bool readRememberCommands(const Config *loaded = nullptr);
     void setRememberCommands(bool enabled);
 
     // Font family

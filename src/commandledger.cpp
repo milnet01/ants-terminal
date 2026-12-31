@@ -2,6 +2,7 @@
 
 #include "configbackup.h"
 #include "debuglog.h"
+#include "gitwrap.h"
 #include "injectionhint.h"
 #include "mcprefusal.h"
 #include "pathvalidation.h"
@@ -12,10 +13,13 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDeadlineTimer>
+#include <QJsonDocument>
 #include <QPromise>
+#include <QSet>
 #include <QSqlError>
 #include <QStandardPaths>
 #include <QThread>
+#include <algorithm>
 #include <climits>
 #include <memory>
 
@@ -61,6 +65,14 @@ QString tailOf(QString text) {
     if (text.size() <= CommandLedger::kTailChars) return text;
     const auto cut = text.indexOf('\n', text.size() - CommandLedger::kTailChars - 1);
     return cut < 0 ? QString() : text.mid(cut + 1);
+}
+
+bool openReader(SqliteStore::Connection &reader, const QFileInfo &file, int busyMs) {
+    if (!file.isFile() || file.isSymLink() || file.size() > kMaxBytes) return false;
+    reader.db().setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=%1").arg(busyMs));
+    if (!reader.db().open()) return false;
+    QSqlQuery version(reader.db());
+    return version.exec("PRAGMA user_version") && version.next() && version.value(0).toInt() == 1;
 }
 
 bool createSchema(QSqlDatabase &db) {
@@ -359,13 +371,10 @@ QJsonObject CommandLedger::history(const QString &path, const QString &root, con
     const auto unreadable = [] {
         return mcp::refusal("io_error", "command_history: cannot read the history. Try again after the next command.");
     };
-    if (QFileInfo(path).isSymLink() || !QFileInfo(path).isFile()) return unreadable();
     SqliteStore::Connection reader(path);
-    reader.db().setConnectOptions("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=100");
-    if (!reader.db().open()) return unreadable();
+    if (!openReader(reader, QFileInfo(path), 100)) return unreadable();
     QSqlQuery q(reader.db());
     q.setForwardOnly(true);
-    if (!q.exec("PRAGMA user_version") || !q.next() || q.value(0).toInt() != 1) return unreadable();
 
     const QString prefix = folder.endsWith('/') ? folder : folder + '/';
     QString sql = QStringLiteral("SELECT command,cwd,exit_code,started_ms,duration_ms,tail FROM commands"
@@ -400,4 +409,156 @@ QJsonObject CommandLedger::history(const QString &path, const QString &root, con
     result["total_matched"] = total;
     result["truncated"] = total > limit;
     return result;
+}
+
+QList<CommandLedger::Recurrence> CommandLedger::seenBefore(
+        const QString &path, const QString &root, qint64 nowMs) {
+    if (root.isEmpty()) return {};
+    SqliteStore::Connection reader(path);
+    if (!openReader(reader, QFileInfo(path), 0)) return {};
+    QSqlQuery q(reader.db());
+    q.setForwardOnly(true);
+    const QString prefix = root.endsWith('/') ? root : root + '/';
+    if (!SqliteStore::bindAndRun(q,
+            "SELECT started_ms, command, exit_code, fingerprint, cwd FROM commands"
+            " WHERE started_ms <= ? AND (cwd = ? OR substr(cwd,1,length(?)) = ?)"
+            " AND (exit_code = 0 OR (exit_code NOT IN (0,130,143) AND tail <> '' AND length(fingerprint) = 16))"
+            " ORDER BY started_ms DESC, id DESC LIMIT ?", {nowMs, root, prefix, prefix, kMaxRows}))
+        return {};
+
+    // Walking by_time backwards, the last success visited is the first after this row.
+    constexpr int maxCandidates = 50, maxReported = 5;
+    const qint64 cutoff = nowMs - 24 * 60 * 60 * 1000;
+    QHash<QPair<QString, QString>, qint64> nextPass;
+    QHash<QString, int> positions;
+    QList<Recurrence> candidates;
+    int matchedPrefix = 0;
+    while (q.next()) {
+        const auto time = q.value(0).toLongLong();
+        const bool accepting = time >= cutoff && candidates.size() < maxCandidates;
+        if (!accepting && matchedPrefix == candidates.size()) break;
+        const auto command = [&] { return qMakePair(q.value(4).toString(), q.value(1).toString().trimmed()); };
+        if (q.value(2).toInt() == 0) {
+            nextPass.insert(command(), time);
+            continue;
+        }
+        const auto key = q.value(3).toString();
+        auto found = positions.find(key);
+        if (found == positions.end()) {
+            if (!accepting) continue;
+            const auto run = command();
+            // A resolved newest occurrence also rules out older copies.
+            if (nextPass.contains(run)) {
+                positions.insert(key, -1);
+                continue;
+            }
+            static const QRegularExpression hex(QStringLiteral("\\A[0-9a-f]{16}\\z"));
+            if (!hex.match(key).hasMatch()) continue;
+            positions.insert(key, candidates.size());
+            candidates.append({run.second, key, time, -1, -1});
+        } else if (*found >= 0) {
+            auto &hit = candidates[*found];
+            const auto pass = nextPass.value(command(), -1);
+            if (time >= pass || pass >= hit.lastSeenMs) continue;
+            *found = -1;
+            hit.failedMs = time;
+            hit.passedMs = pass;
+            // An unmatched newer candidate can still displace the fifth match.
+            while (matchedPrefix < candidates.size() && candidates[matchedPrefix].passedMs >= 0)
+                ++matchedPrefix;
+            if (matchedPrefix >= maxReported) break;
+        }
+    }
+    if (q.lastError().isValid()) return {};
+    candidates.removeIf([](const Recurrence &item) { return item.passedMs < 0; });
+    candidates = candidates.mid(0, maxReported);
+    for (auto &hit : candidates) hit.command = clean(hit.command).replace('\n', ' ');
+    return candidates;
+}
+
+namespace {
+QJsonObject likelyFix(const QString &root, const CommandLedger::Recurrence &hit,
+                      const QDeadlineTimer &deadline, bool &timedOut) {
+    constexpr qint64 hourMs = 60 * 60 * 1000;
+    const auto end = std::min(hit.lastSeenMs - 1, hit.passedMs + hourMs);
+    auto git = [&](const QStringList &args) -> QByteArray {
+        if (deadline.hasExpired()) return {};
+        const auto result = GitWrap::runWithin(root, args, GitWrap::kStdoutCapBytes,
+                                               int(deadline.remainingTime()), true);
+        timedOut = result.timedOut;
+        if (!result.started || result.timedOut || result.crashed || result.exitCode != 0
+            || result.stdoutTruncated) return {};
+        return result.stdoutBytes;
+    };
+    const auto log = git({"log", "--format=%ct %H", "--since=@" + QString::number(hit.failedMs / 1000),
+                          "--until=@" + QString::number(end / 1000), "HEAD", "--"});
+    QByteArray before, after;
+    qint64 latest = -1, earliest = end + 1;
+    for (const auto &line : log.split('\n')) {
+        const auto space = line.indexOf(' ');
+        if (space < 0) continue;
+        const auto time = line.left(space).toLongLong() * 1000;
+        if (time < hit.failedMs || time > end) continue;
+        if (time >= hit.passedMs && time < earliest) {
+            earliest = time;
+            after = line.mid(space + 1);
+        } else if (time < hit.passedMs && time > latest) {
+            latest = time;
+            before = line.mid(space + 1);
+        }
+    }
+    const auto commit = after.isEmpty() ? before : after;
+    if (commit.isEmpty()) return {};
+    const auto show = git({"show", "--abbrev=10", "--format=%h%x00%s", "--name-only", "-z",
+                           QString::fromLatin1(commit), "--"});
+    auto parts = show.split('\0');
+    if (parts.size() < 3) return {};
+    const auto oneLine = [](const QByteArray &bytes) {
+        return clean(QString::fromUtf8(bytes)).replace('\n', ' ').left(kCommandChars);
+    };
+    const auto hash = oneLine(parts.takeFirst());
+    const auto subject = oneLine(parts.takeFirst());
+    if (parts.last().isEmpty()) parts.removeLast();
+    QJsonArray files;
+    constexpr int maxFiles = 5;
+    for (const auto &name : parts) {
+        if (files.size() == maxFiles) break;
+        files.append(oneLine(name.startsWith('\n') ? name.mid(1) : name));
+    }
+    QJsonObject fix{{"commit", hash}, {"subject", subject}, {"files", files}};
+    if (parts.size() > maxFiles) fix["files_total"] = parts.size();
+    return fix;
+}
+}  // namespace
+
+QString CommandLedger::withSeenBefore(const QString &body, const QString &path, const QString &root,
+                                      qint64 nowMs, int gitBudgetMs) {
+    const auto hits = seenBefore(path, root, nowMs);
+    if (hits.isEmpty()) return body;
+    auto reply = QJsonDocument::fromJson(body.toUtf8()).object();
+    if (!reply.value("ok").toBool()) return body;
+    QJsonArray rows;
+    QDeadlineTimer deadline(gitBudgetMs);
+    auto warnings = reply.value("possible_prompt_injection").toArray();
+    for (const auto &hit : hits) {
+        const auto seen = QDateTime::fromMSecsSinceEpoch(hit.lastSeenMs).toUTC();
+        QJsonObject row{{"command", hit.command}, {"fingerprint", hit.fingerprint},
+                        {"last_seen", seen.toString(Qt::ISODateWithMs)}};
+        bool timedOut = false;
+        const auto fix = likelyFix(root, hit, deadline, timedOut);
+        QStringList text{hit.command};
+        if (timedOut || deadline.hasExpired()) {
+            row["fix_lookup"] = "timed_out";
+        } else if (!fix.isEmpty()) {
+            row["fixed_by"] = fix;
+            text << fix.value("subject").toString();
+            for (const auto &file : fix.value("files").toArray()) text << file.toString();
+        }
+        for (const auto &kind : InjectionHint::scan(text.join('\n')))
+            if (!warnings.contains(kind)) warnings.append(kind);
+        rows.append(row);
+    }
+    if (!warnings.isEmpty()) reply["possible_prompt_injection"] = warnings;
+    reply["seen_before"] = rows;
+    return QString::fromUtf8(QJsonDocument(reply).toJson(QJsonDocument::Compact));
 }

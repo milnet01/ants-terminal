@@ -4,6 +4,7 @@
 
 #include "claudemodelchoice.h"
 #include "configbackup.h"
+#include "configpaths.h"
 #include "debuglog.h"
 #include "roadmapparse.h"
 #include "secureio.h"
@@ -1627,8 +1628,28 @@ void Config::setShowCommandMarks(bool enabled) {
     save();
 }
 
+bool Config::readRememberCommands(const Config *loaded) {
+    QJsonObject data;
+    if (loaded) {
+        if (loaded->m_loadFailed) return false;
+        data = loaded->m_data;
+    } else {
+        // A normal load can back up a damaged file.
+        QFile file(ConfigPaths::antsConfigHome() + "/config.json");
+        if (file.exists()) {
+            constexpr int maxConfigBytes = 1024 * 1024;
+            if (!QFileInfo(file).isFile() || !file.open(QIODevice::ReadOnly) || file.size() > maxConfigBytes)
+                return false;
+            const auto doc = QJsonDocument::fromJson(file.read(maxConfigBytes));
+            if (!doc.isObject()) return false;
+            data = doc.object();
+        }
+    }
+    return data.value("commands.remember").toBool(true);
+}
+
 bool Config::rememberCommands() const {
-    return !m_loadFailed && m_data.value("commands.remember").toBool(true);
+    return readRememberCommands(this);
 }
 
 void Config::setRememberCommands(bool enabled) {

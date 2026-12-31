@@ -27,6 +27,15 @@ public:
     static QString fingerprint(const QString &tail);
     // Read-only, on the MCP worker. Root is the canonical caller_cwd.
     static QJsonObject history(const QString &path, const QString &root, const QJsonObject &args);
+    struct Recurrence {
+        QString command, fingerprint;
+        qint64 lastSeenMs, failedMs, passedMs;
+    };
+    // Project failures that previously passed, newest first. Times are command starts.
+    static QList<Recurrence> seenBefore(const QString &path, const QString &root, qint64 nowMs);
+    // On the MCP worker. All matches share one Git time budget.
+    static QString withSeenBefore(const QString &body, const QString &path, const QString &root,
+                                  qint64 nowMs, int gitBudgetMs = 1000);
 
     explicit CommandLedger(QString path = defaultPath());
     ~CommandLedger();

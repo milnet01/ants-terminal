@@ -7,6 +7,8 @@
 #include "configmove.h"   // ANTS-7887 — movedKey
 #include "build_info.h"  // ANTS-1952 — git SHA + build time for serverInfo
 #include "configpaths.h"
+#include "commandledger.h"
+#include "config.h"
 #include "debuglog.h"
 #include "mcpdeprecation.h"         // ANTS-5485
 #include "mcpprojection.h"
@@ -3340,6 +3342,23 @@ QString ClaudeIntegration::toolInfoReply(const QJsonObject &argsObj) const {
     return QString::fromUtf8(QJsonDocument(env).toJson(QJsonDocument::Compact));
 }
 
+namespace {
+// Only the completed tab reply crosses to the worker. This optional step
+// runs outside the registered handler's exception boundary.
+mcp::ToolHandler enrichRecentErrors(const QString &body) {
+    return [body](const QJsonObject &args) {
+        try {
+            const QFileInfo folder(args.value("caller_cwd").toString());
+            if (!Config::readRememberCommands() || !folder.isDir()) return body;
+            return CommandLedger::withSeenBefore(body, CommandLedger::defaultPath(),
+                folder.canonicalFilePath(), QDateTime::currentMSecsSinceEpoch());
+        } catch (...) {
+            return body;
+        }
+    };
+}
+}  // namespace
+
 void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
                                      const QJsonValue &reqId,
                                      const QByteArray &buf,
@@ -3757,6 +3776,10 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
                 cacheable = false;
             } else {
                 responseText = it->second.handler(argsObj);
+                if (toolName == QLatin1String("recent_errors") && !argsObj.contains("tab")
+                    && QDir::isAbsolutePath(callerCwd) && QFileInfo::exists(CommandLedger::defaultPath())
+                    && postToolDispatch(dispatchContext(true), enrichRecentErrors(responseText), DispatchLane::Read))
+                    return;
             }
             toolHandled = true;
         }

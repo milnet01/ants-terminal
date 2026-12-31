@@ -491,6 +491,10 @@ call made before dispatching verbs in parallel.
   and an `id`/`ids` fetch keeps it. `bodies_omitted:true` marks the
   withheld case.
   Contract: `tests/features/roadmap_query_bullet_fields/spec.md`.
+- **`recent_errors`** (ANTS-5168) with `caller_cwd` and no explicit tab can show
+  `seen_before` for recurring project failures while command history is on.
+  `fixed_by` is a guess based on commit time. The first commit within an hour
+  after a pass takes priority over the last one between failure and pass.
 - **`command_history`** (ANTS-5163) reads finished commands under
   `caller_cwd` even after the terminal closes. Narrow with `cwd`, `failed_only`,
   `since` (minutes back or ISO time) or `grep` (literal, case-insensitive).
