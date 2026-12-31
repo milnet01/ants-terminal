@@ -833,7 +833,9 @@ TEST(ReviewChangesDiffCap, GitProcessFactoryAndCapConstantsAreSingle) {
         << "messages must use kMaxProbeLabel";
     EXPECT_EQ(ants_test::countOccurrences(code, "200 KB"), 1u)
         << "messages must use kNewFileCapLabel";
-    EXPECT_EQ(raw.find("#include <QTimer>"), std::string::npos);
+    EXPECT_NE(raw.find("#include <QTimer>"), std::string::npos);
+    EXPECT_EQ(ants_test::countOccurrences(code, "new QTimer("), 1u)
+        << "one timer coalesces chat changes";
 }
 
 namespace {

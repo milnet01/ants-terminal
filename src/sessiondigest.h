@@ -9,6 +9,27 @@
 
 namespace SessionDigest {
 
+struct Call {
+    enum Kind { Edit, Command, Helper } kind;
+    QString path;  // canonical edit target
+    qint64 startedMs = 0, endedMs = 0;
+    bool failed = false;
+};
+
+struct Step {
+    QString prompt;
+    qint64 startedMs;
+    QList<Call> calls;
+};
+
+struct Chat {
+    QList<Step> steps;  // oldest first
+    bool cut = false;
+};
+
+// One main chat, resolving relative edits from the recorded working folder.
+Chat readSteps(const QString &path, const QString &initialCwd);
+
 struct Facts {
     QString session, started, ended, branch;
     QString prompt, reply;

@@ -87,6 +87,8 @@ Listed only where behavior isn't obvious from the name.
   uses it. ANTS-5180.
 - `diffblocks` (`ants_core_lib`) — the blocks in Review Changes, which ones are
   kept, and how to keep, undo and restore them with a private copy. ANTS-8111.
+- `changesteps` (`ants_core_lib`) — groups files in Review Changes by the last
+  prompt that changed them in the tab's Claude chat. ANTS-5170.
 - `diffrisks` (`ants_core_lib`) — the “Worth a closer look” list and file notes
   in `diffviewer`. `specscan` (`ants_mcpcore_lib`) finds documents that name
   each path, sharing the first pass of `invariant_check`. ANTS-5179.
@@ -513,11 +515,11 @@ Listed only where behavior isn't obvious from the name.
 - `remotecontrol_quotation_check` — thin handler for `quotation_check`, which
   checks many quotations in one call; the seam is `quotationcheckverb`
   (ANTS-5502).
-- `remotecontrol_session_cost` — thin handler for `session_cost`, which
-  reports a session's context rent from its transcript; the seam is
 - `sessionload` — counts Claude Code startup instructions, rules and memory
   for `session_load` in `remotecontrol_workspace` and the Context meter in
   `claudestatuswidgets` (ANTS-5173).
+- `remotecontrol_session_cost` — thin handler for `session_cost`, which
+  reports a session's context rent from its transcript; the seam is
   `sessioncostverb` (ANTS-5698). It also handles `session_returns`, which
   reads helper-agent returns back from the transcript; the seam is
   `sessionreturnsverb` (ANTS-4746). Its digest mode and the optional

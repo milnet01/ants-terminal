@@ -1,7 +1,10 @@
 #include <QCoreApplication>
 #include "diffviewer.h"
 
+#include "changesteps.h"
+#include "claudetranscriptwatch.h"
 #include "clipboardguard.h"
+#include "config.h"
 #include "dialogchrome.h"
 #include "diffblocks.h"
 #include "diffcommentspanel.h"
@@ -17,6 +20,7 @@
 #include "secretredact.h"
 #include "specscan.h"
 
+#include <QComboBox>
 #include <QDialog>
 #include <QFile>
 #include <QDateTime>
@@ -34,12 +38,14 @@
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QSet>
+#include <QSignalBlocker>
 #include <QString>
 #include <QStringList>
 #include <QStringLiteral>
 #include <QTextBrowser>
 #include <QTextDocument>
 #include <QThreadPool>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -216,6 +222,9 @@ struct ProbeState {
     // The roadmap's id -> headline map, for the Work in progress section.
     QHash<QString, QString> headlines;
     QList<diffrisks::Mark> marks;
+    QList<changesteps::Group> groups;
+    bool byStep = false;
+    bool chatCut = false;
     // One per runAsync(...) call at the end of startRound; startHeadlines
     // adds one when it has to read the roadmap.
     int pending = 7;
@@ -260,9 +269,15 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
     // links, so there are never dead links. The key is the repo-
     // relative path, identical across the Status list, the diff
     // --stat list, and the `diff --git … b/<path>` header.
+    // A combined conflict patch needs its own path or it joins the previous file's step.
+    auto patchPath = [state](const QString &line) {
+        if (state->byStep && (line.startsWith("diff --cc ") || line.startsWith("diff --combined ")))
+            return GitWrap::unquotePath(line.mid(line.indexOf(' ', 5) + 1));
+        return GitWrap::diffGitHeaderPath(line);
+    };
     QSet<QString> anchoredPaths;
     for (const QString &dl : state->diff.split('\n')) {
-        const QString p = GitWrap::diffGitHeaderPath(dl);
+        const QString p = patchPath(dl);
         if (!p.isEmpty()) anchoredPaths.insert(p);
     }
     // Render `shown` as a link to `path`'s target when it has one,
@@ -307,9 +322,10 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
     // cut there and its hunk header says so.
     // ANTS-6925 — rendered before Status, so only the files it shows
     // join anchoredPaths; it is appended after Diff.
-    QString newFilesHtml;
+    QHash<QString, QString> patches;
+    QString newFiles;
     if (!untracked.isEmpty()) {
-        newFilesHtml += sectionHeader(QStringLiteral("New files"));
+        if (!state->byStep) newFiles += sectionHeader(QStringLiteral("New files"));
         // ANTS-6514 — the GUI thread reads and renders at most this
         // many files and about this much of their content.
         constexpr int kMaxNewFiles = 50;
@@ -322,6 +338,7 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
             // ANTS-1965 — jump target so the Status link for an
             // untracked file lands on its synthetic hunk.
             anchoredPaths.insert(rel);
+            QString &newFilesHtml = state->byStep ? patches[rel] : newFiles;
             newFilesHtml += QStringLiteral("<a name='%1'></a>")
                         .arg(fileAnchorId(rel));
             const QString abs = baseDir + '/' + rel;
@@ -368,7 +385,7 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
                             .arg(addColor, ln.toHtmlEscaped());
         }
         if (shown < untracked.size())
-            newFilesHtml += QStringLiteral(
+            newFiles += QStringLiteral(
                 "<span style='color: %1;'>… %2 more new files not shown — run "
                 "git status in a terminal for the rest.</span>\n")
                 .arg(lth.ansi[3].name())
@@ -409,8 +426,9 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
                 .arg(lth.textSecondary.name()).arg(state->marks.size() - maxRows);
         html += "\n";
     }
+    QHash<QString, QString> rows;
     if (!state->status.isEmpty()) {
-        section(QStringLiteral("Status"));
+        if (!state->byStep) section(QStringLiteral("Status"));
         for (const QString &line : state->status.split('\n')) {
             QString esc = line.toHtmlEscaped();
             if (line.startsWith("##")) {
@@ -420,10 +438,12 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
                 // Untracked new file — swap the cryptic ?? for a readable
                 // NF marker; the path links to its New-files hunk.
                 const QString rel = statusPath(line.mid(3));   // ANTS-6620
-                html += QStringLiteral("<span style='color: %1;'>NF</span> ")
+                QString &row = state->byStep ? rows[rel] : html;
+                row += QStringLiteral("<span style='color: %1;'>NF</span> ")
                             .arg(lth.ansi[2].name())
                      + fileLink(rel, line.mid(3))
-                     + countSuffix(rel) + "\n";
+                     + countSuffix(rel);
+                if (!state->byStep) row += "\n";
             } else if (line.size() > 3) {
                 // Porcelain short: 2 status chars + space + path. Keep the
                 // status code as plain text; link the path to its diff
@@ -434,19 +454,21 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
                 const int arrow = path.indexOf(QStringLiteral(" -> "));
                 const QString key =   // ANTS-6620 — unquoted
                     statusPath(arrow >= 0 ? path.mid(arrow + 4) : path);
-                html += code.toHtmlEscaped() + fileLink(key, path);
+                QString &row = state->byStep ? rows[key] : html;
+                row += code.toHtmlEscaped() + fileLink(key, path);
                 // ANTS-3632 — size of the file as it stands now. Keyed on
                 // the NEW path so a rename reports the file that exists.
                 // A staged deletion ("D ") has no working-tree file, so
                 // fileLineCount fails soft and no suffix is appended.
-                html += countSuffix(key);
-                html += "\n";
+                row += countSuffix(key);
+                if (!state->byStep) row += "\n";
             } else {
                 html += esc + "\n";
             }
         }
         html += "\n";
     }
+    const auto listStart = html.size();
     if (!state->unpushed.isEmpty()) {
         section(QStringLiteral("Unpushed commits (current branch)"));
         for (const QString &line : state->unpushed.split('\n'))
@@ -497,7 +519,8 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
         html += "\n";
     }
     if (!state->diff.isEmpty()) {
-        section(state->diffTitle);
+        if (!state->byStep) section(state->diffTitle);
+        QString path;
         // ANTS-1640 — normalise leading whitespace in the diffstat
         // region so the file-list block sits flush against the left
         // margin. git emits one leading space on every stat row +
@@ -516,19 +539,21 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
         qsizetype number = -1;
         for (const QString &line : state->diff.split('\n')) {
             ++number;
-            const bool isHeader = line.startsWith("diff --git ");
+            const bool isHeader = line.startsWith(state->byStep ? "diff --" : "diff --git ");
             if (inStatRegion && isHeader)
                 inStatRegion = false;
             // ANTS-1965/1966 — jump-target anchor immediately before
             // each file's patch header, so Status / diffstat links
             // land on the hunk.
+            if (state->byStep && inStatRegion) continue;
+            if (isHeader) path = patchPath(line);
+            QString &patch = state->byStep ? patches[path] : html;
             if (isHeader) {
-                const QString path = GitWrap::diffGitHeaderPath(line);
                 if (!path.isEmpty())
-                    html += QStringLiteral("<a name='%1'></a>")
+                    patch += QStringLiteral("<a name='%1'></a>")
                                 .arg(fileAnchorId(path));
                 // Before the first @@, lineAt ignores metadata. Only patch lines advance number.
-                html += QStringLiteral("<span style='color: %1;'>%2</span>\n")
+                patch += QStringLiteral("<span style='color: %1;'>%2</span>\n")
                             .arg(lth.ansi[3].name(), line.toHtmlEscaped()) + notes.value(path);
                 continue;
             }
@@ -560,23 +585,23 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
             }
             QString esc = rendered.toHtmlEscaped();
             if (line.startsWith('+') && !line.startsWith("+++"))
-                html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[2].name()) + esc + "</span>\n";
+                patch += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[2].name()) + esc + "</span>\n";
             else if (line.startsWith('-') && !line.startsWith("---"))
-                html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[1].name()) + esc + "</span>\n";
+                patch += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[1].name()) + esc + "</span>\n";
             else if (line.startsWith("@@")) {
-                html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[4].name()) + esc + "</span>";
+                patch += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[4].name()) + esc + "</span>";
                 if (next < state->blocks.size() && state->blocks.at(next).line == number) {
                     const bool kept = state->blocks.at(next).kept;
-                    html += QStringLiteral("   <a href='%1:%2'>%3</a>   <a href='undo:%2'>Undo</a>")
+                    patch += QStringLiteral("   <a href='%1:%2'>%3</a>   <a href='undo:%2'>Undo</a>")
                                 .arg(kept ? "unkeep" : "keep", QString::number(next), kept ? "✓ Kept" : "Keep");
                     ++next;
                 }
-                html += "\n";
+                patch += "\n";
             }
             else if (line.startsWith("diff ") || line.startsWith("index "))
-                html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[3].name()) + esc + "</span>\n";
+                patch += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[3].name()) + esc + "</span>\n";
             else
-                html += esc + "\n";
+                patch += esc + "\n";
         }
         if (state->diffTruncated)   // ANTS-5059
             html += QStringLiteral(
@@ -584,7 +609,37 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
                 "%3 in a terminal for the rest.</span>\n")
                 .arg(lth.ansi[3].name(), kMaxProbeLabel, state->diffCommand.toHtmlEscaped());
     }
-    html += newFilesHtml;   // rendered above, before Status
+    if (state->byStep) {
+        const auto unmatched = QStringLiteral("No matching step found in this chat");
+        QString list;
+        if (state->chatCut) list += QStringLiteral("Earlier steps are not shown\n\n");
+        for (const auto &group : state->groups) {
+            QString title = group.prompt;
+            if (title.isEmpty()) title = unmatched;
+            else if (group.startedMs)
+                title += QDateTime::fromMSecsSinceEpoch(group.startedMs).toString(" · yyyy-MM-dd HH:mm");
+            list += sectionHeader(title);
+            for (const auto &file : group.files) {
+                list += rows.contains(file.path) ? rows.value(file.path) : fileLink(file.path, file.path);
+                if (file.kind == SessionDigest::Call::Command)
+                    list += QStringLiteral("  <span title='Its last change happened while this command ran'>by a command</span>");
+                if (file.kind == SessionDigest::Call::Helper)
+                    list += QStringLiteral("  <span title='Its last change happened while this helper ran'>by a helper</span>");
+                list += "\n";
+                if (file.earlier)
+                    list += QStringLiteral("<small>  Also changed in %1 earlier %2</small>\n")
+                        .arg(file.earlier).arg(file.earlier == 1 ? "step" : "steps");
+            }
+            for (const auto &file : group.files) list += patches.take(file.path);
+            list += "\n";
+        }
+        // Git status and diff may have seen different files during a write.
+        if (!patches.isEmpty() && (state->groups.isEmpty() || !state->groups.last().prompt.isEmpty()))
+            list += sectionHeader(unmatched);
+        for (const auto &patch : std::as_const(patches)) list += patch;
+        html.insert(listStart, list);
+    }
+    html += newFiles;   // rendered above, before Status
 
     if (state->status.isEmpty() && state->diff.isEmpty() &&
         state->unpushed.isEmpty() && state->branches.isEmpty() &&
@@ -816,6 +871,13 @@ struct ReviewView {
     QString cwd;
     QString themeName;
     QString roadmapPath;
+    std::function<QString()> currentTranscript;
+    QString transcriptPath;
+    QTimer *chatDelay = nullptr;
+    QPointer<QComboBox> grouping;
+    bool byStep = false;
+    bool refreshing = false;   // Probes or their final worker are running.
+    bool chatChanged = false;  // The chat delay expired during this round. Run one more when it finishes.
     SpecScan::Cache specs;
     QProcessEnvironment gitEnv;     // every probe runs with GIT_OPTIONAL_LOCKS=0
     // The HTML last put in the viewer. A new render identical to it is
@@ -992,7 +1054,8 @@ void renderRound(const std::shared_ptr<ReviewView> &viewPtr,
         && view.lastProbe->unstagedCut == state->unstagedCut && view.lastProbe->diffReady == state->diffReady
         && view.lastProbe->unstagedReady == state->unstagedReady;
     if (!view.lastHtml.isEmpty() && view.lastRaw == rawKey && sameBlocks
-        && view.lastProbe->marks == state->marks)
+        && view.lastProbe->marks == state->marks && view.lastProbe->byStep == state->byStep
+        && view.lastProbe->groups == state->groups && view.lastProbe->chatCut == state->chatCut)
         return;
     view.lastRaw = rawKey;
     view.lastProbe = state;
@@ -1054,11 +1117,30 @@ void startHeadlines(const ReviewView &view, const std::shared_ptr<ProbeState> &s
     });
 }
 
-// Status, the patch and the repository root must all be ready for the last
-// part of a round. Publish the cache and the marks together on the GUI thread.
-void startRisks(const std::shared_ptr<ReviewView> &view, const std::shared_ptr<ProbeState> &state) {
+void startRound(const std::shared_ptr<ReviewView> &view);
+
+void groupByStep(ProbeState &state, const QString &transcript, const QList<diffrisks::File> &files) {
+    const auto chat = SessionDigest::readSteps(transcript, state.cwd);
+    QList<changesteps::File> changed;
+    for (const auto &file : files) {
+        const QFileInfo info(state.topLevel + '/' + file.path);
+        changed.append({file.path, info.canonicalFilePath(), info.lastModified().toMSecsSinceEpoch()});
+    }
+    state.groups = changesteps::group(QFileInfo(state.topLevel).canonicalFilePath(), chat.steps, changed);
+    state.chatCut = chat.cut;
+}
+
+// With the Git probes complete, update the choice and compute groups and risks off the GUI thread.
+void startReviewAnalysis(const std::shared_ptr<ReviewView> &view, const std::shared_ptr<ProbeState> &state) {
     if (state->generation != view->generation) return;
-    auto work = [state, cache = view->specs]() mutable {
+    const bool available = !view->transcriptPath.isEmpty() && !state->topLevel.isEmpty();
+    state->byStep = available && view->byStep;
+    const QSignalBlocker blocker(view->grouping);
+    view->grouping->setEnabled(available);
+    view->grouping->setCurrentIndex(state->byStep ? 1 : 0);
+    view->grouping->setToolTip(view->transcriptPath.isEmpty() ? "This tab has no Claude chat."
+        : state->topLevel.isEmpty() ? "This is not a Git folder." : "");
+    auto work = [state, cache = view->specs, transcript = view->transcriptPath]() mutable {
         const auto files = diffrisks::changedFiles(state->status, state->rawDiff);
         constexpr int maxPaths = 200;
         QStringList paths;
@@ -1069,6 +1151,7 @@ void startRisks(const std::shared_ptr<ReviewView> &view, const std::shared_ptr<P
             if (!file.oldPath.isEmpty() && paths.size() < maxPaths) paths << file.oldPath;
         }
         const auto &root = state->topLevel;
+        if (state->byStep) groupByStep(*state, transcript, files);
         QHash<QString, QStringList> guards;
         ProjectSettings::Settings settings;
         if (!paths.isEmpty() && !root.isEmpty()) {
@@ -1089,6 +1172,8 @@ void startRisks(const std::shared_ptr<ReviewView> &view, const std::shared_ptr<P
         view->specs = result.first;
         state->marks = result.second;
         renderRound(view, state);
+        view->refreshing = false;
+        if (view->chatChanged) startRound(view);
     });
 }
 
@@ -1098,6 +1183,20 @@ void startRisks(const std::shared_ptr<ReviewView> &view, const std::shared_ptr<P
 // probe from an earlier round cannot poison the new render.
 void startRound(const std::shared_ptr<ReviewView> &view) {
     if (!view->dialog) return;
+    if (view->currentTranscript) {
+        view->chatDelay->stop();
+        auto &watch = ClaudeTranscriptWatch::instance();
+        const auto path = view->currentTranscript();
+        if (path != view->transcriptPath) {
+            watch.release(view->transcriptPath);
+            view->transcriptPath = path;
+            watch.acquire(path);
+        } else {
+            watch.ensure(path);
+        }
+    }
+    view->refreshing = true;
+    view->chatChanged = false;
     cancelRound(*view);
     setLiveStatus(*view, QStringLiteral("● refreshing…"), 3);
 
@@ -1111,7 +1210,7 @@ void startRound(const std::shared_ptr<ReviewView> &view) {
     // Only the last probe starts the lookup that finishes the round.
     auto finalize = [view, state]() {
         if (--state->pending > 0) return;
-        startRisks(view, state);
+        startReviewAnalysis(view, state);
     };
 
     startHeadlines(*view, state, finalize);
@@ -1128,9 +1227,10 @@ void startRound(const std::shared_ptr<ReviewView> &view) {
     // is, so the Status, diffstat and `diff --git` header keys all match.
     // ANTS-6983 — status.relativePaths=false: status paths are repo-root
     // relative, as the diff's are, when the dialog opens in a subfolder.
-    runAsync({"-c", "core.quotePath=false", "-c", "status.relativePaths=false",
-              "status", "-b", "--short"},
-             &ProbeState::status, state.get());
+    QStringList statusArgs{"-c", "core.quotePath=false", "-c", "status.relativePaths=false",
+                           "status", "-b", "--short"};
+    if (view->byStep && !view->transcriptPath.isEmpty()) statusArgs << "--untracked-files=all";
+    runAsync(statusArgs, &ProbeState::status, state.get());
     runAsync({"rev-parse", "--show-toplevel"}, &ProbeState::topLevel, state.get());
     runAsync(diffblocks::diffArgs() + QStringList{"--stat", "--patch", "HEAD"},
              &ProbeState::rawDiff, state.get(), &ProbeState::diffTruncated);
@@ -1272,7 +1372,9 @@ QDialog *show(QWidget *parent,
               const QString &cwd,
               const QString &themeName,
               const QString &roadmapPath,
-              std::function<QString(const QList<diffcomments::Comment> &)> giveToClaude) {
+              std::function<QString(const QList<diffcomments::Comment> &)> giveToClaude,
+              std::function<QString()> currentTranscript,
+              Config *config) {
     // Build the dialog BEFORE running any git command. No Qt modality:
     // ApplicationModal made the first open flaky on KWin with the frameless
     // parent. The call site instead disables the "Review Changes" button
@@ -1350,8 +1452,23 @@ QDialog *show(QWidget *parent,
     view->cwd = cwd;
     view->themeName = themeName;
     view->roadmapPath = roadmapPath;
+    view->currentTranscript = std::move(currentTranscript);
     layout->insertWidget(1, new DiffCommentsPanel(viewer, content, std::move(giveToClaude)));
     installActions(view, layout, btnBox);
+
+    auto *row = new QHBoxLayout;
+    auto *choice = new QComboBox(content);
+    view->grouping = choice;
+    choice->setObjectName(QStringLiteral("reviewGrouping"));
+    choice->addItems({"Git state", "Claude's steps"});
+    choice->setEnabled(false);
+    if (!view->currentTranscript) choice->setToolTip("This tab has no Claude chat.");
+    auto *label = new QLabel("Group by:", content);
+    label->setBuddy(choice);
+    row->addWidget(label);
+    row->addWidget(choice);
+    row->addStretch();
+    layout->insertLayout(0, row);
 
     // ANTS-3509 — every git command this dialog runs sets GIT_OPTIONAL_LOCKS=0
     // so a read-only probe never refreshes/rewrites the index as a side effect
@@ -1364,6 +1481,36 @@ QDialog *show(QWidget *parent,
     // Spawns one refresh round: called once on dialog open, then on every
     // DirTreeWatcher debounce and every click on Refresh.
     auto runProbes = [view]() { startRound(view); };
+
+    if (view->currentTranscript) {
+        view->byStep = config && config->reviewByStep();
+        QObject::connect(choice, &QComboBox::currentIndexChanged, dialog, [view, config](int index) {
+            view->byStep = index == 1;
+            ++view->renderSeq;
+            view->lastProbe.reset();
+            if (config) config->setReviewByStep(view->byStep);
+            startRound(view);
+        });
+        // The tool result may be appended after the working tree has settled.
+        auto &watch = ClaudeTranscriptWatch::instance();
+        QObject::connect(dialog, &QObject::destroyed, &watch, [&watch, view] {
+            watch.release(view->transcriptPath);
+        });
+        view->chatDelay = new QTimer(dialog);
+        view->chatDelay->setObjectName(QStringLiteral("reviewChatDelay"));
+        view->chatDelay->setSingleShot(true);
+        view->chatDelay->setInterval(2000);
+        QObject::connect(&watch, &ClaudeTranscriptWatch::changed, dialog, [view](const QString &path) {
+            if (!view->byStep || path != view->transcriptPath) return;
+            view->chatChanged = false;
+            // Not restarted: Claude may write without a pause for minutes.
+            if (!view->chatDelay->isActive()) view->chatDelay->start();
+        });
+        QObject::connect(view->chatDelay, &QTimer::timeout, dialog, [view] {
+            if (view->refreshing) view->chatChanged = true;
+            else startRound(view);
+        });
+    }
 
     // Initial probe spawn — populates the dialog right after show().
     runProbes();

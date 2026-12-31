@@ -927,6 +927,7 @@ add_library(ants_core_lib STATIC
     src/commandblockfile.cpp  # ANTS-5180
     src/diffblocks.cpp        # ANTS-8111
     src/diffrisks.cpp         # ANTS-5179
+    src/changesteps.cpp       # ANTS-5170
     src/diffcomments.cpp      # ANTS-8110
     src/vtstream.cpp
     src/inlineimagedecode.cpp # ANTS-1061
@@ -4037,8 +4038,8 @@ if(ANTS_TESTS)
                 tests/features/mcp_ci_report/test_mcp_ci_report.cpp
                 # ANTS-5347 — github_file: the seam against a fake gh, and its wiring.
                 tests/features/mcp_github_file/test_mcp_github_file.cpp
-                # ANTS-7426 — the kind and category enums follow the writers' lists.
                 tests/features/session_load/test_session_load.cpp
+                # ANTS-7426 — the kind and category enums follow the writers' lists.
                 tests/features/mcp_schema_canonical_enums/test_mcp_schema_canonical_enums.cpp
                 # ANTS-5510 — version_check: the seam, and its handler through RemoteControl.
                 tests/features/mcp_version_check/test_mcp_version_check.cpp
@@ -4140,6 +4141,7 @@ if(ANTS_TESTS)
                 tests/features/review_blocks/test_review_blocks.cpp
                 tests/features/session_manager/test_session_manager.cpp
                 tests/features/command_ledger/test_command_ledger.cpp
+                tests/features/review_steps/test_review_steps.cpp
                 tests/features/review_comments/test_review_comments.cpp
                 tests/features/review_risks/test_review_risks.cpp
                 tests/features/program_status/test_program_status_window.cpp

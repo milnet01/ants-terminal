@@ -37,6 +37,82 @@ bool synthetic(const QString &text) {
     return false;
 }
 
+QString promptText(const QJsonObject &entry) {
+    if (!ClaudeTranscript::isPrompt(entry)) return {};
+    const auto text = ClaudeContent::toText(entry[u"message"].toObject()[u"content"]).trimmed();
+    return synthetic(text) ? QString() : text;
+}
+
+QStringList editPaths(const QString &name, const QJsonObject &input) {
+    if (name == "Edit" || name == "Write" || name == "MultiEdit")
+        return {input["file_path"].toString()};
+    if (name == "NotebookEdit") return {input["notebook_path"].toString()};
+    QStringList paths;
+    if (name == "mcp__ants__apply_edits" && !input["dry_run"].toBool()) {
+        const auto fallback = input["path"].toString();
+        for (const auto edit : input["edits"].toArray())
+            paths.append(edit.toObject()[u"path"].toString(fallback));
+    }
+    return paths;
+}
+
+QString tagValue(const QString &text, const QString &tag) {
+    const auto start = text.indexOf('<' + tag + '>');
+    if (start < 0) return {};
+    const auto from = start + tag.size() + 2;
+    const auto end = text.indexOf("</" + tag + '>', from);
+    return end < 0 ? QString() : text.mid(from, end - from).trimmed();
+}
+
+void recordTaskEnds(const QString &text, qint64 ms, QHash<QString, qint64> &ends) {
+    static const QRegularExpression notice("<task-notification>(.*?)</task-notification>",
+                                           QRegularExpression::DotMatchesEverythingOption);
+    for (auto matches = notice.globalMatch(text); matches.hasNext();) {
+        const auto body = matches.next().captured(1);
+        if (body.contains("is waiting on its own background work")) continue;
+        for (const auto tag : {"task-id", "tool-use-id"}) {
+            const auto id = tagValue(body, tag);
+            if (ms && !id.isEmpty() && !ends.contains(id)) ends.insert(id, ms);
+        }
+    }
+}
+
+QString stepPrompt(const QJsonObject &entry, qint64 ms, QHash<QString, qint64> &ends) {
+    const auto type = entry[u"type"];
+    const auto content = entry[u"message"].toObject().value(u"content");
+    const auto attachment = entry[u"attachment"].toObject();
+    QString text;
+    if (type == "user")
+        text = ClaudeContent::toText(content).trimmed();
+    else if (type == "attachment" && attachment[u"type"] == "queued_command")
+        text = attachment[u"prompt"].toString().trimmed();
+    else if (type == "queue-operation" && entry[u"operation"] == "enqueue")
+        text = entry[u"content"].toString().trimmed();
+    else return {};
+
+    if (text.startsWith("<task-notification>")) {
+        recordTaskEnds(text, ms, ends);
+        return {};
+    }
+    if (type == "queue-operation" || entry[u"isMeta"].toBool()) return {};
+    if (type == "user") {
+        if (text.isEmpty()) {
+            bool image = false;
+            for (const QJsonValue block : content.toArray()) {
+                if (block[u"type"] == "tool_result") return {};
+                if (block[u"type"] == "image") image = true;
+            }
+            if (image) return "Image";
+        }
+        if (!ClaudeTranscript::isPrompt(entry)) return {};
+    }
+    if (text.startsWith("<command-name>") || text.startsWith("<command-message>")) {
+        const auto name = tagValue(text, "command-name");
+        if (!name.isEmpty()) return name + ' ' + tagValue(text, "command-args");
+    }
+    return synthetic(text) ? QString() : text;
+}
+
 struct Result {
     bool failed = false, stopped = false;
     QJsonValue code;
@@ -187,16 +263,9 @@ struct Reader {
         if (name == "Bash" || name == "Shell")
             return shell(input[u"command"].toString(), result);
         if (result.failed || result.stopped) return;
-        if (name == "Edit" || name == "Write" || name == "MultiEdit")
-            edit(input["file_path"].toString());
-        else if (name == "NotebookEdit")
-            edit(input["notebook_path"].toString());
-        else if (name == "mcp__ants__apply_edits" && !input["dry_run"].toBool()) {
-            const auto edits = input["edits"].toArray();
-            for (auto i = edits.size(); i-- > 0;)
-                edit(edits.at(i)["path"].toString(input["path"].toString()));
-        } else
-            task(name, input, result);
+        const auto paths = editPaths(name, input);
+        for (auto i = paths.size(); i-- > 0;) edit(paths.at(i));
+        if (paths.isEmpty()) task(name, input, result);
     }
 
     static QJsonObject parse(const QByteArray &line) {
@@ -236,11 +305,11 @@ struct Reader {
                 results.insert(id, toolResult(block, entry[u"toolUseResult"].toObject(),
                                               facts.failures.size() < 5));
             }
-            if (facts.prompt.isEmpty() && ClaudeTranscript::isPrompt(entry)) {
-                const auto text = ClaudeContent::toText(content).trimmed();
+            if (facts.prompt.isEmpty()) {
+                const auto text = promptText(entry);
                 if (text.startsWith("[Request interrupted by user")) {
                     if (!sawAssistant) facts.interrupted = true;
-                } else if (!synthetic(text))
+                } else if (!text.isEmpty())
                     facts.prompt = clean(text, 300);
             }
         } else if (type == "assistant") {
@@ -260,6 +329,87 @@ struct Reader {
 };
 
 }  // namespace
+
+Chat readSteps(const QString &path, const QString &initialCwd) {
+    Chat chat;
+    const QFileInfo file(path);
+    if (!file.isFile()) return chat;
+    chat.cut = file.size() > ClaudeTranscript::kMaxWalkBytes;
+    QDir cwd(initialCwd);
+    struct Pending { qsizetype step, first, end; bool skill; };
+    struct Launch { qsizetype step, call; QString taskId, toolId; };
+    QList<Launch> launches;
+    QHash<QString, qint64> ends;
+    QHash<QString, Pending> pending;
+    ClaudeTranscript::Cursor cursor;
+    ClaudeTranscript::walkFrom(path, cursor, [&](const QJsonObject &entry, qint64 ms) {
+        const auto folder = entry[u"cwd"].toString();
+        if (QDir::isAbsolutePath(folder)) cwd.setPath(folder);
+        const auto type = entry[u"type"].toString();
+        const auto text = stepPrompt(entry, ms, ends);
+        if (!text.isEmpty() && !text.startsWith("[Request interrupted by user")) {
+            chat.steps.append({clean(text, 80).simplified(), ms, {}});
+            return;
+        }
+        if (chat.steps.isEmpty()) return;
+        for (const auto value : entry[u"message"].toObject()[u"content"].toArray()) {
+            const auto block = value.toObject();
+            if (type == "user" && block[u"type"] == "tool_result") {
+                const auto id = block[u"tool_use_id"].toString();
+                if (!pending.contains(id)) continue;
+                const auto index = pending.take(id);
+                const auto permission = entry[u"permissionDecision"].toObject();
+                if (!permission.isEmpty() && permission[u"decision"] != "accept") continue;
+                const auto details = entry[u"toolUseResult"].toObject();
+                const auto result = toolResult(block, details, false);
+                const auto status = details[u"status"];
+                const bool agent = status == "async_launched"
+                    || (status == "forked" && details[u"background"].toBool());
+                if (index.skill && !agent) continue;
+                auto &calls = chat.steps[index.step].calls;
+                for (auto i = index.first; i < index.end; ++i) {
+                    calls[i].failed = result.failed || result.stopped;
+                    calls[i].endedMs = ms;
+                }
+                // A foreground command can be moved to the background on timeout.
+                const auto taskId = details[agent ? "agentId" : "backgroundTaskId"].toString();
+                if ((agent || !taskId.isEmpty()) && calls[index.first].kind != Call::Edit)
+                    launches.append({index.step, index.first, taskId, id});
+                continue;
+            }
+            if (type != "assistant" || block[u"type"] != "tool_use") continue;
+            const auto id = block[u"id"].toString();
+            if (id.isEmpty() || id.size() > 256 || pending.size() >= maxPending) continue;
+            const auto name = block[u"name"].toString();
+            auto &calls = chat.steps.last().calls;
+            const auto first = calls.size();
+            if (name == "Bash" || name == "Shell"
+                || (name.startsWith("mcp__") && name != "mcp__ants__apply_edits"))
+                calls.append({Call::Command, {}, ms, -1});
+            else if (name == "Agent" || name == "Task" || name == "Skill")
+                calls.append({Call::Helper, {}, ms, -1});
+            else {
+                for (const auto &target : editPaths(name, block[u"input"].toObject())) {
+                    if (target.isEmpty() || target.contains(QChar::Null)) continue;
+                    const auto canonical = QFileInfo(cwd, target).canonicalFilePath();
+                    if (!canonical.isEmpty()) calls.append({Call::Edit, canonical, ms, -1});
+                }
+            }
+            if (calls.size() > first)
+                pending.insert(id, {chat.steps.size() - 1, first, calls.size(), name == "Skill"});
+        }
+    });
+    // A short job's notification can precede its launch result.
+    for (const auto &launch : launches) {
+        auto &call = chat.steps[launch.step].calls[launch.call];
+        call.endedMs = std::min(ends.value(launch.taskId, cursor.latestEventMs),
+                                ends.value(launch.toolId, cursor.latestEventMs));
+    }
+    // Keep call order even when parallel tools answered out of order.
+    for (auto &step : chat.steps)
+        step.calls.removeIf([](const Call &call) { return call.endedMs == -1; });
+    return chat;
+}
 
 Facts read(const QString &path, const QString &root) {
     if (path.isEmpty()) return {};

@@ -17,6 +17,7 @@
 
 #include <functional>
 
+class Config;
 class QDialog;
 class QWidget;
 namespace diffcomments { struct Comment; }
@@ -29,12 +30,16 @@ namespace diffviewer {
 // WA_DeleteOnClose. `roadmapPath` is the project's roadmap file, which
 // names the "Work in progress" lines (ANTS-6806); empty shows none.
 // `giveToClaude` enables comments and returns an empty string on delivery
-// or the reason the comments were not given.
+// or the reason the comments were not given. Each round asks `currentTranscript`
+// for the tab's chat path, empty when there is none. The window's `config`
+// remembers the grouping when supplied.
 QDialog *show(QWidget *parent,
               const QString &cwd,
               const QString &themeName,
               const QString &roadmapPath = QString(),
-              std::function<QString(const QList<diffcomments::Comment> &)> giveToClaude = {});
+              std::function<QString(const QList<diffcomments::Comment> &)> giveToClaude = {},
+              std::function<QString()> currentTranscript = {},
+              Config *config = nullptr);
 
 // ANTS-7882 — show one commit of the repository at `cwd`: its message, the
 // files it changed and its diff. The caller has checked that `commit` exists.

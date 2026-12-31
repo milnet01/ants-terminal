@@ -507,6 +507,15 @@ void Config::setSettingsDialogLastTab(int index) {
     save();
 }
 
+bool Config::reviewByStep() const {
+    return m_data.value("review_by_step").toBool();
+}
+
+void Config::setReviewByStep(bool enabled) {
+    if (!storeIfChanged("review_by_step", enabled)) return;
+    save();
+}
+
 QString Config::roadmapActivePreset() const {
     const QString name = m_data.value("roadmap_active_preset").toString("full");
     // Unknown strings (corrupt hand-edits, older Ants writing a future enum

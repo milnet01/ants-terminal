@@ -3111,7 +3111,9 @@ void MainWindow::showDiffViewer() {
     QDialog *dialog = diffviewer::show(this, cwd, m_currentTheme, roadmapPath,
         [this, pane = QPointer<TerminalWidget>(t)](const QList<diffcomments::Comment> &comments) {
             return giveComments(pane, comments);
-        });
+        }, [this, pane = QPointer<TerminalWidget>(t)] {
+            return pane && m_claudeTabTracker ? m_claudeTabTracker->transcriptPath(pane->shellPid()) : QString();
+        }, &m_config);
 
     connect(dialog, &QObject::destroyed, this, [this, reviewBtnGuard]() {
         if (reviewBtnGuard) {

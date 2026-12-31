@@ -81,6 +81,10 @@ public:
     int settingsDialogLastTab() const;
     void setSettingsDialogLastTab(int index);
 
+    // Review Changes defaults to Git state.
+    bool reviewByStep() const;
+    void setReviewByStep(bool enabled);
+
     // RoadmapDialog active preset — one of "full", "history",
     // "current", "next", "far_future", "custom". Unknown / missing
     // → "full". For Custom-preset persistence to be honoured, the
