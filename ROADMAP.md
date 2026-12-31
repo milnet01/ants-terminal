@@ -132813,10 +132813,11 @@ command ledger is the foundation several others read from.
   Kind: fix.
   Source: claude-config session request 2026-12-31.
 
-- 📋 [ANTS-8152] **Review Changes puts a file moved or linked by a step's shell command under another step, or under none.**
+- ✅ [ANTS-8152] **Review Changes puts a file moved or linked by a step's shell command under another step, or under none.**
   src/diffviewer.cpp groupByStep takes a file's write time, which mv keeps, and the
   target of a link instead of the link. The Go Back window takes the later of
   write time and status-change time, and the link itself. Share that.
+  2026-12-31: changesteps::onDisk, shared by both windows.
   **Layman:** Review Changes can list a file under the wrong step when Claude moved it with a command.
   Kind: fix.
   Source: ANTS-5171 code review 2026-12-31.

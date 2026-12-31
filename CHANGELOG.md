@@ -233,6 +233,9 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Review Changes lists a file that a command moved under the step that moved it** (ANTS-8152)
+  The same goes for a link, and for a file whose permissions a command changed.
+
 - **Project search copes with a busy computer** (ANTS-8150)
   A search now waits for its search program as long as its own time limit allows, instead of giving up after half a second.
 
