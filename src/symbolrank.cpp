@@ -102,6 +102,7 @@ Result rank(QVector<File> files, const QSet<QString> &changed) {
             list.last().definitions.append(j);
         }
     }
+    result.seeds = seeds;
     for (double &r : restart) r = seeds ? r / seeds : 1.0 / n;
 
     QHash<QString, int> users;

@@ -40,6 +40,7 @@ struct Scored {
 struct Result {
     QVector<Scored> symbols;
     int omitted = 0;
+    int seeds = 0;   // changed files found among `files`; none ranks the whole project
 };
 
 // Rank cross-file definitions, omitting symbols in the restart set.

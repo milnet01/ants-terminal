@@ -95,6 +95,9 @@ TEST(CodebaseIndexRanked, NoGitAndLimits) {
     EXPECT_EQ(reply["budget_bytes"].toInt(), 4096);
     EXPECT_EQ(reply["files"].toArray().size(), 1);
     EXPECT_EQ(p.ask({{"focus", QJsonArray{}}})["change_source"].toString(), "focus");
+    EXPECT_FALSE(reply.contains("hint"));
+    EXPECT_TRUE(p.ask({{"focus", QJsonArray{"notes.txt"}}}).contains("hint"));
+    EXPECT_FALSE(p.ask({{"focus", QJsonArray{"src/edit.cpp"}}}).contains("hint"));
 }
 
 TEST(CodebaseIndexRanked, Bytes) {

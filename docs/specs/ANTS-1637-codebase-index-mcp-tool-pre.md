@@ -468,7 +468,8 @@ and definitions between explicitly paired anonymous namespace markers.
 
 PageRank follows these votes with probability 0.85, returning discounted
 weight to the restart distribution. It restarts on the
-changed files in the graph or uniformly if there are none. Stop after 50
+changed files in the graph or uniformly if there are none; `hint` says so
+when files did change. Stop after 50
 steps or a total absolute change below 1e-9. Divide a file's score among
 names by incoming votes weighted by their users' ranks, splitting overloads
 equally. Only symbols receiving votes appear. Break ties by path then line.

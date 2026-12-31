@@ -1058,8 +1058,10 @@ QJsonObject ranked(const QString &root, const QJsonObject &args, const QString &
 
     const QString cache = cachePathOverride.isEmpty() ? cachePathFor(root) + ".ranked" : cachePathOverride;
     bool capped = false;
-    auto reply = packRanked(SymbolRank::rank(rankFiles(root, changed, cache, capped), changed),
-                            int(std::clamp(budget, 1024.0, 32768.0)));
+    const auto result = SymbolRank::rank(rankFiles(root, changed, cache, capped), changed);
+    auto reply = packRanked(result, int(std::clamp(budget, 1024.0, 32768.0)));
+    if (!changed.isEmpty() && !result.seeds)
+        reply["hint"] = "None of the changed files is in the code index, so this ranks the whole project.";
     if (capped) reply["files_truncated"] = true;
     auto paths = changed.values();
     paths.sort();
