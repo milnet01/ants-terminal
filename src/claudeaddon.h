@@ -56,6 +56,12 @@ void tidyContexts();
 // file: its `tail` runs as a child of the process.
 bool hears(pid_t claudePid);
 
+// Whether that process runs without the add-on, so that nothing hides secrets
+// from Claude (ANTS-8139). It listens anew whenever Claude gets to work, so this
+// can tell only after a request that is newer than the process and than the
+// add-on's files.
+bool isMissing(pid_t claudePid, qint64 processStartMs, qint64 lastRequestMs);
+
 // How many sessions of this user listen to it.
 int listeners();
 

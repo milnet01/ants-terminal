@@ -172,6 +172,10 @@ public:
         bool    busy = false;   // Claude is at work
     };
     void offerCompact(const CompactOffer &offer, qint64 nowMs);
+    // ANTS-8139 — says so where nothing hides secrets from Claude in the focused
+    // chat: `missing` is ClaudeAddon::isMissing() for its process.
+    // refreshCacheChip() asks.
+    void warnOfMissingAddon(pid_t claudePid, const QString &session, bool missing, qint64 nowMs);
     // ANTS-7216 — what Claude's last finished reply took, changed and cost.
     void refreshReplyChip();
     // ANTS-7217 — the compaction count on the gauge, and the gauge's hover text.
@@ -348,6 +352,9 @@ private:
     QHash<QString, CompactAsk> m_compactAsks;          // by session, until it is done
     void askForCompact();
     CompactOffer focusedCompactOffer(const QString &transcript) const;
+    QLabel              *m_keysChip = nullptr;         // ANTS-8139
+    QHash<pid_t, qint64> m_addonMissingSince;          // by Claude process
+    bool addonMissing(const QString &transcript, pid_t claudePid) const;
     // The bar's free pixels, room for messages kept, with `without` taken out.
     int spareWidth(std::initializer_list<const QWidget *> without) const;
     QLabel              *m_replyChip = nullptr;        // ANTS-7216

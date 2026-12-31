@@ -36,6 +36,7 @@
 #include "clauderequests.h"        // ANTS-7206
 #include "claudestateresolver.h"   // ANTS-1873
 #include "config.h"
+#include "configpaths.h"
 #include "projectsettings.h"       // ANTS-5667 — repoRootOf
 #include "tokenusageengine.h"      // ANTS-3572 — humanizeCount / sumYear
 #include "modelrecommender.h"
@@ -345,6 +346,11 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     m_compactBtn->hide();
     connect(m_compactBtn, &QPushButton::clicked,
             this, &ClaudeStatusBarController::askForCompact);
+    // ANTS-8139 — hidden unless Claude can read this chat's keys.
+    m_keysChip = new QLabel(tr("Keys not hidden"), m_statusBar);
+    m_keysChip->setObjectName(QStringLiteral("claudeKeysChip"));
+    m_keysChip->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    m_keysChip->hide();
     m_requests = new ClaudeRequestTracker(this);
     connect(m_requests, &ClaudeRequestTracker::tasksChanged,
             this, &ClaudeStatusBarController::refreshCacheChip);
@@ -466,6 +472,7 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     m_statusBar->addPermanentWidget(m_planChip);
     m_statusBar->addPermanentWidget(m_overrideBtn);
     m_statusBar->addPermanentWidget(m_compactBtn);
+    m_statusBar->addPermanentWidget(m_keysChip);
     m_statusBar->addPermanentWidget(m_mailChip);
     m_statusBar->addPermanentWidget(m_bgTasksBtn);
     m_statusBar->addPermanentWidget(m_tasksBtn);
@@ -488,6 +495,7 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     statusinfo::attach(m_planChip,        tr("Claude plan"));
     statusinfo::attach(m_tokensSavedChip, tr("Tokens saved"));
     statusinfo::attach(m_mailChip,        tr("Mail"));
+    statusinfo::attach(m_keysChip,        tr("Keys not hidden"));
     statusinfo::attach(m_errorLabel,      tr("Last command error"));
 }
 
@@ -956,6 +964,7 @@ void ClaudeStatusBarController::resetForTabSwitch() {
     if (m_cacheChip)   m_cacheChip->hide();
     if (m_replyChip)   m_replyChip->hide();
     if (m_compactBtn)  m_compactBtn->hide();
+    if (m_keysChip)    m_keysChip->hide();
     if (m_bgTasksBtn)  m_bgTasksBtn->hide();
     // ANTS-1053 — per-PID trackers retain their transcript paths across
     // tab switches; only the button visibility is reset here. The next
@@ -1051,6 +1060,8 @@ void ClaudeStatusBarController::applyTheme(const QString &themeName) {
         m_planChip->setStyleSheet(sessionPillStyle(th));
     if (m_mailChip)   // ANTS-5620
         m_mailChip->setStyleSheet(mailChipStyle(th));
+    if (m_keysChip)
+        m_keysChip->setStyleSheet(mailChipStyle(th));
     pinSlots();   // ANTS-5753 — after the stylesheets the measure counts
 }
 
@@ -1077,6 +1088,7 @@ void ClaudeStatusBarController::pinSlots() {
                        /*retainWhenHidden=*/false);
     statusbarslot::pin(m_mailChip, {tr("✉ %1 unread").arg(888)},
                        /*retainWhenHidden=*/false);
+    statusbarslot::pin(m_keysChip, {tr("Keys not hidden")}, /*retainWhenHidden=*/false);
     statusbarslot::pin(m_reviewBtn, {QStringLiteral("Review Changes")});
     statusbarslot::pin(m_bgTasksBtn, {tr("Background Tasks (%1)").arg(88)},
                        /*retainWhenHidden=*/false);
@@ -1460,6 +1472,7 @@ void ClaudeStatusBarController::apply() {
         if (m_cacheChip) m_cacheChip->hide();
         if (m_replyChip) m_replyChip->hide();
         if (m_compactBtn) m_compactBtn->hide();
+        if (m_keysChip) m_keysChip->hide();
         return;
     }
 
@@ -1626,6 +1639,15 @@ void ClaudeStatusBarController::refreshCacheChip()
     refreshReplyChip();
     const CompactOffer offer = focusedCompactOffer(path);
     offerCompact(offer, QDateTime::currentMSecsSinceEpoch());
+    const pid_t claudePid = focused && m_tracker ? m_tracker->claudePid(focused->shellPid()) : 0;
+    // Until Claude has written to its own chat, `path` is the folder's newest, which
+    // can be another tab's.
+    const QString session = QFileInfo(path).completeBaseName();
+    const QString own = ClaudeIntegration::recordedSession(claudePid, ConfigPaths::claudeSessionsDir()).id;
+    const bool isOwn = own.isEmpty() ? claudePid > 0 && m_tracker->transcriptPath(focused->shellPid()) == path
+                                     : own == session;
+    warnOfMissingAddon(claudePid, session, isOwn && addonMissing(path, claudePid),
+                       QDateTime::currentMSecsSinceEpoch());
 
     const QList<ClaudeRequest> &requests = m_requests->requests();
     const std::optional<ClaudeRequest> last = ClaudeRequestTracker::newestCached(requests);
@@ -1801,6 +1823,43 @@ void ClaudeStatusBarController::offerCompact(const CompactOffer &offer, qint64 n
     const int spare = spareWidth({m_compactBtn, m_planChip}) - pillWidth(m_compactBtn);
     m_compactBtn->setVisible(useful && spare >= 0);
     if (!m_compactBtn->isHidden() && spare < pillWidth(m_planChip)) m_planChip->hide();
+}
+
+bool ClaudeStatusBarController::addonMissing(const QString &transcript, pid_t claudePid) const
+{
+    // Under Flatpak the add-on is never installed.
+    if (transcript.isEmpty() || claudePid <= 0 || m_requests->requests().isEmpty() || HostExec::inFlatpak()
+        || !cachedConfig().claudeMaskSecrets())
+        return false;
+    return ClaudeAddon::isMissing(claudePid, ClaudeIntegration::processStartTimeMs(claudePid),
+                                  m_requests->requests().constLast().startedMs);
+}
+
+void ClaudeStatusBarController::warnOfMissingAddon(pid_t claudePid, const QString &session, bool missing,
+                                                   qint64 nowMs)
+{
+    // Longer than the add-on needs to load, or to listen again.
+    constexpr qint64 kSureAfterMs = 10 * 1000;
+    if (!missing) m_addonMissingSince.remove(claudePid);
+    else if (!m_addonMissingSince.contains(claudePid)) m_addonMissingSince.insert(claudePid, nowMs);
+    const bool sure = missing && nowMs - m_addonMissingSince.value(claudePid) >= kSureAfterMs;
+    QString tip;   // empty closes an open info window
+    if (sure) {
+        tip = tr(
+            "Claude can read the passwords and keys that turn up in this chat.\n"
+            "Ants hides them with an add-on, and Claude Code runs here without it.\n\n"
+            "To get it back, type /exit to Claude, then start this chat again in this tab:\n"
+            "claude --resume %1\n"
+            "If this comes back, run claude update. A shortcut named claude in your shell's\n"
+            "start-up file can also cause it.\n\n"
+            "If you do not want them hidden, turn off\n"
+            "“Hide passwords and keys from Claude” in Settings → General.").arg(session);
+    }
+    if (tip != m_keysChip->toolTip()) {   // an open info window refits itself on every set
+        m_keysChip->setToolTip(tip);
+        m_keysChip->setAccessibleDescription(tip);
+    }
+    m_keysChip->setVisible(sure);
 }
 
 void ClaudeStatusBarController::askForCompact()

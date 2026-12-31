@@ -41,8 +41,13 @@ bool isSessionId(const QString &text) {
 // Whether the process is an add-on's `tail` on the requests file.
 bool listens(const QString &pid) {
     const QList<QByteArray> args = readAll(QStringLiteral("/proc/%1/cmdline").arg(pid)).split('\0');
-    return args.first().endsWith("tail") && args.size() > 1
-        && QDir::cleanPath(QFile::decodeName(args.at(args.size() - 2))) == requestsPath();
+    if (!args.first().endsWith("tail") || args.size() < 2) return false;
+    // Claude gets the add-on's folder with its links resolved.
+    const QFileInfo heard(QDir::cleanPath(QFile::decodeName(args.at(args.size() - 2))));
+    const QFileInfo asked(requestsPath());
+    const QString folder = QDir(heard.path()).canonicalPath();   // empty when it is gone
+    return heard.fileName() == asked.fileName() && !folder.isEmpty()
+        && folder == QDir(asked.path()).canonicalPath();
 }
 
 }  // namespace
@@ -110,6 +115,14 @@ bool hears(pid_t claudePid) {
         for (const QByteArray &child : readAll(tasks + QLatin1Char('/') + tid + QStringLiteral("/children")).split(' '))
             if (!child.isEmpty() && listens(QLatin1String(child))) return true;
     return false;
+}
+
+bool isMissing(pid_t claudePid, qint64 processStartMs, qint64 lastRequestMs) {
+    if (claudePid <= 0 || lastRequestMs <= processStartMs || hears(claudePid)) return false;
+    const QDir files(QFileInfo(requestsPath()).path() + QStringLiteral("/claude-mod/hooks"));
+    for (const QFileInfo &file : files.entryInfoList(QDir::Files))
+        if (file.lastModified().toMSecsSinceEpoch() >= lastRequestMs) return false;
+    return true;
 }
 
 int listeners() {

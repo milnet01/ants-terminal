@@ -258,7 +258,8 @@ before Claude does. **Stop control:** the switch, at once (§ 2.6).
 ## 6. Failure modes
 
 - **Claude Code cannot load the mod** (an old version, a changed API, mods turned
-  off): the session runs unprotected.
+  off): the session runs unprotected, and the status bar says "Keys not hidden"
+  (`tests/features/claude_keys_chip`).
 - **Auto mode refuses a call the mod changed.** Claude Code's documentation says it
   can; the prototype did not meet it. Claude is told to send the call again, and
   if that fails too the user runs the command or turns the switch off.

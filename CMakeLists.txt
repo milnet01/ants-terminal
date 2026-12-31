@@ -4141,6 +4141,7 @@ if(ANTS_TESTS)
                 tests/features/theme_import/test_theme_import.cpp
                 tests/features/plan_usage/test_plan_usage.cpp
                 tests/features/claude_compact_button/test_claude_compact_button.cpp
+                tests/features/claude_keys_chip/test_claude_keys_chip.cpp
                 tests/features/claude_mcp_reconnect/test_claude_mcp_reconnect.cpp
                 tests/features/claude_model_choice/test_claude_model_choice.cpp
                 tests/features/claude_context_report/test_claude_context_report.cpp

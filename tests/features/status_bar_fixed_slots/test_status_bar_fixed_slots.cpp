@@ -149,7 +149,7 @@ TEST(StatusBarFixedSlots, Inv5RoadmapRetainedAllowlistInsertedLeft) {
 TEST(StatusBarFixedSlots, Inv6OccasionalLeftSteadyInOrder) {
     const std::string src = ants_test::slurpClaudeStatusWidgets();
     std::size_t at = 0;
-    for (const char *m : {"m_replyChip", "m_planChip", "m_overrideBtn", "m_compactBtn", "m_mailChip", "m_bgTasksBtn", "m_tasksBtn",
+    for (const char *m : {"m_replyChip", "m_planChip", "m_overrideBtn", "m_compactBtn", "m_keysChip", "m_mailChip", "m_bgTasksBtn", "m_tasksBtn",
                           "m_errorLabel", "m_statusLabel",
                           "m_modelBtn", "m_modelStateBtn", "m_thinkingBtn",
                           "m_contextBar", "m_cacheChip",
@@ -164,7 +164,7 @@ TEST(StatusBarFixedSlots, Inv6OccasionalLeftSteadyInOrder) {
     const std::string body = between(
         src, "void ClaudeStatusBarController::pinSlots()", "\n}\n");
     ASSERT_FALSE(body.empty());
-    for (const char *m : {"m_compactBtn", "m_mailChip", "m_bgTasksBtn", "m_tasksBtn",
+    for (const char *m : {"m_compactBtn", "m_keysChip", "m_mailChip", "m_bgTasksBtn", "m_tasksBtn",
                           "m_errorLabel"}) {
         const std::string stmt = between(
             body, std::string("statusbarslot::pin(") + m, ";");

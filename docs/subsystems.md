@@ -105,7 +105,9 @@ Listed only where behavior isn't obvious from the name.
   adding a line to a file the add-on listens to: compact one chat (the status
   bar's Compact button, ANTS-7212), reconnect Ants MCP in every session (Tools →
   Claude Code, ANTS-6727), or write down what fills a chat (ANTS-5174). It also
-  reads how big each chat's window is, and which chats go round in circles.
+  reads how big each chat's window is, and which chats go round in circles, and
+  tells when a Claude runs without the add-on: the status bar then says "Keys not
+  hidden" (ANTS-8139).
 - `mainwindow` (`ants_chrome_lib`) — the window: tabs, panes, menus,
   sessions, quake mode, the MCP providers that read tab state. Its
   implementation is `src/mainwindow.cpp` plus the `src/mainwindow_*.cpp`
