@@ -143,6 +143,9 @@ a running total of what the tools have saved you this session.
   **Review Changes** button in the bottom bar shows what's changed in its
   files, in one coloured view. Right-click a changed line to write what is
   wrong with it, then give all your comments to Claude in one message.
+  Click **Keep** or **Undo** beside each block, or undo everything you
+  haven't kept. Ants saves a copy first. **Put It Back** restores what you
+  just undid.
 - **Notice a failed check** — for a project on GitHub, the bottom bar says how
   the branch's latest automatic checks went, in red when they failed. Click it
   to see why. This uses GitHub's `gh` command-line tool.

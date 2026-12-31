@@ -81,6 +81,8 @@ Listed only where behavior isn't obvious from the name.
 - `commandblockfile` (`ants_core_lib`) — a finished command's output in a private
   file, and the line that names it in a chat. `MainWindow::giveOutputToClaude`
   uses it. ANTS-5180.
+- `diffblocks` (`ants_core_lib`) — the blocks in Review Changes, which ones are
+  kept, and how to keep, undo and restore them with a private copy. ANTS-8111.
 - `diffcomments` (`ants_core_lib`) — which file and line a line of a diff is, and
   the message that holds the user's comments. `diffcommentspanel` collects them in
   Review Changes, and `MainWindow::giveComments` puts them in the chat. ANTS-8110.

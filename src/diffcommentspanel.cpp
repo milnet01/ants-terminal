@@ -8,6 +8,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QShortcut>
@@ -26,7 +27,7 @@ QString location(const diffcomments::Line &line) {
 
 DiffCommentsPanel::DiffCommentsPanel(QTextBrowser *viewer, QWidget *parent,
                                      std::function<QString(const QList<diffcomments::Comment> &)> giveToClaude)
-    : QWidget(parent), m_viewer(viewer), m_editorRow(new QWidget(this)),
+    : QWidget(parent), m_viewer(viewer), m_canComment(bool(giveToClaude)), m_editorRow(new QWidget(this)),
       m_location(new QLabel(m_editorRow)), m_editor(new QPlainTextEdit(m_editorRow)),
       m_list(new QListWidget(this)), m_refusal(new QLabel(this)), m_remove(new QPushButton(tr("Remove"), this)),
       m_give(new QPushButton(this)) {
@@ -150,22 +151,43 @@ void DiffCommentsPanel::showMenu(const QPoint &position, const QPoint &globalPos
         return;
     }
     QStringList lines;
+    QTextBlock header;
     for (QTextBlock block = cursor.block(); block.isValid(); block = block.previous()) {
         const QString text = block.text();
         lines.prepend(text);
+        if (!header.isValid() && text.startsWith("@@ ")) header = block;
         if (text.startsWith(QLatin1String("diff --git "))) break;
     }
-    if (const auto line = diffcomments::lineAt(lines, lines.size() - 1)) {
-        QAction *before = menu->actions().value(0);
+    QAction *before = menu->actions().value(0);
+    const auto line = diffcomments::lineAt(lines, lines.size() - 1);
+    if (m_canComment && line) {
         auto *comment = new QAction(tr("Comment on This Line…"), menu);
         menu->insertAction(before, comment);
-        menu->insertSeparator(before);
         connect(comment, &QAction::triggered, this, [this, line = *line] {
             // What is being written about another line stays with that line.
             if (m_editorRow->isHidden() || m_editor->toPlainText().trimmed().isEmpty()) openEditor(line);
             else m_editor->setFocus();
         });
     }
+    if (header.isValid() && (line || header == cursor.block() || cursor.block().text().startsWith("\\ "))) {
+        for (auto it = header.begin(); !it.atEnd(); ++it) {
+            const QUrl link(it.fragment().charFormat().anchorHref());
+            QString title;
+            if (link.scheme() == "keep") title = tr("Keep This Block");
+            else if (link.scheme() == "unkeep") title = tr("Do Not Keep This Block");
+            else if (link.scheme() == "undo") title = tr("Undo This Block");
+            else continue;
+            auto *action = new QAction(title, menu);
+            menu->insertAction(before, action);
+            // A refresh can replace the block under an open menu.
+            QPointer<QTextDocument> doc = m_viewer->document();
+            connect(action, &QAction::triggered, this, [this, link, doc, revision = doc->revision()] {
+                if (doc && doc == m_viewer->document() && revision == doc->revision())
+                    m_viewer->anchorClicked(link);
+            });
+        }
+    }
+    if (menu->actions().value(0) != before) menu->insertSeparator(before);
     menu->popup(globalPosition);
 }
 

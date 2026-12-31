@@ -34,6 +34,7 @@ private:
     void askToDiscard();
 
     QTextBrowser *m_viewer;
+    bool m_canComment;
     QWidget *m_editorRow;
     QLabel *m_location;
     QPlainTextEdit *m_editor;

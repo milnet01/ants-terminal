@@ -9,6 +9,8 @@
         "src/claudeupdatewrapper.h",
         "src/commandblockfile.cpp",
         "src/commandblockfile.h",
+        "src/diffblocks.cpp",
+        "src/diffblocks.h",
         "src/diffcomments.cpp",
         "src/diffcomments.h",
         "src/ptyhandler.cpp",

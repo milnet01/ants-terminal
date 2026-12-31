@@ -3,6 +3,7 @@
 
 #include "clipboardguard.h"
 #include "dialogchrome.h"
+#include "diffblocks.h"
 #include "diffcommentspanel.h"
 #include "filemap.h"      // countLines
 #include "futurecallback.h"  // ANTS-7956 — work off the GUI thread
@@ -20,6 +21,7 @@
 #include <QFont>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
@@ -38,6 +40,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 #ifdef __GLIBC__
@@ -193,6 +196,12 @@ struct ProbeState {
     QString cwd;
     QString status;
     QString diff;
+    QByteArray rawDiff;
+    QByteArray unstaged;
+    bool unstagedCut = false;
+    bool diffReady = false;
+    bool unstagedReady = false;
+    QList<diffblocks::Block> blocks;
     QString unpushed;
     QString branches;        // git for-each-ref refs/heads
     QString crossUnpushed;   // git log --branches --not --remotes
@@ -202,12 +211,8 @@ struct ProbeState {
     // The roadmap's id -> headline map, for the Work in progress section.
     QHash<QString, QString> headlines;
     // One per runAsync(...) call at the end of startRound; startHeadlines
-    // adds one when it has to read the roadmap. A new git probe bumps
-    // this and gets a field above. It joins roundKey in renderRound, gets a
-    // section and joins the empty check in renderHtml, and joins the
-    // Copy-Diff payload in wireCopyButton (topLevel joins roundKey only: it
-    // is not output to show).
-    int pending = 6;
+    // adds one when it has to read the roadmap.
+    int pending = 7;
     quint64 generation = 0;      // ANTS-5059 — which refresh round
     bool diffTruncated = false;  // ANTS-5059 — diff cut at the cap
     // What `diff` holds: its section's title and the command that prints it
@@ -468,7 +473,10 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
         // leading space to indicate "unchanged context") keep
         // their semantics.
         bool inStatRegion = true;
+        qsizetype next = 0;
+        qsizetype number = -1;
         for (const QString &line : state->diff.split('\n')) {
+            ++number;
             const bool isHeader = line.startsWith("diff --git ");
             if (inStatRegion && isHeader)
                 inStatRegion = false;
@@ -512,8 +520,16 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
                 html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[2].name()) + esc + "</span>\n";
             else if (line.startsWith('-') && !line.startsWith("---"))
                 html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[1].name()) + esc + "</span>\n";
-            else if (line.startsWith("@@"))
-                html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[4].name()) + esc + "</span>\n";
+            else if (line.startsWith("@@")) {
+                html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[4].name()) + esc + "</span>";
+                if (next < state->blocks.size() && state->blocks.at(next).line == number) {
+                    const bool kept = state->blocks.at(next).kept;
+                    html += QStringLiteral("   <a href='%1:%2'>%3</a>   <a href='undo:%2'>Undo</a>")
+                                .arg(kept ? "unkeep" : "keep", QString::number(next), kept ? "✓ Kept" : "Keep");
+                    ++next;
+                }
+                html += "\n";
+            }
             else if (line.startsWith("diff ") || line.startsWith("index "))
                 html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[3].name()) + esc + "</span>\n";
             else
@@ -581,11 +597,11 @@ void wireCopyButton(QPushButton *copyBtn,
 // ANTS-6515 — stdout is read as git writes it, so QProcess never holds
 // a whole diff. With `cut` set, at most kMaxProbeBytes are kept, ending
 // at a line boundary, and *cut says the rest was dropped.
-template <typename Finalize>
+template <typename Finalize, typename Output>
 void startProbe(QDialog *dialog, QObject *probeHost, const QString &cwd,
                 const QProcessEnvironment &gitEnv, const Finalize &finalize,
                 QList<QPointer<QProcess>> &roundProcs,
-                const QStringList &args, QString ProbeState::*slot,
+                const QStringList &args, Output ProbeState::*slot,
                 ProbeState *st, bool ProbeState::*cut) {
     QProcess *p = makeGitProcess(probeHost, cwd, gitEnv, args);
     roundProcs.append(p);
@@ -604,15 +620,26 @@ void startProbe(QDialog *dialog, QObject *probeHost, const QString &cwd,
     QObject::connect(p, &QProcess::readyReadStandardOutput, dialog, take);
     QObject::connect(p,
         QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), dialog,
-        [st_ptr, slot, cut, pg, out, over, take, finalize](int /*code*/,
-                                                          QProcess::ExitStatus /*es*/) {
+        [st_ptr, slot, cut, pg, out, over, take, finalize](int code, QProcess::ExitStatus status) {
             take();
             if (cut && *over) {
                 const qsizetype nl = out->lastIndexOf('\n');
                 if (nl > 0) out->truncate(nl);
                 st_ptr->*cut = true;
             }
-            st_ptr->*slot = QString::fromUtf8(*out).trimmed();
+            if constexpr (std::is_same_v<Output, QByteArray>) {
+                st_ptr->*slot = *out;
+                const bool ok = code == 0 && status == QProcess::NormalExit;
+                if (slot == &ProbeState::rawDiff) st_ptr->diffReady = ok;
+                else st_ptr->unstagedReady = ok;
+            } else if (slot == &ProbeState::topLevel) {
+                if (out->endsWith('\n')) out->chop(1);
+                const QString root = QString::fromUtf8(*out);
+                if (code == 0 && status == QProcess::NormalExit && root.toUtf8() == *out)
+                    st_ptr->topLevel = root;
+            } else {
+                st_ptr->*slot = QString::fromUtf8(*out).trimmed();
+            }
             if (pg) pg->deleteLater();
             finalize();
         });
@@ -733,6 +760,15 @@ struct ReviewView {
     QPointer<QTextBrowser> viewer;
     QPointer<QPushButton> copyBtn;
     QPointer<QLabel> liveStatus;
+    QPointer<QPushButton> undoAll;
+    QPointer<QPushButton> putBack;
+    QPointer<QLabel> notice;
+    QPointer<QLabel> error;
+    std::shared_ptr<ProbeState> lastProbe;
+    std::shared_ptr<ProbeState> shown;
+    QList<diffblocks::Copy> copies;
+    QString copyRoot;
+    bool writing = false;
     QObject *probeHost = nullptr;   // child of dialog: dies with it
     QString cwd;
     QString themeName;
@@ -855,6 +891,13 @@ void swapDocument(QTextBrowser *viewer, std::unique_ptr<QTextDocument> doc) {
     if (fromEarlierSwap) delete previous;
 }
 
+void updateButtons(const ReviewView &view) {
+    const auto &blocks = view.shown->blocks;
+    view.undoAll->setEnabled(!view.writing && std::any_of(blocks.cbegin(), blocks.cend(),
+                             [](const auto &block) { return !block.kept; }));
+    view.putBack->setEnabled(!view.writing);
+}
+
 // Put one render in the viewer: `built` when a worker built it, else `html`.
 // Does nothing once a newer render has started.
 void showRender(ReviewView &view, const std::shared_ptr<ProbeState> &state,
@@ -878,6 +921,10 @@ void showRender(ReviewView &view, const std::shared_ptr<ProbeState> &state,
     if (hbar && !isFirstRender) hbar->setValue(std::min(hPos, hbar->maximum()));
 
     if (view.copyBtn) wireCopyButton(view.copyBtn, state);
+    if (view.undoAll) {
+        view.shown = state;
+        updateButtons(view);
+    }
 }
 
 // Render a finished round into the viewer. Runs once, when the round's last
@@ -890,12 +937,24 @@ void renderRound(const std::shared_ptr<ReviewView> &viewPtr,
     if (state->generation != view.generation) return;
     setLiveStatus(view, QStringLiteral("● live — auto-refresh on git changes"), 2);
 
+    if (view.undoAll) state->diff = QString::fromUtf8(state->rawDiff);
+
     // ANTS-5059 — skip the build when no probe's output changed.
     const QStringList untracked = untrackedFiles(state->status);
     const QString rawKey = roundKey(*state, untracked);
-    if (!view.lastHtml.isEmpty() && view.lastRaw == rawKey)
+    const bool sameBlocks = view.lastProbe && view.lastProbe->topLevel == state->topLevel
+        && view.lastProbe->rawDiff == state->rawDiff
+        && view.lastProbe->unstaged == state->unstaged && view.lastProbe->diffTruncated == state->diffTruncated
+        && view.lastProbe->unstagedCut == state->unstagedCut && view.lastProbe->diffReady == state->diffReady
+        && view.lastProbe->unstagedReady == state->unstagedReady;
+    if (!view.lastHtml.isEmpty() && view.lastRaw == rawKey && sameBlocks)
         return;
     view.lastRaw = rawKey;
+    view.lastProbe = state;
+
+    if (state->diffReady && state->unstagedReady && !state->topLevel.isEmpty())
+        state->blocks = diffblocks::split(state->rawDiff, state->unstaged,
+                                         state->diffTruncated, state->unstagedCut);
 
     const QString html = renderHtml(state.get(), untracked,
                                     Themes::byName(view.themeName));
@@ -907,7 +966,7 @@ void renderRound(const std::shared_ptr<ReviewView> &viewPtr,
     //       (the common case). Selection, cursor and scroll stay intact.
     //   (2) When it changed, showRender restores both scroll positions.
     //       Selection is lost here.
-    if (view.lastHtml == html) {
+    if (view.lastHtml == html && sameBlocks) {
         return;
     }
     const bool isFirstRender = view.lastHtml.isEmpty();
@@ -950,7 +1009,7 @@ void startHeadlines(const ReviewView &view, const std::shared_ptr<ProbeState> &s
     });
 }
 
-// Start one refresh round: cancel the previous one, then start the six async
+// Start one refresh round: cancel the previous one, then start the seven async
 // git probes and the roadmap read, and return. Called on dialog open, on every
 // watcher change, and on Refresh. Each round gets a fresh ProbeState so a slow
 // probe from an earlier round cannot poison the new render.
@@ -976,7 +1035,7 @@ void startRound(const std::shared_ptr<ReviewView> &view) {
     startHeadlines(*view, state, finalize);
 
     // Binds this round's shared pieces to startProbe; called only below.
-    auto runAsync = [&](const QStringList &args, QString ProbeState::*slot,
+    auto runAsync = [&](const QStringList &args, auto slot,
                         ProbeState *st, bool ProbeState::*cut = nullptr) {
         startProbe(view->dialog.data(), view->probeHost, view->cwd,
                    view->gitEnv, finalize, view->roundProcs,
@@ -991,12 +1050,10 @@ void startRound(const std::shared_ptr<ReviewView> &view) {
               "status", "-b", "--short"},
              &ProbeState::status, state.get());
     runAsync({"rev-parse", "--show-toplevel"}, &ProbeState::topLevel, state.get());
-    // The user's own git settings for these would leave a line without its file
-    // or its place (diffcomments::lineAt).
-    runAsync({"-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "-c", "diff.suppressBlankEmpty=false",
-              "-c", "core.quotePath=false", "diff", "--stat", "--patch", "HEAD"},
-             &ProbeState::diff, state.get(),
-             &ProbeState::diffTruncated);
+    runAsync(diffblocks::diffArgs() + QStringList{"--stat", "--patch", "HEAD"},
+             &ProbeState::rawDiff, state.get(), &ProbeState::diffTruncated);
+    runAsync(diffblocks::diffArgs() + QStringList{"-U0"},
+             &ProbeState::unstaged, state.get(), &ProbeState::unstagedCut);
     // ANTS-4745 — hash, author date in local time, refs, subject.
     const QString logFormat = QStringLiteral("--format=%h %ad%d %s");
     const QString logDate = QStringLiteral("--date=format-local:%Y-%m-%d %H:%M");
@@ -1017,6 +1074,114 @@ void startRound(const std::shared_ptr<ReviewView> &view) {
     runAsync({"log", "--branches", "--not", "--remotes",
               logFormat, logDate, "--max-count=200"},
              &ProbeState::crossUnpushed, state.get());
+}
+
+QString blockCount(qsizetype count) {
+    return count == 1 ? QStringLiteral("1 block") : QStringLiteral("%1 blocks").arg(count);
+}
+
+QString fileCount(qsizetype count) {
+    return count == 1 ? QStringLiteral("1 file") : QStringLiteral("%1 files").arg(count);
+}
+
+void runAction(const std::shared_ptr<ReviewView> &view, const QString &root,
+               std::function<diffblocks::Result()> work, bool restoring = false) {
+    if (view->writing) return;
+    view->writing = true;
+    updateButtons(*view);
+    onFutureFinished(runOnGlobalPool(std::move(work)), view->dialog.data(),
+                     [view, root, restoring](const QFuture<diffblocks::Result> &future) {
+        const auto result = future.result();
+        view->writing = false;
+        view->error->setText(result.error);
+        view->error->setVisible(!result.error.isEmpty());
+        if (restoring) {
+            view->copies.clear();
+            view->notice->hide();
+            view->putBack->hide();
+        } else if (!result.copies.isEmpty()) {
+            view->copies = result.copies;
+            view->copyRoot = root;
+            const QString where = result.copies.size() == 1 ? result.copies.first().path
+                                                            : fileCount(result.copies.size());
+            view->notice->setText(QStringLiteral("Undid %1 in %2.")
+                                  .arg(blockCount(result.undone), where));
+            view->notice->show();
+            view->putBack->show();
+        }
+        updateButtons(*view);
+        startRound(view);
+    });
+}
+
+void askUndoAll(const std::shared_ptr<ReviewView> &view) {
+    const auto shown = view->shown;
+    QSet<QString> files;
+    qsizetype count = 0;
+    for (const auto &block : shown->blocks) {
+        if (block.kept) continue;
+        ++count;
+        files.insert(block.path);
+    }
+    auto *box = new QMessageBox(QMessageBox::Question, QStringLiteral("Undo All Not Kept"),
+        QStringLiteral("Undo %1 in %2? Copies will be kept. New files will not be touched.")
+            .arg(blockCount(count), fileCount(files.size())),
+        QMessageBox::Cancel, view->dialog);
+    auto *undo = box->addButton(QStringLiteral("Undo"), QMessageBox::DestructiveRole);
+    box->setDefaultButton(QMessageBox::Cancel);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    QObject::connect(box, &QMessageBox::buttonClicked, view->dialog, [view, shown, undo](QAbstractButton *button) {
+        if (button == undo)
+            runAction(view, shown->topLevel, [shown] {
+                return diffblocks::undoAll(shown->topLevel, shown->blocks);
+            });
+    });
+    box->open();
+}
+
+void installActions(const std::shared_ptr<ReviewView> &view, QVBoxLayout *layout, QHBoxLayout *buttons) {
+    view->undoAll = new QPushButton(QStringLiteral("Undo All Not Kept…"), view->dialog);
+    view->undoAll->setObjectName(QStringLiteral("reviewUndoAll"));
+    view->undoAll->setEnabled(false);
+    buttons->insertWidget(2, view->undoAll);
+    auto *row = new QHBoxLayout;
+    view->notice = new QLabel(view->dialog);
+    view->error = new QLabel(view->dialog);
+    for (QLabel *label : {view->notice.data(), view->error.data()}) {
+        label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+        label->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+        label->hide();
+    }
+    view->putBack = new QPushButton(QStringLiteral("Put It Back"), view->dialog);
+    view->putBack->setObjectName(QStringLiteral("reviewPutBack"));
+    view->putBack->hide();
+    row->addWidget(view->notice, 1);
+    row->addWidget(view->putBack);
+    layout->insertWidget(layout->count() - 1, view->error);
+    layout->insertLayout(layout->count() - 1, row);
+
+    QObject::connect(view->undoAll, &QPushButton::clicked, view->dialog, [view] { askUndoAll(view); });
+    QObject::connect(view->putBack, &QPushButton::clicked, view->dialog, [view] {
+        runAction(view, view->copyRoot, [root = view->copyRoot, copies = view->copies] {
+            return diffblocks::Result{{}, diffblocks::putBack(root, copies)};
+        }, true);
+    });
+    QObject::connect(view->viewer, &QTextBrowser::anchorClicked, view->dialog, [view](const QUrl &url) {
+        if (view->writing || !view->shown) return;
+        diffblocks::Action action;
+        if (url.scheme() == "undo") action = diffblocks::Action::Undo;
+        else if (url.scheme() == "keep") action = diffblocks::Action::Keep;
+        else if (url.scheme() == "unkeep") action = diffblocks::Action::Unkeep;
+        else return;
+        bool ok;
+        const int index = url.path().toInt(&ok);
+        if (!ok || index < 0 || index >= view->shown->blocks.size()) return;
+        const auto root = view->shown->topLevel;
+        runAction(view, root, [root, action, block = view->shown->blocks.at(index)] {
+            return diffblocks::change(root, block, action);
+        });
+    });
 }
 
 }  // namespace
@@ -1103,16 +1268,15 @@ QDialog *show(QWidget *parent,
     view->cwd = cwd;
     view->themeName = themeName;
     view->roadmapPath = roadmapPath;
-    if (giveToClaude)
-        layout->insertWidget(1, new DiffCommentsPanel(viewer, content, std::move(giveToClaude)));
+    layout->insertWidget(1, new DiffCommentsPanel(viewer, content, std::move(giveToClaude)));
+    installActions(view, layout, btnBox);
 
     // ANTS-3509 — every git command this dialog runs sets GIT_OPTIONAL_LOCKS=0
     // so a read-only probe never refreshes/rewrites the index as a side effect
     // (git's documented flag for polling tools). Without it, our own
     // `git status` could rewrite .git/index, which the inotify watcher below
     // would see as a change → re-probe → status → … an endless loop.
-    QProcessEnvironment gitEnv = QProcessEnvironment::systemEnvironment();
-    gitEnv.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
+    const QProcessEnvironment gitEnv = GitWrap::readOnlyEnvironment();
     view->gitEnv = gitEnv;
 
     // Spawns one refresh round: called once on dialog open, then on every

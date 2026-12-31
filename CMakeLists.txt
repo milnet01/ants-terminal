@@ -919,6 +919,7 @@ add_library(ants_core_lib STATIC
     src/ptyhandler.cpp
     src/claudeupdatewrapper.cpp  # ANTS-7844
     src/commandblockfile.cpp  # ANTS-5180
+    src/diffblocks.cpp        # ANTS-8111
     src/diffcomments.cpp      # ANTS-8110
     src/vtstream.cpp
     src/inlineimagedecode.cpp # ANTS-1061
@@ -4123,6 +4124,7 @@ if(ANTS_TESTS)
                 tests/features/claude_context_report/test_claude_context_report.cpp
                 tests/features/claude_repeats/test_claude_repeats.cpp
                 tests/features/give_output_to_claude/test_give_output_to_claude.cpp
+                tests/features/review_blocks/test_review_blocks.cpp
                 tests/features/review_comments/test_review_comments.cpp
                 tests/features/program_status/test_program_status_window.cpp
                 tests/features/claude_waiting/test_claude_waiting.cpp)
