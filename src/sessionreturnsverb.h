@@ -16,7 +16,8 @@ inline constexpr int kMaxMaxBytes = 100000;
 // Bytes of a return's first line shown in the list.
 inline constexpr int kFirstLineBytes = 200;
 
-// Without `index`, the list of returns; with it, that return's text from byte
+// mode "digest" reads the newest main session or the one named by session.
+// Otherwise without `index`, the list of returns; with it, that return's text from byte
 // `offset`, at most `max_bytes` of it. The transcript is found from `cwd` as
 // session_cost finds it; no argument is a path.
 QJsonObject run(const QStringList &projectsDirs, const QString &cwd,

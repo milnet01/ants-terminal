@@ -182,3 +182,20 @@ the per-verb-call orientation pattern (ANTS-1883)."*
 ## 9. Cold-eyes loop log
 
 Rows live in [`../reviews/ANTS-1883-session-orient-bundle-verb-loop-log.md`](../reviews/ANTS-1883-session-orient-bundle-verb-loop-log.md).
+
+## 10. ANTS-5166 amendment
+
+`last_session` is an optional record of recent work from the project's
+Claude Code transcripts. The shared MCP connection supplies no caller
+session id. The worker chooses the newest main transcript idle for at least
+60 seconds (`picked_by` is `newest_idle_60s`). It checks that the last
+entry is within seven days, even for a recently touched file. No match
+leaves the field absent and does not affect `ok`.
+
+The worker reuses its last scrubbed record while the project, path, size
+and file modification time match. It checks the age again on every call.
+The record adds at most 2,500 compact JSON bytes. The bundle ETag covers
+it before the usual `fields` projection. Current uncommitted changes stay
+in `current_state`. See the [record contract](../../tests/features/session_digest/spec.md)
+for the facts, redaction and trimming order. After compaction,
+`session_returns` with `mode` set to `digest` reads the running session.

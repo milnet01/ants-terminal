@@ -48,7 +48,7 @@ QJsonDocument RemoteControl::cmdSessionReturns(const QJsonObject &req) {
         return QJsonDocument(refusal);
 
     QJsonObject args;
-    for (const char *k : {"session_id", "index", "max_bytes", "offset"}) {
+    for (const char *k : {"session_id", "index", "max_bytes", "offset", "mode", "session"}) {
         const QString key = QLatin1String(k);
         if (req.contains(key))
             args[key] = req.value(key);

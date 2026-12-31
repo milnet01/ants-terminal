@@ -18,6 +18,8 @@
 #include "specscan.h"
 #include "speclog.h"             // loopLogRefs, shared with append_loop
 #include "specparse.h"           // ANTS-3665 — hoisted spec-body parser
+#include "sessioncostverb.h"
+#include "sessiondigest.h"
 #include "focusedtest.h"
 #include "config.h"
 #include "pathvalidation.h"
@@ -1674,6 +1676,11 @@ QJsonDocument RemoteControl::cmdSessionOrient(const QJsonObject &req)
             FindSources::prewarm(warmRoot);
         });
     }
+
+    // The dispatcher computes the ETag over the full bundle before projecting fields.
+    const auto previous = SessionDigest::previous(SessionCost::projectsDirs(), rootCanonical,
+                                                   QDateTime::currentMSecsSinceEpoch());
+    if (!previous.isEmpty()) result["last_session"] = previous;
 
     // --- feedback_pending (ANTS-1964, ANTS-1961 follow-on "b") ---
     // Body extracted to buildFeedbackPendingBlock (ANTS-4896) so the scan is

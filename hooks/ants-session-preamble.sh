@@ -44,6 +44,9 @@ last_log="$(git log -1 --format='%s' 2>/dev/null | head -c 80 | ants_quote)"
 # Compose under the 500 B cap. `head -c` on the final pipeline is the
 # enforcement, but each line is already pre-trimmed.
 {
+    if jq -e '.source == "compact"' >/dev/null 2>&1; then
+        printf '[ants:verbs] session_returns mode "digest" shows what you were doing before compaction.\n'
+    fi
     printf '[ants:project] branch=%s %s last=%s\n' "$branch" "$sync" "$last_log"
     # ANTS-5734 § 2.8 — the one-call symbol lookup, named early so the cap
     # never cuts it. ANTS-5739 — two verbs sessions hand-wrote scripts for.

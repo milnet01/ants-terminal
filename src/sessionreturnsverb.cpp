@@ -5,6 +5,7 @@
 
 #include "mcprefusal.h"
 #include "sessioncostverb.h"
+#include "sessiondigest.h"
 #include "utf8cut.h"
 
 #include <QFile>
@@ -175,6 +176,25 @@ QJsonObject refuse(const char *code, const QString &why) {
 
 QJsonObject run(const QStringList &projectsDirs, const QString &cwd,
                 const QJsonObject &args, qint64 nowMs) {
+    if (args.contains("mode") || args.contains("session")) {
+        if (args["mode"] != "digest" || args.contains("index") || args.contains("offset")
+            || args.contains("max_bytes") || (args.contains("session") && args.contains("session_id")))
+            return refuse("bad_args", "use mode digest with at most one session id and no paging");
+        const auto id = args.contains("session") ? args.value("session") : args.value("session_id");
+        const bool inferred = id.isUndefined();
+        if (!inferred && (!SessionCost::isSessionId(id.toString()) || id.toString().contains('\n')))
+            return refuse("bad_args", "give a session id from this project");
+        auto files = SessionDigest::sessions(SessionCost::folderFor(projectsDirs, cwd), cwd);
+        if (!inferred)
+            files.removeIf([&](const QFileInfo &file) { return file.completeBaseName() != id.toString(); });
+        const auto newest = SessionCost::newestOf(files, nowMs);
+        const auto facts = SessionDigest::read(newest.path, cwd);
+        if (facts.session.isEmpty())
+            return refuse("not_found", "no readable transcript for this session in this project");
+        QJsonObject reply{{"ok", true}, {"session_inferred", inferred}, {"digest", facts.json()}};
+        if (inferred) reply["other_active_sessions"] = newest.othersActive;
+        return reply;
+    }
     const QString sessionId = args.value(QStringLiteral("session_id")).toString();
     const bool named = args.contains(QStringLiteral("session_id"));
     if (named && !SessionCost::isSessionId(sessionId))

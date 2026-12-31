@@ -27,3 +27,16 @@ The test is `test_session_returns.cpp`, against a temporary projects folder.
   an `index` past the end, `bad_args`.
 - **INV-7** — The verb is registered, classified `Required`, described in
   `tools/list`, and offload-eligible.
+
+## ANTS-5165 amendment
+
+- **INV-8** — `{"mode":"digest"}` returns `ok`, `session_inferred` and
+  `digest` following the [session record contract](../session_digest/spec.md).
+  The shared MCP connection cannot identify a session. With no id the
+  newest main transcript stands in for the caller and `other_active_sessions`
+  gives the number of other recently written sessions.
+- **INV-9** — `session` or `session_id` selects a main session in this
+  project's own transcript folder. A path, both selectors together, an
+  unknown mode or paging arguments with digest mode give `bad_args`.
+  An unavailable transcript gives `not_found`. Omitting the mode keeps
+  the existing helper-return list and paging behavior.

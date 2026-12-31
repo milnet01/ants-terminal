@@ -720,6 +720,7 @@ add_library(ants_mcpcore_lib STATIC
     src/sessioncostverb.cpp
     # ANTS-4746 — the session_returns seam; its handler is beside session_cost's.
     src/sessionreturnsverb.cpp
+    src/sessiondigest.cpp
     # ANTS-5787 — the readability verbs' seams, their own TUs for the same
     # reason; codewalk.cpp is the file walk they share.
     src/codewalk.cpp
@@ -5199,6 +5200,7 @@ if(ANTS_TESTS)
                 # ANTS-4746 — session_returns: the seam against a QTemporaryDir;
                 # INV-7 scrapes ANTS_SRC_DIR.
                 tests/features/session_returns/test_session_returns.cpp
+                tests/features/session_digest/test_session_digest.cpp
                 # ANTS-5787 — function_sizes: the seam against a QTemporaryDir;
                 # INV-8 scrapes ANTS_SRC_DIR.
                 tests/features/mcp_function_sizes/test_mcp_function_sizes.cpp

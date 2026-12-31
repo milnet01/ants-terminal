@@ -513,7 +513,10 @@ Listed only where behavior isn't obvious from the name.
   reports a session's context rent from its transcript; the seam is
   `sessioncostverb` (ANTS-5698). It also handles `session_returns`, which
   reads helper-agent returns back from the transcript; the seam is
-  `sessionreturnsverb` (ANTS-4746).
+  `sessionreturnsverb` (ANTS-4746). Its digest mode and the optional
+  `session_orient.last_session` block share `sessiondigest` (ANTS-5165,
+  ANTS-5166). It pairs calls with results while reading the transcript
+  backwards and scrubs the record before applying its JSON byte limit.
 - `remotecontrol_readability` — thin handlers for the readability verbs
   (`function_sizes`, `source_scrapes`, `comment_claims`, `duplicate_blocks`);
   the seams are `functionsizes`, `sourcescrapes`, `commentclaims`,

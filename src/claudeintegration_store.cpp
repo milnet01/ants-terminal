@@ -3600,11 +3600,13 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     QJsonObject t;
                     t["name"] = "session_returns";
                     t["selection_hint"] = QStringLiteral(
-                        "Use after a compaction to get helper agents' reports back "
-                        "instead of dispatching them again.");
+                        "Use after compaction to recover your work with mode digest "
+                        "or read helper agents' reports.");
                     t["description"] = QStringLiteral(
-                        "List the helper-agent returns this session's transcript "
-                        "holds, or read one back. Without index: {index, label, "
+                        "Mode digest returns a session record in digest with the last "
+                        "prompt and reply, open tasks, edits, failed commands, roadmap "
+                        "ids, commits and interruption status. Otherwise list helper "
+                        "returns or read one back. Without index: {index, label, "
                         "bytes, first_line} per return, oldest first. With index: "
                         "its text, at most max_bytes from offset; truncated and "
                         "next_offset page a long one. Reads the newest transcript "
@@ -3622,6 +3624,10 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     };
                     prop("caller_cwd", "string",
                          QStringLiteral("Your $PWD (required); picks the transcript folder."));
+                    prop("mode", "string",
+                         QStringLiteral("Use digest for a work record of up to 2500 bytes. Omit to list or read helper returns."));
+                    prop("session", "string",
+                         QStringLiteral("Main session id in this project for digest mode. Defaults to the newest main session. Omit session_id when set."));
                     prop("index", "integer",
                          QStringLiteral("The return to read, from the list. Omit to list."));
                     prop("max_bytes", "integer",
@@ -3629,8 +3635,7 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     prop("offset", "integer",
                          QStringLiteral("Byte to read from: a reply's next_offset."));
                     prop("session_id", "string",
-                         QStringLiteral("Session to read: a transcript name, or "
-                                        "\"agent-<id>\". Default: the newest session."));
+                         QStringLiteral("Session id, or agent-<id> for helper returns only. Defaults to the newest session."));
                     schema["properties"] = props;
                     setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
