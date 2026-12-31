@@ -14,6 +14,18 @@ for security-relevant changes.
 
 ### Added
 
+- **Review Changes says what is worth a closer look.** (ANTS-5179)
+  It lists removed tests, code changed without test changes, large deletions and files that a project specification names.
+
+- **`codebase_index` `mode:"ranked"` gives a short map of the code around the current change.** (ANTS-5176)
+  The nearest symbols come first and the reply stays within a size you choose.
+
+- **A test that also passed on the same code is marked as likely flaky.** (ANTS-5175)
+  `test_results` and `focused_test` carry the mark; `test_results` `op:"flaky"` lists every such test.
+
+- **`session_orient` says what the last Claude session in the project was doing.** (ANTS-5166)
+  It gives the last request, the open tasks, the files edited, the commits made and the commands that failed. A chat gets the same note back after it is compacted (ANTS-5165).
+
 - **Answer Claude's permission question from the desktop notice** (ANTS-8109)
   When Claude asks to run something in a tab you are not looking at, the notice shows the command with Allow, Deny and Open Tab. Allow is left out where the notice does not show all that would run.
 

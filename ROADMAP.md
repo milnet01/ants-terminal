@@ -132464,7 +132464,7 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5165] **Snapshot the working state before Claude Code compacts, and restore a short note afterwards.**
+- ✅ [ANTS-5165] **Snapshot the working state before Claude Code compacts, and restore a short note afterwards.**
   Research rank 4 of 24; memory management. A pre-compaction hook asks
   Ants to save, with no model involved: workflow_state, the roadmap
   item in progress, files changed per git, and the last failing
@@ -132472,11 +132472,14 @@ command ledger is the foundation several others read from.
   note of about 1 KB. Near ANTS-3563 (compaction advisor) and
   ANTS-4746 (recover subagent returns); neither is a snapshot and
   restore. Research links — https://github.com/anthropics/claude-code/issues/43733
+  2026-12-31: shipped with ANTS-5166 in 82cedfdd2: nothing is saved before
+  compaction, since the transcript holds it. The session-start hook gives the
+  note after a compaction.
   **Layman:** When Claude's conversation is squeezed to make room, the important working details are saved and handed back instead of lost.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5166] **Build a fact-only handoff note when a Claude session ends, and return it from session_orient.**
+- ✅ [ANTS-5166] **Build a fact-only handoff note when a Claude session ends, and return it from session_orient.**
   Research rank 5 of 24; memory management. At session end Ants
   assembles the git diff summary, commands that failed, tests still
   red, roadmap items touched and uncommitted files; session_orient
@@ -132484,6 +132487,8 @@ command ledger is the foundation several others read from.
   describe the repository, not the interrupted work. Replaces
   hand-written session state notes.
   Research links — https://docs.cline.bot/best-practices/memory-bank
+  2026-12-31: shipped in 82cedfdd2 as session_orient's last_session block, read
+  from the transcript. 14 tests; tried on this project.
   **Layman:** A new Claude session starts knowing what the last one was in the middle of, without anyone writing notes by hand.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
@@ -132567,7 +132572,7 @@ command ledger is the foundation several others read from.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5175] **Keep per-test pass and fail history per commit, and tag tests that flip on one commit as likely flaky.**
+- ✅ [ANTS-5175] **Keep per-test pass and fail history per commit, and tag tests that flip on one commit as likely flaky.**
   Research rank 14 of 24; memory management. test_results op=record
   already stores runs; add per-test history per commit and a flaky
   score. A test that both passed and failed on one commit is tagged
@@ -132575,11 +132580,14 @@ command ledger is the foundation several others read from.
   Research links — https://bug0.com/blog/true-cost-of-flaky-tests-2026
   Considered review 2026-12-16 (user asked): moved to planned —
   test_results op=record already stores runs.
+  2026-12-31: shipped in dc0c8ed26: likely_flaky on a failure, and test_results
+  op:"flaky". A run counts only when the code, and for ctest the build, is known
+  to be the same. 10 tests.
   **Layman:** Ants learns which tests fail at random, so nobody wastes time fixing code that is not broken.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5176] **Add a ranked, size-capped mode to codebase_index weighted toward the files in the current diff.**
+- ✅ [ANTS-5176] **Add a ranked, size-capped mode to codebase_index weighted toward the files in the current diff.**
   Research rank 15 of 24; memory management. codebase_index
   mode:ranked budget_bytes:N ranks symbols over the call graph
   find_caller already builds, weighted toward files in the working
@@ -132587,6 +132595,9 @@ command ledger is the foundation several others read from.
   Research links — https://aider.chat/docs/repomap.html
   Considered review 2026-12-16 (user asked): moved to planned —
   find_caller's call graph and the working diff are both available.
+  2026-12-31: shipped in 29541732e, 4151e815d and a65abac2e as codebase_index
+  mode:"ranked". A guess across two languages is ignored. When none of the changed
+  files is in the index, `hint` says the map covers the whole project. 25 tests; tried on this project.
   **Layman:** Give Claude a short map of the most important code for the current change, within a fixed size.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
@@ -132618,13 +132629,16 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5179] **Mark risky hunks in Review Changes: spec-guarded files, deleted tests, and code changed with no test change.**
+- ✅ [ANTS-5179] **Mark risky hunks in Review Changes: spec-guarded files, deleted tests, and code changed with no test change.**
   Research rank 18 of 24. invariant_check already maps files to the
   specs guarding them; connect it to Review Changes and add markers
   for deleted tests, source changes with no test change, and large
   deletions. Research links — https://survey.stackoverflow.co/2025/ai
   Considered review 2026-12-16 (user asked): moved to planned —
   invariant_check already maps files to the specs that guard them.
+  2026-12-31: shipped in bc51fcacf. Review Changes has a "Worth a closer look" row:
+  removed tests, code changed without tests, large deletions, and files a
+  specification names (not when more than five documents name the file). 6 tests.
   **Layman:** Review Changes highlights the parts of Claude's work most worth a careful look.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
