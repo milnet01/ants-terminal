@@ -32,6 +32,7 @@
 #include "testauditdialog.h"  // ANTS-1722 — native test-suite review dialog.
 #include "indiereviewdialog.h"  // ANTS-1258 — native independent code review.
 #include "debuglog.h"
+#include "dialogchrome.h"
 #include "dialogshowtracer.h"
 #include "diffviewer.h"           // ANTS-1145 carve-out
 #include <QDateTime>
@@ -44,11 +45,14 @@
 #include <QTimer>
 #include <QJsonArray>
 #include <QJsonValue>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QCheckBox>
 #include <QLabel>
 #include <QMessageBox>
+#include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -238,7 +242,15 @@ void MainWindow::addThemeActions() {
             // has already dismissed the popup by the time triggered fires
             // (pronounced on Wayland/xdg-popup). singleShot(0) lets the menu
             // fully close + the event stack unwind before the restyle runs.
-            QTimer::singleShot(0, this, [this, name]() { applyTheme(name); });
+            QTimer::singleShot(0, this, [this, name]() {
+                applyTheme(name);
+                // Picking the saved theme again may leave config.json untouched.
+                for (QWidget *top : QApplication::topLevelWidgets()) {
+                    auto *window = qobject_cast<MainWindow *>(top);
+                    if (window && window != this && window->m_themePreview)
+                        window->applyTheme(name, ThemeSave::Unsaved);
+                }
+            });
         });
     }
     m_themesMenu->addSeparator();
@@ -248,6 +260,8 @@ void MainWindow::addThemeActions() {
                                                           tr("Themes (*.json);;All files (*)"));
         if (!file.isEmpty()) importTheme(file);
     }, Qt::QueuedConnection);
+    connect(m_themesMenu->addAction(tr("Save Current Theme As...")), &QAction::triggered,
+            this, &MainWindow::saveCurrentTheme, Qt::QueuedConnection);
 }
 
 void MainWindow::reloadThemes() {
@@ -268,46 +282,132 @@ void MainWindow::showReloadedThemes() {
     applyTheme(m_currentTheme, ThemeSave::Reread);
 }
 
-void MainWindow::importTheme(const QString &file) {
-    using namespace ThemeImport;
-    const Plan theme = plan(file);
-    QMessageBox box(this);
-    box.setWindowTitle(tr("Import Theme"));
-    box.setTextFormat(Qt::PlainText);  // the file wrote some of this text
-    if (!theme.refusal.isEmpty()) {
-        box.setIcon(QMessageBox::Warning);
-        box.setText(tr("%1 cannot be added.").arg(QFileInfo(file).fileName()));
-        box.setInformativeText(theme.refusal);
+void MainWindow::saveCurrentTheme() {
+    const Theme theme = Themes::byName(m_currentTheme);
+    const QString title = tr("Save Current Theme As");
+    QString suggestedName = tr("%1 copy.json").arg(theme.name);
+    suggestedName.replace(u'/', u'_').replace(u'\0', u'_');
+    const QString suggested = QDir::home().filePath(suggestedName);
+    QString file = QFileDialog::getSaveFileName(this, title, suggested, tr("Themes (*.json)"), nullptr,
+                                                QFileDialog::DontConfirmOverwrite);
+    if (file.isEmpty()) return;
+    if (!file.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive)) file += QStringLiteral(".json");
+
+    const QFileInfo target(file);
+    const QString name = target.completeBaseName();
+    const auto warn = [this, &title](const QString &error) {
+        QMessageBox box(QMessageBox::Warning, title, error, QMessageBox::Ok, this);
+        box.setTextFormat(Qt::PlainText);
         box.exec();
+    };
+    if (const QString refusal = ThemeImport::nameRefusal(name); !refusal.isEmpty()) {
+        warn(refusal);
         return;
     }
+
+    const bool inUserFolder = target.dir().canonicalPath() == QDir(Themes::userDir()).canonicalPath();
+    QStringList overwrite;
+    if (target.exists() || target.isSymLink())
+        overwrite << tr("The file “%1” already exists. Replace it?").arg(target.fileName());
+    if (inUserFolder && Themes::names().contains(name))
+        overwrite << tr("The Themes menu already has a theme named “%1”. Save with the same name?").arg(name);
+    if (!overwrite.isEmpty()) {
+        QMessageBox box(QMessageBox::Question, title, overwrite.join(u'\n'),
+                        QMessageBox::Yes | QMessageBox::No, this);
+        box.setTextFormat(Qt::PlainText);
+        box.setDefaultButton(QMessageBox::No);
+        if (box.exec() != QMessageBox::Yes) return;
+    }
+
+    if (const QString error = ThemeImport::save(theme, file); !error.isEmpty()) {
+        warn(error);
+        return;
+    }
+    if (inUserFolder) reloadThemes();
+}
+
+void MainWindow::importTheme(const QString &file) {
+    using namespace ThemeImport;
+    if (m_themeImportDialog) return;
+    const Plan theme = plan(file);
+    const bool refused = !theme.refusal.isEmpty();
+    auto *dialog = new QDialog(this);
+    m_themeImportDialog = dialog;
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("Import Theme"));
+    const auto chrome = DialogChrome::install(dialog, {}, /*resizable=*/true);
+    dialog->resize(520, 320);
+
     QStringList said = theme.notes;
     if (said.isEmpty()) said << tr("Ants found no problems in it.");
     if (theme.replaces == Replaces::BuiltIn)
         said.prepend(tr("It takes the place of the theme of that name that comes with Ants."));
     if (theme.replaces == Replaces::UserTheme)
         said.prepend(tr("It overwrites your own theme of that name."));
-    box.setIcon(QMessageBox::Question);
-    box.setText(tr("Add the theme “%1”?").arg(theme.name));
-    box.setInformativeText(said.join(QStringLiteral("\n\n")));
-    // Its own label, which would turn a file's HTML into a link.
-    if (auto *label = box.findChild<QLabel *>("qt_msgbox_informativelabel")) label->setTextFormat(Qt::PlainText);
-    const auto *agree = box.addButton(theme.replaces == Replaces::Nothing ? tr("Add") : tr("Replace"),
-                                      QMessageBox::AcceptRole);
-    box.addButton(QMessageBox::Cancel);
-    auto *useIt = new QCheckBox(tr("Use it now"));
-    useIt->setChecked(true);
-    box.setCheckBox(useIt);
-    box.exec();
-    if (box.clickedButton() != agree) return;
-
-    if (const QString error = add(theme); !error.isEmpty()) {
-        QMessageBox::warning(this, tr("Import Theme"), error);
-        return;
+    if (refused) {
+        said = {tr("%1 cannot be added.").arg(QFileInfo(file).fileName()), theme.refusal};
+    } else {
+        said.prepend(tr("Add the theme “%1”?").arg(theme.name));
     }
-    reloadThemes();
-    if (useIt->isChecked()) applyTheme(theme.name);
-    showStatusMessage(tr("Theme added: %1").arg(theme.name), 3000);
+
+    auto *layout = new QVBoxLayout(chrome.contentArea);
+    auto *report = new QLabel(said.join(QStringLiteral("\n\n")), dialog);
+    report->setObjectName(QStringLiteral("themeImportReport"));
+    report->setTextFormat(Qt::PlainText);
+    report->setWordWrap(true);
+    layout->addWidget(report);
+
+    auto *buttons = new QDialogButtonBox(refused ? QDialogButtonBox::Ok : QDialogButtonBox::Cancel, dialog);
+    connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(qApp, &QCoreApplication::aboutToQuit, dialog, &QDialog::reject);
+
+    QCheckBox *useIt = nullptr;
+    if (!refused) {
+        useIt = new QCheckBox(tr("Use it now"), dialog);
+        useIt->setChecked(true);
+        layout->addWidget(useIt);
+        auto *tryIt = buttons->addButton(tr("Try It"), QDialogButtonBox::ActionRole);
+        m_tryThemeButton = tryIt;
+        tryIt->setAutoDefault(false);
+        tryIt->setCheckable(true);
+        tryIt->setStyleSheet(QStringLiteral("QPushButton:checked { background: %1; color: %2; }")
+                                 .arg(theme.candidate.accent.name(), Themes::inkOn(theme.candidate.accent).name()));
+        connect(tryIt, &QPushButton::toggled, dialog, [this, candidate = theme.candidate](bool checked) {
+            setThemePreview(checked ? &candidate : nullptr);
+        });
+        auto *agree = buttons->addButton(theme.replaces == Replaces::Nothing ? tr("Add") : tr("Replace"),
+                                         QDialogButtonBox::AcceptRole);
+        agree->setDefault(true);
+    }
+    auto *guide = new QLabel(tr("<a href=\"%1\">How to make a theme</a>")
+                                 .arg(QStringLiteral("https://github.com/milnet01/ants-terminal/blob/main/docs/themes.md")),
+                             dialog);
+    guide->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+    connect(guide, &QLabel::linkActivated, dialog, [](const QString &url) {
+        QDesktopServices::openUrl(QUrl(url));
+    });
+    layout->addWidget(guide);
+    layout->addWidget(buttons);
+    connect(dialog, &QDialog::finished, this, [this, theme, useIt](int result) {
+        const bool useNow = useIt && useIt->isChecked();
+        m_themeImportDialog = nullptr;
+        m_tryThemeButton = nullptr;
+        setThemePreview(nullptr);
+        if (!useIt || result != QDialog::Accepted) return;
+
+        if (const QString error = add(theme); !error.isEmpty()) {
+            QMessageBox box(QMessageBox::Warning, tr("Import Theme"), error, QMessageBox::Ok, this);
+            box.setTextFormat(Qt::PlainText);
+            box.exec();
+            return;
+        }
+        const QString name = theme.name;
+        reloadThemes();
+        if (useNow) applyTheme(name);
+        showStatusMessage(tr("Theme added: %1").arg(name), 3000);
+    });
+    dialog->open();
 }
 
 void MainWindow::setupViewMenu() {

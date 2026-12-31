@@ -347,7 +347,7 @@ static std::vector<Theme> buildThemes() {
     // ANTS-8013 — bright black is the grey most programs print quiet text in.
     // These palettes' own value is close to their background (Solarized Dark's
     // is the background), so it is lifted until it reads.
-    for (Theme &th : t) th.ansi[8] = Themes::readable(th.ansi[8], th.bgPrimary, 4.0);
+    for (Theme &th : t) th.ansi[8] = QColor(Themes::readable(th.ansi[8], th.bgPrimary, 4.0).rgb());
 
     return t;
 }
@@ -477,7 +477,7 @@ ThemeFile Themes::readFile(const QString &path) {
             out.notes << tr("“%1” is not a colour (%2), so %3.").arg(QLatin1String(key), shown(v), instead);
         else if (needed)
             out.notes << tr("It has no “%1”, so %2.").arg(QLatin1String(key), instead);
-        return fallback;
+        return QColor(fallback.rgb());
     };
     th.bgPrimary = colour("bg_primary", dark.bgPrimary, true);
     th.bgSecondary = colour("bg_secondary", th.bgPrimary.darker(120), false);

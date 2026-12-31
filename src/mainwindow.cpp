@@ -87,6 +87,7 @@ using namespace mainwindowdetail;
 #include <QDesktopServices>
 #include <QUrl>
 #include <QShowEvent>
+#include <QSignalBlocker>
 #include <QMoveEvent>
 #include <QMouseEvent>
 #include <QHoverEvent>
@@ -859,9 +860,19 @@ void MainWindow::showWelcome() {
     dlg->activateWindow();
 }
 
+const Theme &MainWindow::displayTheme() const {
+    return m_themePreview ? *m_themePreview : Themes::byName(m_currentTheme);
+}
+
+void MainWindow::setThemePreview(const Theme *theme) {
+    if (!theme && !m_themePreview) return;
+    m_themePreview = theme ? std::make_unique<Theme>(*theme) : nullptr;
+    applyTheme(m_currentTheme, ThemeSave::Preview);
+}
+
 void MainWindow::refreshBroadcastChip() {
     if (!m_broadcastChip) return;
-    const Theme &th = Themes::byName(m_currentTheme);
+    const Theme &th = displayTheme();
     m_broadcastChip->setStyleSheet(
         themedstylesheet::buildChipStylesheet(th, th.ansi[1], /*leftMarginPx=*/4));
     m_broadcastChip->setVisible(m_broadcastMode);
@@ -877,7 +888,9 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
     // loop without depending on m_inConfigReload latency.
     // ANTS-6489 — the theme may be showing unsaved (an auto-profile's), so
     // choosing it from the menu still saves it.
-    if (name == m_currentTheme && !m_currentTheme.isEmpty() && save != ThemeSave::Reread) {
+    const bool preview = save == ThemeSave::Preview;
+    if (name == m_currentTheme && !m_currentTheme.isEmpty() && !m_themePreview
+        && save != ThemeSave::Reread && !preview) {
         if (save == ThemeSave::Saved) m_config.setTheme(name);
         return;
     }
@@ -899,27 +912,30 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
     // next event-loop turn lets the menu fully close and the event stack
     // unwind, so the restyle runs against a quiescent widget set.
     // Startup / programmatic callers (no active popup) stay synchronous.
-    if (QApplication::activePopupWidget()) {
+    if (!preview && QApplication::activePopupWidget()) {
         QTimer::singleShot(0, this, [this, deferred = name, save]() { applyTheme(deferred, save); });
         return;
     }
 
-    m_currentTheme = name;
-    if (save == ThemeSave::Saved) m_config.setTheme(name);
-    // ANTS-1242 — broadcast the new theme to the DialogChrome
-    // helper so any subsequently-opened dialog can theme its
-    // custom frameless title bar without the call site needing
-    // to plumb the name through.
-    DialogChrome::setActiveTheme(name);
+    if (!preview) {
+        if (m_themePreview && save != ThemeSave::Reread) {
+            m_themePreview.reset();
+            setStyleSheet({});
+            const QSignalBlocker blocked(m_tryThemeButton);
+            m_tryThemeButton->setChecked(false);
+        }
 
-    // Update theme checkmark
-    if (m_themeGroup) {
-        for (QAction *a : m_themeGroup->actions()) {
-            a->setChecked(a->data().toString() == name);
+        m_currentTheme = name;
+        if (save == ThemeSave::Saved) m_config.setTheme(name);
+        // ANTS-1242 — dialogs opened from here on theme their own title bar.
+        DialogChrome::setActiveTheme(name);
+
+        if (m_themeGroup) {
+            for (QAction *a : m_themeGroup->actions()) {
+                a->setChecked(a->data().toString() == name);
+            }
         }
     }
-
-    const Theme &theme = Themes::byName(name);
 
     // UI chrome (title bar, menus, tabs, status bar) always uses opaque backgrounds.
     // The `opacity` config key only affects the terminal content area — this is
@@ -955,8 +971,13 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
     // first makes the widget set quiescent so the snapshot Qt takes is
     // clean. NOTE: candidate fix — verify with a GUI repro (open a Claude
     // permission prompt, then change theme) before treating as closed.
-    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    qApp->setStyleSheet(themedstylesheet::buildAppStylesheet(theme));
+    if (preview) {
+        setStyleSheet(m_themePreview ? themedstylesheet::buildAppStylesheet(*m_themePreview) : QString());
+    } else {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        qApp->setStyleSheet(themedstylesheet::buildAppStylesheet(Themes::byName(name)));
+    }
+    const Theme &theme = displayTheme();
 
     // ANTS-1147 — invalidate the branch-chip cache. updateStatusBar's
     // tick will recompute and re-apply on the next call. Without
@@ -1059,7 +1080,7 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
     refreshBroadcastChip();
 
     // Restyle Claude integration widgets
-    if (m_claudeStatusBarController)
+    if (!preview && m_claudeStatusBarController)
         m_claudeStatusBarController->applyTheme(m_currentTheme);
 
     // Apply colors + window opacity to ALL terminal widgets
@@ -1067,8 +1088,9 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
     QList<TerminalWidget *> terminals = liveTerminals();
     for (auto *t : terminals) {
         t->applyThemeColors(theme);
-        if (save != ThemeSave::Reread) t->setBackgroundOpacity(opacity);
+        if (save == ThemeSave::Saved || save == ThemeSave::Unsaved) t->setBackgroundOpacity(opacity);
     }
+    if (preview) return;
 
     // Color palette update notification (CSI ? 2031 h) — tell apps the scheme changed
     // 1=dark, 2=light (heuristic: dark themes have bg luminance < 128)
@@ -2318,6 +2340,7 @@ void MainWindow::closeEvent(QCloseEvent *event) {
         }
     }
     m_closeConfirmed = false;
+    if (QDialog *import = m_themeImportDialog.data()) import->reject();
 
     // ANTS-1159 — stop the periodic session-save timer first so
     // a tick landing mid-shutdown can't re-enter the save path
@@ -2711,7 +2734,7 @@ void MainWindow::updateStatusBar() {
         // string itself encodes the (theme × primary × margin) triple
         // so a single string-compare is sufficient. m_lastBranchChipValid
         // covers the first-tick case where the cache is uninitialised.
-        const Theme &chipTheme = Themes::byName(m_currentTheme);
+        const Theme &chipTheme = displayTheme();
         const QString newQss = themedstylesheet::buildChipStylesheet(
             chipTheme, branchchip::chipColour(chipTheme, gitBranch),
             /*leftMarginPx=*/4);
@@ -3269,7 +3292,7 @@ void MainWindow::onConfigFileChanged(const QString &path) {
     // ANTS-6489 — only a changed saved theme is applied, so a hand edit of
     // another setting keeps an auto-profile's unsaved theme on screen.
     const QString newTheme = m_config.theme();
-    if (newTheme != savedTheme && newTheme != m_currentTheme) applyTheme(newTheme);
+    if (newTheme != savedTheme && (newTheme != m_currentTheme || m_themePreview)) applyTheme(newTheme);
     reapplyConfig();
 
     showStatusMessage("Config reloaded from disk", 3000);
@@ -3301,7 +3324,7 @@ void MainWindow::onSystemColorSchemeChanged() {
     else
         themeName = m_config.darkTheme();
 
-    if (!themeName.isEmpty() && themeName != m_currentTheme) {
+    if (!themeName.isEmpty() && (themeName != m_currentTheme || m_themePreview)) {
         applyTheme(themeName);
         m_config.setTheme(themeName);
         retireSettingsDialog();  // its theme picker still names the old theme

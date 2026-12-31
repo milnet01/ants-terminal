@@ -228,7 +228,7 @@ Even with Claude out of the picture, it's a fast, capable terminal:
 - **Remembers your session** — your tabs and what was in them come back
   next time you open it.
 - **Looks the way you like** — 11 built-in colour themes,
-  [themes of your own](docs/themes.md), adjustable see-through background,
+  [save, try and share your own themes](docs/themes.md), adjustable see-through background,
   and optional automatic dark/light switching.
 - **Plugins** — extend it with small Lua scripts ([PLUGINS.md](PLUGINS.md)).
 - **Start a project from a template** — File → New Project copies a starter

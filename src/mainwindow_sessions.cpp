@@ -8,6 +8,7 @@
 #include "claudeintegration.h"
 #include "claudetabtracker.h"
 #include "futurecallback.h"
+#include <QDialog>
 #include <QApplication>
 #include <QDir>
 #include <QSplitter>
@@ -19,6 +20,12 @@ using namespace mainwindowdetail;
 // --- Session persistence ---
 
 void MainWindow::saveAllSessions(bool force) {
+    // Session snapshots hold cell colours, so wait until the preview ends.
+    if (m_themePreview) {
+        if (!force) return;
+        if (QDialog *import = m_themeImportDialog.data()) import->reject();
+    }
+
     if (!m_config.sessionPersistence()) return;
     if (!SessionManager::ownsSavedTabs()) return;
     // Don't overwrite saved sessions if the app ran for less than 5 seconds —

@@ -23,7 +23,9 @@
 #include <QHash>
 #include <QPointer>
 
+class QDialog;
 class QMenu;
+struct Theme;
 class QNetworkAccessManager;
 class TitleBar;
 class OpaqueMenuBar;
@@ -150,6 +152,9 @@ private:
     // ANTS-7878 — adds a theme file to the user's own, once they agree to what
     // the checks found.
     Q_INVOKABLE void importTheme(const QString &file);
+    void saveCurrentTheme();
+    void setThemePreview(const Theme *theme);
+    const Theme &displayTheme() const;
     void setupSplitMenu();
     void setupToolsMenu();
     void setupSettingsMenu();
@@ -168,8 +173,9 @@ private:
     // ANTS-6489 — Unsaved shows a theme without writing it to config.json:
     // an auto-profile rule's theme, which must not replace the user's.
     // Reread repaints the theme on screen after its file changed; it saves
-    // nothing, and each terminal keeps its opacity.
-    enum class ThemeSave : quint8 { Saved, Unsaved, Reread };
+    // nothing, and each terminal keeps its opacity. Preview only repaints
+    // this window, with the same opacity and selected theme name.
+    enum class ThemeSave : quint8 { Saved, Unsaved, Reread, Preview };
     void applyTheme(const QString &name, ThemeSave save = ThemeSave::Saved);
     void centerWindow();
     // ANTS-6742 — size the window so the current terminal shows cols ×
@@ -386,6 +392,9 @@ private:
     ColoredTabBar *m_coloredTabBar = nullptr;  // = m_tabWidget->coloredTabBar()
     Config m_config;
     QString m_currentTheme;
+    std::unique_ptr<Theme> m_themePreview;
+    QPointer<QDialog> m_themeImportDialog;
+    QPointer<QPushButton> m_tryThemeButton;
 
     QMenu *m_themesMenu = nullptr;
     QActionGroup *m_themeGroup = nullptr;

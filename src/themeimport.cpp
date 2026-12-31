@@ -1,7 +1,6 @@
 #include "themeimport.h"
 
-#include "themes.h"
-
+#include <QJsonArray>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -22,7 +21,23 @@ QString freeFile(const QDir &dir, const QString &themeName) {
     return file;
 }
 
+QString writeTheme(const QString &file, const QByteArray &json) {
+    QSaveFile out(file);
+    if (out.open(QIODevice::WriteOnly) && out.write(json) == json.size() && out.commit())
+        return {};
+    return Themes::tr("The theme could not be saved in %1. %2").arg(file, out.errorString());
+}
+
 }  // namespace
+
+QString nameRefusal(const QString &name) {
+    if (name.isEmpty()) return Themes::tr("It has no name.");
+    constexpr int kMaxName = 50;
+    if (name.size() > kMaxName || name != name.simplified())
+        return Themes::tr("Its name does not fit a menu: it is longer than %1 characters, or has "
+                          "line breaks or extra spaces.").arg(kMaxName);
+    return {};
+}
 
 Plan plan(const QString &file) {
     Plan out;
@@ -32,17 +47,10 @@ Plan plan(const QString &file) {
         return out;
     }
     const QString name = read.theme->name;
-    if (name.isEmpty()) {
-        out.refusal = Themes::tr("It has no name.");
-        return out;
-    }
-    constexpr int kMaxName = 50;
-    if (name.size() > kMaxName || name != name.simplified()) {
-        out.refusal = Themes::tr("Its name does not fit a menu: it is longer than %1 characters, or has "
-                                 "line breaks or extra spaces.").arg(kMaxName);
-        return out;
-    }
+    out.refusal = nameRefusal(name);
+    if (!out.refusal.isEmpty()) return out;
     out.name = name;
+    out.candidate = *read.theme;
     out.notes = read.notes;
     out.json = read.json;
     if (!read.named) {  // the file's own name may change, so the theme's goes inside
@@ -67,11 +75,29 @@ Plan plan(const QString &file) {
 }
 
 QString add(const Plan &plan) {
-    QSaveFile out(plan.target);
-    if (QDir().mkpath(Themes::userDir()) && out.open(QIODevice::WriteOnly)
-        && out.write(plan.json) == plan.json.size() && out.commit())
-        return {};
-    return Themes::tr("The theme could not be saved in %1: %2").arg(Themes::userDir(), out.errorString());
+    const QString dir = Themes::userDir();
+    if (!QDir().mkpath(dir)) return Themes::tr("The themes folder %1 could not be created.").arg(dir);
+    return writeTheme(plan.target, plan.json);
+}
+
+QString save(const Theme &theme, const QString &file) {
+    const QString name = QFileInfo(file).completeBaseName();
+    if (const QString refusal = nameRefusal(name); !refusal.isEmpty()) return refusal;
+
+    QJsonArray ansi;
+    for (const QColor &colour : theme.ansi) ansi.append(colour.name());
+    const QJsonObject json{
+        {"name", name},
+        {"bg_primary", theme.bgPrimary.name()},
+        {"bg_secondary", theme.bgSecondary.name()},
+        {"text_primary", theme.textPrimary.name()},
+        {"text_secondary", theme.textSecondary.name()},
+        {"accent", theme.accent.name()},
+        {"border", theme.border.name()},
+        {"cursor", theme.cursor.name()},
+        {"ansi", ansi},
+    };
+    return writeTheme(file, QJsonDocument(json).toJson());
 }
 
 }  // namespace ThemeImport
