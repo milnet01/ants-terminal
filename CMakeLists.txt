@@ -3455,6 +3455,7 @@ if(ANTS_TESTS)
                 tests/features/doc_integrity_verb/test_doc_integrity_verb.cpp
                 # ANTS-3636 doc_citations verb layer + its six registration hooks.
                 tests/features/doc_citations_verb/test_doc_citations_verb.cpp
+                tests/features/doc_citations_checks/test_doc_citations_checks.cpp
                 # ANTS-3661 — doc_symbols engine (harvest, resolution, tri-state)
                 # and its verb layer (vocabulary scrape + refusal minimums).
                 tests/features/doc_symbols/test_doc_symbols.cpp

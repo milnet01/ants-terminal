@@ -16,6 +16,7 @@
 
 #include <QHash>
 #include <QJsonObject>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -57,6 +58,10 @@ struct Options {
     // from the map itself — a capped index still looks large — so it is passed
     // in; it drives `basename_index_truncated`.
     bool basenameIndexTruncated = false;
+
+    static constexpr int maxExpect = 100;
+    static constexpr int maxSubstring = 500;
+    QMap<int, QStringList> expectations;  // request arg expect, grouped by document line
 
     Only only          = Only::All;   // request arg
     int  offset        = 0;           // request arg, handler-clamped to max(0, offset)
@@ -236,6 +241,10 @@ struct ScanResult {
 // it with the caller's own string, which is what the request echo promises.
 [[nodiscard]] QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
                   const Options &opts = {});
+
+// Directory summary over the caller's sorted, bounded project-relative Markdown walk.
+[[nodiscard]] QJsonObject digest(const QString &rootCanonical, const QStringList &docs,
+                                 Options opts = {});
 
 // One citation entry from check() that no edit to this project can clear: a
 // `foreign_path` citation into another repository (ANTS-4085), or any citation

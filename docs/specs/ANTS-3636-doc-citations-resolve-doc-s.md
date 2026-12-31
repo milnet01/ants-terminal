@@ -7,9 +7,6 @@ hooks. Tests: `tests/features/doc_citations/` (28 engine invariants, `test_core`
 and `tests/features/doc_citations_verb/` (5, `test_claude`). The engine's 28
 passed on the first implementation run, so § 4's trap rows were sabotage-verified
 one at a time; each named wrong implementation failed only its own fixture.
-§ 2.5 remains ANTS-3654's: `anchor_symbol` / `anchor_found` are not emitted yet,
-`counts.anchor_missing` is 0, every `ok` citation is `counts.unchecked`, and
-`only:"stale"` selects the non-`ok` citations.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-3636 (OneUp_Ants_MCP_Feedback.md, 2026-07-26 addendum).
 **Blocked by:** ANTS-3649 — the `MarkdownScan` hoist this verb consumes (§ 2.7);
@@ -23,8 +20,8 @@ ANTS-1637 (`codebase_index` — the basename→path map).
 converting its approximate anchors to symbol references while deliberately
 leaving the loop log's historical line citations in place. This verb
 generalises the motivation, not the fix.
-**Blocker for:** ANTS-3642 (request-side `expect` map), ANTS-3643 (corpus-wide
-digest mode).
+**Extensions:** ANTS-3642 (substring checks, INV-52) and ANTS-3643
+(directory digest, INV-53).
 **Amended 2026-09-14 by ANTS-4918:** a citation on a Cold-eyes loop-log table
 row is marked `loop_log_row:true`, counted, and left out of `only:"stale"`
 (INV-49), and a continuation after a `foreign_path` antecedent inherits that
@@ -190,7 +187,8 @@ Request:
 ```jsonc
 {
   "caller_cwd":       "<required>",         // CallerCwdContract::Required
-  "path":             "docs/specs/x.md",    // required, a FILE
+  "path":             "docs/specs/x.md",    // required, file or directory
+  "expect":           [{"doc_line": 7, "substring": "value"}], // optional, file only
   "only":             "all" | "stale",      // filter over citations[]
   "offset":           <int>,                // 0-based into the post-filter list
   "max_range_lines":  <int>,                // every default and clamp lives in
@@ -203,6 +201,24 @@ Request:
   "etag_match":       "<opt>"
 }
 ```
+
+**File checks.** Each citation on a requested line gains `expect_found`.
+All substrings for the line must occur literally, case sensitively, within
+that citation's full range before text clipping. An unavailable range fails.
+`expect_unmatched` lists requested lines without a citation before filtering
+or paging. The response never echoes the requested strings.
+
+**Directory digest.** The shared bounded walk visits Markdown files in sorted
+project-relative order. The reply gives `checked_docs`, `skipped_docs`, citation
+`count`, status `counts`, `total` stale citations and the first `maxCitations`
+`stale` rows with only `doc`, `doc_line`, `raw` and `reason`. The reason is the
+status or `anchor_missing`. Digest `raw` is bounded by `maxRawChars`.
+The separate `skipped` list gives the project-relative `path` and `reason`
+(`invalid_utf8`, `too_large` or `read_failed`) for the first `maxCitations`
+skipped files. `skipped_docs` counts all of them.
+A cut walk sets `walk_truncated`. A cut walk,
+skipped file, incomplete scan or capped list sets `truncated`. File paging,
+text and optional passes do not apply.
 
 Each `snake_case` request argument maps onto the `camelCase` `Options` field of
 the same name (`max_bytes` → `Options::maxBytes`); the split is the layer
@@ -242,47 +258,27 @@ engine, so a unit test's direct engine call is not silently re-clamped; `offset`
 alone has no upper clamp, since that bound is `count`, which the handler has not
 computed (INV-21, INV-38).
 
-**Out-of-domain values coerce; they do not refuse.** An unrecognised `only`
-becomes `"all"`; a wrong-typed numeric falls back to its default rather than to
-a clamp endpoint. This keeps INV-18's refusal set at exactly five by giving
-every other malformed input a defined destination, and it errs toward the
-unfiltered view — the safe direction for a verb whose failure mode is
-under-reporting drift.
-
-`path` must name a single **file**:
+**Legacy controls coerce.** An unknown `only` selects all. Wrong-typed
+numbers fall back to their defaults. The new `expect` argument is strict.
 
 | Condition | Outcome |
 |---|---|
 | no focused project — `rootCanonical` arrives empty | refuse `bad_path` |
 | `path` absent or empty | refuse `missing_field` |
 | `path` escapes the project root | refuse `bad_path` |
-| `path` is a directory | refuse `bad_args` |
+| `path` is a directory | digest, or `bad_args` if `expect` is present |
+| malformed or over-limit `expect` | refuse `bad_args` |
 | in-root, does not exist | The verb refuses `not_found` (ANTS-5554). The engine alone refuses `read_failed`, so a document deleted after `doc_lint` listed it reports `check_failed` (INV-47) |
 | exists, but unreadable or over `maxDocBytes` | refuse `read_failed` (from `QFileInfo` in the handler) |
 | exists, but not decodable as UTF-8 | refuse `read_failed` (from the engine, which is reading it anyway — § 2.7) |
 
-Six refusing rows, five refusal *branches* in the handler: the first five are
-`docCitationsValidate`'s whole set (INV-18), and the undecodable-doc row raises
-the same `read_failed` from the engine, which is reading the file anyway.
-`caller_cwd` is in neither: `CallerCwdContract::Required` (§ 2.7 hook 1) makes
-the dispatcher refuse `caller_cwd_required` before the handler runs (INV-48).
+The dispatcher requires `caller_cwd` before the handler runs (INV-48).
+The following file rules apply to single-file requests.
 
-Three notes on how this table sits beside `doc_integrity`, called out because
-the verbs run in the same review loop where a silent difference is a caller
-trap. **One row diverges deliberately:** `doc_integrity` *accepts* a directory
-and walks it (ANTS-3601 INV-16); this verb refuses, because its payload is
-per-citation *text* and `docs/` holds the whole corpus § 1 counts — the refusal
-names the file-only requirement and points at ANTS-3643's sweep mode.
-`bad_args` is the closest generic fit, not an exact one; minting a code for one
-verb is not worth amending `mcp-error-codes.md` for. **A second differs in
-default:** an absent `path` refuses `missing_field` here, where
-`RemoteControl::cmdDocIntegrity` treats it as "walk the project's `docs_dir`".
-**The empty-result row converges:** it matches ANTS-3601 INV-15 rather than
-refusing, because companion verbs should answer a typo'd path the same way.
-
-An undecodable **doc** ends the call; an undecodable **target** is a per-row
-`read_error` (§ 2.6). A target that fails to decode costs one row; a doc that
-fails to decode leaves nothing to enumerate.
+If the document fails to decode, there are no citations to enumerate and
+the call ends with `read_failed`. If a cited target fails to decode, only
+that citation loses its text. Its row carries `read_error` (§ 2.6) so the
+caller can still check the other citations.
 
 `dry_run` does not apply — the verb writes nothing (INV-16). `path` need not be
 `.md`; any UTF-8 text file is scanned, and § 6's "non-markdown workflows"
@@ -445,7 +441,7 @@ into `unparsed[]`, and a reader who cannot see that the index was empty would
 read the shortfall as a clean doc.
 
 `only:"stale"` keeps every non-`ok` citation plus every `ok` one with
-`anchor_found:false` (ANTS-3654 INV-14), with two exclusions. A `foreign_path`
+`anchor_found:false` (ANTS-3654 INV-14) or `expect_found:false`, with two exclusions. A `foreign_path`
 citation is dropped (ANTS-4085): it points into another repository, so nothing
 in this project can go stale or be fixed. A citation carrying
 `loop_log_row:true` is dropped whatever its status (INV-49): a landed loop-log
@@ -928,6 +924,9 @@ struct Options {
     // `basename_index_truncated` (INV-37).
     bool   basenameIndexTruncated = false;
 
+    static constexpr int maxExpect = 100;
+    static constexpr int maxSubstring = 500;
+    QMap<int, QStringList> expectations;
     Only   only           = Only::All;   // request arg
     int    offset         = 0;           // request arg, handler-clamped to
                                          //   max(0, offset); no upper clamp
@@ -1229,24 +1228,12 @@ table says what — the argument lives there, not here.
   **not** distinguishable from each other — § 2.1's table gives them one row on
   purpose, both setting `truncated` and emitting `next_offset` — so no
   assertion may depend on telling them apart.
-- **INV-18** — `RemoteControl::docCitationsValidate` produces exactly five
-  refusals: empty `rootCanonical` → `bad_path`; root-escaping `path` →
-  `bad_path`; a directory `path` → `bad_args`; absent or empty `path` →
-  `missing_field`; an existing `path` that `QFileInfo` alone rules out →
-  `read_failed`. It **does not decode the doc** — undecodable-as-UTF-8 is the
-  same `read_failed` to the caller but is raised by `DocCitations::check`, which
-  is about to read the file anyway; validating here would decode every doc
-  twice. **`caller_cwd` is not in this set**: `CallerCwdContract::Required`
-  makes the dispatcher refuse first, as `cmdDocIntegrity` documents, so
-  specifying it would have the implementer write a branch that cannot fire while
-  omitting the unresolvable-root case that does. Refusals only — it returns an
-  empty envelope for accepted input and never produces `citations[]`, so the
-  happy path is INV-47's. Every other malformed input coerces (§ 2.1). *Test:*
-  five calls, one per refusal, each asserting the `code`, plus one accepted call
-  asserting an empty envelope. The `read_failed` call uses INV-11's mode-000
-  fixture under the same `geteuid() == 0` skip guard — `validate` takes no
-  `Options`, so `maxDocBytes` cannot be lowered, and § 4's `TIMEOUT 10` rules
-  out a real 8 MiB fixture.
+- **INV-18** — `docCitationsValidate` accepts files and directories and
+  enforces the refusal table in § 2.1. The engine checks UTF-8 while
+  reading the document for the scan. Decoding it in validation would read
+  and decode the same document twice.
+  *Test:* `DocCitationsVerb.Inv18ValidateRefusalSet` and
+  `DocCitationsVerb.Inv18UnreadableDocIsReadFailed`.
 - **INV-19** — The verb is registered across the files § 2.7 names:
   `mcptoolregistry.cpp` calls `registerToolProvider` with
   `CallerCwdContract::Required` as the second positional argument, and the
@@ -1287,7 +1274,7 @@ table says what — the argument lives there, not here.
   explicit `required[]` naming `caller_cwd` and `path`, and exactly these
   declared properties — `caller_cwd`, `path`, `only`, `offset`,
   `max_range_lines`, `max_bytes`, `max_doc_lines`, `quotes`,
-  `quote_min_chars`, `paths`, plus `etag_match`,
+  `quote_min_chars`, `paths`, `expect`, plus `etag_match`,
   `encoding` and `compact` *(amendment, 2026-12-17 — ANTS-7819)* from `makeEtagMatchProp()` /
   `makeEncodingProp()` / `makeCompactProp()` — each with a
   one-line description. The optional request args are load-bearing here,
@@ -1518,6 +1505,15 @@ table says what — the argument lives there, not here.
 
 <!-- doc-examples: end -->
 
+- **INV-52** — `expect` accepts up to `maxExpect` objects containing only a
+  positive integer `doc_line` and a string `substring` of length 1 through
+  `maxSubstring`. Verdicts are independent of anchors and display limits.
+- **INV-53** — The directory list uses the file stale predicate, including
+  unresolved continuations. Trimming rows never changes totals or emits text.
+  The stale and skipped lists have independent caps.
+
+Tests for these extensions live in `tests/features/doc_citations_checks/`.
+
 ## 4. Tests
 
 **Two new feature directories.** A directory owns one `spec.md` and one gtest
@@ -1707,11 +1703,6 @@ RED that ANTS-3601's test used) before the implementation is restored.
 
 ## 6. Out of scope
 
-- **Request-side `expect` map** → **ANTS-3642**. The derived anchor's coverage
-  is measured in § 1; the scripted-re-verification case the ROADMAP bullet
-  names is unserved until this ships.
-- **Directory / whole-corpus sweeps** → **ANTS-3643**. Needs a digest response
-  shape (counts + stale subset, no text), which is a different contract.
 - **The `~:N` spelling** → **ANTS-3646** (ANTS-3653 § 2 measures and states the gap).
 - **Bare basenames the codebase index does not cover** — whether by root or by
   extension (§ 2.4) — resolve at no ladder step **unless they sit at the repo

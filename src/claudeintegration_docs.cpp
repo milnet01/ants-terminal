@@ -955,15 +955,21 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                 QJsonObject docCit;
                 docCit["name"] = "doc_citations";
                 docCit["description"] = QStringLiteral(
-                    "Resolve a doc's `path:line` citations and return the cited "
-                    "text. Each carries status ok | missing_file | foreign_path | "
-                    "out_of_range | read_error | ambiguous | unresolved; "
-                    "`path::symbol` also resolves. only=\"stale\" narrows to non-ok. "
-                    "counts mixes status and overlay buckets (see "
-                    "counts_overlay_keys). A zero with unrecognised_candidates is "
-                    "not a passed check. Read-only. caller_cwd required, or "
-                    "\"~global\".");
+                    "Check citations in a file or get a directory digest. Status is ok | "
+                    "missing_file | foreign_path | out_of_range | read_error | ambiguous | "
+                    "unresolved. A zero with unrecognised_candidates is not a passed check.");
                 docCit["detail"] = QStringLiteral(
+                    "A directory returns checked_docs, skipped_docs, count, counts, total, "
+                    "up to 400 stale rows (doc, doc_line, raw, reason) and up to 400 "
+                    "skipped files (path, reason). Check truncated for "
+                    "an incomplete walk, scan or list. File paging and optional passes apply "
+                    "only to files. A directory with expect refuses bad_args. "
+                    "For files, expect_found tests every substring for that line against each "
+                    "full cited range, case sensitively. expect_unmatched lists requested "
+                    "line numbers with no citation. "
+                    "With quotes:true, quotes[] reports ok, not_found, ambiguous, "
+                    "target_unresolved or no_target. Matching folds whitespace across lines. "
+                    "Attribution stays in the paragraph or table row. Loop-log rows are skipped. "
                     "ANTS-4565 — pass `caller_cwd: \"~global\"` (alias "
                     "\"~claude-config\") to check citations in a doc under "
                     "~/.claude/, the same sentinel doc_integrity, "
@@ -988,7 +994,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "checker whose output is never empty stops being read. A path whose "
                     "basename the project DOES know stays `missing_file` — that is our file, "
                     "genuinely gone. only=\"stale\" narrows to the "
-                    "non-ok ones; counts stay unfiltered. ANTS-4918 — a citation on a "
+                    "actionable failures, including missing anchors or expected text. Counts stay unfiltered. ANTS-4918 — a citation on a "
                     "Cold-eyes loop-log table row (first cell a loop number, second an "
                     "ISO date) carries loop_log_row:true, is counted in "
                     "counts.loop_log_row, and is left out of only=\"stale\" whatever its "
@@ -1041,26 +1047,31 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "Existence is a stat; nothing is read. Read-only. "
                     "caller_cwd required.");
                 docCit["selection_hint"] = QStringLiteral(
-                    "Use when reviewing a doc full of file:line references, to check every "
-                    "one still points where it claims — instead of opening each file by "
-                    "hand.");
+                    "Use to check file:line references in one document or list stale citations across a Markdown directory.");
                 {
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject props;
                     QJsonObject dcPath; dcPath["type"] = "string";
                         dcPath["description"] = QStringLiteral(
-                            "Project-relative path to a single FILE to scan (a directory "
-                            "refuses bad_args). Any UTF-8 text file, not only .md.");
+                            "Project-relative UTF-8 file or directory. Directories return a recursive Markdown digest without cited text.");
+                    QJsonObject fields{
+                        {"doc_line", QJsonObject{{"type", "integer"}, {"minimum", 1}}},
+                        {"substring", QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 500}}}};
+                    QJsonObject item{{"type", "object"}, {"properties", fields},
+                                     {"required", QJsonArray{"doc_line", "substring"}},
+                                     {"additionalProperties", false}};
+                    props["expect"] = QJsonObject{
+                        {"type", "array"}, {"items", item}, {"maxItems", 100},
+                        {"description", "File only. Up to 100 checks with a 1-based doc_line and a literal substring of 1 to 500 characters."}};
                     QJsonObject dcOnly; dcOnly["type"] = "string";
                         dcOnly["enum"] = QJsonArray{QStringLiteral("all"),
                                                     QStringLiteral("stale")};
                         dcOnly["description"] = QStringLiteral(
-                            "Filter over citations[] only: \"stale\" keeps the ones that did "
-                            "not resolve cleanly. counts stay whole-doc. Default all.");
+                            "File only. Use stale for actionable failures and missing anchors or substrings. Counts stay whole. Default all.");
                     QJsonObject dcOffset; dcOffset["type"] = "integer";
                         dcOffset["description"] = QStringLiteral(
-                            "0-based index into the post-filter list. next_offset in the "
+                            "File only. 0-based index into the post-filter list. next_offset in the "
                             "response resumes the page when a cap dropped entries.");
                     QJsonObject dcRange; dcRange["type"] = "integer";
                         dcRange["description"] = QStringLiteral(
@@ -1084,78 +1095,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         QJsonObject q; q["type"] = "boolean";
                                        q["default"] = false;
                                        q["description"] = QStringLiteral(
-                            "Optional (ANTS-4386). Also check QUOTATIONS: a "
-                            "double-quoted span of at least `quote_min_chars` "
-                            "characters, resolved against the document "
-                            "attributed to it by a backticked path nearby. "
-                            "Emits `quotes[]` "
-                            "({line, text, target, status, candidates}) with "
-                            "status ok | not_found | ambiguous | no_target | "
-                            "target_unresolved, plus `quote_counts` and "
-                            "`quotes_checked` — a "
-                            "zero says the pass ran and found nothing to "
-                            "check, not that every quotation is sound. "
-                            "Matching folds runs of whitespace INCLUDING "
-                            "NEWLINES on both sides: a quotation in a "
-                            "hard-wrapped document does not survive a "
-                            "line-oriented search, and reporting \"not "
-                            "found\" for a phrase that is present is worse "
-                            "than not checking — it makes a reviewer \"fix\" "
-                            "a passage that was already correct. An "
-                            "attribution naming several documents is "
-                            "`ambiguous` WITH the hit list, never a "
-                            "guess. A quotation inside a fence is a specimen "
-                            "and is skipped. ANTS-4637 — so is one sitting in "
-                            "a LOOP-LOG row (first cell a loop number, second "
-                            "an ISO date): such a row quotes the wording a fix "
-                            "REPLACED, so not_found is correct and permanent "
-                            "there, and 271 of 520 unfenced quotations in one "
-                            "measured corpus were of that class. The skip is "
-                            "REPORTED as `quote_counts.skipped`, which sits "
-                            "outside the status partition and outside "
-                            "`quotes_checked` — `quote_counts_overlay_keys` "
-                            "names it, so assert sum(quote_counts[k] for k not "
-                            "in that list) == quotes_checked. ANTS-4638 — "
-                            "attribution is PARAGRAPH-scoped: same line first, "
-                            "then the nearest preceding line of the same "
-                            "paragraph (a blank line, a fence or a table row "
-                            "ends it), because a "
-                            "hard-wrapped sentence puts the path and its "
-                            "quotation on adjacent lines. ANTS-4640 — inside a "
-                            "TABLE the scope is the ROW: the quotation's own "
-                            "cell, else the row's FIRST cell, which is its "
-                            "subject by convention. An impact table names the "
-                            "source first and the affected module second, so "
-                            "last-path-wins picked the wrong one by "
-                            "construction. ANTS-4639 — a token becomes a "
-                            "`target` only if it names a document (.md, "
-                            ".markdown, .txt, .rst, .adoc, .org), so a "
-                            "backticked config key like `core.hooksPath` no "
-                            "longer does; a bare basename resolves against the "
-                            "scanned document's OWN directory before the repo "
-                            "root and the basename index; and an attribution "
-                            "that PARSED but did not resolve is "
-                            "`target_unresolved`, never `no_target` — those "
-                            "mean the check did not run versus the check ran "
-                            "and the quotation is stale. ANTS-4696 — "
-                            "attribution STOPS at a path-shaped token that "
-                            "names no document extension (`docs/decisions/"
-                            "ADR-0003`, an ADR cited by convention) instead of "
-                            "walking past it to an older document in the same "
-                            "paragraph: that fallthrough reported the "
-                            "quotation `not_found` in a file never claimed as "
-                            "its source, and not_found is the actionable "
-                            "status, so its natural repair was to edit a "
-                            "correct passage. Such a quotation is `no_target` "
-                            "and carries `rejected_target` naming the token "
-                            "plus a `hint`; the repair is usually adding the "
-                            "extension. ANTS-4670 — unless that token is a "
-                            "file here: a quotation it holds, comment markers "
-                            "and split string literals folded, is `ok`, and "
-                            "one it lacks is `not_found` only where the path "
-                            "directly introduces it. A token with no '/' is not "
-                            "path-shaped, so ANTS-4639's config key is "
-                            "unaffected. Off by default.");
+                            "Check double-quoted text against the document named nearby. Adds quotes, quote_counts and quotes_checked. Default off.");
                         props["quotes"] = q;
                         QJsonObject qm; qm["type"] = "integer";
                                         qm["default"] = 30;

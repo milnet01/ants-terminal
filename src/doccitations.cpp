@@ -7,8 +7,10 @@
 #include "fileoutline.h"
 #include "markdownscan.h"
 #include "pathvalidation.h"
+#include "secretredact.h"
 
 #include <QChar>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -528,24 +530,36 @@ public:
         bool        ok        = false;   // false → read_error
         int         fileLines = 0;
         QStringList lines;               // the read slice, already clipped
+        bool        expected  = false;
         bool        clipped   = false;   // over the EMITTED prefix only, see take()
     };
 
     explicit TargetReader(const Options &o) : m_opts(o) {}
 
-    // ANTS-3654 — `wantLines` is what is READ (the anchor search covers the full
-    // cited range); `emitLines` is what the response will carry. They differ only
-    // for an anchored citation, and only `clipped` distinguishes them, because
-    // `text_clipped` describes the emitted text and must not move with the read.
-    Result read(const QString &absPath, int startLine, int wantLines, int emitLines) {
+    Result read(const QString &absPath, int startLine, int wantLines, int emitLines,
+                int endLine, QStringList pendingChecks) {
         Result r;
+        if (pendingChecks.isEmpty()) endLine = startLine + wantLines - 1;
+        // Search before clipping. Keep just enough overlap for a multi-line substring.
+        QString tail;
+        const auto takeLineInRange = [&](const QString &line) {
+            if (!pendingChecks.isEmpty()) {
+                const QString window = tail + line;
+                for (int i = pendingChecks.size() - 1; i >= 0; --i)
+                    if (window.contains(pendingChecks.at(i))) pendingChecks.removeAt(i);
+                if (!pendingChecks.isEmpty())
+                    tail = window.right(Options::maxSubstring - 1) + '\n';
+            }
+            if (r.lines.size() < wantLines) take(r, line, emitLines);
+        };
         const auto cached = m_cache.constFind(absPath);
         if (cached != m_cache.constEnd()) {
             r.ok        = true;
             r.fileLines = cached->size();
-            for (int i = startLine - 1; i >= 0 && i < cached->size() && r.lines.size() < wantLines;
+            for (int i = startLine - 1; i >= 0 && i < cached->size() && i < endLine;
                  ++i)
-                take(r, cached->at(i), emitLines);
+                takeLineInRange(cached->at(i));
+            r.expected = pendingChecks.isEmpty();
             return r;
         }
         if (m_reads >= m_opts.maxTargetReads) {   // the absolute budget, INV-46
@@ -573,7 +587,7 @@ public:
         const auto takeLine = [&](QString line) {
             if (line.endsWith(QLatin1Char('\r'))) line.chop(1);
             ++lineNo;
-            if (lineNo >= startLine && r.lines.size() < wantLines) take(r, line, emitLines);
+            if (lineNo >= startLine && lineNo <= endLine) takeLineInRange(line);
             if (!accumulating) return;
             // In memory, not on disk: QString is UTF-16, plus a header and its
             // own allocation per line. Budgeting by file size would promise
@@ -603,6 +617,7 @@ public:
         if (!pending.isEmpty()) takeLine(pending);
 
         r.ok        = true;
+        r.expected  = pendingChecks.isEmpty();
         r.fileLines = lineNo;
         if (accumulating) {
             m_cache.insert(absPath, accum);
@@ -1555,10 +1570,9 @@ static QString dcResolvedVerdict(const Citation &cite, const Target &t,
     const int cited = cite.endLine - cite.startLine + 1;
     // Not `emit` — that is a Qt keyword macro, and it expands to nothing.
     const int shown = qMin(opts.maxRangeLines, cited);
-    // The match is over the FULL resolved range, so an anchored citation
-    // reads past max_range_lines — and only an anchored one does.
-    const TargetReader::Result rr =
-        reader.read(t.absPath, cite.startLine, anchored ? cited : shown, shown);
+    const QStringList checks = opts.expectations.value(cite.docLine);
+    const TargetReader::Result rr = reader.read(t.absPath, cite.startLine,
+        anchored ? cited : shown, shown, cite.endLine, checks);
     if (!rr.ok) {
         return QStringLiteral("read_error");
     }
@@ -1593,6 +1607,7 @@ static QString dcResolvedVerdict(const Citation &cite, const Target &t,
     // anchor search read — `text`, `text_clipped` and `text_escaped` all
     // keep ANTS-3636's semantics, and `range_truncated` below is derived
     // from the citation's own line numbers, so it would not catch a leak.
+    if (!checks.isEmpty()) e["expect_found"] = rr.expected;
     QJsonArray text;
     bool escaped = false;
     for (int i = 0; i < rr.lines.size() && i < shown; ++i) {
@@ -1618,27 +1633,20 @@ static QString dcResolvedVerdict(const Citation &cite, const Target &t,
     return QStringLiteral("ok");
 }
 
+static bool isStale(const QJsonObject &entry) {
+    return !neverClearable(entry)
+           && (entry["status"] != "ok" || !entry["anchor_found"].toBool(true)
+               || !entry["expect_found"].toBool(true));
+}
+
 // Filter, then page, then fill until a cap binds — that order is what makes
 // next_offset == offset + returned correct and every entry reachable.
 // scanTruncated: a scan-level cap bound before this page was cut.
 static void dcPageCitations(QJsonObject &out, const QVector<QJsonObject> &entries,
                             const Options &opts, bool scanTruncated) {
     QVector<QJsonObject> filtered;
-    for (const QJsonObject &e : entries) {
-        // ANTS-3654 widens `stale` from "did not resolve" to "did not resolve, OR
-        // resolved and no longer says what the doc claims". An ok citation with
-        // no anchor was never judged, so it is not stale — it is unchecked.
-        // A citation no edit here can clear is never stale: a checker whose
-        // output is never empty stops being read. It is still emitted under
-        // `only:"all"`, and still counted, because a caller may want to know a
-        // document cites elsewhere.
-        const bool stale =
-            (e.value(QStringLiteral("status")).toString() != QLatin1String("ok")
-             || (e.contains(QStringLiteral("anchor_found"))
-                 && !e.value(QStringLiteral("anchor_found")).toBool()))
-            && !neverClearable(e);
-        if (opts.only == Only::All || stale) filtered.append(e);
-    }
+    for (const QJsonObject &e : entries)
+        if (opts.only == Only::All || isStale(e)) filtered.append(e);
 
     // The budget is what is left after everything that is never trimmed —
     // unparsed[] above all, which max_bytes must not touch, and the blocks
@@ -1673,8 +1681,25 @@ bool neverClearable(const QJsonObject &citation) {
         || citation.value(QStringLiteral("loop_log_row")).toBool();
 }
 
-QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
-                  const Options &opts) {
+static constexpr const char *kStatuses[] = {
+    "ok", "missing_file", "foreign_path", "out_of_range", "read_error", "ambiguous", "unresolved"};
+
+static QString digestPath(QString path) {
+    for (QChar &c : path)
+        if (c.category() == QChar::Other_Control) c = '?';
+    return SecretRedact::scrub(path).text;
+}
+
+struct Digest {
+    QJsonArray stale;
+    qint64 total = 0;
+    qint64 count = 0;
+    QHash<QString, qint64> counts;
+    bool truncated = false;
+};
+
+static QJsonObject checkFile(const QString &rootCanonical, const QString &docAbsPath,
+                             const Options &opts, Digest *summary) {
     QStringList lines;
     const QFileInfo docInfo(docAbsPath);
     // Callers pass a file: docCitationsValidate refuses a missing one, and
@@ -1691,8 +1716,11 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
         if (!f.open(QIODevice::ReadOnly)) return mcp::refusal(QStringLiteral("read_failed"),
             QStringLiteral("doc_citations: cannot open %1").arg(docAbsPath));
         QString text;
-        if (!decodeChecked(f.readAll(), &text)) return mcp::refusal(QStringLiteral("read_failed"),
-            QStringLiteral("doc_citations: %1 is not valid UTF-8").arg(docAbsPath));
+        if (!decodeChecked(f.readAll(), &text)) {
+            if (summary) return {{"ok", false}, {"code", "invalid_utf8"}};
+            return mcp::refusal(QStringLiteral("read_failed"),
+                QStringLiteral("doc_citations: %1 is not valid UTF-8").arg(docAbsPath));
+        }
         lines = splitLines(text);
     }
 
@@ -1728,6 +1756,8 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
     // not a status: each is also counted under its own status.
     int loopLogRows   = 0;
 
+    const QString doc = summary ? digestPath(relativeTo(rootCanonical, docAbsPath)) : QString();
+    auto unmatched = opts.expectations;
     for (const Citation &cite : std::as_const(citations)) {
         // A fence is a context break, not merely skipped text: a `:45` after a
         // code sample far more likely discusses that sample, and a visible
@@ -1812,6 +1842,10 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
                       {QStringLiteral("raw"), cite.raw},
                       {QStringLiteral("start_line"), cite.startLine},
                       {QStringLiteral("end_line"), cite.endLine}};
+        if (opts.expectations.contains(cite.docLine)) {
+            unmatched.remove(cite.docLine);
+            e["expect_found"] = false;
+        }
         if (cite.approximate) e.insert(QStringLiteral("approximate"), true);
         // ANTS-4918 INV-49 — a citation on a Cold-eyes loop-log row records what a
         // review pass found, and a landed row is never edited, so it is reported
@@ -1864,8 +1898,21 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
             e.insert(QStringLiteral("symbol"), cite.symbol);
         }
         e.insert(QStringLiteral("status"), status);
-        ++tally[status];
-        entries.append(e);
+        if (summary) {
+            ++summary->count;
+            ++summary->counts[status];
+            const bool stale = isStale(e);
+            if (stale) ++summary->total;
+            if (stale && summary->stale.size() < opts.maxCitations) {
+                summary->stale.append(QJsonObject{
+                    {"doc", doc}, {"doc_line", cite.docLine},
+                    {"raw", SecretRedact::scrub(cite.raw).text.left(opts.maxRawChars)},
+                    {"reason", status == "ok" ? QStringLiteral("anchor_missing") : status}});
+            }
+        } else {
+            ++tally[status];
+            entries.append(e);
+        }
 
         if (t.kind != Target::ReportedUnresolved) {
             ante.valid     = true;
@@ -1881,6 +1928,11 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
         }
     }
 
+    if (summary) {
+        summary->truncated |= scanned < docLines || reader.budgetHit();
+        return {{"ok", true}};
+    }
+
     unparsedRows += sc.unparsed;
     std::stable_sort(unparsedRows.begin(), unparsedRows.end(), ByDocPosition{});
 
@@ -1888,8 +1940,7 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
     // ANTS-4085 — `foreign_path` is a status like the others and is counted
     // like the others, so the map still partitions the rows. It is only the
     // STALE predicate that treats it as not-a-defect.
-    for (const char *k : {"ok", "missing_file", "foreign_path", "out_of_range",
-                          "read_error", "ambiguous", "unresolved"})
+    for (const char *k : kStatuses)
         counts.insert(QLatin1String(k), tally.value(QString::fromLatin1(k)));
     // Overlays on the ok subset, not statuses (ANTS-3654 § 2). `anchor_missing`
     // counts a needle that was searched for and not found — a citation with no
@@ -1971,6 +2022,12 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
     QString docDirRel = relativeTo(rootCanonical, docInfo.path());
     if (docDirRel == docInfo.path()) docDirRel.clear();
 
+    if (!opts.expectations.isEmpty()) {
+        QJsonArray absent;
+        for (auto it = unmatched.cbegin(); it != unmatched.cend(); ++it)
+            for (int i = 0; i < it.value().size(); ++i) absent.append(it.key());
+        out["expect_unmatched"] = absent;
+    }
     if (opts.quotes)
         dcQuotationPass(out, rootCanonical, docDirRel, prefix, fence, reader, opts);
 
@@ -1987,6 +2044,43 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
     dcPageCitations(out, entries, opts,
                     scanned < docLines || unparsedRows.size() > opts.maxUnparsed);
     return out;
+}
+
+QJsonObject check(const QString &rootCanonical, const QString &docAbsPath, const Options &opts) {
+    return checkFile(rootCanonical, docAbsPath, opts, nullptr);
+}
+
+QJsonObject digest(const QString &rootCanonical, const QStringList &docs, Options opts) {
+    opts.maxRangeLines = 0;
+    Digest summary;
+    QJsonArray skipped;
+    int checked = 0;
+    for (const QString &doc : docs) {
+        const QString abs = QDir(rootCanonical).filePath(doc);
+        const QFileInfo file(abs);
+        QString reason;
+        if (!PathValidation::isInsideProject(rootCanonical, abs) || !file.isFile())
+            reason = QStringLiteral("read_failed");
+        else if (file.size() > opts.maxDocBytes)
+            reason = QStringLiteral("too_large");
+        else {
+            const auto result = checkFile(rootCanonical, abs, opts, &summary);
+            if (result["ok"].toBool()) {
+                ++checked;
+                continue;
+            }
+            reason = result["code"].toString();
+        }
+        if (skipped.size() < opts.maxCitations)
+            skipped.append(QJsonObject{{"path", digestPath(doc)}, {"reason", reason}});
+    }
+    QJsonObject counts;
+    for (const char *key : kStatuses)
+        counts[QLatin1String(key)] = summary.counts.value(QString::fromLatin1(key));
+    return {{"ok", true}, {"checked_docs", checked}, {"skipped_docs", docs.size() - checked},
+            {"skipped", skipped}, {"count", summary.count}, {"counts", counts}, {"stale", summary.stale},
+            {"total", summary.total}, {"truncated", summary.truncated || checked < docs.size()
+                                                    || summary.total > summary.stale.size()}};
 }
 
 }  // namespace DocCitations

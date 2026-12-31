@@ -1746,13 +1746,7 @@ QJsonObject RemoteControl::docDedupBuildResponse(const DocDedup::Result &result,
     return o;
 }
 
-// ANTS-3636 — doc_citations: resolve a doc's `path:line` citations against the
-// files and return the cited line TEXT. caller_cwd Required (the dispatcher
-// enforces caller_cwd_required before this runs). `path` names a single FILE —
-// unlike doc_integrity, which accepts a directory and walks it, because this
-// verb's payload is per-citation text and the whole docs/ corpus would bury it;
-// the sweep shape is ANTS-3643. Engine: DocCitations::check. See
-// docs/specs/ANTS-3636-doc-citations-resolve-doc-s.md.
+// Files return cited text. A Markdown walk returns only counts and stale references.
 QJsonDocument RemoteControl::cmdDocCitations(const QJsonObject &req) {
     // ANTS-4565 — `~global` / `~claude-config` re-roots to ~/.claude, exactly
     // as doc_integrity does above (ANTS-3719) and as workspace_search,
@@ -1834,7 +1828,19 @@ QJsonDocument RemoteControl::cmdDocCitations(const QJsonObject &req) {
 
     const QString rawPath = req.value(QStringLiteral("path")).toString();
     const QString abs = QDir::cleanPath(QDir(rootCanonical).filePath(rawPath));
-    QJsonObject out = DocCitations::check(rootCanonical, abs, opts);
+    QJsonObject out;
+    if (QFileInfo(abs).isDir()) {
+        bool cut = false;
+        const QStringList docs = docIntegrityEnumerate(rootCanonical, rawPath, {}, &cut);
+        const QStringList bounded = docVerbWalk(docs);
+        out = DocCitations::digest(rootCanonical, bounded, opts);
+        if (cut || bounded.size() < docs.size()) {
+            out["walk_truncated"] = true;
+            out["truncated"] = true;
+        }
+    } else {
+        out = DocCitations::check(rootCanonical, abs, opts);
+    }
     // The engine reports the doc project-relative; the caller gets its own
     // string back, which is what makes a stored page self-describing.
     if (out.value(QStringLiteral("ok")).toBool())
@@ -1854,10 +1860,6 @@ QJsonDocument RemoteControl::cmdDocCitations(const QJsonObject &req) {
     return QJsonDocument(out);
 }
 
-// ANTS-3636 — pure: the five refusals, in the order § 2.1's table gives them.
-// Everything else coerces (docCitationsClampOptions), which is what keeps this
-// set at exactly five and errs toward the unfiltered view — the safe direction
-// for a verb whose failure mode is under-reporting drift.
 QJsonObject RemoteControl::docCitationsValidate(const QString &rootCanonical,
                                                 const QJsonObject &req) {
     const auto refuse = [](const QString &code, const QString &msg) {
@@ -1871,17 +1873,29 @@ QJsonObject RemoteControl::docCitationsValidate(const QString &rootCanonical,
     const QString rawPath = req.value(QStringLiteral("path")).toString();
     if (rawPath.isEmpty())
         return refuse(QStringLiteral("missing_field"),
-                      QStringLiteral("path is required and names a single file"));
+                      QStringLiteral("provide a file or directory path"));
 
     const auto checked = PathValidation::validatePath(
         rawPath, rootCanonical, QStringLiteral("doc_citations"), QStringLiteral("path"));
     if (checked.bad) return checked.err;   // root-escaping → bad_path
 
     const QFileInfo fi(QDir::cleanPath(QDir(rootCanonical).filePath(rawPath)));
-    if (fi.isDir())
-        return refuse(QStringLiteral("bad_args"),
-                      QStringLiteral("path names a directory; this verb reads one file at a "
-                                     "time (a corpus sweep is ANTS-3643)"));
+    const QJsonValue checks = req.value("expect");
+    if (!checks.isUndefined()) {
+        if (fi.isDir())
+            return refuse("bad_args", "expect requires a file path");
+        if (!checks.isArray() || checks.toArray().size() > DocCitations::Options::maxExpect)
+            return refuse("bad_args", "provide expect as an array of at most 100 entries");
+        for (const QJsonValue &value : checks.toArray()) {
+            const auto item = value.toObject();
+            const QString substring = item["substring"].toString();
+            if (item.size() != 2 || item["doc_line"].toInt() < 1 || substring.isEmpty()
+                || substring.size() > DocCitations::Options::maxSubstring)
+                return refuse("bad_args", "each expect entry needs a positive integer doc_line "
+                                          "and a substring of 1 to 500 characters");
+        }
+    }
+    if (fi.isDir()) return {};
     if (!fi.exists())   // ANTS-5554
         return docPathNotFound(QStringLiteral("doc_citations"), rawPath);
     if (!fi.isReadable() || fi.size() > DocCitations::Options{}.maxDocBytes)
@@ -1917,6 +1931,8 @@ int RemoteControl::docCitationsMdScan(const QString &rootCanonical,
 // the default is the answer they would have had by omitting it.
 DocCitations::Options RemoteControl::docCitationsClampOptions(const QJsonObject &req) {
     DocCitations::Options o;
+    for (const QJsonValue &item : req.value("expect").toArray())
+        o.expectations[item["doc_line"].toInt()].append(item["substring"].toString());
     const auto clamped = [&req](const char *key, int def, int lo, int hi) {
         const QJsonValue v = req.value(QLatin1String(key));
         if (!v.isDouble()) return def;

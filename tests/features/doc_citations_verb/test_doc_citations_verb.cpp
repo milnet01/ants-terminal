@@ -84,9 +84,8 @@ TEST(DocCitationsVerb, Inv18ValidateRefusalSet) {
     expect(codeOf(call(root, {{QStringLiteral("path"), QStringLiteral("../../etc/passwd")}}))
                == QStringLiteral("bad_path"),
            "INV-18: a root-escaping path refuses bad_path");
-    expect(codeOf(call(root, {{QStringLiteral("path"), QStringLiteral("docs/sub")}}))
-               == QStringLiteral("bad_args"),
-           "INV-18: a directory refuses bad_args");
+    expect(call(root, {{QStringLiteral("path"), QStringLiteral("docs/sub")}}).isEmpty(),
+           "INV-18: a directory accepts a digest request");
     expect(codeOf(call(root, QJsonObject{})) == QStringLiteral("missing_field"),
            "INV-18: an absent path refuses missing_field");
     expect(codeOf(call(root, {{QStringLiteral("path"), QString()}}))
@@ -245,7 +244,7 @@ TEST(DocCitationsVerb, Inv22DescriptorShape) {
                && region.mid(req, 160).contains(QStringLiteral("path")),
            "INV-22: an explicit required[] naming caller_cwd and path");
 
-    // All twelve properties. The optional request args are load-bearing:
+    // All fourteen properties. The optional request args are load-bearing:
     // under additionalProperties:false an undeclared one is client-rejected,
     // which would leave INV-21's whole clamp path unreachable — and the exact
     // count is what catches a property added to the handler but not here.
@@ -254,11 +253,11 @@ TEST(DocCitationsVerb, Inv22DescriptorShape) {
     // 12 → 13 by ANTS-7819 (`compact`).
     for (const char *p : {"caller_cwd", "path", "only", "offset", "max_range_lines",
                           "max_bytes", "max_doc_lines", "etag_match", "encoding",
-                          "quotes", "quote_min_chars", "paths", "compact"})
+                          "quotes", "quote_min_chars", "paths", "compact", "expect"})
         expect(region.contains(QStringLiteral("props[\"%1\"]").arg(QLatin1String(p))),
                "INV-22: property declared", QLatin1String(p));
-    expect(ants_test::countOccurrences(region.toStdString(), "props[\"") == 13,
-           "INV-22: exactly thirteen properties, no more");
+    expect(ants_test::countOccurrences(region.toStdString(), "props[\"") == 14,
+           "INV-22: exactly fourteen properties, no more");
     expect(region.contains(QStringLiteral("makeEtagMatchProp()"))
                && region.contains(QStringLiteral("makeEncodingProp()")),
            "INV-22: the shared etag_match / encoding makers are used");
