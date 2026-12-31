@@ -14,6 +14,24 @@ for security-relevant changes.
 
 ### Added
 
+- **Answer Claude's permission question from the desktop notice** (ANTS-8109)
+  When Claude asks to run something in a tab you are not looking at, the notice shows the command with Allow, Deny and Open Tab. Allow is left out where the notice does not show all that would run.
+
+- **Comment on a line in Review Changes** (ANTS-8110)
+  Right-click a line of the diff, write what you want different, and give all your comments to Claude in one message. Secrets are hidden first.
+
+- **Keep or undo each block in Review Changes** (ANTS-8111)
+  Each block of a change has Keep and Undo beside it, and Undo All Not Kept clears the rest. Ants saves a private copy of the file first, and Put It Back restores what you just undid.
+
+- **A Claude session on its own branch** (ANTS-8112)
+  File → New Claude Session on Its Own Branch gives a second session its own folder, so two sessions never edit the same files. File → Finish This Branch brings the work together.
+
+- **Save the current theme as a file** (ANTS-7879)
+  View → Themes → Save Current Theme As makes a file to change or share. The theme guide explains each colour, and Import Theme links to it.
+
+- **Try a theme before adding it** (ANTS-7881)
+  Import Theme has a Try It button that shows the theme in the window until you close the question.
+
 - **Notes for Claude, per project** (ANTS-5185)
   The Claude panel has a Notes page. Write what Claude should always do in this project, and Claude reads it with your next message, and again when you change it. Not in the Flatpak version.
 
@@ -128,6 +146,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **A folded command leaves no gap: the text after it moves up under the fold bar.** (ANTS-7893)
+
 - **Copied output keeps long lines whole** (ANTS-5180)
   Copy Output gives a line that goes over several rows on the screen as one line.
 
@@ -160,6 +180,8 @@ for security-relevant changes.
   It was off unless you turned it on. The status bar still suggests a model that fits the work, and a click still switches; the tip now says that a switch makes the new model re-read the whole conversation, which costs tokens. Your home model setting stays. The `model_switch_stats` tool is gone.
 
 ### Fixed
+
+- **Closing Ants while Review Changes is open no longer risks a crash.**
 
 - **quotation_check finds a sentence quoted from a code comment that runs over several lines** (ANTS-8147)
 
@@ -198,6 +220,8 @@ for security-relevant changes.
   with a clear message, and nothing is cut.
 
 ### Security
+
+- **Where two secrets overlap in text given to an AI, all of both is hidden.**
 
 - **A program in another tab or pane can no longer replace what you copied** (ANTS-8108)
   It can write to the clipboard only while you are in its pane; Ants tells you when it stops one. To allow it from any pane, turn on "Let programs in other tabs and panes change the clipboard" in Settings → General.

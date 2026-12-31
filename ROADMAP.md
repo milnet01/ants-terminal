@@ -106241,7 +106241,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: session 413 observation, 2026-12-08.
   Lanes: tests.
 
-- 📋 [ANTS-7893] **Close the gap a folded command leaves, so later output moves up under the fold bar.**
+- ✅ [ANTS-7893] **Close the gap a folded command leaves, so later output moves up under the fold bar.**
   ANTS-7253 made folding hide a block's output rows; they paint blank.
   Closing the gap means view rows no longer map one to one to grid lines:
   scrolling, selection, clicks, search jumps and the sticky header would
@@ -106249,6 +106249,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   2026-12-26: Reviewed on the user's rule of today: can it be built now,
   and should it be? Yes to both. A folded command that leaves blank rows
   does not look folded.
+  2026-12-31: shipped in 27418af69.
   **Layman:** Folding a command hides its output but leaves blank lines where it was; this would close that gap.
   Kind: ux.
   Source: self: session 417 (ANTS-7253) 2026-12-09.
@@ -131899,20 +131900,23 @@ files.
   Kind: feature.
   Source: user request 2026-12-08.
 
-- 📋 [ANTS-7879] **Save the current theme as a theme file, as a starting template.**
+- ✅ [ANTS-7879] **Save the current theme as a theme file, as a starting template.**
   Write every key the loader reads (name, bg_primary, bg_secondary, text_primary, text_secondary, accent, border, cursor, ansi[16]) to a chosen path. The file reloads through loadUserThemes unchanged. Hot reload: copies or writes a file and calls Themes::reload, as Reload User Themes does; no relaunch. No running state and no own process (a menu action), so no stop/start control.
+  2026-12-31: shipped in 5d7d5a221.
   **Layman:** Saves the colours you are using now to a file, so you can edit a theme that already works instead of starting blank.
   Kind: feature.
   Source: user request 2026-12-08.
 
-- 📋 [ANTS-7880] **A guide for theme authors: what each colour does, an example file, and how to import and share.**
+- ✅ [ANTS-7880] **A guide for theme authors: what each colour does, an example file, and how to import and share.**
   One page in docs/, linked from the README and the Import dialog: each key and where it shows on screen, a complete example file, contrast advice (aim for 4.5:1), the checks Import makes, and how to share a file. Plain language. Hot reload: a document; nothing to reload.
+  2026-12-31: shipped in 5d7d5a221.
   **Layman:** A short help page that explains how to make your own theme, step by step.
   Kind: doc.
   Source: user request 2026-12-08.
 
-- 📋 [ANTS-7881] **Preview an imported theme on the window before accepting it.**
+- ✅ [ANTS-7881] **Preview an imported theme on the window before accepting it.**
   Apply the candidate theme until the user accepts or cancels, then keep it or restore the previous one. Needs ANTS-7878. Decide in its design how the old theme comes back if the dialog closes any other way. Hot reload: copies or writes a file and calls Themes::reload, as Reload User Themes does; no relaunch. No running state and no own process (a menu action), so no stop/start control.
+  2026-12-31: shipped in 5d7d5a221.
   **Layman:** See how a theme looks on your terminal before you keep it; Cancel puts your old theme back.
   Kind: feature.
   Source: user request 2026-12-08.
@@ -134786,7 +134790,7 @@ are left out.
   Kind: security.
   Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
 
-- 📋 [ANTS-8109] **Answer a Claude permission question from the desktop notification.**
+- ✅ [ANTS-8109] **Answer a Claude permission question from the desktop notification.**
   cmux and Warp do this. Ants shows a tray message with no buttons. Send
   it through org.freedesktop.Notifications with Allow, Deny and Open
   tab, and route the answer to the tab that asked. Show the full command
@@ -134798,31 +134802,36 @@ are left out.
   writes the request with an id, and waits for Ants's line naming that id.
   Check that the event reaches an add-on while the prompt is on screen.
   Touches permissions, so review-code before the commit.
+  2026-12-31: shipped in 9e8d06f6d.
   **Layman:** Approve or refuse what Claude wants to do from the pop-up, without finding the tab first.
   Kind: feature.
   Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
 
-- 📋 [ANTS-8110] **Comment on a line in Review Changes and send the comments to the Claude session that made the edit.**
+- ✅ [ANTS-8110] **Comment on a line in Review Changes and send the comments to the Claude session that made the edit.**
   Claude desktop, Codex, Conductor, Warp, Superset and Antigravity all
   have it. Type the collected comments into the tab as one message with
   file and line; the user presses Enter. Pairs with ANTS-5170 (changes
   grouped by turn).
+  2026-12-31: shipped in 9d4a2cdfa.
   **Layman:** Point at a changed line, write what is wrong, and Claude gets it with the exact place.
   Kind: feature.
   Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
 
-- 📋 [ANTS-8111] **Keep or undo each block of changes in Review Changes.**
+- ✅ [ANTS-8111] **Keep or undo each block of changes in Review Changes.**
   Zed and Codex accept, stage or revert per hunk. Copy the file aside
   before a revert, because it throws away work that git may not hold.
+  2026-12-31: shipped in 66903bf33.
   **Layman:** Keep the good part of a change and throw away the rest with one click.
   Kind: feature.
   Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
 
-- 📋 [ANTS-8112] **Open a new Claude session in its own git worktree from the New Tab menu, and look after the worktree.**
+- ✅ [ANTS-8112] **Open a new Claude session in its own git worktree from the New Tab menu, and look after the worktree.**
   Every AI coding app surveyed offers this. Name the branch, show it on
   the tab, and offer to merge or remove it at the end. Codex snapshots a
   worktree before deleting it; do the same, and never delete one with
   uncommitted work.
+  2026-12-31: shipped in 3b0ff66a2. A tab whose shell ends by itself
+  does not open the Finish window; File → Finish This Branch does.
   **Layman:** Run two Claude sessions on one project without them overwriting each other.
   Kind: feature.
   Source: user-request-2026-12-27 (survey of other terminals and AI coding apps).
@@ -136584,13 +136593,14 @@ asked for them to ship in 0.8.0.
   Source: user-request-2026-10-19 (readability tooling, shaped with claude-config CFG-0830).
   Lanes: mcp.
 
-- 📋 [ANTS-5788] **tools/vtparser-diff.sh: prove a parser change keeps every action identical.**
+- ✅ [ANTS-5788] **tools/vtparser-diff.sh: prove a parser change keeps every action identical.**
   Promotes the throwaway differential run from ANTS-5783 (2026-10-19)
   to a project tool. Builds VtParser from a base ref and from the
   working tree into one driver, feeds seeded random streams weighted
   toward escape-relevant bytes (plus truncated-then-normal CSIs), and
   compares every action field. Must fail on a planted fault before it
   is trusted. Project-local; the readability skill does not call it.
+  2026-12-31: shipped in 75eb1c8a4.
   **Layman:** A script that feeds the old and new parser the same random input and fails if their output differs, so parser clean-ups can be proven safe.
   Kind: test.
   Source: user-request-2026-10-19 (readability tooling, shaped with claude-config CFG-0830).
