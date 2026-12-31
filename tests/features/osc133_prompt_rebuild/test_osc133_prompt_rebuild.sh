@@ -15,13 +15,24 @@ trap 'rm -rf "$tmp"' EXIT
 # An empty config dir, so the user's real key file is never read.
 export TERM_PROGRAM=AntsTerminal ANTS_OSC133_KEY=ants7310-test-key XDG_CONFIG_HOME="$tmp/cfg"
 
+# ANTS-8150 — a limit for a hung shell only: on a stalled machine the many
+# programs one run starts took over 60 s in all. -k, since an interactive shell
+# ignores the first signal.
+bounded() {
+    local rc=0
+    timeout -k 5 60 "$@" || rc=$?
+    case "$rc" in 124|137) echo "FAIL $1 did not end within 60 s" >&3 ;; esac
+    return "$rc"
+}
+exec 3>&2
+
 # INV-1 — the theme rebuilds PS1, showing $?, on every prompt. Its trailing ;
 # is legal bash that a "; "-joined PROMPT_COMMAND would break.
 cat >"$tmp/bashrc" <<'EOF'
 PROMPT_COMMAND='PS1="rc=\$? \\$ ";'
 EOF
 printf 'source %q\n' "$dir/ants-osc133.bash" >>"$tmp/bashrc"
-out="$(printf 'false\nexit\n' | HOME="$tmp" timeout 20 bash --rcfile "$tmp/bashrc" -i 2>&1)"
+out="$(printf 'false\nexit\n' | HOME="$tmp" bounded bash --rcfile "$tmp/bashrc" -i 2>&1)"
 a=$(grep -o $'\e]133;A;' <<<"$out" | wc -l)
 b=$(grep -o $'\e]133;B;' <<<"$out" | wc -l)
 if [ "$a" -lt 2 ]; then
@@ -47,7 +58,7 @@ long="true $(printf 'x%.0s' {1..5000})"
 # repeat or a leading space, which add no entry.
 printf 'HISTCONTROL=ignoreboth\nsource %q\n' "$dir/ants-osc133.bash" >"$tmp/bashrc"
 out="$(printf '%s\n' 'true "50%;x" Üœ日' 'true "50%;x" Üœ日' ' true hidden' 'if true' 'then true; fi' \
-    "$long" 'shopt -u cmdhist' 'true x' 'exit' | HOME="$tmp" timeout 20 bash --rcfile "$tmp/bashrc" -i 2>&1)"
+    "$long" 'shopt -u cmdhist' 'true x' 'exit' | HOME="$tmp" bounded bash --rcfile "$tmp/bashrc" -i 2>&1)"
 got="$(c_params "$out")"
 want=';cmd=true "50%25%3Bx" Üœ日|||;cmd=if true%3B then true%3B fi||;cmd=shopt -u cmdhist|||'
 if [ "$got" = "$want" ]; then
@@ -57,8 +68,8 @@ else
 fi
 
 # INV-4 — the user's own background job stays $! after the next prompt.
-out="$(printf '%s\n' 'sleep 30 & mine=$!' '[ "$!" = "$mine" ] && echo same-"job"' 'kill "$mine"' 'exit' \
-    | HOME="$tmp" timeout 20 bash --rcfile "$tmp/bashrc" -i 2>&1)"
+out="$(printf '%s\n' 'sleep 30 >/dev/null 2>&1 & mine=$!' '[ "$!" = "$mine" ] && echo same-"job"' 'kill "$mine"' 'exit' \
+    | HOME="$tmp" bounded bash --rcfile "$tmp/bashrc" -i 2>&1)"
 if grep -q 'same-job' <<<"$out"; then
     :
 else
@@ -88,7 +99,7 @@ __early() { true; }
 add-zsh-hook precmd __early
 source "$dir/ants-osc133.zsh"
 EOF
-    out="$(printf 'false\nexit\n' | HOME="$tmp" ZDOTDIR="$tmp/z" timeout 20 zsh -i 2>&1)"
+    out="$(printf 'false\nexit\n' | HOME="$tmp" ZDOTDIR="$tmp/z" bounded zsh -i 2>&1)"
     if grep -q $'\e]133;D;1;' <<<"$out"; then
         :
     else
@@ -98,7 +109,7 @@ EOF
     # INV-3 — C carries the typed command, encoded; nothing when it cannot.
     printf '%s\n' "source \"$dir/ants-osc133.zsh\"" 'RPROMPT=right' >"$tmp/z/.zshrc"
     out="$(printf '%s\n' 'true "50%;x" Üœ日' 'if true' 'then true; fi' \
-        $'true \x01' "$long" 'exit' | HOME="$tmp" ZDOTDIR="$tmp/z" zsh -i 2>&1)"
+        $'true \x01' "$long" 'exit' | HOME="$tmp" ZDOTDIR="$tmp/z" bounded zsh -i 2>&1)"
     got="$(c_params "$out")"
     want=';cmd=true "50%25%3Bx" Üœ日|;cmd=if true%0Athen true%3B fi|||;cmd=exit|'
     if [ "$got" = "$want" ]; then

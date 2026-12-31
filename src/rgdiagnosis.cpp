@@ -20,8 +20,7 @@ QString explain(const StartFailure &f) {
             .arg(f.pathEnv.isEmpty() ? QStringLiteral("<empty>") : f.pathEnv);
     }
     if (f.stillStarting) {
-        // Whether the start budget is too short on a loaded host is still
-        // open; the reply names the likely cause and asks for a retry.
+        // The whole search budget went on the start (ANTS-8150).
         return QStringLiteral(
             "ripgrep (%1) is installed but had not reported started after "
             "%2 ms, and was still starting — a loaded host, not a missing "

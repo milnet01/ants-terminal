@@ -270,11 +270,6 @@ struct RgRun {
     bool stoppedEarly = false;
 };
 
-// How long to wait for the fork+exec to report started. Deliberately unchanged
-// by ANTS-4650: whether it is too short on a loaded host is a real question,
-// and the diagnosis now says so in the reply rather than guessing here.
-constexpr int kRgStartWaitMs = 500;
-
 // ANTS-5052 — the most rg stdout one call holds. The modes that scan past
 // max_results would otherwise hold all of it, in the process that hosts
 // every terminal tab.
@@ -370,8 +365,12 @@ RgRun rcRunRg(const QStringList &argv, const QString &workingDir, int budgetMs,
     rg.setProcessChannelMode(QProcess::SeparateChannels);
     // ANTS-1248-INV-3: QProcess::start(QString, QStringList) — argv
     // form. No shell, no single-string overload.
+    QElapsedTimer spent;
+    spent.start();
     HostExec::start(rg, QStringLiteral("rg"), argv);
-    if (!rg.waitForStarted(kRgStartWaitMs)) {
+    // ANTS-8150 — a missing rg fails at once; a slow start on a loaded machine
+    // is not a failure, so it may use the run's own budget.
+    if (!rg.waitForStarted(std::max(budgetMs, 1))) {
         // ANTS-4650 — gather the evidence HERE, where it still exists. The
         // caller only sees a bool, and a bool cannot tell a missing package
         // from a busy host.
@@ -383,7 +382,7 @@ RgRun rcRunRg(const QStringList &argv, const QString &workingDir, int budgetMs,
         f.stillStarting    = (rg.state() == QProcess::Starting);
         f.errorString      = rg.errorString();
         f.pathEnv          = qEnvironmentVariable("PATH");
-        f.startTimeoutMs   = kRgStartWaitMs;
+        f.startTimeoutMs   = budgetMs;
         out.startDiagnosis = RgDiagnosis::explain(f);
         return out;
     }
@@ -428,7 +427,7 @@ RgRun rcRunRg(const QStringList &argv, const QString &workingDir, int budgetMs,
     // kWorkspaceSearchStderrCapBytes stay, and the CALLER decides whether to
     // emit them — emitting on success leaks path enumeration.
     const ProcessDrain::Result drained = ProcessDrain::run(
-        rg, budgetMs, take,
+        rg, std::max(budgetMs - static_cast<int>(spent.elapsed()), 1), take,
         {.termGraceMs = kWorkspaceSearchKillGraceMs,
          .stderrCap = kWorkspaceSearchStderrCapBytes,
          .postKillWaitMs = kWorkspaceSearchKillGraceMs,

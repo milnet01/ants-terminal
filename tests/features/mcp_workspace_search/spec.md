@@ -149,6 +149,12 @@ Where the byte cap drops rows, `next_offset` points at the first one dropped.
 Inside a Flatpak, a host with no `rg` answers `rg_failed`. *Tests:* the
 `McpWorkspaceSearch.Ants8087*` cases.
 
+## ANTS-8150 — a slow start is not a failure
+
+`rg` may take as long to start as the search's own time budget, and what the
+start used comes off that budget. A missing `rg` still fails at once. *Test:*
+`McpWorkspaceSearch.Ants8150ASlowStartIsNotAFailure`.
+
 ## ANTS-8092 — odd names, odd bytes, and what was not searched
 
 - A `lane` is a folder's name: `[`, `*` and the like in it are not a pattern.

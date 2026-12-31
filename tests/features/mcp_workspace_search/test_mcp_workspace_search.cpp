@@ -26,8 +26,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <chrono>
+#include <csignal>
+#include <fcntl.h>
 #include <unistd.h>
 #include <string>
+#include <thread>
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
@@ -1242,7 +1246,8 @@ QStringList pagedRows(const QString &root, QJsonObject req) {
     for (int pages = 0; pages < 200; ++pages) {
         RemoteControl rc(nullptr);
         const QJsonObject o = rc.cmdWorkspaceSearch(req).object();
-        EXPECT_TRUE(o.value(QStringLiteral("ok")).toBool());
+        EXPECT_TRUE(o.value(QStringLiteral("ok")).toBool())
+            << QJsonDocument(o).toJson().constData();
         for (const auto &v : o.value(QStringLiteral("matches")).toArray())
             rows << v.toObject().value(QStringLiteral("file")).toString()
                     + QLatin1Char(':')
@@ -1275,6 +1280,51 @@ TEST(McpWorkspaceSearch, Ants8087RowsTheByteCapDroppedComeOnTheNextPage) {
                                         {QStringLiteral("max_bytes"), 3000}});
     rows.removeDuplicates();
     EXPECT_EQ(rows.size(), 120);
+}
+
+// ANTS-8150 — on a stalled machine rg can take longer than half a second to
+// start. A write lease on a stand-in rg holds its exec back for as long.
+TEST(McpWorkspaceSearch, Ants8150ASlowStartIsNotAFailure) {
+    const QString realRg = QStandardPaths::findExecutable(QStringLiteral("rg"));
+    if (realRg.isEmpty()) GTEST_SKIP() << "rg not on PATH";
+    QTemporaryDir bin, project;
+    ASSERT_TRUE(bin.isValid() && project.isValid());
+    QFile text(project.filePath(QStringLiteral("a.txt")));
+    ASSERT_TRUE(text.open(QIODevice::WriteOnly));
+    text.write("needle_8150\n");
+    text.close();
+    const QByteArray standIn = QFile::encodeName(bin.filePath(QStringLiteral("rg")));
+    QFile script(QFile::decodeName(standIn));
+    ASSERT_TRUE(script.open(QIODevice::WriteOnly));
+    script.write("#!/bin/sh\nexec '" + QFile::encodeName(realRg) + "' \"$@\"\n");
+    script.close();
+    ASSERT_TRUE(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                      | QFileDevice::ExeOwner));
+
+    // The kernel tells the lease holder with SIGIO, which ends a process by default.
+    const auto oldHandler = std::signal(SIGIO, SIG_IGN);
+    const int fd = ::open(standIn.constData(), O_RDONLY | O_CLOEXEC);
+    const auto restore = qScopeGuard([&] {
+        if (fd >= 0) ::close(fd);
+        std::signal(SIGIO, oldHandler);
+    });
+    ASSERT_GE(fd, 0);
+    if (::fcntl(fd, F_SETLEASE, F_WRLCK) != 0)
+        GTEST_SKIP() << "this filesystem gives no leases";
+    std::thread release([fd] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(900));
+        ::fcntl(fd, F_SETLEASE, F_UNLCK);
+    });
+
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+    RemoteControl rc(nullptr);
+    const QJsonObject o = rc.cmdWorkspaceSearch(QJsonObject{
+        {QStringLiteral("caller_cwd"), project.path()},
+        {QStringLiteral("pattern"), QStringLiteral("needle_8150")}}).object();
+    release.join();
+    EXPECT_EQ(o.value(QStringLiteral("matches")).toArray().size(), 1)
+        << QJsonDocument(o).toJson().constData();
 }
 
 // A stand-in flatpak-spawn answers as the portal does for a host with no rg.

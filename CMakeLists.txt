@@ -2282,7 +2282,7 @@ if(ANTS_TESTS)
     set_tests_properties(osc133_prompt_rebuild PROPERTIES
         LABELS "features;fast"
         SKIP_RETURN_CODE 77
-        TIMEOUT 60)
+        TIMEOUT 420)  # above the sum of its own limits
 
     # ANTS-6441 INV-4/INV-5 — the hooks sign with the key file's key and no
     # child process inherits a key variable.
