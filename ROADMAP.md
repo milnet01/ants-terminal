@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8149 -->
+<!-- ants-roadmap-id-high-water: ANTS=8150 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -132781,6 +132781,15 @@ command ledger is the foundation several others read from.
   **Layman:** Hearth can show every project's unread mail with one question instead of 26.
   Kind: feature.
   Source: peer-session-hearth, in-session-2026-12-31.
+
+- 📋 [ANTS-8150] **Two tests fail when the machine stalls during the sanitizer run.**
+  Push gate of 2026-12-31, build-asan, about 15 seconds of slow tests around test 310 to 390 (others took 10 to 12 s). Both passed in the same push's ordinary run and again alone under build-asan (1.0 s and 0.9 s).
+  - McpWorkspaceSearch.Ants8087PagesMeetEveryRowOnce: cmdWorkspaceSearch answered without ok on its first page. The test prints no reply, so the reason is unknown. Print the reply first; a search time limit is the likely cause, not checked.
+  - osc133_prompt_rebuild: hit its 60 s ctest limit.
+  Done: the cause of each is known, and neither depends on how busy the machine is.
+  **Layman:** Two checks sometimes stop a push although nothing is broken, because the computer was busy.
+  Kind: fix.
+  Source: push-gate-2026-12-31.
 
 ## CI speed and memory (review 2026-09-14)
 
