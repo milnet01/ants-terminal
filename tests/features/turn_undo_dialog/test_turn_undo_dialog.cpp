@@ -23,6 +23,7 @@
 #include <QMessageBox>
 #include <QProcess>
 #include <QPushButton>
+#include <QTimeZone>
 #include <QTreeWidget>
 
 #include <gtest/gtest.h>
