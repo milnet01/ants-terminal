@@ -8,3 +8,6 @@
 18abd0074cd273a217d823ad095adcb93c72d829:tests/features/secret_masking/test_secrets.mjs:private-key:179
 # A made-up token (counting characters) in the test of what Claude is given.
 c5e162a957f4df2fe79ca21da53a536917b8e4f8:tests/features/give_output_to_claude/test_give_output_to_claude.cpp:github-pat:102
+# A made-up password (letters and digits in order) in the test that hides passwords.
+b328e131890fdab58f9f69205002cae10fa2eecb:tests/features/session_processes/test_session_processes.cpp:generic-api-key:279
+b328e131890fdab58f9f69205002cae10fa2eecb:tests/features/session_processes/test_session_processes.cpp:generic-api-key:303

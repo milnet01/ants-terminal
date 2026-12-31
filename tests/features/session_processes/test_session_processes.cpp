@@ -276,7 +276,7 @@ TEST(SessionProcesses, Inv4ACommandShowsNoSecret) {
     const auto shown = [](QByteArray line) { return sessionprocs::shownCommand(line.replace(' ', '\0') + '\0'); };
     EXPECT_EQ(shown("psql --host db --password hunter2 -v"), "psql --host db --password [REDACTED] -v");
     EXPECT_EQ(shown("tool --api-key abc run"), "tool --api-key [REDACTED] run");
-    EXPECT_FALSE(shown("tool --token=abcdefgh12345").contains("abcdefgh12345"));
+    EXPECT_FALSE(shown("tool --token=abcdefgh12345").contains("abcdefgh12345"));  // gitleaks:allow
     EXPECT_FALSE(shown("git clone https://me:sw0rdfish@host/x").contains("sw0rdfish"));
     EXPECT_FALSE(shown("psql --password=hunter2").contains("hunter2"));
     EXPECT_FALSE(shown("tool --db-password hunter2").contains("hunter2"));
@@ -300,7 +300,7 @@ TEST_F(ProcessesFake, Inv5Jobs) {
         QFile record(base + ".info");
         ASSERT_TRUE(record.open(QIODevice::ReadWrite)
                     && record.setFileTime(QDateTime(QDate(2026, 12, day.toInt()), QTime(10, 0)), QFileDevice::FileModificationTime));
-        ASSERT_TRUE(ants_test::writeFile(base + ".log", "one\ntwo\npassword=abcdefgh12345\nlast\n\n"));
+        ASSERT_TRUE(ants_test::writeFile(base + ".log", "one\ntwo\npassword=abcdefgh12345\nlast\n\n"));  // gitleaks:allow
         if (!exit.isEmpty()) {
             ASSERT_TRUE(ants_test::writeFile(base + ".exit", exit + "\n"));
         }
