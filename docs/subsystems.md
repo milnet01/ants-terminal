@@ -336,6 +336,9 @@ Listed only where behavior isn't obvious from the name.
 - `claudeplugincli` (`ants_dialogs_lib`) — the `claude plugin` commands the
   two Settings switches run in the background, and the readers for their
   `--json` listings.
+- `worktreesession`, `worktreedialogs` (`ants_dialogs_lib`) — The File menu
+  opens Claude on its own branch and offers to merge the work, remove the
+  folder or keep it. Git runs on a worker thread. ANTS-8112.
 - `projecttemplate`, `newprojectdialog` (`ants_dialogs_lib`) — File › New
   Project: copies a template folder, fills its `{{NAME}}` blanks, runs git,
   turns on the template's hooks, registers the project through

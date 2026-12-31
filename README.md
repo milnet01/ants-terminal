@@ -129,6 +129,7 @@ a running total of what the tools have saved you this session.
   Flatpak version.)
 - **See what it was allowed to do** — right-click a tab and choose Claude
   Permission History for every permission Claude asked for, and the answer.
+- **Run two Claude sessions on one project** — File → New Claude Session on Its Own Branch gives the second session a separate folder. Merge the work or keep it separate when you finish.
 - **Start each session up to date** — a session you start in an Ants tab is
   named after its project, and Claude Code updates itself first. (You can
   turn the update off in Settings.)

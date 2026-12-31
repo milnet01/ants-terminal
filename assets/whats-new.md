@@ -9,6 +9,7 @@ nothing under it. -->
 
 ## Unreleased
 
+- **Work on one project with two Claude sessions.** File → New Claude Session on Its Own Branch gives the second session its own folder so they don't overwrite each other's files.
 - **Claude gets a stand-in for your passwords and keys.** Ants swaps the ones in your project's `.env` files, and the usual kinds of key, out of what Claude reads in an Ants tab. Turn it off in Settings → General.
 - **Claude can ask you for a password without seeing it.** A small window opens, you type it there, and Ants saves it for the project.
 - **Start a new project without Claude.** File → New Project copies a ready-made template, fills in the name and saves a first version.

@@ -6,7 +6,6 @@
 #include "roadmapstore.h"
 #include "shellutils.h"
 
-#include <QDir>
 #include <QFileInfo>
 #include <QSet>
 
@@ -18,21 +17,6 @@ namespace {
 
 QJsonObject refuse(const char *code, const QString &message) {
     return mcp::refusal(QLatin1String(code), QStringLiteral("colony_spawn: ") + message);
-}
-
-// The canonical root of the linked worktree of `mainRoot` that holds `folder`;
-// empty when there is none. A repository inside the worktree, a submodule say,
-// is walked out of.
-QString worktreeHolding(const QString &folder, const QString &mainRoot) {
-    if (mainRoot.isEmpty())
-        return {};
-    for (QString root = GitRepo::rootOf(folder); !root.isEmpty();) {
-        if (GitRepo::linkedMainCheckout(root) == mainRoot)
-            return QFileInfo(root).canonicalFilePath();
-        QDir above(root);
-        root = above.cdUp() ? GitRepo::rootOf(above.path()) : QString();
-    }
-    return {};
 }
 
 QJsonObject workerLimit(const Facts &facts, qsizetype open) {
@@ -67,7 +51,7 @@ Plan plan(const RoadmapStore &store, qint64 projectId, const Request &request,
 
     QSet<QString> open;
     for (const QString &folder : facts.shellCwds)
-        if (const QString wt = worktreeHolding(folder, facts.mainRoot); !wt.isEmpty())
+        if (const QString wt = GitRepo::worktreeHolding(folder, facts.mainRoot); !wt.isEmpty())
             open.insert(wt);
     if (facts.maxWorkers == 0)   // the verb is turned off, whatever was asked
         return refused(workerLimit(facts, open.size()));
@@ -85,7 +69,7 @@ Plan plan(const RoadmapStore &store, qint64 projectId, const Request &request,
     // A relative path would be read against the terminal's folder, not the caller's.
     const QString cwd = QFileInfo(request.cwd).isAbsolute()
         ? QFileInfo(request.cwd).canonicalFilePath() : QString();
-    if (cwd.isEmpty() || worktreeHolding(cwd, facts.mainRoot) != cwd)
+    if (cwd.isEmpty() || GitRepo::worktreeHolding(cwd, facts.mainRoot) != cwd)
         return refused(refuse("not_a_worktree",
                               QStringLiteral("\"%1\" is not the root of a git worktree of %2")
                                   .arg(request.cwd, facts.mainRoot)));

@@ -1280,6 +1280,8 @@ add_library(ants_dialogs_lib STATIC
     # ANTS-1057 — File → New Project: a project from a template.
     src/projecttemplate.cpp
     src/newprojectdialog.cpp
+    src/worktreesession.cpp
+    src/worktreedialogs.cpp
     # ANTS-6838 — Tools → Claude Code → Model and Effort for New Chats.
     src/claudemodeldialog.cpp
     # ANTS-2171 — Help → What's New, opened once after an update.
@@ -3334,6 +3336,7 @@ if(ANTS_TESTS)
                 tests/features/claude_workflow_pack/test_claude_workflow_pack.cpp
                 # ANTS-1057 — File → New Project, from a template folder.
                 tests/features/new_project/test_new_project.cpp
+                tests/features/worktree_session/test_worktree_session.cpp
                 # ANTS-2171 — What's New opens once after an update.
                 tests/features/whats_new/test_whats_new.cpp
                 # ANTS-1108 — Tools → Workflow.

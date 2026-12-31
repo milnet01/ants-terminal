@@ -7,6 +7,8 @@
 #include "panemove.h"
 #include "terminalwidget.h"
 #include "dialogchrome.h"
+#include "futurecallback.h"
+#include "worktreedialogs.h"
 #include "remotecontrol.h"
 #include "resolvedroot.h"      // ANTS-1401 — terminalForCaller helper
 #include "rootprovider.h"      // ANTS-4932 § 2.4
@@ -929,10 +931,15 @@ void MainWindow::performTabClose(int index) {
     // the widget is detached we can't recover the shell PIDs. ANTS-5079: a
     // split tab holds several terminals, and only the active one used to be
     // released, leaving the rest in all three trackers.
-    if (auto *single = qobject_cast<TerminalWidget *>(w))
-        releaseTerminalShell(single);
-    for (auto *pane : w->findChildren<TerminalWidget *>(QString()))
+    QList<TerminalWidget *> panes = w->findChildren<TerminalWidget *>(QString());
+    if (auto *single = qobject_cast<TerminalWidget *>(w)) panes.prepend(single);
+    QSet<QString> closedFolders;
+    for (auto *pane : panes) {
+        // Window teardown runs while hidden. A shell exit also closes its tab.
+        if (isVisible() && !qobject_cast<TerminalWidget *>(sender()))
+            closedFolders.insert(shellFolderOf(pane));
         releaseTerminalShell(pane);
+    }
 
     m_tabSessionIds.remove(w);
     m_tabTitlePins.remove(w);  // free pin alongside session id
@@ -951,6 +958,55 @@ void MainWindow::performTabClose(int index) {
     // ANTS-1159 — persist the post-close order so a crash within
     // the next 30 s timer window doesn't resurrect the closed tab.
     saveTabOrderOnly();
+    for (const auto &folder : closedFolders)
+        if (!folder.isEmpty()) finishWorktreeSession(folder, true);
+}
+
+void MainWindow::startWorktreeSession() {
+    auto *pane = focusedTerminal();
+    const QString folder = pane ? shellFolderOf(pane) : QString();
+    onFutureFinished(runOnGlobalPool([folder] { return WorktreeSession::prepare(folder); }),
+                     this, [this](const QFuture<WorktreeSession::Start> &done) {
+        if (!isVisible()) return;
+        const auto plan = done.result();
+        if (!plan.error.isEmpty()) {
+            showStatusMessage(plan.error, 5000);
+            return;
+        }
+        auto *dialog = new WorktreeSessionDialog(plan, this);
+        connect(dialog, &WorktreeSessionDialog::sessionReady, this,
+                [this](const QString &path, const QString &title) {
+            const int index = newTabForRemote(path, claudeLaunch(path) + "\n");
+            setTabTitleForRemote(index, title);
+        });
+        dialog->show();
+    });
+}
+
+void MainWindow::finishWorktreeSession(const QString &folder, bool afterClose) {
+    onFutureFinished(runOnGlobalPool([folder] { return WorktreeSession::inspect(folder); }),
+                     this, [this, afterClose](const QFuture<WorktreeSession::State> &done) {
+        if (!isVisible()) return;
+        const auto state = done.result();
+        if (!state.error.isEmpty()) {
+            if (!afterClose) showStatusMessage(state.error, 5000);
+            return;
+        }
+        const auto shells = [this] { return colonySpawnFactsForRemote().shellCwds; };
+        if (afterClose && WorktreeSession::inUse(state, shells())) return;
+        for (auto *window : QApplication::topLevelWidgets()) {
+            auto *open = qobject_cast<WorktreeFinishDialog *>(window);
+            if (open && open->folder() == state.root) {
+                open->raise();
+                open->activateWindow();
+                return;
+            }
+        }
+        auto *dialog = new WorktreeFinishDialog(state, shells, this);
+        connect(dialog, &WorktreeFinishDialog::folderRemoved, this,
+                [this](const QString &note) { showStatusMessage(note, 7000); });
+        dialog->show();
+    });
 }
 
 namespace {

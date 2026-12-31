@@ -88,6 +88,13 @@ void MainWindow::setupFileMenu() {
     newTabAction->setShortcut(QKeySequence(m_config.keybinding("new_tab")));
     connect(newTabAction, &QAction::triggered, this, &MainWindow::newTab);
 
+    connect(fileMenu->addAction(tr("New Claude Session on Its Own &Branch…")),
+            &QAction::triggered, this, &MainWindow::startWorktreeSession);
+    connect(fileMenu->addAction(tr("&Finish This Branch…")), &QAction::triggered, this, [this] {
+        auto *pane = focusedTerminal();
+        finishWorktreeSession(pane ? shellFolderOf(pane) : QString(), false);
+    });
+
     QAction *closeTabAction = fileMenu->addAction("&Close Tab");
     closeTabAction->setShortcut(QKeySequence(m_config.keybinding("close_tab")));
     connect(closeTabAction, &QAction::triggered, this, &MainWindow::closeCurrentTab);
@@ -109,7 +116,7 @@ void MainWindow::setupFileMenu() {
         showStatusMessage("Restored tab: " + info.title, 3000);
     });
 
-    QAction *nextTabAction = fileMenu->addAction("Ne&xt Tab");
+    QAction *nextTabAction = fileMenu->addAction("N&ext Tab");
     nextTabAction->setShortcut(QKeySequence(m_config.keybinding("next_tab")));
     connect(nextTabAction, &QAction::triggered, this, [this]() {
         int next = m_tabWidget->currentIndex() + 1;

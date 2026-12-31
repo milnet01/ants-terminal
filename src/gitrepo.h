@@ -63,6 +63,21 @@ inline QString linkedMainCheckout(const QString &dir) {
     return QFileInfo(QFileInfo(common.absolutePath()).absolutePath()).canonicalFilePath();
 }
 
+// The canonical root of the linked worktree of `mainRoot` that holds `folder`;
+// empty when there is none. A repository inside the worktree, a submodule say,
+// is walked out of.
+inline QString worktreeHolding(const QString &folder, const QString &mainRoot) {
+    if (mainRoot.isEmpty())
+        return {};
+    for (QString root = GitRepo::rootOf(folder); !root.isEmpty();) {
+        if (GitRepo::linkedMainCheckout(root) == mainRoot)
+            return QFileInfo(root).canonicalFilePath();
+        QDir above(root);
+        root = above.cdUp() ? GitRepo::rootOf(above.path()) : QString();
+    }
+    return {};
+}
+
 // The branch checked out at or above `start`, or the first seven characters
 // of a detached HEAD's commit; empty outside a repository, and where HEAD
 // holds neither. A reftable repository keeps no branch in this file: its HEAD

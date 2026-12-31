@@ -709,6 +709,8 @@ private:
     // ANTS-1057 — the New Project window, starting in `parentDir` when given.
     // The project it makes opens in a new tab.
     void openNewProjectDialog(const QString &parentDir = QString());
+    void startWorktreeSession();
+    void finishWorktreeSession(const QString &folder, bool afterClose);
     // ANTS-5728 — the `claude` command Ants types for a session started in
     // `dir`, with --chrome when that project opts in (claude_chrome in its
     // .ants/project.json, read at each launch). `args` follows, unquoted.
