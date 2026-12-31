@@ -17,12 +17,12 @@ let copies = 0
 // A session with the add-on loaded fresh. says() gives what Claude reads beside
 // the message. `files`: what is there already, for a chat that is resumed.
 async function session({ repo = { root: '/home/u/app' }, cwd = '/home/u/app/src', files = {} } = {}) {
-  const state = { files, chat: 'one', broken: false, tries: 0 }
+  const state = { files, cwd, chat: 'one', broken: false, tries: 0 }
   const $ = {
     env: { get: async () => '/home/u' },
     plugin: { root: '/data/claude-mod' },
     session: {
-      cwd: async () => cwd,
+      cwd: async () => state.cwd,
       id: async () => state.chat,
       repo: async () => { if (state.broken) throw new Error('gone'); return repo },
       usage: async () => { throw new Error('no reply yet') },
@@ -53,6 +53,14 @@ async function session({ repo = { root: '/home/u/app' }, cwd = '/home/u/app/src'
     hook: (name, e) => hooks[name]($, e, async sent => sent),
   }
 }
+
+test('INV-6 the notes stay those of the folder Claude started in', async () => {
+  const s = await session({ repo: null, cwd: '/home/u/loose' })
+  assert.equal(await s.says(), undefined)
+  s.state.cwd = '/home/u/loose/inner'
+  s.note('Mind the gap.', '/home/u/loose')
+  assert.match((await s.says())[0], /Mind the gap\.$/)
+})
 
 test('INV-4 the notes are given once, and again when they change', async () => {
   const s = await session()

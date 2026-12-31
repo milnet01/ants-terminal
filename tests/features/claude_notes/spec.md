@@ -7,7 +7,8 @@ message.
 Each project has one file, in Ants's own data folder and not in the project, so
 nothing appears in its git status. The project is the top of the git repository,
 or a worktree's main checkout, as Claude Code's `session.repo` gives it. Outside
-git it is the folder.
+git it is the folder. A chat keeps the project it was started in, also when
+Claude changes folder.
 
 ## Invariants
 

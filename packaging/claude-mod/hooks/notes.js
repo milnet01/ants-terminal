@@ -9,13 +9,17 @@ const MOST = 8000   // characters. The page says so when there are more
 
 let shrunk = ''   // a chat whose summary may have left the notes out
 
+// The project Claude was started in, as on the Notes page. Asked once: Claude's own
+// cd moves the session's folder, and not the tab's.
+let project
+
 // What to tell Claude, if anything. A record beside the chat's other files says
 // which notes it was given, so that a resumed chat hears of a change.
 async function newsOf($) {
   const chat = await $.session.id()
   const record = chatFile($, chat + '.notes')
   const given = await $.fs.read(record).catch(() => '')
-  const project = (await $.session.repo())?.root ?? await $.session.cwd()
+  project ??= (await $.session.repo())?.root ?? await $.session.cwd()
   const notes = (await $.fs.read($.plugin.root + '/../notes' + project + '/notes.md')).trim()
   const sum = notes && sumOf(notes)
   if (sum === given && !(notes && shrunk === chat)) return
