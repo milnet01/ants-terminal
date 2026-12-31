@@ -134634,7 +134634,7 @@ a modern terminal" release.
   Kind: perf.
   Source: in-session-2026-10-20 (ANTS-5134 benchmarks).
 
-- 📋 [ANTS-6870] **The perf baseline still holds the pre-ANTS-6851 resize reflow time, so a slide back to it would pass.**
+- ✅ [ANTS-6870] **The perf baseline still holds the pre-ANTS-6851 resize reflow time, so a slide back to it would pass.**
   tests/perf/baseline.tsv has resize.reflow.scrollback_50k at
   110.19 ms (saved 2026-10-20, commit 6cc19704). ANTS-6851 cut it to
   ~34 ms. perf-report.sh flags only a rise over 5% of the baseline, so
@@ -134645,6 +134645,9 @@ a modern terminal" release.
   reflow is O(scrollback) on the GUI thread; the 110.19 ms figure
   (2026-10-20) predates the ANTS-6851 fix, so re-measure with
   bench_resize_reflow including the 1M cap (still holds at 6e46ef65).
+  Done 2026-12-31 under a machine hold: the row now reads 22.6 ms, best
+  of three runs, so a slide back to the old time shows as a regression.
+  The 1M-line case of the review note was not measured.
   **Layman:** The speed check for window resizing still compares against the old, slow time, so it would not notice if resizing got slow again.
   Kind: test.
   Source: in-session-2026-11-22 (ANTS-5790 close).
