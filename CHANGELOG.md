@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **The status bar says "Keys not hidden" when a Claude Code chat runs without the add-on that hides your passwords and keys** (ANTS-8139)
+  A click says how to get it back. The Compact button now also works where Ants keeps its data in a linked folder.
+
 - **Go back to before a Claude step** (ANTS-5171)
   Ants keeps a copy of a project's files before each prompt. Tools → Claude Code → Go Back to Before a Step lists a chat's steps and what each changed, and brings back the files you tick, also ones a shell command deleted, moved or made. What was there is kept for 7 days, so you can change your mind. It needs the hook pack; the switch is in Settings → General.
 

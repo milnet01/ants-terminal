@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8152 -->
+<!-- ants-roadmap-id-high-water: ANTS=8153 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -96779,12 +96779,22 @@ measured Ants adding about 5,250 tokens to every request.
   Source: hearth-message-2026-12-29.
   Lanes: mcp-infra.
 
-- 📋 [ANTS-8139] **Show when a Claude Code session runs without the add-on that hides secrets**
+- ✅ [ANTS-8139] **Show when a Claude Code session runs without the add-on that hides secrets**
   ANTS-7225 § 6: a session whose Claude Code cannot load the mod runs unprotected and nothing in Ants shows it. Raised by the ANTS-7225 spec review, 2026-12-30.
   User agreed 2026-12-31: build the warning.
+  2026-12-31: cc5a939b2, a "Keys not hidden" pill in the status bar
+  (tests/features/claude_keys_chip).
   **Layman:** If a session starts without the protection that hides your keys, Ants would tell you, so you know it is unprotected.
   Kind: feature.
   Source: ANTS-7225 spec review 2026-12-30.
+
+- 📋 [ANTS-8153] **The window a status-bar pill opens shows long lines unwrapped, so it can be nearly as wide as the screen.**
+  statusinfo::InfoWindow (src/statusinfowindow.h) grows to the longest line, up to 90%
+  of the screen. claudecachereport::coldAdvice is one line of over 200 characters.
+  Wrap plain text at a readable width; keep the tables of setDetail() whole.
+  **Layman:** The small windows that explain the status bar would use short lines, which are easier to read with a magnifier.
+  Kind: ux.
+  Source: in-session 2026-12-31, ANTS-8139 off-screen look.
 
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
 
