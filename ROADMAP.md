@@ -132706,7 +132706,7 @@ command ledger is the foundation several others read from.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-8148] **Check that the Notes page and the add-on agree on the project in a submodule and outside git.**
+- ✅ [ANTS-8148] **Check that the Notes page and the add-on agree on the project in a submodule and outside git.**
   The page takes ClaudeModelDialog::projectOf(the shell's folder); notes.js
   takes session.repo().root, else session.cwd(). Read, not tried, for a git
   submodule, and for a folder outside git after Claude has changed
@@ -132715,6 +132715,10 @@ command ledger is the foundation several others read from.
   notes. Check: save a note on the page in each case and ask Claude to
   quote it.
   **Layman:** Make sure the notes you write for Claude reach it in a few unusual folder set-ups.
+  2026-12-31: shipped in 93581ebdc. Tried live in every folder case; the one
+  fault (a cd outside git) is fixed. zsh and fish keep the wrapper unless the
+  user's own startup file puts the folder of the real claude in front of PATH;
+  then a chat has no add-on, which ANTS-8139 would warn of.
   Kind: test.
   Source: in-session-2026-12-31 (review of ANTS-5185).
   Lanes: claude-integration.
