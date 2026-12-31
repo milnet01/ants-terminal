@@ -272,6 +272,9 @@ Listed only where behavior isn't obvious from the name.
 - `focusedtest` (Qt6::Core) — resolves the `focused_test` MCP tool:
   changed files → `ctest -R` patterns via `tests/coverage-map.json`, with
   a basename heuristic + conservative full-suite fallback. Spec ANTS-1302.
+- `testhistory` (Qt6::Core, `ants_mcpcore_lib`) — keeps bounded test
+  history and compares named results on identical code for `test_results`
+  and `focused_test`. ANTS-5175, see ANTS-1300 § 3.3.3.
 - `testrunners` (Qt6::Core, `ants_mcpcore_lib`) — the test runners
   `test_results` and `focused_test` understand beyond ctest: pytest, jest,
   vitest, cargo and go. Detects a project's runner from its marker files,

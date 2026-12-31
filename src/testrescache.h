@@ -11,10 +11,13 @@
 
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
 namespace TestResCache {
+
+inline constexpr int kMaxFailures = 50;
 
 struct ParsedFailure {
     QString name;
@@ -44,6 +47,12 @@ struct ParsedTests {
     // "N errors"): a test that could not run, not a check that failed.
     // mutation_probe leaves them out (ANTS-6655). Not stored in the record.
     int     errored = 0;
+    QString fingerprint;   // private key for looking up a cached failure
+    QStringList passedNames;   // history only
+    static constexpr int kMaxPassedNames = 20'000;
+    void notePass(const QString &name) {
+        if (passedNames.size() < kMaxPassedNames) passedNames.append(name);
+    }
 };
 
 // ANTS-5503 — append one failing test under the § 3.2 caps: the block keeps

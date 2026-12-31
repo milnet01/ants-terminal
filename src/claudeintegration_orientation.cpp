@@ -885,7 +885,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "nothing_ran, failing_tests:[{name, excerpt}]} and writes "
                         "<root>/.audit_cache/tests.json. op=read (default) returns it; "
                         "detail=<name> returns one failing test's full block. Refusals: "
-                        "not_cached, detail_not_found.").arg(TestRunners::allNames());
+                        "not_cached, detail_not_found. op=flaky lists tests that passed "
+                        "and failed on the same code.").arg(TestRunners::allNames());
                     t["detail"] = QStringLiteral(
                         "Record or read the most recent test run's "
                         "summary. op=record takes {exit_code, output, "
@@ -903,6 +904,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "op=read with detail=<name> returns one failing "
                         "test's full captured block (up to 8 000 chars) "
                         "instead of the truncated 20-line excerpt. "
+                        "Failures marked likely_flaky also passed on identical code under "
+                        "the same runner. op=flaky lists up to 50 such tests, newest first. "
                         "Refusals: not_cached (no record), "
                         "detail_not_found (cache exists, named test "
                         "wasn't in failing_tests[]). Saves ~3-15 K "
@@ -922,12 +925,12 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         QJsonArray opEnum;
                         opEnum.append("read");
                         opEnum.append("record");
+                        opEnum.append("flaky");
                         opProp["enum"]        = opEnum;
                         opProp["default"]     = "read";
                         opProp["description"] = QStringLiteral(
-                            "Verb. \"read\" (default) returns the "
-                            "cached envelope; \"record\" parses the "
-                            "supplied output and writes the cache.");
+                            "read returns the last result (default), record saves output, "
+                            "flaky lists tests that passed and failed on identical code.");
                         props["op"] = opProp;
                     }
                     {
@@ -967,7 +970,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         p["type"]        = "integer";
                         p["description"] = QStringLiteral(
                             "Wall-clock ms when the test run "
-                            "finished (optional, op=record).");
+                            "finished (optional for op=record, required for likely_flaky).");
                         props["finished_at_ms"] = p;
                     }
                     {
@@ -1038,6 +1041,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "`selector` lists the narrowing arguments; "
                         "ctest_filter and build_dir are ctest only. "
                         "nothing_ran is true when no test ran. "
+                        "likely_flaky marks failures that also passed on the same code. "
                         "Conservative: an unmapped source "
                         "file or a 0-match selection falls back to the "
                         "full suite (sets downgraded_to_full) — it never "

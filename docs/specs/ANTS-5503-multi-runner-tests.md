@@ -81,10 +81,11 @@ Command buildCommand(Runner r, const QString &rootCanonical,
 }  // namespace TestRunners
 ```
 
-`TestResCache::ParsedTests` (`src/testrescache.h`) gains two members:
+`TestResCache::ParsedTests` (`src/testrescache.h`) includes these members:
 
 ```cpp
 QString runner = QStringLiteral("ctest");
+QStringList passedNames;   // transient input for history (ANTS-5175)
 int     collected = -1;   // -1 = the runner printed no collected count
 ```
 
@@ -135,6 +136,13 @@ subtest, and a failing subtest already fails its parent. A `FAIL <pkg>` line
 with no failing test since the previous package line counts as one failure
 named after the package: a timed-out test, a panic outside a test and a
 build failure print no `--- FAIL:` line of their own.
+
+ANTS-5175 collects up to 20,000 named passes during the existing scans.
+Use ctest `Passed`, pytest verbose node IDs ending in `PASSED` before
+the progress column, Jest verbose check marks with suite indentation,
+Vitest verbose check marks with the file and suite path, cargo `... ok`
+and top-level Go `--- PASS:`. Keep the same names as the failure parser.
+A summary count never supplies a missing name. Commands stay unchanged.
 
 Failing test names come from pytest's `FAILED <id>` and `ERROR <id>` lines,
 jest's `● <suite> › <name>` headers, vitest's `FAIL <file> > <name>` lines,
@@ -203,7 +211,11 @@ unknown name refuses `bad_args`.
   `unrecognised_output` refusal carries `output_tail`, the last 2 000
   characters the run printed.
 
-Envelope additions, on every `test_results` reply that carries counts and
+Both verbs contribute to the separate history in ANTS-1300 § 3.3.3.
+That section defines the optional same-code failure flags and the
+read-only `test_results op=flaky` list.
+
+Envelope additions, on every `test_results` run summary and
 on `focused_test`:
 
 | Field | Meaning |
@@ -245,7 +257,7 @@ only as a root-relative path beginning `./`, so an entry such as
 `tests.json` keeps `schema_version: 1`. `runner` and `collected` are new
 optional keys; a record without `runner` reads as ctest (INV-8). Every
 current ctest caller sees the same fields and refusals plus the § 2.5
-additions (INV-13).
+additions (INV-13) and any ANTS-5175 verdict.
 
 ## 3. Invariants
 
@@ -345,8 +357,9 @@ additions (INV-13).
   *Breaks when:* a missing `go` reads as `ctest_missing`.
 
 - **INV-13** — On a ctest project the `focused_test` envelope keeps every
-  field ANTS-1302 INV-17 lists, and adds only `runner`, `runner_evidence`,
-  `selector`, `nothing_ran` and `collected`.
+  field ANTS-1302 INV-17 lists, and adds `runner`, `runner_evidence`,
+  `selector`, `nothing_ran` and `collected`. Only a same-code flip adds the
+  ANTS-5175 flags.
   *Test:* `tests/features/mcp_focused_test/` compares the envelope's key set
   on a ctest scratch project, called with no `runner`, with the fields
   ANTS-1302 § 3.5 lists plus `runner`, `runner_evidence`, `selector` and
@@ -375,7 +388,7 @@ additions (INV-13).
 
 ## 5. RAM / build cost
 
-No new state and no new cache. The pytest walk is capped at 20 000 files.
+The separate history is bounded by ANTS-1300 § 3.3.3. The pytest walk is capped at 20 000 files.
 Every other cap is ANTS-1300's and ANTS-1302's, unchanged. No new library
 dependency; the new source files join `ants_mcpcore_lib`.
 
@@ -387,7 +400,7 @@ dependency; the new source files join `ants_mcpcore_lib`.
   `TestRunners::parse` — deferred; not yet queued.
 - Per-test durations — not done, as for ctest today.
 - Other runners: `unittest`, mocha, `cargo nextest`, `go test -json`.
-- Recording `focused_test` runs into the `test_results` cache — not done,
+- Recording `focused_test` runs into `tests.json` — not done,
   because ANTS-1302 § 6 keeps the two apart.
 
 ## 7. Tests

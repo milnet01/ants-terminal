@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonValue>
+#include <QLockFile>
 #include <QRegularExpression>
 #include <QStringList>
 
@@ -18,7 +19,6 @@ namespace {
 
 // kMaxCacheFileBytes (testrescache.h) is sized from the next three caps: a
 // file over it loads as nothing, so raise them together.
-constexpr int  kMaxFailures      = 50;
 constexpr int  kFullExcerptCap   = 8'000;
 constexpr int  kExcerptCap       = 4'000;
 constexpr int  kLineCap          = 1'000;
@@ -141,6 +141,7 @@ ParsedTests parseCtestOutput(const QString &output) {
     for (const StatusHit &h : hits) {
         if (h.token == QLatin1String("Passed")) {
             ++t.passed;
+            t.notePass(h.name);
         } else if (h.token == QLatin1String("Skipped")) {
             ++t.skipped;
         } else if (isFailureStatus(h.token)) {
@@ -231,7 +232,10 @@ bool appendFailure(ParsedTests &tests, const QString &name, QString block) {
 
 bool recordTests(const QString &canonProject, ParsedTests &tests) {
     const QString path = cachePath(canonProject);
-    if (path.isEmpty()) return false;
+    if (path.isEmpty() || !ensurePrivateDir(PrivateJsonCache::dir(canonProject))) return false;
+    // The atomic writer uses a fixed temporary name shared by all sessions.
+    QLockFile lock(path + ".lock");
+    if (!lock.tryLock(1000)) return false;
 
     tests.recordedAtMs = QDateTime::currentMSecsSinceEpoch();
     if (tests.startedAtMs > 0 && tests.finishedAtMs > 0 &&
@@ -254,6 +258,8 @@ std::optional<ParsedTests> loadTests(const QString &canonProject) {
 
 QJsonObject toJsonOnDisk(const ParsedTests &tests) {
     QJsonObject obj;
+    if (!tests.fingerprint.isEmpty() && !tests.failingTests.isEmpty())
+        obj["fingerprint"] = tests.fingerprint;
     obj["schema_version"]   = kSchemaVersion;
     obj["recorded_at_ms"]   = tests.recordedAtMs;
     obj["exit_code"]        = tests.exitCode;
@@ -282,6 +288,7 @@ QJsonObject toJsonOnDisk(const ParsedTests &tests) {
 
 QJsonObject toJsonWire(const ParsedTests &tests) {
     QJsonObject obj = toJsonOnDisk(tests);
+    obj.remove("fingerprint");
     // Strip full_excerpt from each failing_tests[i] — INV-18.
     QJsonArray failArr = obj.value(QStringLiteral("failing_tests")).toArray();
     QJsonArray stripped;
@@ -303,6 +310,7 @@ ParsedTests fromJson(const QJsonObject &obj, bool *okOut) {
         if (okOut) *okOut = false;
         return t;
     }
+    t.fingerprint = obj.value("fingerprint").toString();
     t.recordedAtMs   = static_cast<qint64>(
         obj.value(QStringLiteral("recorded_at_ms")).toDouble(0));
     t.exitCode       = obj.value(QStringLiteral("exit_code")).toInt(0);

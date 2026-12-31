@@ -11,6 +11,7 @@
 #include "remotecontrolgate.h"
 #include "sessionmemoryengine.h"
 #include "testrescache.h"
+#include "testhistory.h"
 #include "testrunners.h"
 #include <QDeadlineTimer>
 #include <QDir>
@@ -898,7 +899,7 @@ void RemoteControl::enrichLikelyFixes(QJsonArray &errors,
 // ANTS-7990 — the argument checks build_status and test_results share.
 // `verb` names the tool in the refusal text.
 
-// Refuses an unresolved root or an `op` that is not read or record; otherwise
+// Refuses an unresolved root or an unknown operation; otherwise
 // returns nothing and fills `op` (default "read").
 static std::optional<QJsonDocument> checkRootAndOp(
     const QString &verb, const QJsonObject &req, const QString &root,
@@ -909,11 +910,13 @@ static std::optional<QJsonDocument> checkRootAndOp(
             QStringLiteral("%1: project root unresolved").arg(verb)));
     }
     op = req.value(QStringLiteral("op")).toString(QStringLiteral("read"));
-    if (op != QLatin1String("read") && op != QLatin1String("record")) {
+    const bool tests = verb == u"test_results";
+    if (op != QLatin1String("read") && op != QLatin1String("record")
+        && !(tests && op == u"flaky")) {
         return QJsonDocument(mcp::refusal(
             QStringLiteral("bad_mode"),
-            QStringLiteral("%1: \"op\" must be \"read\" or \"record\"")
-                .arg(verb)));
+            tests ? QStringLiteral("test_results: choose read, record or flaky")
+                  : QStringLiteral("%1: \"op\" must be \"read\" or \"record\"").arg(verb)));
     }
     return std::nullopt;
 }
@@ -1010,6 +1013,12 @@ QJsonDocument RemoteControl::cmdTestResults(const QJsonObject &req) {
             QStringLiteral("test_results"), req, rootCanonical, op))
         return *refused;
 
+    if (op == u"flaky") {
+        if (req.contains("detail") || req.contains("runner"))
+            return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
+                QStringLiteral("test_results: omit detail and runner for op=flaky")));
+        return QJsonDocument(TestHistory::summary(rootCanonical));
+    }
     if (op == QLatin1String("record")) {
         if (req.contains(QStringLiteral("detail"))) {
             return QJsonDocument(mcp::refusal(
@@ -1053,20 +1062,22 @@ QJsonDocument RemoteControl::cmdTestResults(const QJsonObject &req) {
                 req.value(QStringLiteral("started_at_ms")).toDouble(0));
         }
         if (req.contains(QStringLiteral("finished_at_ms"))) {
-            tests.finishedAtMs = static_cast<qint64>(
-                req.value(QStringLiteral("finished_at_ms")).toDouble(0));
+            tests.finishedAtMs = req.value(QStringLiteral("finished_at_ms")).toInteger();
         }
         if (req.contains(QStringLiteral("duration_ms"))) {
             tests.durationMs = static_cast<qint64>(
                 req.value(QStringLiteral("duration_ms")).toDouble(-1));
         }
+        tests.fingerprint = TestHistory::recordFingerprint(rootCanonical, tests, output);
         if (!TestResCache::recordTests(rootCanonical, tests)) {
             return QJsonDocument(mcp::refusal(
                 QStringLiteral("write_failed"),
                 QStringLiteral("test_results: failed to write "
                                ".audit_cache/tests.json")));
         }
+        TestHistory::record(rootCanonical, tests, tests.fingerprint);
         QJsonObject env = TestResCache::toJsonWire(tests);
+        TestHistory::annotate(rootCanonical, tests, tests.fingerprint, env);
         env["ok"] = true;
         return QJsonDocument(env);
     }
@@ -1104,6 +1115,7 @@ QJsonDocument RemoteControl::cmdTestResults(const QJsonObject &req) {
                 .arg(sanitiseEcho(detail))));
     }
     QJsonObject env = TestResCache::toJsonWire(*loaded);
+    TestHistory::annotate(rootCanonical, *loaded, loaded->fingerprint, env);
     env["ok"] = true;
     return QJsonDocument(env);
 }

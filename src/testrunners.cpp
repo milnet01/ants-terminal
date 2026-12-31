@@ -106,6 +106,8 @@ QString pytestHeaderName(const QString &line) {
 ParsedTests parsePytest(const QString &output) {
     ParsedTests t;
     const QStringList lines = splitLines(output);
+    static const QRegularExpression passRe(
+        QStringLiteral(R"(^(\S+::\S+)\s+PASSED(?:\s+\[\s*\d+%\])?\s*$)"));
     static const QRegularExpression collectedRe(QStringLiteral(R"(^collected (\d+) items?\b)"));
     static const QRegularExpression failedRe(QStringLiteral(R"(^(?:FAILED|ERROR) (\S+))"));
     static const QRegularExpression ruleRe(QStringLiteral(R"(^=+ .* =+$)"));
@@ -113,6 +115,8 @@ ParsedTests parsePytest(const QString &output) {
     int summary = -1;
     for (qsizetype i = 0; i < lines.size(); ++i) {
         if (pytestSummaryRe().match(lines[i]).hasMatch()) summary = int(i);
+        const auto pass = passRe.match(lines[i]);
+        if (pass.hasMatch()) t.notePass(pass.captured(1));
         const auto c = collectedRe.match(lines[i]);
         if (c.hasMatch()) t.collected = c.captured(1).toInt();
     }
@@ -201,11 +205,32 @@ ParsedTests parseJest(const QString &output) {
     // "● suite › name" headers; a suite that failed to run has no "›", so
     // its file names it.
     const qsizetype end = summary >= 0 ? summary : lines.size();
+    static const QRegularExpression passRe(
+        QStringLiteral(R"(^[✓✔√] (.+?)(?: \(\d+ ms\))?$)"));
     QString file;
+    QStringList suites;
+    bool verbose = false;
     for (qsizetype i = 0; i < end; ++i) {
         const auto fm = fileRe.match(lines[i]);
-        if (fm.hasMatch()) file = fm.captured(1);
+        if (fm.hasMatch()) {
+            file = fm.captured(1);
+            suites.clear();
+            verbose = true;
+            continue;
+        }
         const QString trimmed = lines[i].trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith(bullet)) verbose = false;
+        if (verbose && lines[i].startsWith("  ")) {
+            const int depth = lines[i].indexOf(trimmed) / 2 - 1;
+            while (suites.size() > depth) suites.removeLast();
+            const auto pass = passRe.match(trimmed);
+            if (pass.hasMatch() && suites.size() == depth) {
+                const auto prefix = suites.isEmpty() ? file : suites.join(" › ");
+                t.notePass(prefix + " › " + pass.captured(1));
+            } else if (depth == suites.size()) {
+                suites.append(trimmed);
+            }
+        }
         if (!trimmed.startsWith(bullet)) continue;
         QString name = trimmed.mid(bullet.size());
         if (!name.contains(QStringLiteral(" › ")) && !file.isEmpty())
@@ -237,12 +262,16 @@ ParsedTests parseVitest(const QString &output) {
     static const QRegularExpression durRe(
         QStringLiteral(R"(^\s*Duration\s+(\d+(?:\.\d+)?)(ms|s)\b)"));
     static const QRegularExpression failRe(QStringLiteral(R"(^\s*FAIL\s+(.+?)\s*$)"));
+    static const QRegularExpression passRe(
+        QStringLiteral(R"(^\s*[✓✔√] (.+? > .+?)(?: \d+(?:\.\d+)?\s*(?:ms|s))?\s*$)"));
     const QChar rule(0x23AF);  // "⎯", vitest's section rule
 
     int summary = -1;
     for (qsizetype i = 0; i < lines.size(); ++i) {
         if (vitestTestsRe().match(lines[i]).hasMatch()) summary = int(i);
         if (isVitestNoTests(lines[i])) t.recognised = true;
+        const auto pass = passRe.match(lines[i]);
+        if (pass.hasMatch()) t.notePass(pass.captured(1));
         const auto dm = durRe.match(lines[i]);
         if (dm.hasMatch()) t.durationMs = toMs(dm.captured(1), dm.captured(2));
     }
@@ -282,7 +311,7 @@ const QRegularExpression &cargoResultRe() {
 ParsedTests parseCargo(const QString &output) {
     ParsedTests t;
     const QStringList lines = splitLines(output);
-    static const QRegularExpression failRe(QStringLiteral(R"(^test (\S+) \.\.\. FAILED\s*$)"));
+    static const QRegularExpression resultRe(QStringLiteral(R"(^test (\S+) \.\.\. (FAILED|ok)\s*$)"));
     QStringList failed;
     qint64 durationMs = 0;
     for (const QString &line : lines) {
@@ -294,8 +323,9 @@ ParsedTests parseCargo(const QString &output) {
             t.skipped += m.captured(3).toInt();
             if (!m.captured(4).isEmpty()) durationMs += toMs(m.captured(4), QStringLiteral("s"));
         }
-        const auto f = failRe.match(line);
-        if (f.hasMatch()) failed << f.captured(1);
+        const auto f = resultRe.match(line);
+        if (f.captured(2) == u"ok") t.notePass(f.captured(1));
+        else if (f.hasMatch()) failed << f.captured(1);
     }
     if (!t.recognised) return t;
     t.durationMs = durationMs;
@@ -362,6 +392,7 @@ ParsedTests parseGo(const QString &output) {
             const QString status = r.captured(1);
             if (status == u"PASS") {
                 ++t.passed;
+                t.notePass(r.captured(2));
             } else if (status == u"SKIP") {
                 ++t.skipped;
             } else {

@@ -28,6 +28,7 @@
 #include "roadmapstore.h"       // ANTS-4622 — session_orient's mail_pending
 #include "subsystemmap.h"
 #include "testrescache.h"
+#include "testhistory.h"
 #include "testrunners.h"
 #include <QDir>
 #include <QElapsedTimer>
@@ -3443,11 +3444,22 @@ static QJsonObject focusedUnrecognised(const FocusedRun &run, const QString &mes
     return e;
 }
 
+static QJsonObject focusedResults(const QString &root, const QString &before,
+                                  const TestResCache::ParsedTests &tests,
+                                  const QString &buildDir = {}) {
+    const QString code = before == TestHistory::fingerprint(root, 0, buildDir) ? before : QString();
+    TestHistory::record(root, tests, code);
+    auto env = TestResCache::toJsonWire(tests);
+    TestHistory::annotate(root, tests, code, env);
+    return env;
+}
+
 static QJsonObject focusedTestOtherRunner(TestRunners::Runner runner, const QString &evidence,
                                           const QString &root, const QStringList &changed,
                                           const FocusedTest::CoverageMap &map, int timeoutSec,
                                           const QElapsedTimer &wall) {
     const TestRunners::Command cmd = TestRunners::buildCommand(runner, root, changed, map);
+    const QString before = TestHistory::fingerprint(root);
     const NettedRun n = runWithZeroMatchNet(
         cmd.selection != u"full",
         [&](bool rerunFull) {
@@ -3463,7 +3475,7 @@ static QJsonObject focusedTestOtherRunner(TestRunners::Runner runner, const QStr
                                               .arg(TestRunners::name(runner)));
     }
 
-    QJsonObject env = TestResCache::toJsonWire(n.parsed);
+    QJsonObject env = focusedResults(root, before, n.parsed);
     env[QStringLiteral("ok")]               = true;
     env[QStringLiteral("runner")]           = TestRunners::name(runner);
     if (!evidence.isEmpty()) env[QStringLiteral("runner_evidence")] = evidence;
@@ -3520,6 +3532,7 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
     // Build dir — default <root>/build, optional path-validated override.
     // ctest only: the other runners build what they test themselves.
     QString buildRel = QStringLiteral("build");
+    QString buildAbs;
     if (isCtest) {
         if (req.contains(QStringLiteral("build_dir"))) {
             const auto pc = PathValidation::validatePath(
@@ -3528,7 +3541,7 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
             if (pc.bad) return QJsonDocument(pc.err);
             buildRel = pc.argvForm;
         }
-        const QString buildAbs = root + QLatin1Char('/') + buildRel;
+        buildAbs = root + QLatin1Char('/') + buildRel;
         if (!QFileInfo(buildAbs).isDir() ||
             !QFileInfo(buildAbs + QStringLiteral("/CMakeCache.txt")).isFile()) {
             return QJsonDocument(mcp::refusal(QStringLiteral("no_build_dir"),
@@ -3615,6 +3628,7 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
     // the tail ctest printed, which usually names the cause.
     const QString ctest = QStringLiteral("ctest");
     const bool narrowed = res.selection != FocusedTest::Selection::Full;
+    const QString before = TestHistory::fingerprint(root, 0, buildAbs);
     const NettedRun n = runWithZeroMatchNet(
         narrowed,
         [&](bool rerunFull) { return runCtest(rerunFull || !narrowed ? QString() : filter); },
@@ -3639,7 +3653,7 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
         return QStringLiteral("full");
     };
 
-    QJsonObject env = TestResCache::toJsonWire(n.parsed);
+    QJsonObject env = focusedResults(root, before, n.parsed, buildAbs);
     env[QStringLiteral("ok")]               = true;
     env[QStringLiteral("selection")]        =
         downgraded ? QStringLiteral("full") : selToStr(res.selection);

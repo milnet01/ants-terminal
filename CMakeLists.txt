@@ -822,6 +822,7 @@ add_library(ants_mcpcore_lib STATIC
     # inline.
     src/buildcache.cpp
     src/testrescache.cpp
+    src/testhistory.cpp
     # ANTS-1302 — focused_test changed-files -> ctest-pattern resolver.
     src/focusedtest.cpp
     # ANTS-5503 — runner detection, output parsing and commands for
@@ -4040,6 +4041,7 @@ if(ANTS_TESTS)
                 tests/features/mcp_build_status/test_mcp_build_status.cpp
                 # ANTS-1300 test_results MCP tool.
                 tests/features/mcp_test_results/test_mcp_test_results.cpp
+                tests/features/mcp_test_flaky/test_mcp_test_flaky.cpp
                 # ANTS-5064 — TestResCache::parseCtestOutput behavioural
                 # coverage against real ctest output (mcp_test_results above
                 # is wiring-only source-grep and never calls the parser).
