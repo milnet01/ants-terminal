@@ -425,6 +425,25 @@ directly (it's saved so only you can read it). Common things to change:
 | Scrollback | How much history to keep (up to 1,000,000 lines) |
 | AI assistant | Connect an AI service for the built-in chat (Ctrl+Shift+A) and the reviews. Any service with an OpenAI-style chat address works: Ollama on your own computer, or a cloud service, which may charge you |
 
+### Claude Session Manager
+
+Open **Tools → Claude Code → Session Manager** to see how much memory each
+chat and its programs use. Park ends an idle Claude session. Resume brings
+the conversation back in the same tab. After restarting Ants or turning
+the manager off, use **Projects & Sessions** to resume a chat.
+
+Change these settings in **Settings → Preferences → General** or in `config.json`.
+They take effect without restarting Ants.
+
+| Key | Default | What it does |
+|---|---|---|
+| `session_manager_enabled` | true | Track sessions and warn about low memory |
+| `session_manager_warn_mb` | 4096 | Below this much available memory in MB, suggest chats to park |
+| `session_manager_critical_mb` | 2560 | Below this much available memory in MB, memory is critical |
+| `session_manager_auto_park` | true | When critical, park one idle chat every ten seconds, longest idle first, leaving the selected tab alone |
+| `session_manager_auto_park_min_idle_min` | 10 | Minutes idle before automatic parking |
+| `session_manager_busy_cpu_ms` | 1000 | Keep a chat running if its programs used at least this many milliseconds of CPU time in the last minute |
+
 ## Privacy & security
 
 - Your settings file, which holds any AI service key you save, is readable only

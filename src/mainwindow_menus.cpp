@@ -17,6 +17,7 @@
 #include "aidialog.h"
 #include "sshdialog.h"
 #include "settingsdialog.h"
+#include "sessionmemory.h"
 #include "claudeaddon.h"
 #include "claudemodeldialog.h"
 #include "claudestatuswidgets.h"
@@ -784,6 +785,10 @@ void MainWindow::setupToolsMenu() {
         openClaudeProjectsDialog();
     });
 
+    m_sessionManagerAction = claudeMenu->addAction(tr("Session Manager…"));
+    m_sessionManagerAction->setShortcut(QKeySequence(m_config.keybinding("session_manager")));
+    connect(m_sessionManagerAction, &QAction::triggered, this, [this] { m_sessionManager->open(); });
+
     QAction *viewTranscript = claudeMenu->addAction("View &Transcript...");
     connect(viewTranscript, &QAction::triggered, this, [this]() {
         if (!m_claudeTranscript) {
@@ -1205,6 +1210,7 @@ void MainWindow::setupSettingsMenu() {
             connect(m_settingsDialog, &SettingsDialog::settingsChanged, this, [this]() {
                 applyTheme(m_config.theme());
                 reapplyConfig();
+                m_sessionManager->applyConfig(m_config);
                 onSystemColorSchemeChanged();  // ANTS-7047 — every Apply
                 showStatusMessage("Settings applied", 3000);
             });

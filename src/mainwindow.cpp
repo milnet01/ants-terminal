@@ -19,6 +19,7 @@
 #include "pluginpermissions.h"  // ANTS-7404
 #include "sessionlogs.h"
 #include "sessionmanager.h"
+#include "sessionmemory.h"
 #include "remotecontrol.h"
 #include "localsockethub.h"
 #include "mcptoolregistry.h"   // ANTS-4932 § 2.3
@@ -1827,6 +1828,7 @@ void MainWindow::setupClaudeServices() {
             [this] { scheduleTabListRefresh(); });
     makePermissionNotices();
     makeClaudeWaitAlerts();
+    makeSessionManager();
 
     connect(m_claudeStatusBarController, &ClaudeStatusBarController::reviewClicked,
             this, &MainWindow::showDiffViewer);
@@ -3129,6 +3131,7 @@ void MainWindow::showDiffViewer() {
 // Apply in the Settings dialog, or a hand edit of config.json. The theme is
 // the caller's, because the two decide differently when to apply it.
 void MainWindow::reapplyConfig() {
+    m_sessionManagerAction->setShortcut(QKeySequence(m_config.keybinding("session_manager")));
     // The MCP response settings (ANTS-2085 terse default, ANTS-3550 hint
     // latch, ANTS-2094 result offload).
     mcp::setTerseDefault(m_config.claudeMcpTerseResponses());
@@ -3294,6 +3297,7 @@ void MainWindow::onConfigFileChanged(const QString &path) {
     const QString newTheme = m_config.theme();
     if (newTheme != savedTheme && (newTheme != m_currentTheme || m_themePreview)) applyTheme(newTheme);
     reapplyConfig();
+    m_sessionManager->applyConfig(m_config);
 
     showStatusMessage("Config reloaded from disk", 3000);
 

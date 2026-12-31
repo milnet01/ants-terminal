@@ -241,7 +241,8 @@ public:
     // and /proc/stat's `btime` (boot time epoch). Returns 0 if the
     // PID is dead, /proc isn't mounted, or parsing fails. Stateless,
     // safe to call from any thread.
-    static qint64 processStartTimeMs(pid_t pid);
+    // Also keep the exact start tick when the caller needs to check identity later.
+    static qint64 processStartTimeMs(pid_t pid, qulonglong *ticks = nullptr);
 
     // Most recent ISO 8601 `timestamp` field in the JSONL tail at
     // `path`. Walks backwards from EOF over the last 32 KB (widening

@@ -136,6 +136,19 @@ public:
     // "waiting", "finished" (that too) or "off".
     QString claudeWaitAlerts() const;
     void setClaudeWaitAlerts(const QString &when);
+
+    // Memory thresholds in MB, idle time in minutes and tree CPU per minute in ms.
+    struct SessionManagerSettings {
+        bool enabled = true;
+        int warnMb = 4096;
+        int criticalMb = 2560;
+        bool autoPark = true;
+        int minIdleMinutes = 10;
+        int busyCpuMs = 1000;
+        bool operator==(const SessionManagerSettings &) const = default;
+    };
+    SessionManagerSettings sessionManager() const;
+    void setSessionManager(const SessionManagerSettings &settings);
     void setClaudeAutoModelHomeTier(const QString &tier);
 
     // ANTS-2171 — the newest version that has started with this config; empty

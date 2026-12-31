@@ -573,7 +573,7 @@ qint64 ClaudeIntegration::lastEventTimestampMs(const QString &path) {
 // `btime` line is boot time epoch seconds. Their sum is the process
 // start in epoch seconds; multiply by 1000 for ms. Returns 0 on any
 // parse failure (treated as "no anchor available").
-qint64 ClaudeIntegration::processStartTimeMs(pid_t pid) {
+qint64 ClaudeIntegration::processStartTimeMs(pid_t pid, qulonglong *ticks) {
     if (pid <= 0) return 0;
 
     // ANTS-1845: the read of /proc/<pid>/stat IS the liveness check — a
@@ -587,6 +587,7 @@ qint64 ClaudeIntegration::processStartTimeMs(pid_t pid) {
     // by cwd, and the floor only moves up), so no extra cross-check is
     // warranted.
     const std::optional<qulonglong> started = processStartTicks(pid);
+    if (ticks) *ticks = started.value_or(0);
     if (!started) return 0;
     const qulonglong starttimeTicks = *started;
     bool ok = false;

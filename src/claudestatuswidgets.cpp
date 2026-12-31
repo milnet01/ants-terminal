@@ -263,6 +263,10 @@ StateFace stateFace(const claudestate::Resolved &r) {
 
 }  // namespace
 
+ClaudeTabIndicator::Glyph claudeStateGlyph(const claudestate::Resolved &state) {
+    return stateFace(state).glyph;
+}
+
 ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
                                                      QObject *parent)
     : QObject(parent), m_statusBar(statusBar) {
@@ -525,6 +529,8 @@ void ClaudeStatusBarController::attach(ClaudeIntegration *integration,
             const claudestate::Resolved r =
                 claudestate::fromShell(m_tracker->shellState(pid));
             ind.glyph = stateFace(r).glyph;
+            if (r.base == ClaudeState::NotRunning && m_parkedProvider && m_parkedProvider(pid))
+                ind.glyph = ClaudeTabIndicator::Glyph::Idle;
             if (ind.glyph != ClaudeTabIndicator::Glyph::None) return ind;
             if (const auto status = term->programStatus()) return indicatorOf(*status);
             return ind;

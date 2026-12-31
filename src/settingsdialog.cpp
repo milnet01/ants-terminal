@@ -32,6 +32,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QMessageBox>
+#include <limits>
 #include <vector>
 
 SettingsDialog::SettingsDialog(Config *config, QWidget *parent)
@@ -405,6 +406,27 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
         "or another program that tells Ants what it is doing. Several at once share one notice. The window title always shows how "
         "many tabs wait for your answer.");
     layout->addRow("Tell Me About Claude:", m_claudeWaitAlerts);
+
+    auto *sessions = new QGroupBox(tr("Claude Session Manager"), tab);
+    auto *memory = new QFormLayout(sessions);
+    m_sessionManagerEnabled = new QCheckBox(tr("Track memory and warn when it runs low"), sessions);
+    m_sessionManagerEnabled->setToolTip(tr("Turning this off clears parked sessions from this list. "
+                                            "You can still resume them from Projects and Sessions."));
+    memory->addRow(m_sessionManagerEnabled);
+    const auto amount = [sessions, memory](const QString &label, const QString &unit) {
+        auto *box = new QSpinBox(sessions);
+        box->setRange(0, std::numeric_limits<int>::max());
+        box->setSuffix(unit);
+        memory->addRow(label, box);
+        return box;
+    };
+    m_sessionWarnMb = amount(tr("Warn below"), tr(" MB available"));
+    m_sessionCriticalMb = amount(tr("Memory is critical below"), tr(" MB available"));
+    m_sessionAutoPark = new QCheckBox(tr("When critical, park the longest idle session first"), sessions);
+    memory->addRow(m_sessionAutoPark);
+    m_sessionMinIdle = amount(tr("Only park automatically after"), tr(" minutes idle"));
+    m_sessionBusyCpu = amount(tr("Keep running if CPU time per minute reaches"), tr(" ms"));
+    layout->addRow(sessions);
 
     // ANTS-1901 — master on/off for the whole Ants MCP integration.
     // Sits above the per-feature toggles as the top of the hierarchy;
@@ -1329,6 +1351,13 @@ void SettingsDialog::loadGeneral(const Config &from) {
     // The getter only returns one of the combo's tiers.
     selectData(m_claudeAutoModelHomeTier, from.claudeAutoModelHomeTier());
     selectData(m_claudeWaitAlerts, from.claudeWaitAlerts());
+    const auto sessions = from.sessionManager();
+    m_sessionManagerEnabled->setChecked(sessions.enabled);
+    m_sessionWarnMb->setValue(sessions.warnMb);
+    m_sessionCriticalMb->setValue(sessions.criticalMb);
+    m_sessionAutoPark->setChecked(sessions.autoPark);
+    m_sessionMinIdle->setValue(sessions.minIdleMinutes);
+    m_sessionBusyCpu->setValue(sessions.busyCpuMs);
     for (const GeneralCheck &row : generalChecks())
         (this->*row.box)->setChecked((from.*row.get)());
 }
@@ -1479,6 +1508,9 @@ QJsonObject SettingsDialog::formValues() const {
     to.setClaudeContextWarnPercent(m_claudeContextWarn->value());
     to.setClaudeAutoModelHomeTier(m_claudeAutoModelHomeTier->currentData().toString());
     to.setClaudeWaitAlerts(m_claudeWaitAlerts->currentData().toString());
+    to.setSessionManager({m_sessionManagerEnabled->isChecked(), m_sessionWarnMb->value(),
+                          m_sessionCriticalMb->value(), m_sessionAutoPark->isChecked(),
+                          m_sessionMinIdle->value(), m_sessionBusyCpu->value()});
     for (const GeneralCheck &row : generalChecks())
         (to.*row.set)((this->*row.box)->isChecked());
 

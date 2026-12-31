@@ -125,6 +125,12 @@ private:
     // ANTS-1974 — home/baseline tier dropdown (haiku|sonnet|opus).
     QComboBox *m_claudeAutoModelHomeTier = nullptr;
     QComboBox *m_claudeWaitAlerts = nullptr;
+    QCheckBox *m_sessionManagerEnabled = nullptr;
+    QSpinBox *m_sessionWarnMb = nullptr;
+    QSpinBox *m_sessionCriticalMb = nullptr;
+    QCheckBox *m_sessionAutoPark = nullptr;
+    QSpinBox *m_sessionMinIdle = nullptr;
+    QSpinBox *m_sessionBusyCpu = nullptr;
     QCheckBox *m_claudeTokensSavedChip    = nullptr;  // ANTS-3572
     QCheckBox *m_claudeUpdateBeforeSession = nullptr; // ANTS-7844
     QCheckBox *m_claudeMaskSecrets = nullptr;         // ANTS-7225

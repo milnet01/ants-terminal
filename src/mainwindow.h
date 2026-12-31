@@ -49,6 +49,7 @@ class ClaudeIntegration;
 #include "dialogfocus.h"        // ANTS-7331 — ShownDialogs member
 #include "sessionmanager.h"     // ANTS-7934 — SleepingTab's decode future
 class ClaudeTabTracker;
+class SessionManagerController;
 class ClaudeSessionRequests;
 class ClaudeBgTaskTracker;
 class ClaudeStatusBarController;
@@ -625,6 +626,9 @@ private:
     // with a Claude child simultaneously. See
     // tests/features/claude_tab_status_indicator/spec.md.
     ClaudeTabTracker *m_claudeTabTracker = nullptr;
+    SessionManagerController *m_sessionManager = nullptr;
+    QAction *m_sessionManagerAction = nullptr;
+    void makeSessionManager();
     ClaudeAllowlistDialog *m_claudeDialog = nullptr;
     ClaudeProjectsDialog *m_claudeProjects = nullptr;
     ClaudeTranscriptDialog *m_claudeTranscript = nullptr;

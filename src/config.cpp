@@ -1185,6 +1185,7 @@ const QVector<QPair<QString, QString>> &Config::defaultKeybindings() {
         {"split_vertical", "Ctrl+Shift+O"},  {"close_pane", "Ctrl+Shift+X"},
         {"ai_assistant", "Ctrl+Shift+A"},    {"claude_allowlist", "Ctrl+Shift+L"},
         {"claude_projects", "Ctrl+Shift+J"}, {"scratchpad", "Ctrl+Shift+Return"},
+        {"session_manager", ""},
         {"snippets", "Ctrl+Shift+;"},        {"toggle_fold", "Ctrl+Shift+."},
         {"record_session", "Ctrl+Shift+R"},  {"toggle_bookmark", "Ctrl+Shift+B"},
         {"next_bookmark", "Ctrl+Alt+Down"},  {"prev_bookmark", "Ctrl+Alt+Up"},
@@ -1236,6 +1237,33 @@ bool Config::remoteControlEnabled() const {
 
 void Config::setRemoteControlEnabled(bool enabled) {
     if (!storeIfChanged("remote_control_enabled", enabled)) return;
+    save();
+}
+
+Config::SessionManagerSettings Config::sessionManager() const {
+    SessionManagerSettings s;
+    const auto number = [this](const QString &key, int fallback) {
+        const int n = m_data.value(key).toInt(fallback);
+        return n >= 0 ? n : fallback;
+    };
+    s.enabled = m_data.value("session_manager_enabled").toBool(s.enabled);
+    s.warnMb = number("session_manager_warn_mb", s.warnMb);
+    s.criticalMb = number("session_manager_critical_mb", s.criticalMb);
+    s.autoPark = m_data.value("session_manager_auto_park").toBool(s.autoPark);
+    s.minIdleMinutes = number("session_manager_auto_park_min_idle_min", s.minIdleMinutes);
+    s.busyCpuMs = number("session_manager_busy_cpu_ms", s.busyCpuMs);
+    return s;
+}
+
+void Config::setSessionManager(const SessionManagerSettings &s) {
+    const auto old = sessionManager();
+    if (old == s) return;
+    if (old.enabled != s.enabled) m_data["session_manager_enabled"] = s.enabled;
+    if (old.warnMb != s.warnMb) m_data["session_manager_warn_mb"] = s.warnMb;
+    if (old.criticalMb != s.criticalMb) m_data["session_manager_critical_mb"] = s.criticalMb;
+    if (old.autoPark != s.autoPark) m_data["session_manager_auto_park"] = s.autoPark;
+    if (old.minIdleMinutes != s.minIdleMinutes) m_data["session_manager_auto_park_min_idle_min"] = s.minIdleMinutes;
+    if (old.busyCpuMs != s.busyCpuMs) m_data["session_manager_busy_cpu_ms"] = s.busyCpuMs;
     save();
 }
 

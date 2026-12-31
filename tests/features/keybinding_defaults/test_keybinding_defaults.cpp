@@ -35,6 +35,8 @@ TEST(KeybindingDefaults, Inv1ActionsAndChordsAreUnique) {
         actions.insert(name);
         chords.insert(key);
     }
+    EXPECT_TRUE(actions.contains("session_manager"));
+    EXPECT_TRUE(defaultFor("session_manager").isEmpty());
 }
 
 // INV-2 — Ctrl+Shift+Up/Down belong to prompt navigation (ANTS-1165).
@@ -48,12 +50,14 @@ TEST(KeybindingDefaults, Inv3MenusBindFromTheTable) {
     const std::string mw = ants_test::slurpMainWindow();
     ASSERT_FALSE(mw.empty());
     const std::regex call(R"re(keybinding\(\s*"([a-z_]+)"\s*(,)?)re");
+    QSet<QString> actions;
+    for (const auto &binding : Config::defaultKeybindings()) actions.insert(binding.first);
     int calls = 0;
     for (auto it = std::sregex_iterator(mw.begin(), mw.end(), call);
          it != std::sregex_iterator(); ++it) {
         ++calls;
         const std::string action = (*it)[1].str();
-        EXPECT_FALSE(defaultFor(QString::fromStdString(action)).isEmpty())
+        EXPECT_TRUE(actions.contains(QString::fromStdString(action)))
             << action << " is bound in a menu but missing from the table";
         EXPECT_FALSE((*it)[2].matched)
             << action << " passes its own default; take it from the table";
@@ -69,6 +73,7 @@ TEST(KeybindingDefaults, Inv4SettingsReadsTheTable) {
     EXPECT_NE(src.find("Config::defaultKeybindings()"), std::string::npos);
     // Any spelling of a local table has to write its chords down.
     for (const auto &[name, key] : Config::defaultKeybindings()) {
+        if (key.isEmpty()) continue;  // An unbound action has no chord to search for.
         EXPECT_EQ(src.find("\"" + key.toStdString() + "\""), std::string::npos)
             << "settingsdialog.cpp spells out the default chord of "
             << name.toStdString();

@@ -24,6 +24,7 @@
 #include <memory>     // ANTS-5620 — the mail chip's store handle
 
 #include "claudeintegration.h"
+#include "coloredtabbar.h"
 #include "planusage.h"
 #include "tokenusageengine.h"    // ANTS-7346 — PeerUsage member-typed
 
@@ -42,6 +43,10 @@ struct ClaudeRequest;
 class TerminalWidget;
 class RoadmapStore;
 struct Theme;
+
+namespace claudestate { struct Resolved; }
+// The same glyph as the tab dot, even when drawing dots is switched off.
+ClaudeTabIndicator::Glyph claudeStateGlyph(const claudestate::Resolved &state);
 
 // The context meter's hover text: tokens used, the window, the percentage,
 // and what to do as it fills. Pure, so a test can pin it. `estimated` says
@@ -209,6 +214,7 @@ public:
     void setFocusedTerminalProvider(std::function<TerminalWidget *()>);
     void setTerminalAtTabProvider(std::function<TerminalWidget *(int)>);
     void setTabIndicatorEnabledProvider(std::function<bool()>);
+    void setParkedProvider(std::function<bool(pid_t)> provider) { m_parkedProvider = std::move(provider); }
 
     // ANTS-1053 — per-shell bg-task tracker lifecycle. Call trackBgShell
     // when a terminal tab opens (same site as ClaudeTabTracker::trackShell)
@@ -465,4 +471,5 @@ public:
     std::function<TerminalWidget *()>      m_focusedTerminalProvider;
     std::function<TerminalWidget *(int)>   m_terminalAtTabProvider;
     std::function<bool()>                  m_tabIndicatorEnabledProvider;
+    std::function<bool(pid_t)>             m_parkedProvider;
 };

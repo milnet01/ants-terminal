@@ -1128,6 +1128,8 @@ add_library(ants_claude_lib STATIC
     # ANTS-1920 / ANTS-1951 — when to confirm Claude's "Switch model?" dialog.
     src/modelswitchconfirm.cpp
     src/claudetabtracker.cpp
+    src/sessionmemory.cpp
+    src/sessionmanagerdialog.cpp
     # ANTS-1873 — single-source-of-truth Claude state resolver shared by
     # the tab dot and the status-bar label.
     src/claudestateresolver.cpp
@@ -4133,6 +4135,7 @@ if(ANTS_TESTS)
                 tests/features/claude_repeats/test_claude_repeats.cpp
                 tests/features/give_output_to_claude/test_give_output_to_claude.cpp
                 tests/features/review_blocks/test_review_blocks.cpp
+                tests/features/session_manager/test_session_manager.cpp
                 tests/features/review_comments/test_review_comments.cpp
                 tests/features/review_risks/test_review_risks.cpp
                 tests/features/program_status/test_program_status_window.cpp

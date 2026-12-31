@@ -4,6 +4,7 @@
 #include "claudestatuswidgets.h"
 #include "coloredtabbar.h"
 #include "sessionmanager.h"
+#include "sessionmemory.h"
 #include "tablistpanel.h"
 #include "terminalwidget.h"
 #include <QJsonObject>
@@ -32,6 +33,13 @@ void MainWindow::showTabColorMenu(int tabIndex, bool fromPanel) {
     // the wrong tab.
     QWidget *tabWidget = m_tabWidget->widget(tabIndex);
     if (!tabWidget) return;
+
+    if (auto *terminal = terminalAtTab(tabIndex)) {
+        const pid_t shell = terminal->shellPid();
+        auto *monitor = m_sessionManager->monitor();
+        if (monitor && monitor->parkedRecord(shell) && !m_claudeTabTracker->claudePid(shell))
+            menu.addAction(tr("Resume Claude"), terminal, [this, shell] { m_sessionManager->resume(shell); });
+    }
 
     // Rename tab
     QAction *renameAction = menu.addAction("Rename Tab...");

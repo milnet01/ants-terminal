@@ -59,10 +59,13 @@ void ClaudeTabTracker::trackShell(pid_t shellPid) {
     // Immediate probe so a tab that opens mid-Claude-session picks up state
     // without waiting for the first 2 s tick.
     std::optional<ClaudeIntegration::ProcChildren> procCache;
+    const pid_t previous = entry.claudePid;
     detectClaudeChild(entry, procCache);
+    const bool changed = entry.claudePid != previous;
     if (!entry.transcriptPath.isEmpty())
         reparseTranscript(shellPid);
     maybeEmit(shellPid, before);
+    if (changed) emit claudePidChanged(shellPid);
 }
 
 void ClaudeTabTracker::untrackShell(pid_t shellPid) {
@@ -75,6 +78,7 @@ void ClaudeTabTracker::untrackShell(pid_t shellPid) {
     m_shells.erase(it);
 
     if (m_shells.isEmpty()) m_pollTimer.stop();
+    emit shellUntracked(shellPid);
 }
 
 void ClaudeTabTracker::markShellAwaitingInput(pid_t shellPid, bool awaiting,
@@ -112,6 +116,14 @@ void ClaudeTabTracker::markShellAwaitingInput(pid_t shellPid, bool awaiting,
 QString ClaudeTabTracker::transcriptPath(pid_t shellPid) const {
     auto it = m_shells.constFind(shellPid);
     return it == m_shells.constEnd() ? QString() : it->transcriptPath;
+}
+
+ClaudeTabTracker::SessionFacts ClaudeTabTracker::sessionFacts(pid_t shellPid) const {
+    const auto it = m_shells.constFind(shellPid);
+    if (it == m_shells.cend()) return {};
+    const QString &path = it->transcriptPath;
+    return {shellPid, claudePid(shellPid), path.endsWith(".jsonl") ? QFileInfo(path).completeBaseName() : QString(),
+            path, it->startTicks};
 }
 
 pid_t ClaudeTabTracker::claudePid(pid_t shellPid) const {
@@ -174,6 +186,7 @@ void ClaudeTabTracker::pollAllShells() {
         auto it = m_shells.find(pid);
         if (it == m_shells.end()) continue;
         const ShellState before = it->state;
+        const pid_t previous = it->claudePid;
         detectClaudeChild(*it, procCache);
         // ANTS-5773 — re-run the filters so a deleted output file is
         // noticed without a transcript write. ANTS-6321 — so is a helper's
@@ -188,6 +201,7 @@ void ClaudeTabTracker::pollAllShells() {
         }
         const pid_t claudePid = it->claudePid;
         maybeEmit(pid, before);
+        if (previous != claudePid) emit claudePidChanged(pid);
         // ANTS-7918 — after maybeEmit, whose receivers may untrack the shell.
         // No Claude process means nobody is waiting, which ends a lit question.
         noteSessionWaiting(pid, claudePid > 0
@@ -236,6 +250,7 @@ void ClaudeTabTracker::detectClaudeChild(
                 entry.state.awaitingRule.clear();
             }
             entry.claudePid = 0;
+            entry.startTicks = 0;
         }
         entry.state.state = ClaudeState::NotRunning;
         entry.state.tool.clear();
@@ -270,7 +285,9 @@ void ClaudeTabTracker::detectClaudeChild(
         // ANTS-5773 § 2.3 — a new Claude PID starts a new count, and its
         // start time retires tasks an earlier process left behind.
         resetBackground(entry);
-        entry.state.claudeStartMs = ClaudeIntegration::processStartTimeMs(found);
+        entry.state.claudeStartMs = ClaudeIntegration::processStartTimeMs(found, &entry.startTicks);
+        if (entry.state.state == ClaudeState::Idle)
+            entry.state.idleSinceMs = QDateTime::currentMSecsSinceEpoch();
     }
 
     // ANTS-5156 — resolve on first detection AND on every poll while no

@@ -114,6 +114,17 @@ public:
     // (ANTS-7883).
     pid_t claudePid(pid_t shellPid) const;
 
+    // The transcript and process identity bound together by the tracker.
+    struct SessionFacts {
+        pid_t shellPid = 0;
+        pid_t claudePid = 0;
+        QString sessionId;
+        QString transcriptPath;
+        qulonglong startTicks = 0;
+        bool operator==(const SessionFacts &) const = default;
+    };
+    SessionFacts sessionFacts(pid_t shellPid) const;
+
     // ANTS-7918 — record Claude Code's own "waiting" status for this shell
     // (ClaudeIntegration::sessionWaiting); emits claudeWaitingChanged when it
     // changes. An unreadable status (nullopt) changes nothing. Called by the
@@ -132,6 +143,8 @@ public:
     void forceRefreshForTest(pid_t shellPid, const QString &transcriptPath = {});
 
 signals:
+    void shellUntracked(pid_t shellPid);
+    void claudePidChanged(pid_t shellPid);
     // Emitted whenever a tracked shell's state changes. maybeEmit names
     // the fields that trigger it. Callers look up shellState(pid) for the
     // new value.
@@ -147,6 +160,7 @@ private:
     struct ShellEntry {
         pid_t shellPid = 0;
         pid_t claudePid = 0;
+        qulonglong startTicks = 0;
         int   orphanScanCountdown = 0;   // ANTS-5089 — see detectClaudeChild
         ClaudeIntegration::TranscriptLookupGate lookupGate;   // ANTS-7343
         QString transcriptPath;

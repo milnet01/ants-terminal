@@ -27,6 +27,7 @@
 #include "desktopnotices.h"
 #include "coloredtabbar.h"
 #include "permissionnotices.h"
+#include "sessionmemory.h"
 #include "sidepanel.h"
 #include "tablistpanel.h"
 
@@ -37,6 +38,8 @@
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QPointer>
+#include <QPushButton>
+#include <QStatusBar>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QTimer>
@@ -165,6 +168,48 @@ QList<ClaudeIdleTab> MainWindow::idleClaudeTabs() const {
                       m_claudeTabTracker->shellState(t->shellPid()).awaitingRule}});
     }
     return tabs;
+}
+
+void MainWindow::makeSessionManager() {
+    const auto tabs = [this] {
+        QList<SessionMonitor::Tab> result;
+        for (TerminalWidget *t : liveTerminals()) {
+            QWidget *page = tabPageOf(m_tabWidget, t);
+            const auto facts = m_claudeTabTracker->sessionFacts(t->shellPid());
+            if (!page || !facts.shellPid) continue;
+            auto state = m_claudeTabTracker->shellState(facts.shellPid);
+            state.awaitingInput |= t->claudeQuestionActive();
+            const auto title = m_tabFullTitles.value(page, m_tabWidget->tabText(m_tabWidget->indexOf(page)));
+            result.append({facts, state, title, t->lastUserKeystrokeMs(), page == m_tabWidget->currentWidget(),
+                           t, t->mayHoldDraft()});
+        }
+        return result;
+    };
+    m_sessionManager = new SessionManagerController(tabs, {}, this);
+    connect(m_sessionManager, &SessionManagerController::enabledChanged, m_sessionManagerAction, &QAction::setEnabled);
+    connect(m_sessionManager, &SessionManagerController::goToTab, this, &MainWindow::goToTerminal);
+    connect(m_sessionManager, &SessionManagerController::message, this,
+            [this](const QString &text) { showStatusMessage(text, 15000); });
+    auto *warning = new QPushButton(tr("Low memory — Manage sessions"), this);
+    warning->hide();
+    statusBar()->addWidget(warning);
+    connect(warning, &QPushButton::clicked, m_sessionManagerAction, &QAction::trigger);
+    connect(m_sessionManager, &SessionManagerController::pressure, warning, &QWidget::setVisible);
+    m_claudeStatusBarController->setParkedProvider([this](pid_t shell) {
+        auto *monitor = m_sessionManager->monitor();
+        return monitor && monitor->parkedRecord(shell);
+    });
+    connect(m_sessionManager, &SessionManagerController::recordsChanged,
+            m_claudeStatusBarController, &ClaudeStatusBarController::refreshTabStates);
+    connect(m_sessionManager, &SessionManagerController::recordsChanged, this, &MainWindow::scheduleTabListRefresh);
+    connect(m_claudeTabTracker, &ClaudeTabTracker::shellUntracked, this, [this](pid_t shell) {
+        if (auto *monitor = m_sessionManager->monitor()) monitor->forget(shell);
+    });
+    connect(m_claudeTabTracker, &ClaudeTabTracker::claudePidChanged, this, [this](pid_t shell) {
+        if (auto *monitor = m_sessionManager->monitor()) monitor->reconcile(shell);
+    });
+    m_sessionManagerAction->setEnabled(false);
+    m_sessionManager->applyConfig(m_config);
 }
 
 void MainWindow::makeClaudeWaitAlerts() {

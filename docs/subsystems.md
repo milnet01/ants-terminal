@@ -732,6 +732,10 @@ Listed only where behavior isn't obvious from the name.
   writes, and words it for the status bar's plan pill (ANTS-5182).
 - `claudecontextreport` — words what fills a chat for the Context meter's
   window, and says which chats have just got too full (ANTS-5174).
+- `sessionmemory.h` — the session monitor, its controller and the checks for parking a chat (ANTS-5719).
+- `sessionmemory.cpp` — measures memory and CPU use on a worker, warns when memory runs low and parks idle Claude sessions.
+- `sessionmanagerdialog.h` — the window listing running and parked Claude sessions.
+- `sessionmanagerdialog.cpp` — shows memory by tab and resumes parked conversations in place.
 - `claudewaitalerts` — tells the user, by desktop notice, which background tab's
   Claude waits for them, and counts those tabs for the window title (ANTS-5181).
 - `permissionnotices` — keeps each tab's permission questions, and answers one
