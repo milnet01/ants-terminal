@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **Claude can find and stop servers and jobs it left running** (ANTS-5172)
+  The `processes` tool lists each process in the tab with its age and ports, says who holds a port, and shows the project's long-running jobs. It stops only what Claude itself started, never your own programs.
+
 - **`focused_test` learns which tests an edit breaks** (ANTS-5183)
   When a change breaks a test, Ants remembers which files were being edited. The next edit of those files runs that test too. `learned_only` runs just those tests.
 

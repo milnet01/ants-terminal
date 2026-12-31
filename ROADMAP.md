@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8148 -->
+<!-- ants-roadmap-id-high-water: ANTS=8149 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -132555,7 +132555,7 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5172] **List each tab's background processes, listening ports and cc-job jobs, with a stop-tree action.**
+- ✅ [ANTS-5172] **List each tab's background processes, listening ports and cc-job jobs, with a stop-tree action.**
   Research rank 11 of 24. Ants knows each tab's process tree; a
   processes verb lists live children with their listening ports (from
   /proc) and age, plus cc-job jobs (the long-running job helper at
@@ -132566,6 +132566,10 @@ command ledger is the foundation several others read from.
   before signalling it. Stop only descendants of the tab's own shell,
   never the shell or Claude itself.
   Research links — https://dev.to/forgeflows/why-ai-agents-fail-at-long-running-process-management-gjo
+  Shipped 2026-12-31 as the processes verb, served by ants-mcpd. It
+  lists the whole tab, but stops only what the calling Claude started,
+  or one that has ended in the same tab. cc-job jobs are listed; cc-job
+  stop ends them.
   **Layman:** See and stop leftover servers and background jobs Claude started, instead of hitting 'address already in use'.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
@@ -132765,6 +132769,18 @@ command ledger is the foundation several others read from.
   Kind: test.
   Source: in-session-2026-12-31 (review of ANTS-5185).
   Lanes: claude-integration.
+
+- 📋 [ANTS-8149] **One read-only call answers the unread mail of a list of project folders.**
+  Hearth (HRTH-0060) shows each project's unread inbox count. It calls
+  session_message op:"inbox" once per project, 26 calls and about 1.1 s
+  after each store change. Wanted: one call that takes a list of folders
+  and answers, per folder, the unread count and the newest message's id
+  and sender. It never sends, acks or snoozes. Hearth relies on ok, code,
+  unacked_count, messages[0].message_id and .from of op:"inbox"; tell it
+  before renaming any of them, or moving roadmap.sqlite.
+  **Layman:** Hearth can show every project's unread mail with one question instead of 26.
+  Kind: feature.
+  Source: peer-session-hearth, in-session-2026-12-31.
 
 ## CI speed and memory (review 2026-09-14)
 
