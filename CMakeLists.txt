@@ -4288,6 +4288,9 @@ if(ANTS_TESTS)
     set_property(SOURCE tests/features/allowlist_perms_postcommit/test_allowlist_perms_postcommit.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_CLAUDEALLOWLIST_CPP_PATH="${CMAKE_SOURCE_DIR}/src/claudeallowlist.cpp")
+    set_property(SOURCE tests/features/command_ledger/test_command_ledger.cpp
+        APPEND PROPERTY COMPILE_DEFINITIONS
+        SRC_TERMINALWIDGET_CPP_PATH="${CMAKE_SOURCE_DIR}/src/terminalwidget.cpp")
     set_property(SOURCE tests/features/mcp_tool_detail_field/test_mcp_tool_detail_field.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         ANTS_MCP_DETAIL_ANCHORS_DIR="${CMAKE_SOURCE_DIR}/tests/features/mcp_tool_detail_field/anchors")
