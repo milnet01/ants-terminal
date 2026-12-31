@@ -1,5 +1,6 @@
 #include "symbolrank.h"
 
+#include <QFileInfo>
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -45,8 +46,9 @@ double weight(const QString &name) {
 }
 
 // Which languages can name each other's code. A guess across two of them is noise.
+// Empty for a file with no ending, which may be any language.
 QString family(const QString &path) {
-    const QString suffix = path.section('.', -1).toLower();
+    const QString suffix = QFileInfo(path).suffix().toLower();
     static const QSet<QString> c{"c", "cc", "cpp", "cxx", "h", "hh", "hpp", "hxx", "inl", "m", "mm"};
     static const QSet<QString> js{"js", "jsx", "mjs", "cjs", "ts", "tsx", "vue", "svelte"};
     static const QSet<QString> jvm{"java", "kt", "kts", "scala", "groovy"};
@@ -120,8 +122,7 @@ Result rank(QVector<File> files, const QSet<QString> &changed) {
         names.sort(); // Stable floating-point sums across hash seeds.
         double total = 0;
         for (const QString &name : names) {
-            const auto ownerIt = owners.constFind(name);
-            const auto &list = ownerIt.value();
+            const auto list = owners.value(name);
             if (list.size() > kMaxOwners) continue;
             const double rarity = std::log((n + 1.0) / users.value(name)) / logFiles;
             const double w = weight(name) * std::sqrt(uses.value(name)) / list.size();
@@ -129,7 +130,9 @@ Result rank(QVector<File> files, const QSet<QString> &changed) {
             for (const Owner &owner : list) {
                 if (owner.file == i) continue;
                 const bool imported = linked.contains(stems.at(owner.file));
-                if (!imported && families.at(owner.file) != families.at(i)) continue;
+                const bool foreign = !families.at(owner.file).isEmpty() && !families.at(i).isEmpty()
+                                     && families.at(owner.file) != families.at(i);
+                if (!imported && foreign) continue;
                 QVector<int> eligible;
                 bool type = false;
                 for (int j : owner.definitions) {

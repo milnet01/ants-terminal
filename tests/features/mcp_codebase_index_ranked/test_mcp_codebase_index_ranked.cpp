@@ -312,13 +312,14 @@ TEST(CodebaseIndexRanked, ModuleImports) {
                              "use crate::target::sameName;", "mod target;", "import \"pkg/target\"",
                              "import (\n \"pkg/target\"\n)"}) {
         Project p;
-        const QString path = QByteArray(line).startsWith("import (") ? "src/edit.go" : "src/edit.js";
+        const bool go = QByteArray(line).startsWith("import (");
+        const QString suffix = go ? ".go" : ".js", path = "src/edit" + suffix;
         p.write(path, QByteArray(line) + "\nsameName();\n");
-        for (const auto file : {"src/a.js", "src/target.js"})
-            p.write(file, "function sameName() {}\n");
+        for (const auto file : {"src/a", "src/target"})
+            p.write(file + suffix, go ? "func sameName() {}\n" : "function sameName() {}\n");
         const auto files = p.ask({{"focus", QJsonArray{path}}})["files"].toArray();
         ASSERT_EQ(files.size(), 2);
-        EXPECT_EQ(files.first().toObject()["path"].toString(), "src/target.js");
+        EXPECT_EQ(files.first().toObject()["path"].toString(), "src/target" + suffix);
     }
 }
 
