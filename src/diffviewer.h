@@ -12,10 +12,14 @@
 
 #pragma once
 
+#include <QList>
 #include <QString>
+
+#include <functional>
 
 class QDialog;
 class QWidget;
+namespace diffcomments { struct Comment; }
 
 namespace diffviewer {
 
@@ -24,10 +28,13 @@ namespace diffviewer {
 // post-close work. The dialog handles its own lifetime via
 // WA_DeleteOnClose. `roadmapPath` is the project's roadmap file, which
 // names the "Work in progress" lines (ANTS-6806); empty shows none.
+// `giveToClaude` enables comments and returns an empty string on delivery
+// or the reason the comments were not given.
 QDialog *show(QWidget *parent,
               const QString &cwd,
               const QString &themeName,
-              const QString &roadmapPath = QString());
+              const QString &roadmapPath = QString(),
+              std::function<QString(const QList<diffcomments::Comment> &)> giveToClaude = {});
 
 // ANTS-7882 — show one commit of the repository at `cwd`: its message, the
 // files it changed and its diff. The caller has checked that `commit` exists.

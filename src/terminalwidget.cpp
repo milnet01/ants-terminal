@@ -3273,6 +3273,12 @@ QString TerminalWidget::imagePasteFolder(const QString &configured) {
     return wanted;
 }
 
+bool TerminalWidget::pasteOwnText(const QByteArray &data) {
+    if (!hasPty() || data.isEmpty() || !m_grid->bracketedPaste()) return false;
+    performPaste(data);
+    return true;
+}
+
 void TerminalWidget::pasteToTerminal(const QByteArray &data,
                                      bool submitAfter, std::function<void()> onSent) {
     if (!hasPty() || data.isEmpty()) return;

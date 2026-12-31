@@ -132,6 +132,7 @@ using namespace mainwindowdetail;
 #include <QTableWidget>
 #include <QHeaderView>
 #include <QFormLayout>
+#include <QDialog>
 #include <QDialogButtonBox>
 #include <QSpinBox>  // ANTS-6742 — Resize Window
 #include <QRegularExpression>
@@ -811,6 +812,10 @@ MainWindow::~MainWindow() {
             p->waitForFinished(500);
         }
     }
+
+    // An open window dies with the children, after this body: its destroyed()
+    // handlers must not call into what is left of this object.
+    for (QDialog *dialog : findChildren<QDialog *>()) dialog->disconnect(this);
 
     // ANTS-6636 — m_rootProvider, a member, dies as this body returns, and
     // ~QWidget deletes the children only after that. ~ClaudeIntegration
@@ -3078,7 +3083,10 @@ void MainWindow::showDiffViewer() {
     const QString canonical = QFileInfo(cwd).canonicalFilePath();
     const QString roadmapPath = canonical.isEmpty()
         ? QString() : RemoteControl::roadmapFileFor(canonical);
-    QDialog *dialog = diffviewer::show(this, cwd, m_currentTheme, roadmapPath);
+    QDialog *dialog = diffviewer::show(this, cwd, m_currentTheme, roadmapPath,
+        [this, pane = QPointer<TerminalWidget>(t)](const QList<diffcomments::Comment> &comments) {
+            return giveComments(pane, comments);
+        });
 
     connect(dialog, &QObject::destroyed, this, [this, reviewBtnGuard]() {
         if (reviewBtnGuard) {

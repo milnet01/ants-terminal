@@ -78,6 +78,9 @@ Listed only where behavior isn't obvious from the name.
 - `commandblockfile` (`ants_core_lib`) — a finished command's output in a private
   file, and the line that names it in a chat. `MainWindow::giveOutputToClaude`
   uses it. ANTS-5180.
+- `diffcomments` (`ants_core_lib`) — which file and line a line of a diff is, and
+  the message that holds the user's comments. `diffcommentspanel` collects them in
+  Review Changes, and `MainWindow::giveComments` puts them in the chat. ANTS-8110.
 - `claudeaddon` (`ants_claude_lib`) — asks Claude Code sessions to do something, by
   adding a line to a file the add-on listens to: compact one chat (the status
   bar's Compact button, ANTS-7212), reconnect Ants MCP in every session (Tools →

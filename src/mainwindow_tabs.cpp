@@ -20,6 +20,7 @@
 #include "claudewaitalerts.h"
 #include "permissionnotices.h"
 #include "configpaths.h"
+#include "diffcomments.h"
 #include "sessionmanager.h"
 #include "colonyspawn.h"
 #include "ptyhandler.h"        // resolveShell
@@ -1429,15 +1430,40 @@ void MainWindow::offerOutputToClaude(TerminalWidget *from, quint64 blockId, QMen
     }
 }
 
+MainWindow::ChatState MainWindow::chatStateOf(TerminalWidget *pane) const {
+    if (!pane) return ChatState::None;
+    const claudestate::Display shown = claudestate::display(claudestate::forPid(m_claudeTabTracker, pane->shellPid()));
+    if (shown == claudestate::Display::Hidden) return ChatState::None;
+    // What is pasted now would go to the question.
+    if (shown == claudestate::Display::AwaitingInput || pane->claudeQuestionActive()) return ChatState::Asking;
+    return ChatState::Ready;
+}
+
+QString MainWindow::giveComments(TerminalWidget *to, const QList<diffcomments::Comment> &comments) {
+    switch (chatStateOf(to)) {
+    case ChatState::None: return tr("No Claude is running in the tab this window was opened from");
+    case ChatState::Asking: return tr("Answer Claude's question first, then try again");
+    case ChatState::Ready: break;
+    }
+    const auto clean = [hideSecrets = m_config.claudeMcpRedactSecrets()](const QString &text) {
+        // A control character, or a carriage return, would reach Claude as a key press.
+        QByteArray typed = RemoteControl::filterControlChars(text.toUtf8());
+        typed.replace('\r', QByteArray());
+        return RemoteControl::redactForClaude(QString::fromUtf8(typed), hideSecrets).text;
+    };
+    if (!to->pasteOwnText(diffcomments::message(comments, clean).toUtf8())) return tr("Claude is not ready for text yet. Try again in a moment");
+    goToTerminal(to);
+    return {};
+}
+
 void MainWindow::giveOutputToClaude(TerminalWidget *from, quint64 blockId, TerminalWidget *to) {
-    const claudestate::Display shown = claudestate::display(claudestate::forPid(m_claudeTabTracker, to->shellPid()));
-    if (shown == claudestate::Display::Hidden) {
+    const ChatState chat = chatStateOf(to);
+    if (chat == ChatState::None) {
         showStatusMessage(tr("Nothing was given: Claude has ended in that tab"), 8000);
         return;
     }
     goToTerminal(to);
-    if (shown == claudestate::Display::AwaitingInput || to->claudeQuestionActive()) {
-        // What is pasted now would go to the question.
+    if (chat == ChatState::Asking) {
         showStatusMessage(tr("Nothing was given: answer Claude's question first, then try again"), 8000);
         return;
     }

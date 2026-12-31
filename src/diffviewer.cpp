@@ -3,6 +3,7 @@
 
 #include "clipboardguard.h"
 #include "dialogchrome.h"
+#include "diffcommentspanel.h"
 #include "filemap.h"      // countLines
 #include "futurecallback.h"  // ANTS-7956 — work off the GUI thread
 #include "themes.h"
@@ -315,7 +316,9 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
                             .arg(QFileInfo(abs).size());
                 continue;
             }
-            const QStringList bodyLines = QString::fromUtf8(body).split('\n');
+            QStringList bodyLines = QString::fromUtf8(body).split('\n');
+            // What follows the last line break is not a line.
+            if (bodyLines.last().isEmpty()) bodyLines.removeLast();
             newFilesHtml += QStringLiteral(
                         "<span style='color: %1;'>diff --git a/%2 b/%2</span>\n"
                         "<span style='color: %1;'>--- /dev/null</span>\n"
@@ -988,7 +991,10 @@ void startRound(const std::shared_ptr<ReviewView> &view) {
               "status", "-b", "--short"},
              &ProbeState::status, state.get());
     runAsync({"rev-parse", "--show-toplevel"}, &ProbeState::topLevel, state.get());
-    runAsync({"-c", "core.quotePath=false", "diff", "--stat", "--patch", "HEAD"},
+    // The user's own git settings for these would leave a line without its file
+    // or its place (diffcomments::lineAt).
+    runAsync({"-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "-c", "diff.suppressBlankEmpty=false",
+              "-c", "core.quotePath=false", "diff", "--stat", "--patch", "HEAD"},
              &ProbeState::diff, state.get(),
              &ProbeState::diffTruncated);
     // ANTS-4745 — hash, author date in local time, refs, subject.
@@ -1018,7 +1024,8 @@ void startRound(const std::shared_ptr<ReviewView> &view) {
 QDialog *show(QWidget *parent,
               const QString &cwd,
               const QString &themeName,
-              const QString &roadmapPath) {
+              const QString &roadmapPath,
+              std::function<QString(const QList<diffcomments::Comment> &)> giveToClaude) {
     // Build the dialog BEFORE running any git command. No Qt modality:
     // ApplicationModal made the first open flaky on KWin with the frameless
     // parent. The call site instead disables the "Review Changes" button
@@ -1052,6 +1059,7 @@ QDialog *show(QWidget *parent,
     auto *btnBox = new QHBoxLayout;
     auto *liveStatus = new QLabel(dialog);
     liveStatus->setObjectName(QStringLiteral("reviewLiveStatus"));
+    liveStatus->setTextFormat(Qt::PlainText);
     liveStatus->setStyleSheet("color: gray; font-size: 11px;");
     auto *refreshBtn = new QPushButton("Refresh", dialog);
     refreshBtn->setObjectName(QStringLiteral("reviewRefreshBtn"));
@@ -1095,6 +1103,8 @@ QDialog *show(QWidget *parent,
     view->cwd = cwd;
     view->themeName = themeName;
     view->roadmapPath = roadmapPath;
+    if (giveToClaude)
+        layout->insertWidget(1, new DiffCommentsPanel(viewer, content, std::move(giveToClaude)));
 
     // ANTS-3509 — every git command this dialog runs sets GIT_OPTIONAL_LOCKS=0
     // so a read-only probe never refreshes/rewrites the index as a side effect

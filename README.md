@@ -140,7 +140,8 @@ a running total of what the tools have saved you this session.
   project's allowlist in a window instead of a settings file.
 - **See what changed before you keep it** — when your project uses git, a
   **Review Changes** button in the bottom bar shows what's changed in its
-  files, in one coloured view.
+  files, in one coloured view. Right-click a changed line to write what is
+  wrong with it, then give all your comments to Claude in one message.
 - **Notice a failed check** — for a project on GitHub, the bottom bar says how
   the branch's latest automatic checks went, in red when they failed. Click it
   to see why. This uses GitHub's `gh` command-line tool.

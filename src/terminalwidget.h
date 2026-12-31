@@ -844,6 +844,10 @@ public:
     // `onSent` runs once the paste is sent, and not when the user cancels it.
     void pasteToTerminal(const QByteArray &data, bool submitAfter = false,
                          std::function<void()> onSent = {});
+    // Pastes text that Ants put together and the user asked for, without the
+    // question about line breaks. Nothing, and false, where the program would
+    // take a line break for Enter.
+    bool pasteOwnText(const QByteArray &data);
 private:
     // Unconditional paste — pasteToTerminal() funnels into this after the
     // (possibly-async) confirmation step.
