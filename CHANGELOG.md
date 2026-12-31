@@ -14,6 +14,27 @@ for security-relevant changes.
 
 ### Added
 
+- **Session Manager: see every Claude session and free memory by parking idle ones** (ANTS-5719)
+  Tools → Claude Code → Session Manager lists each session with its state, idle time and memory. Park ends an idle session, and Resume brings the same conversation back in its tab. Ants warns when memory is low and parks the longest-idle session itself only when memory is nearly gone. A session with unfinished work, an unsent message or a question for you is never parked.
+
+- **Ants remembers the commands run in each tab and what failed** (ANTS-5163)
+  With shell integration, each command is kept with its folder, result and time, and a failed one with its last lines. Claude reads those of its own project with `command_history`. Settings → Terminal turns this off or forgets them all.
+
+- **Review Changes can group files by what you asked Claude for** (ANTS-5170)
+  Choose Claude's steps next to Group by. Each file then stands under the request that last changed it, also when a command made the change.
+
+- **See what every Claude chat reads before you type** (ANTS-5173)
+  The Context window lists the largest instruction and memory files with their size, and says which are long, repeated or point at a missing file. The `session_load` tool gives Claude the same list.
+
+- **The code audit runs six more checkers** (ANTS-3845)
+  zizmor and actionlint check GitHub workflows and vulture finds unused Python code, wherever the project has such files. deptry, typos and pip-audit run when you name them.
+
+- **`doc_citations` checks that a cited range holds the text you expect** (ANTS-3642)
+  Give `expect` with a line and the text; the reply says which cited ranges hold it.
+
+- **`doc_citations` checks a whole folder in one call** (ANTS-3643)
+  It answers with totals and only the citations that went stale.
+
 - **Review Changes says what is worth a closer look.** (ANTS-5179)
   It lists removed tests, code changed without test changes, large deletions and files that a project specification names.
 
@@ -192,6 +213,9 @@ for security-relevant changes.
   It was off unless you turned it on. The status bar still suggests a model that fits the work, and a click still switches; the tip now says that a switch makes the new model re-read the whole conversation, which costs tokens. Your home model setting stays. The `model_switch_stats` tool is gone.
 
 ### Fixed
+
+- **The time shown for a command in bash starts when you press Enter**
+  It no longer counts the time the prompt was waiting.
 
 - **Closing Ants while Review Changes is open no longer risks a crash.**
 

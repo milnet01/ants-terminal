@@ -129269,7 +129269,7 @@ volume classes, and the tooling/documentation gaps the run exposed.
   Source: in-session-2026-08-28, found while adding ANTS-4753's test.
   Lanes: tests, docs.
 
-- 📋 [ANTS-4756] **doc_citations still scans mcp-error-codes.md to zero, because its citations are scope references and bare paths, not path::symbol.**
+- ✅ [ANTS-4756] **doc_citations still scans mcp-error-codes.md to zero, because its citations are scope references and bare paths, not path::symbol.**
   ANTS-4748 widened the grammar to `path::symbol` and left the document
   that motivated it unchanged at zero. Measured by linking the engine, not
   by reasoning: `mcp-error-codes.md` holds no `path::symbol` at all. Its
@@ -129299,6 +129299,10 @@ volume classes, and the tooling/documentation gaps the run exposed.
   A carries the false-ok risk and deserves its own weighing.
   contact-list 2026-12-12: 0 citations recognised in a README while 5
   backticked paths went unchecked.
+  Closed 2026-12-31. Part B is there as paths:true, which reports
+  whether each bare backticked path exists. Part A is declined: a
+  Class::method() name with no file would sometimes resolve in the wrong
+  place and be reported ok, the danger this item names.
   **Layman:** The tool that checks a document's references to code still cannot check the two ways our standards actually write them.
   Kind: enhancement.
   Source: in-session-2026-08-28, measured while shipping ANTS-4748.
@@ -129876,7 +129880,7 @@ that needs them.
   Kind: doc.
   Source: OneUp_Ants_MCP_Feedback.md (2026-07-26 addendum).
 
-- 📋 [ANTS-3642] **doc_citations: request-side `expect` map for scripted re-verification.**
+- ✅ [ANTS-3642] **doc_citations: request-side `expect` map for scripted re-verification.**
   Deferred out of the ANTS-3636 spec, which substitutes an anchor-symbol
   check derived from the doc's own `sym` (`file.cpp:12`) idiom.
   Counts superseded (2026-07-26, ANTS-3636 cold-eyes loop 5): the
@@ -129898,11 +129902,12 @@ that needs them.
   request; each cited region is tested for the substring and the result
   joins `anchor_found` on the same axis. Only worth building once the
   per-doc call has proven its value in real review loops.
+  Shipped 2026-12-31 as the expect argument.
   **Layman:** Let a caller say what a doc's line references SHOULD say, so a script can re-check them automatically after code moves.
   Kind: implement.
   Source: in-session-2026-07-26 (ANTS-3636 spec, cold-eyes loop 1 deferral).
 
-- 📋 [ANTS-3643] **doc_citations: corpus-wide digest mode for a whole docs/ sweep.**
+- ✅ [ANTS-3643] **doc_citations: corpus-wide digest mode for a whole docs/ sweep.**
   ANTS-3636 scopes `path` to a single FILE: the docs/ tree holds ~1,870
   citations, and returning cited text for all of them would blow any
   sensible response budget. A directory path refuses `bad_args`.
@@ -129917,6 +129922,8 @@ that needs them.
   stale subset only, never per-citation text — which is a distinct verb
   shape rather than an argument on this one. Deliberately gated behind
   evidence that the per-doc call earns its keep first.
+  Shipped 2026-12-31: a folder as path answers with totals and the stale
+  citations only.
   **Layman:** Check every design doc's file references in one go, showing only the broken ones.
   Kind: implement.
   Source: in-session-2026-07-26 (ANTS-3636 spec, cold-eyes loop 1 deferral).
@@ -132439,7 +132446,7 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5163] **Record every shell command's exit code, duration and output tail in a queryable command ledger.**
+- ✅ [ANTS-5163] **Record every shell command's exit code, duration and output tail in a queryable command ledger.**
   Research rank 2 of 24, and the foundation several items in this
   section read from. Ants already parses OSC 133 prompt marks; write
   each finished command (tab, cwd, exit code, duration, an output
@@ -132449,6 +132456,9 @@ command ledger is the foundation several others read from.
   absorb ANTS-3539 (auto-capture of the last build or test result).
   State a memory and disk budget at design time.
   Research links — https://github.com/atuinsh/atuin
+  Shipped 2026-12-31. command_history verb, 20,000 rows and 32 MiB at
+  most, off switch and Forget in Settings, Terminal. Cold review: 11
+  findings, all fixed.
   **Layman:** Ants remembers every command run in each tab, whether it failed and how long it took, so you or Claude can ask what failed recently.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
@@ -132516,12 +132526,16 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5170] **Group Review Changes by the Claude turn that made each edit, including files changed by shell commands.**
+- ✅ [ANTS-5170] **Group Review Changes by the Claude turn that made each edit, including files changed by shell commands.**
   Research rank 9 of 24. Claude Code hooks reaching Ants carry each
   Edit, Write and shell call; record them with the prompt turn that
   caused them and add a group-by-turn view to Review Changes, which
   groups by git state today.
   Research links — https://addyosmani.com/blog/agentic-code-review/
+  Shipped 2026-12-31. The steps come from the chat record, not from
+  hooks, so older chats work too. Cold review: 12 findings, 10 fixed, 2
+  declined (splitting the long render function; sharing the
+  conflict-header check).
   **Layman:** You can see which of Claude's steps changed which files, which makes its work much easier to check.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
@@ -132548,13 +132562,16 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5173] **Measure what loads into every Claude session at start-up and flag stale or duplicated entries.**
+- ✅ [ANTS-5173] **Measure what loads into every Claude session at start-up and flag stale or duplicated entries.**
   Research rank 12 of 24; memory management. A dialog and a verb
   measure the bytes loaded at session start (CLAUDE.md files,
   MEMORY.md, the skill list, tool schemas) and flag entries that are
   dated, superseded, duplicated or point at missing files. The linked
   Claude Code docs describe a load limit on MEMORY.md.
   Research links — https://code.claude.com/docs/en/memory
+  Shipped 2026-12-31. Covers instruction files, imports, rules and
+  memory. The skill list and tool schemas are not files; the Context
+  window shows them from Claude Code's own figures.
   **Layman:** Shows how much of Claude's memory is used before any work starts, and which notes are out of date, so every session gets cheaper.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
@@ -134064,7 +134081,7 @@ a modern terminal" release.
   Source: user-report-2026-10-15.
   Lanes: claude-status.
 
-- 📋 [ANTS-5719] **A session manager lists every Claude Code session with its state and memory, and can park idle ones.**
+- ✅ [ANTS-5719] **A session manager lists every Claude Code session with its state and memory, and can park idle ones.**
   Measured 2026-10-15 (32 GB host, 9 GB available): 18 claude processes
   5.4 GB (190-435 MB each), 18 ants-mcpd 0.9 GB, 4 clangd 2.3 GB.
   Proposed order: (1) list sessions with state, idle time and memory
@@ -134078,6 +134095,11 @@ a modern terminal" release.
   (review-contract 2 loops, capped calm). User decisions 2026-10-15:
   auto-park only below the critical level (2.5 GB, set in the spec),
   Ants tabs only, warning at 4 GB, job queue split to ANTS-5720.
+  Shipped 2026-12-31. Built by ChatGPT over several rounds from the
+  accepted spec, diffs read, one cold review lane. Session manager,
+  input and tracker tests pass. Listing, Park and Resume seen in an
+  off-screen window with a pretend Claude; not yet tried with a real
+  one.
   **Layman:** One place to see every Claude session, what it is doing and how much memory it uses, and to free memory by parking idle ones.
   Kind: feature.
   Source: user-request-2026-10-15.
@@ -148580,7 +148602,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-05-21 (surfaced during ANTS-1727 build).
   Resolved (2026-06-17): already fixed by drift — no -Wunused-parameter remains. Grepped every runMain shim: the config_reload_loop_safety shim the bullet cited is now a no-arg runMain() (signature changed since 2026-05-21), and the sole remaining param-taking shim (roadmap_dialog_cards/test_roadmap_dialog_cards.cpp:130) already silences both params with (void)argc; (void)argv; on line 131. Every other runMain() is no-arg. Full build-fast build of all test bundles emits zero unused-parameter warnings. No code change needed (rule: don't churn working code).
 
-- 📋 [ANTS-3845] **Audit sweep does not auto-detect six tools the skills use — add them.**
+- ✅ [ANTS-3845] **Audit sweep does not auto-detect six tools the skills use — add them.**
   User request 2026-08-06. The audit engine auto-detects and runs cppcheck,
   clazy, ruff, bandit, semgrep, gitleaks and shellcheck. Measured across
   src/*.cpp and src/*.h on 2026-08-06, these have ZERO references and so are
@@ -148621,6 +148643,10 @@ reports are asked for separately, each time.
   seven already wired, so this is a runner + parser + availability probe per
   tool, not new analysis. Route findings through the existing confidence
   score and SARIF export rather than a parallel path.
+  Shipped 2026-12-31. zizmor, actionlint and vulture run by default;
+  deptry, typos and pip-audit when named. Cold review: 12 findings, all
+  fixed. actionlint found one flaw in release-audit.yml, fixed too.
+  yamllint was not in the list of six.
   **Layman:** The built-in code-checking sweep silently skips six checkers it could be running, so a clean result looks more thorough than it is.
   Kind: enhancement.
   Source: user-request-2026-08-06.
