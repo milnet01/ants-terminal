@@ -132561,6 +132561,10 @@ command ledger is the foundation several others read from.
   /proc) and age, plus cc-job jobs (the long-running job helper at
   /mnt/Games/Scripts/Linux/cc-jobs, not in this repo) with status and
   log tail. A stop-tree action sends SIGTERM, then SIGKILL.
+  Design notes 2026-12-31: reuse the process-tree walk in
+  src/sessionmemory.cpp (ANTS-5719), which checks a process's start time
+  before signalling it. Stop only descendants of the tab's own shell,
+  never the shell or Claude itself.
   Research links — https://dev.to/forgeflows/why-ai-agents-fail-at-long-running-process-management-gjo
   **Layman:** See and stop leftover servers and background jobs Claude started, instead of hitting 'address already in use'.
   Kind: feature.
