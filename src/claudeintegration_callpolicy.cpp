@@ -317,6 +317,7 @@ ClaudeIntegration::callerCwdContractFor(const QString &toolName) {
     // tenancy; Required even for the debug-log default so the tool can't
     // be used as an unscoped file reader.
     if (toolName == QStringLiteral("read_log"))            return C::Required;
+    if (toolName == QStringLiteral("command_history"))     return C::Required;
     // ANTS-2021 — read_region resolves a project-relative path + anchors
     // tenancy; Required.
     if (toolName == QStringLiteral("read_region"))         return C::Required;
@@ -557,6 +558,7 @@ bool ClaudeIntegration::isEtagSupportedTool(const QString &toolName) {
     // listed: cmdSpecConformance (remotecontrol_docs.cpp) does its own
     // "unchanged" check.
     return toolName == QStringLiteral("project_layout")
+        || toolName == QStringLiteral("command_history")
         || toolName == QStringLiteral("roadmap_query")
         || toolName == QStringLiteral("changelog_query")   // ANTS-3533
         || toolName == QStringLiteral("file_outline")

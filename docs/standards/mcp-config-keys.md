@@ -32,6 +32,16 @@ Contracts: `tests/features/mcp_secret_redaction/spec.md`; for `read_log`,
 INV-14 of `docs/specs/ANTS-1855-read-log-mcp-tool-filter.md`; for
 `read_region`, INV-10 of `docs/specs/ANTS-2021-read-region-mcp-tool-read.md`.
 
+## Command history (ANTS-5163)
+
+`commands.remember` (bool, default true), Settings → Terminal → "Remember
+the commands run in each tab". This controls local recording independently
+of MCP. A failed config load disables recording. Ants scrubs recognised
+secrets before writing. Turning it off
+stops new entries in open tabs. Existing entries stay available through
+`command_history` until pruned or cleared with Forget Them All. Forget
+also excludes commands already running in any window.
+
 ## Feedback corpus root (ANTS-4471)
 
 `claude.mcp_feedback_root` (string, default empty). The directory holding the

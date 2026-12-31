@@ -6,6 +6,7 @@
 #include "secretredact.h"
 #include "configbackup.h"
 #include "secureio.h"
+#include "sqlitestore.h"
 #include "utf8cut.h"
 
 #include <QDir>
@@ -20,12 +21,16 @@
 #include <QStringList>
 #include <QVariant>
 
-#include <atomic>
 #include <cmath>
 #include <optional>
 #include <utility>
 
 namespace {
+
+using SqliteStore::Connection;
+using SqliteStore::bindAndRun;
+using SqliteStore::storeFiles;
+using SqliteStore::unsecuredFiles;
 
 constexpr const char *kSchemaDdl[] = {
     "CREATE TABLE know_how ("
@@ -65,37 +70,6 @@ QJsonObject okReply(const QString &op, bool dryRun = false) {
     return o;
 }
 
-// One QSqlDatabase per call, named uniquely: two threads must not share one.
-class Connection {
-public:
-    explicit Connection(const QString &path) {
-        static std::atomic<quint64> counter{0};
-        m_name = QStringLiteral("ants_knowhow_%1").arg(counter.fetch_add(1));
-        m_db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_name);
-        m_db.setDatabaseName(path);
-    }
-    ~Connection() {
-        m_db.close();
-        m_db = QSqlDatabase();
-        QSqlDatabase::removeDatabase(m_name);
-    }
-    Connection(const Connection &) = delete;
-    Connection &operator=(const Connection &) = delete;
-    QSqlDatabase &db() { return m_db; }
-
-private:
-    QString m_name;
-    QSqlDatabase m_db;
-};
-
-bool bindAndRun(QSqlQuery &q, const QString &sql, const QVariantList &binds = {}) {
-    if (!q.prepare(sql))
-        return false;
-    for (const QVariant &v : binds)
-        q.addBindValue(v);
-    return q.exec();
-}
-
 QJsonObject ioError(const QSqlQuery &q) {
     return refuse("io_error", q.lastError().text());
 }
@@ -129,10 +103,6 @@ std::optional<qint64> scalar(QSqlDatabase &db, const QString &sql,
 std::function<void()> g_afterCreateHook;
 std::function<void()> g_beforeRemoveHook;
 
-QStringList storeFiles(const QString &path) {
-    return {path, path + QStringLiteral("-wal"), path + QStringLiteral("-shm")};
-}
-
 // ANTS-6649 row 151 — whether a file this call created may be removed after
 // its own write failed: another session may have opened it and committed since.
 // Asked under the write lock; a table not yet created holds no row. Any doubt
@@ -153,16 +123,6 @@ bool holdsNoRow(const QString &path) {
     }
     q.exec(QStringLiteral("ROLLBACK"));
     return empty;
-}
-
-// The store's files that exist and could not be made owner-only.
-QStringList unsecuredFiles(const QString &path) {
-    QStringList bad;
-    for (const QString &f : storeFiles(path)) {
-        if (QFileInfo::exists(f) && !setOwnerOnlyPerms(f))
-            bad << f;
-    }
-    return bad;
 }
 
 bool isSlug(const QString &s) {

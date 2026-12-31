@@ -328,7 +328,7 @@ TEST(McpVerbOffthreadGuard, Main) {
         {"Bulk", {"roadmap_migrate", "focused_test", "mutation_probe", "ci_report",
                   "indie_review_partition", "github_file"}},
         {"Verify", {"verify_changes"}},
-        {"Read", {"workspace_search", "cited_by", "file_outline", "read_log",
+        {"Read", {"workspace_search", "cited_by", "file_outline", "read_log", "command_history",
                   "read_region", "read_regions"}},
     };
     for (const auto &[lane, verbs] : laneVerbs) {
@@ -349,6 +349,7 @@ TEST(McpVerbOffthreadGuard, Main) {
         const std::map<std::string, std::string> readCmds = {
             {"workspace_search", "cmdWorkspaceSearch"}, {"cited_by", "cmdCitedBy"},
             {"file_outline", "cmdFileOutline"}, {"read_log", "cmdReadLog"},
+            {"command_history", "cmdCommandHistory"},
             {"read_region", "cmdReadRegion"}, {"read_regions", "cmdReadRegions"}};
         std::set<std::string> scanned;
         for (const auto &entry : readCmds) scanned.insert(entry.first);

@@ -2093,6 +2093,7 @@ QString kindForName(const QString &name) {
         return QStringLiteral("meta");
     if (name.startsWith(QStringLiteral("get_")) ||
         name == QLatin1String("tab_list") ||
+        name == QLatin1String("command_history") ||
         // ANTS-1301 — reads terminal scrollback.
         name == QLatin1String("recent_errors") ||
         // ANTS-1312 — reads terminal selection.
@@ -2150,6 +2151,7 @@ QSet<QString> ClaudeIntegration::decorateToolDescriptors(QJsonArray &tools) {
             {QStringLiteral("mcp_trace"),         {800,  3000}},
             // Terminal-state reads.
             {QStringLiteral("get_last_command"),  {600,  3000}},
+            {QStringLiteral("command_history"),   {1200, 80000}},
             {QStringLiteral("get_environment"),   {300,  800}},
             {QStringLiteral("get_scrollback"),    {1500, 8000}},
             {QStringLiteral("get_text"),          {1200, 6000}},
@@ -3233,7 +3235,7 @@ QString ClaudeIntegration::toolInfoReply(const QJsonObject &argsObj) const {
                 "Within one server, calls to the same verb run "
                 "one at a time, so parallel calls queue, except "
                 "the file readers (workspace_search, cited_by, "
-                "file_outline, read_log, read_region, "
+                "file_outline, command_history, read_log, read_region, "
                 "read_regions), which run up to three at once; "
                 "audit_run refuses already_running for a project "
                 "it is sweeping. Each session runs its own "

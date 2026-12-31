@@ -429,7 +429,7 @@ bool RoadmapStore::applyPragmas(QString *error) {
     return enableWal(m_db, error);
 }
 
-bool RoadmapStore::enableWal(QSqlDatabase &db, QString *error) {
+bool RoadmapStore::enableWal(QSqlDatabase &db, QString *error, int timeoutMs) {
     // The one statement busy_timeout does NOT cover. Switching to WAL takes an
     // EXCLUSIVE lock, and SQLite acquires it below the busy handler, so a
     // second instance opening the same store gets an immediate SQLITE_BUSY no
@@ -456,13 +456,13 @@ bool RoadmapStore::enableWal(QSqlDatabase &db, QString *error) {
         // A successful exec reporting a mode other than WAL is a failure too:
         // SQLite answers with the mode still in force, not with an error.
         last = q.lastError().text();
-        if (clock.elapsed() >= kBusyTimeoutMs)
+        if (clock.elapsed() >= timeoutMs)
             break;
         QThread::msleep(10);
     }
     if (error)
         *error = last + QStringLiteral(" [PRAGMA journal_mode = WAL, after %1 ms]")
-                            .arg(kBusyTimeoutMs);
+                            .arg(timeoutMs);
     return false;
 }
 

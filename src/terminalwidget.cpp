@@ -5,6 +5,7 @@
 #include "debuglog.h"
 #include "dialogchrome.h"     // ANTS-6766 — send-confirmation chrome
 #include "futurecallback.h"   // ANTS-8007
+#include "hostexec.h"
 #include "kittyplaceholder.h"  // ANTS-7203
 #include "luaengine.h"  // ANTS-4272 — PluginEvent values
 #include "procstat.h"         // fields of /proc/<pid>/stat by name
@@ -18,6 +19,9 @@
 #include "themes.h"
 #include "utf16append.h"     // codepoint → UTF-16, one rule for every line builder
 #include "workerthread.h"
+
+#include <climits>
+#include <unistd.h>
 
 #include <QImageReader>
 #include <QPainter>
@@ -295,6 +299,15 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
     // 0.6.9 — trigger system bundle: forward shell-integration + iTerm2 hooks
     // out as Qt signals so MainWindow can dispatch them as plugin events.
     m_grid->setCommandFinishedCallback([this](int exitCode, qint64 durationMs) {
+        // The ledger has its own bounded queue, independent of plugin bursts.
+        const auto &regions = m_grid->promptRegions();
+        if (!m_pendingCommand.command.isEmpty() && !regions.empty()
+            && regions.back().id == m_historyRegionId && regions.back().fromTabShell) {
+            if (lastExitCodeKnown()) m_pendingCommand.exitCode = exitCode;
+            m_pendingCommand.durationMs = durationMs;
+            if (m_pendingCommand.exitCode.value_or(0) != 0) m_pendingCommand.tail = failureTail();
+            emit commandForHistory(std::exchange(m_pendingCommand, {}));
+        }
         if (!takeEventBudget(m_commandFinishedBudget)) return;   // ANTS-5079
         emit commandFinished(exitCode, durationMs);
         // ANTS-6654 — per finished command, so a second failure with the
@@ -6904,6 +6917,24 @@ bool TerminalWidget::pluginWants(PluginEvent e) const {
 }
 
 void TerminalWidget::onGridPromptMarker(char marker, int exitCode) {
+    if (marker == 'A' || marker == 'D') m_pendingCommand = {};
+    // Only the tab shell owns the cwd we can read at C. Under Flatpak
+    // that PID belongs to flatpak-spawn instead.
+    if (marker == 'C' && !m_grid->altScreenActive() && !m_grid->promptRegions().empty()) {
+        const auto &region = m_grid->promptRegions().back();
+        const bool first = std::exchange(m_historyRegionId, region.id) != region.id;
+        if (first && m_rememberCommands && region.fromTabShell && !HostExec::inFlatpak()
+            && !region.commandText.isEmpty() && !region.commandText.startsWith(' ')) {
+            const QByteArray link = QByteArrayLiteral("/proc/") + QByteArray::number(shellPid()) + "/cwd";
+            char folder[PATH_MAX];
+            const ssize_t size = ::readlink(link.constData(), folder, sizeof folder);
+            if (size > 0 && size < PATH_MAX) {
+                m_pendingCommand.cwd = QFile::decodeName(QByteArray(folder, size));
+                m_pendingCommand.command = region.commandText;
+                m_pendingCommand.startedMs = region.commandStartMs;
+            }
+        }
+    }
     if (!pluginWants(PluginEvent::Prompt)) return;
     if (!takeEventBudget(m_pluginPromptBudget)) return;
     QString data = QStringLiteral("marker=") + QLatin1Char(marker);
@@ -7203,6 +7234,34 @@ int TerminalWidget::lastExitCode() const {
 
 bool TerminalWidget::lastExitCodeKnown() const {
     return m_grid->lastExitCodeKnown();
+}
+
+QString TerminalWidget::failureTail() const {
+    if (m_grid->altScreenActive()) return {};
+    const int start = m_grid->commandOutputStartLine();
+    if (start < 0) return {};
+    QString tail;
+    const int end = m_grid->scrollbackSize() + m_grid->cursorRow() + (m_grid->cursorCol() > 0);
+    // Give the writer context for multi-line secrets before it cuts the tail.
+    constexpr int scanChars = 32 * 1024;
+    constexpr int scanLines = 200;
+    int lines = 0;
+    for (int row = end - 1; row >= start; --row) {
+        const bool lineEnd = row == end - 1 || !rowWrapped(row);
+        if (lineEnd && ++lines > scanLines) break;
+        QString text = lineText(row);
+        if (lineEnd) {
+            chopTrailingSpaces(text);
+            if (row != end - 1) text += '\n';
+        }
+        if (text.size() + tail.size() > scanChars) {
+            // Never keep part of a wrapped line without its credential label.
+            if (!lineEnd) tail = tail.section('\n', 1);
+            break;
+        }
+        tail.prepend(text);
+    }
+    return tail;
 }
 
 QString TerminalWidget::lastCommandOutput() const {

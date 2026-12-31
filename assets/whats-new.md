@@ -18,12 +18,12 @@ nothing under it. -->
 - **Run a project's everyday steps without Claude.** Tools → Workflow builds and tests the project, adds to its roadmap and changelog, changes its version number and makes its release.
 - **A Claude panel at the side.** View → Claude Panel shows what Claude's helpers are doing, and which tabs are waiting for you. It also keeps the diagrams Claude drew, if you have an add-on that draws them.
 - **Answer Claude with one click.** On the panel's Waiting page, a question with simple answers gets a button for each. When Claude asks to run something in a tab you are not looking at, the desktop notice has Allow and Deny.
-- **Choose which changes to keep.** In Review Changes, comment on a line and give all your comments to Claude together. Keep or undo each block, or undo everything you haven't kept. Ants saves a copy first.
+- **Choose which changes to keep.** In Review Changes, comment on a line and give all your comments to Claude together. Keep or undo each block, or undo everything you haven't kept; Ants saves a copy first. “Worth a closer look” points out removed tests and big deletions.
 - **See every permission Claude asked for.** Right-click a tab, or use Tools → Claude Code → Permission History.
 - **A one-line summary after each reply.** The bottom bar shows how long it took, how many files changed and what it would cost.
 - **See whether your latest checks on GitHub passed.** The bottom bar shows it, and a click opens the one that failed. It needs GitHub's `gh` tool.
 - **Safer copy and paste.** A program in another tab can no longer replace what you copied.
-- **See where to look first.** In Review Changes, “Worth a closer look” points to removed tests, code changes without test changes, large deletions and files named in a project specification.
+- **Ask Claude what failed recently in this project.** Ants remembers commands from tabs with shell integration. Turn this off or forget them all in Settings → Terminal.
 
 ## 0.7.118
 

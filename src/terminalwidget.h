@@ -4,6 +4,7 @@
 #pragma once
 
 #include "commandblockfile.h"      // ANTS-5180
+#include "commandledger.h"
 #include "terminalgrid.h"
 #include "foldedview.h"        // ANTS-7893
 #include "scrollbackexporter.h"
@@ -369,6 +370,13 @@ public:
     // soft-wrapped rows joined.
     QString lastCommandOutput() const;
 
+    // Stop collecting even a command already in progress when switched off.
+    void setRememberCommands(bool enabled) {
+        m_rememberCommands = enabled;
+        if (!enabled) forgetPendingCommand();
+    }
+    void forgetPendingCommand() { m_pendingCommand = {}; }
+
     // Prompt navigation: shell prompts (OSC 133 shell integration) and those
     // typed to Claude Code. -1 = previous, +1 = next.
     // Public so MainWindow can expose via menu / command palette entries.
@@ -488,11 +496,13 @@ signals:
     void programStatusChanged();
     // 0.6.9 — trigger system bundle:
     //   commandFinished: emitted on OSC 133 D (after exit code parsed).
+    //   commandForHistory: command snapshot while the closing grid is still current.
     //   userVarChanged:  emitted on OSC 1337;SetUserVar=NAME=base64(value).
     //   triggerRunScript: emitted by trigger system when an action_type is
     //     "run_script" — actionValue is the action id, payload is the
     //     matched substring. Routed by MainWindow into a plugin event.
     void commandFinished(int exitCode, qint64 durationMs);
+    void commandForHistory(CommandLedger::Entry entry);
     void userVarChanged(const QString &name, const QString &value);
     void triggerRunScript(const QString &actionId, const QString &matched);
     // 0.7.0 — fired the first time per cooldown window the OSC 133 HMAC
@@ -1389,6 +1399,10 @@ private:
     void onGridLineCompleted(int screenRow);
 
     EventBudget m_commandFinishedBudget;
+    bool m_rememberCommands = false;
+    QString failureTail() const;
+    quint64 m_historyRegionId = 0;
+    CommandLedger::Entry m_pendingCommand{};
     EventBudget m_triggerDispatchBudget;
 
     // ANTS-4272 — plugin I/O events (docs/specs/ANTS-4272-plugin-io-events.md).

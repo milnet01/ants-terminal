@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "antsversion.h"
 #include "mainwindow_internal.h"
+#include "futurecallback.h"
 #include "claudesessionrequest.h"  // ANTS-7912 — ReplyPagesSwitch
 #include "coloredtabbar.h"
 #include "tablistpanel.h"  // ANTS-5656 — sort-mode keys
@@ -1207,6 +1208,13 @@ void MainWindow::setupSettingsMenu() {
     connect(settingsAction, &QAction::triggered, this, [this]() {
         if (!m_settingsDialog) {
             m_settingsDialog = new SettingsDialog(&m_config, this);
+            connect(m_settingsDialog, &SettingsDialog::forgetCommandsRequested, this,
+                    [this, dialog = m_settingsDialog] {
+                for (auto *terminal : liveTerminals()) terminal->forgetPendingCommand();
+                onFutureFinished(m_commandLedger.forgetAll(), dialog, [dialog](const QFuture<bool> &done) {
+                    dialog->showForgetResult(done.result());
+                });
+            });
             connect(m_settingsDialog, &SettingsDialog::settingsChanged, this, [this]() {
                 applyTheme(m_config.theme());
                 reapplyConfig();

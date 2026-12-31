@@ -665,7 +665,7 @@ terminal's half of its trust prompt (ANTS-5464 § 2.2). Its cache, in-flight
 gate and trust client are read by no other verb (§ 2.10).
 `indie_review_partition` moves to the bulk lane: counting each lane's lines
 can read a whole large tree. The read lane holds `workspace_search`,
-`cited_by`, `file_outline`, `read_log`, `read_region` and `read_regions`.
+`cited_by`, `file_outline`, `read_log`, `command_history`, `read_region` and `read_regions`.
 Their bodies read no `RemoteControl` member but `m_roots` and two test-only
 overrides, so two of them can run at once. The shared lane's caches stay
 behind INV-2. A verb joins the read lane only once its body is checked the

@@ -42,6 +42,7 @@ public:
     };
 
     explicit SettingsDialog(Config *config, QWidget *parent = nullptr);
+    void showForgetResult(bool ok);
 
     // Populate the Plugins tab. Must be called before show() (or the tab
     // will display "no plugins discovered"). Tab is always present; empty
@@ -56,6 +57,7 @@ public:
 
 signals:
     void settingsChanged();
+    void forgetCommandsRequested();
 
 private:
     void setupGeneralTab(QWidget *tab);
@@ -176,6 +178,8 @@ private:
     QSpinBox *m_scrollbackLines;
     QSpinBox *m_scrollbackMaxMib;  // ANTS-4534
     QCheckBox *m_showCommandMarks;
+    QCheckBox *m_rememberCommands;
+    QLabel *m_forgetResult;
     QCheckBox *m_quakeMode;
     QLineEdit *m_quakeHotkey;
 

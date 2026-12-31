@@ -885,6 +885,9 @@ void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc) {
     sink.registerToolProvider("mutation_probe",
         ClaudeIntegration::CallerCwdContract::Required,
         rcDelegate(rc, &RemoteControl::cmdMutationProbe, ClaudeIntegration::DispatchLane::Bulk));
+    sink.registerToolProvider("command_history",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdCommandHistory, ClaudeIntegration::DispatchLane::Read));
     // ANTS-1855 — read_log: filter a log file (debug log or caller_cwd path).
     sink.registerToolProvider("read_log",
         ClaudeIntegration::CallerCwdContract::Required,

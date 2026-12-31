@@ -256,7 +256,7 @@ call made before dispatching verbs in parallel.
 
 - **Within one server, calls to one verb run one at a time**, except the
   read lane's file readers (`workspace_search`, `cited_by`, `file_outline`,
-  `read_log`, `read_region`, `read_regions`), which run up to three at once.
+  `read_log`, `read_region`, `read_regions`, `command_history`), which run up to three at once.
   Every other lane runs on one thread (`ClaudeIntegration::postWorkerJob`),
   so parallel calls to it queue.
 - **`audit_run` replies later**, and a second call for a project it is
@@ -491,6 +491,14 @@ call made before dispatching verbs in parallel.
   and an `id`/`ids` fetch keeps it. `bodies_omitted:true` marks the
   withheld case.
   Contract: `tests/features/roadmap_query_bullet_fields/spec.md`.
+- **`command_history`** (ANTS-5163) reads finished commands under
+  `caller_cwd` even after the terminal closes. Narrow with `cwd`, `failed_only`,
+  `since` (minutes back or ISO time) or `grep` (literal, case-insensitive).
+  The newest 20 matches are returned by default, up to 100. Only failures
+  have a tail. Recording requires the tab's own shell with signed integration.
+  Nested shells and Claude's own Bash tool are excluded. Flatpak cannot
+  verify the shell's folder, so it records nothing. See the
+  [contract](../../tests/features/command_ledger/spec.md).
 - **`read_log`** — filters a log file (the Ants debug log or a
   `caller_cwd` path) to matching lines via the pure `ReadLog::filter`
   helper; streaming drop-oldest byte cap + `since_cursor` incremental

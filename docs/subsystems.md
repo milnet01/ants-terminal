@@ -78,6 +78,10 @@ Listed only where behavior isn't obvious from the name.
   `requests.js` does what `claudeaddon` asks of a session, and its `context.js`
   writes how big a chat's window is and what fills it. Its `repeats.js` tells
   Claude and `claudeaddon` when Claude goes round in circles (ANTS-5164).
+- `commandledger` (`ants_mcpcore_lib`) — records finished tab commands and
+  short failure output in `commands.sqlite` on a worker. Both MCP servers read
+  it with `command_history`. It shares `sqlitestore.h` with `knowhowstore`
+  for connections and file permissions. ANTS-5163.
 - `commandblockfile` (`ants_core_lib`) — a finished command's output in a private
   file, and the line that names it in a chat. `MainWindow::giveOutputToClaude`
   uses it. ANTS-5180.
@@ -488,8 +492,8 @@ Listed only where behavior isn't obvious from the name.
   `origin`, and of every GitHub remote (ANTS-6726), read from `.git/config`.
   Shared by `session_message` op `projects` and the status bar's repo label
   (ANTS-6720).
-- `remotecontrol_know_how` — thin handler for `know_how`, which resolves the
-  caller and its project; the seam is `knowhowstore` (ANTS-6310).
+- `remotecontrol_know_how` resolves the caller's folder for `know_how`
+  (ANTS-6310) and `command_history` (ANTS-5163).
 - `remotecontrol_run_trace` — thin handler for `run_trace`, which records a
   review run's trace-index row; the seam is `runtraceverb` (ANTS-5299).
 - `dependencyinventory` — `dependency_inventory`: what a project pins, read offline

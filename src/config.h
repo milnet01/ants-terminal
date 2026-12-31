@@ -534,6 +534,10 @@ public:
     bool showCommandMarks() const;
     void setShowCommandMarks(bool enabled);
 
+    // Keep finished shell commands on this computer. Default on.
+    bool rememberCommands() const;
+    void setRememberCommands(bool enabled);
+
     // Font family
     QString fontFamily() const;
     void setFontFamily(const QString &family);

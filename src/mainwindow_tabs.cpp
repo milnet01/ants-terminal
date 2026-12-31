@@ -74,6 +74,7 @@ void MainWindow::applyConfigToTerminal(TerminalWidget *terminal) {
     terminal->setVisualBell(m_config.visualBell());
     terminal->setPadding(m_config.terminalPadding());
     terminal->setShowCommandMarks(m_config.showCommandMarks());
+    terminal->setRememberCommands(m_config.rememberCommands());
     QString family = m_config.fontFamily();
     if (!family.isEmpty()) terminal->setFontFamily(family);
     // Per-style fonts
@@ -273,6 +274,12 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
 
     // Trigger signals
     connect(terminal, &TerminalWidget::triggerFired, this, &MainWindow::onTriggerFired);
+
+    connect(terminal, &TerminalWidget::commandForHistory, this,
+            [this, terminal](CommandLedger::Entry entry) {
+        entry.tab = m_tabSessionIds.value(tabPageOf(m_tabWidget, terminal));
+        m_commandLedger.record(std::move(entry));
+    });
 
 #ifdef ANTS_LUA_PLUGINS
     // 0.6.9 — forward shell-integration + iTerm2 hooks out as plugin events.

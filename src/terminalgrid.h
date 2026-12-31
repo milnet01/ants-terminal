@@ -371,7 +371,7 @@ struct PromptRegion {
     int startLine = 0;   // global line (scrollback + screen)
     int endLine = 0;
     bool hasOutput = false;
-    qint64 commandStartMs = 0;  // epoch ms when command started (OSC 133 B)
+    qint64 commandStartMs = 0;  // epoch ms at B while typing, then at C for execution
     qint64 commandEndMs = 0;    // epoch ms when command ended (OSC 133 D)
     bool folded = false;        // whether output is collapsed
     int exitCode = 0;           // parsed from OSC 133 D (0.7.0). Only meaningful when exitCodeKnown.
@@ -385,7 +385,7 @@ struct PromptRegion {
     QString commandText{};
     // ANTS-8037 — the signed prompt id A carried, and whether commandText is
     // the text this tab's own shell sent with C: A carried this tab's id and a
-    // prompt id not used before, and the first C the same id and a cmd=.
+    // prompt id not used before, the first C the same id and a cmd=, and D the same id.
     std::string promptId{};
     bool fromTabShell = false;
 };

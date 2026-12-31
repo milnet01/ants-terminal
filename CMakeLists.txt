@@ -658,6 +658,7 @@ add_library(ants_mcpcore_lib STATIC
     src/claudemodelchoice.cpp    # ANTS-6838
     src/debuglog.cpp
     src/pathvalidation.cpp
+    src/commandledger.cpp         # ANTS-5163
     # ANTS-3833 INV-11 — the library CONSUMES the list above rather than
     # restating it. Naming a TU separately here would let an unlisted source
     # exist in the build and be invisible to every scrape: it links, every
@@ -4136,6 +4137,7 @@ if(ANTS_TESTS)
                 tests/features/give_output_to_claude/test_give_output_to_claude.cpp
                 tests/features/review_blocks/test_review_blocks.cpp
                 tests/features/session_manager/test_session_manager.cpp
+                tests/features/command_ledger/test_command_ledger.cpp
                 tests/features/review_comments/test_review_comments.cpp
                 tests/features/review_risks/test_review_risks.cpp
                 tests/features/program_status/test_program_status_window.cpp

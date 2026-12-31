@@ -213,6 +213,7 @@ bool isOffloadEligible(const QString &toolName) {
     return toolName == QStringLiteral("get_scrollback")
         || toolName == QStringLiteral("get_text")
         || toolName == QStringLiteral("read_log")
+        || toolName == QStringLiteral("command_history")
         || toolName == QStringLiteral("read_region")
         // ANTS-2219 — read_regions: a 64-slice batch can be large; spill it
         // like any other read body, re-read verbatim via read_spill.

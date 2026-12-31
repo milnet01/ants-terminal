@@ -66,7 +66,7 @@ Ants Terminal answers a lot of those questions **itself** and hands Claude a
 short, tidy summary instead of a wall of text. Less text read means fewer
 tokens spent. Three things make that happen:
 
-- **A built-in toolkit Claude can use.** 92 ready-made tools that answer
+- **A built-in toolkit Claude can use.** 93 ready-made tools that answer
   Claude's common questions directly — often saving thousands of tokens per
   question (more below).
 - **A cheat-sheet for Claude.** When a Claude session starts in an Ants tab,
@@ -84,6 +84,7 @@ Each tool replaces a slow, token-hungry command with one quick answer:
 | Instead of Claude… | …it just asks for |
 |---|---|
 | scrolling back to re-read command output | the recent output, errors, or last command |
+| looking through old tabs to see what failed | recent commands in this project and the last lines of each failure (`command_history`) |
 | searching your whole project with `grep` | matching lines, a file's outline, where a function is defined/used |
 | running several `git` commands | your branch, recent commits, and changes in one go |
 | reading a giant to-do / roadmap file | only the items it needs |
@@ -215,6 +216,10 @@ Even with Claude out of the picture, it's a fast, capable terminal:
   (Ctrl+Alt+R). This needs shell integration, which the welcome window sets
   up for bash or zsh. Jumping also finds what you asked Claude Code, which
   needs no setup.
+- **Remember commands across tabs** — with shell integration, Ants saves
+  commands and the last few lines of failed commands on this computer.
+  Start a command with a space to leave it out. Settings → Terminal lets you
+  turn this off or forget the saved commands.
 - **Give a command's output to Claude** — right-click a finished command in a tab
   and choose Give Output to Claude. Your chat gets one short line naming a file
   with the output, so long output is not pasted in. Add your question and send.

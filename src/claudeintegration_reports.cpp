@@ -361,6 +361,41 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     setInputSchema(t, schema, {"caller_cwd", "items"});
                     tools.append(t);
                 }
+                {
+                    QJsonObject t;
+                    t["name"] = "command_history";
+                    t["selection_hint"] = QStringLiteral(
+                        "Use to see what failed recently in this project, even in closed tabs. "
+                        "Flatpak cannot record commands. Use get_last_command for one open tab.");
+                    t["description"] = QStringLiteral(
+                        "List finished shell commands under caller_cwd, newest first. "
+                        "Returns rows with command, relative cwd, exit_code (null if unknown), "
+                        "started, duration_ms and a short tail for failures, plus total_matched "
+                        "and truncated. Requires caller_cwd. May refuse with bad_args, bad_path, "
+                        "no_project or io_error.");
+                    t["detail"] = QStringLiteral(
+                        "Only the tab's own shell with signed integration contributes. Claude's own Bash tool "
+                        "runs separately. A leading space skips a command. Failed commands "
+                        "include at most 20 lines and 2000 characters of output.");
+                    QJsonObject schema;
+                    schema["type"] = "object";
+                    QJsonObject props;
+                    props["caller_cwd"] = makeWalkCallerCwdProp();
+                    props["failed_only"] = QJsonObject{{"type", "boolean"}, {"default", false},
+                        {"description", "Include only known nonzero exit codes."}};
+                    props["cwd"] = QJsonObject{{"type", "string"},
+                        {"description", "Limit results to this folder and its subfolders within the project."}};
+                    props["since"] = QJsonObject{{"type", QJsonArray{"integer", "string"}},
+                        {"description", "Minutes back or an ISO 8601 time."}};
+                    props["grep"] = QJsonObject{{"type", "string"}, {"maxLength", 2000},
+                        {"description", "Find this plain text in the command or failure output, ignoring case."}};
+                    props["limit"] = QJsonObject{{"type", "integer"}, {"minimum", 1}, {"maximum", 100},
+                        {"default", 20}, {"description", "Number of commands to return."}};
+                    props["etag_match"] = makeEtagMatchProp();
+                    schema["properties"] = props;
+                    setInputSchema(t, schema, {"caller_cwd"});
+                    tools.append(t);
+                }
                 // ANTS-5787 — function_sizes: the longest functions, ranked. Every
                 // property below is read by cmdFunctionSizes (ANTS-4621).
                 {

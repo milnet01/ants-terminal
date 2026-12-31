@@ -1,16 +1,10 @@
-// ANTS-6310 TU 28/31 — the `know_how` handler: the machine-global store of
-// how-to facts. Contract: docs/specs/ANTS-6310-know-how-store.md.
-//
-// Thin by design, like its session_message sibling. Every op, refusal and reply
-// is KnowHowStore's, which `test_core` links without RemoteControl. What lives
-// here is what cannot: resolving caller_cwd and naming the writing project.
-//
-// Every argument this file or KnowHowStore reads MUST be declared in the verb's
-// inputSchema.properties in claudeintegration.cpp. test_know_how_verb.cpp scrapes
-// both sources and holds the schema to them.
+// Project folder resolution for know_how and command_history. The stores
+// own the queries and the replies. The know_how schema test checks the
+// arguments read here and in knowhowstore.cpp.
 
 #include "remotecontrol.h"
 
+#include "commandledger.h"
 #include "knowhowstore.h"
 #include "mcprefusal.h"
 #include "projectsettings.h"
@@ -25,6 +19,16 @@ QJsonDocument refuse(const char *code, const QString &message) {
 }
 
 }  // namespace
+
+QJsonDocument RemoteControl::cmdCommandHistory(const QJsonObject &req) {
+    if (req.value("caller_cwd").toString().trimmed().isEmpty())
+        return QJsonDocument(mcp::refusal("caller_cwd_required", "command_history: provide caller_cwd."));
+    QJsonObject refusal;
+    const QString root = ants::requiredCallerCwd(m_roots, req, QStringLiteral("command_history"), &refusal);
+    if (root.isEmpty())
+        return QJsonDocument(mcp::refusal("no_project", "command_history: choose an existing project folder."));
+    return QJsonDocument(CommandLedger::history(CommandLedger::defaultPath(), root, req));
+}
 
 QJsonDocument RemoteControl::cmdKnowHow(const QJsonObject &req) {
     QJsonObject refusal;

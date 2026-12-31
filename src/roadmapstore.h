@@ -74,8 +74,8 @@ public:
     // connection pragma and enableWal()'s own retry.
     static constexpr int kBusyTimeoutMs = 5000;
 
-    // Switch `db` to WAL, retrying until kBusyTimeoutMs. KnowHowStore shares it.
-    static bool enableWal(QSqlDatabase &db, QString *error);
+    // Switch `db` to WAL, with a bounded retry for concurrent openers.
+    static bool enableWal(QSqlDatabase &db, QString *error, int timeoutMs = kBusyTimeoutMs);
 
     // The bulk deadline, for a writer that KNOWS it may queue behind a long
     // transaction — migration (ANTS-3757) and export. 30 s is RetroDB's

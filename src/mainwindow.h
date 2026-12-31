@@ -4,6 +4,7 @@
 
 #include <memory>
 #include "config.h"
+#include "commandledger.h"
 #include "claudecontextreport.h"  // ANTS-5174 — ClaudeFillWatch member
 #include "claudeintegration.h"  // for ClaudeState (member-typed in ANTS-1146 controller; comments below also reference it)
 #include "elidedlabel.h"        // ElidedLabel — status-bar text slots
@@ -392,6 +393,7 @@ private:
     ColoredTabWidget *m_tabWidget = nullptr;
     ColoredTabBar *m_coloredTabBar = nullptr;  // = m_tabWidget->coloredTabBar()
     Config m_config;
+    CommandLedger m_commandLedger;
     QString m_currentTheme;
     std::unique_ptr<Theme> m_themePreview;
     QPointer<QDialog> m_themeImportDialog;

@@ -1618,6 +1618,15 @@ void Config::setShowCommandMarks(bool enabled) {
     save();
 }
 
+bool Config::rememberCommands() const {
+    return !m_loadFailed && m_data.value("commands.remember").toBool(true);
+}
+
+void Config::setRememberCommands(bool enabled) {
+    if (!storeIfChanged("commands.remember", enabled)) return;
+    save();
+}
+
 // Font family
 QString Config::fontFamily() const {
     return m_data.value("font_family").toString("");

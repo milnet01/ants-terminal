@@ -1739,6 +1739,8 @@ void TerminalGrid::oscShellIntegration(const std::string &rest) {
             PromptRegion &pr = m_promptRegions.back();
             // The first C ends the typing; a second one stands below output.
             if (!pr.hasOutput) {
+                // Bash sends B before the user starts typing.
+                pr.commandStartMs = QDateTime::currentMSecsSinceEpoch();
                 pr.commandText = commandParam.empty() ? typedCommand(pr, globalLine)
                                                       : decodeCommandParam(commandParam);
                 // ANTS-8037 — text read off the screen may have been there
@@ -1756,8 +1758,10 @@ void TerminalGrid::oscShellIntegration(const std::string &rest) {
         qint64 endMs = QDateTime::currentMSecsSinceEpoch();
         qint64 durationMs = 0;
         if (!m_promptRegions.empty()) {
-            m_promptRegions.back().commandEndMs = endMs;
-            qint64 startMs = m_promptRegions.back().commandStartMs;
+            auto &pr = m_promptRegions.back();
+            if (promptId != pr.promptId) pr.fromTabShell = false;
+            pr.commandEndMs = endMs;
+            qint64 startMs = pr.commandStartMs;
             // ANTS-5077 — wall-clock stamps; clamp a backwards clock step.
             if (startMs > 0) durationMs = qMax<qint64>(0, endMs - startMs);
         }

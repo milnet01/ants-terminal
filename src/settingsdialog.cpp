@@ -756,6 +756,11 @@ void SettingsDialog::setupAppearanceTab(QWidget *tab) {
     layout->addRow(QString(), appearanceDefaultsBtn);
 }
 
+void SettingsDialog::showForgetResult(bool ok) {
+    m_forgetResult->setText(ok ? "Forgotten."
+        : "Could not forget them all. Close other Ants windows and try again.");
+}
+
 void SettingsDialog::setupTerminalTab(QWidget *tab) {
     auto *layout = new QFormLayout(tab);
 
@@ -780,6 +785,30 @@ void SettingsDialog::setupTerminalTab(QWidget *tab) {
         "Color indicates last exit status: green (success), red (failure), "
         "gray (in-progress). No-op when shell integration isn't installed.");
     layout->addRow(m_showCommandMarks);
+
+    m_rememberCommands = new QCheckBox("Remember the commands run in each tab", tab);
+    m_rememberCommands->setObjectName(QStringLiteral("rememberCommands"));
+    layout->addRow(m_rememberCommands);
+    auto *forget = new QPushButton("Forget Them All", tab);
+    forget->setObjectName(QStringLiteral("forgetCommands"));
+    layout->addRow("Commands and the last lines of errors stay on this computer.", forget);
+    m_forgetResult = new QLabel(tab);
+    m_forgetResult->setObjectName(QStringLiteral("forgetCommandsResult"));
+    m_forgetResult->setWordWrap(true);
+    layout->addRow(m_forgetResult);
+    connect(forget, &QPushButton::clicked, this, [this] {
+        auto *prompt = new QMessageBox(QMessageBox::Question, "Forget commands?",
+            "Forget all saved commands and error output for every project on this computer?",
+            QMessageBox::Yes | QMessageBox::Cancel, this);
+        prompt->setAttribute(Qt::WA_DeleteOnClose);
+        prompt->setDefaultButton(QMessageBox::Cancel);
+        connect(prompt, &QMessageBox::finished, this, [this](int answer) {
+            if (answer != QMessageBox::Yes) return;
+            m_forgetResult->clear();
+            emit forgetCommandsRequested();
+        });
+        prompt->open();
+    });
 
     auto *quakeGroup = new QGroupBox("Dropdown/Quake Mode", tab);
     auto *quakeLayout = new QFormLayout(quakeGroup);
@@ -840,6 +869,7 @@ void SettingsDialog::setupTerminalTab(QWidget *tab) {
         m_scrollbackLines->setValue(defaults.scrollbackLines());
         m_scrollbackMaxMib->setValue(defaults.scrollbackMaxMib());
         m_showCommandMarks->setChecked(defaults.showCommandMarks());
+        m_rememberCommands->setChecked(defaults.rememberCommands());
         m_quakeMode->setChecked(defaults.quakeMode());
         m_quakeHotkey->setText(defaults.quakeHotkey());
     });
@@ -1385,6 +1415,7 @@ void SettingsDialog::loadSettings() {
     m_scrollbackLines->setValue(m_config->scrollbackLines());
     m_scrollbackMaxMib->setValue(m_config->scrollbackMaxMib());
     m_showCommandMarks->setChecked(m_config->showCommandMarks());
+    m_rememberCommands->setChecked(m_config->rememberCommands());
     m_quakeMode->setChecked(m_config->quakeMode());
     m_quakeHotkey->setText(m_config->quakeHotkey());
 
@@ -1533,6 +1564,7 @@ QJsonObject SettingsDialog::formValues() const {
     to.setScrollbackLines(m_scrollbackLines->value());
     to.setScrollbackMaxMib(m_scrollbackMaxMib->value());
     to.setShowCommandMarks(m_showCommandMarks->isChecked());
+    to.setRememberCommands(m_rememberCommands->isChecked());
     to.setQuakeMode(m_quakeMode->isChecked());
     to.setQuakeHotkey(m_quakeHotkey->text().trimmed());
 
