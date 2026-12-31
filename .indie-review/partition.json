@@ -693,6 +693,10 @@
         "src/secretredact.h",
         "src/secretrequests.cpp",
         "src/secretrequests.h",
+        "src/proctree.cpp",
+        "src/proctree.h",
+        "src/sessionprocesses.cpp",
+        "src/sessionprocesses.h",
         "src/tokenusageengine.cpp",
         "src/tokenusageengine.h"
       ]

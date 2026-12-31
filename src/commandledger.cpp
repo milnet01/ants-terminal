@@ -35,7 +35,7 @@ void scrubArguments(QString &text) {
     static const QString word = QStringLiteral(
         R"re((?:[^\\'"\s;|&]++|\\[^\n]|"(?:(?:\\.|[^"\\\n])*)"?|'[^'\n]*'?)+)re");
     static const QRegularExpression options(QStringLiteral(
-        R"((?i)(?<![\w-])(--(?:password|pass|passwd|token|secret|api-key|user)(?:=| +))"
+        R"((?i)(?<![\w-])(--(?:(?:[\w-]*-)?(?:password|passphrase|pass|passwd|token|secret|api-key)|user)(?:=| +))"
         R"(|\w*(?:pass|secret|token|key)\w*=))") + word);
     static const QRegularExpression password(QStringLiteral(
         R"((\b(?:mysql|mariadb)\b[^\n;|&]*? -p|\bsshpass\b[^\n;|&]*? -p +|\bcurl\b[^\n;|&]*? -u +))") + word);
@@ -43,19 +43,8 @@ void scrubArguments(QString &text) {
     text.replace(password, QStringLiteral("\\1[REDACTED]"));
 }
 
-QString clean(QString text) {
-    SecretRedact::scrubCutPemHead(text);
-    static const QRegularExpression controls(QStringLiteral("[\\p{Cf}\\x00-\\x09\\x0b-\\x1f\\x7f-\\x9f]"));
-    static const QRegularExpression credentials(QStringLiteral("://[^/\\s\"]+@"));
-    text.replace('\t', ' ');
-    text.remove(controls);
-    text.replace(credentials, QStringLiteral("://"));
-    scrubArguments(text);
-    return SecretRedact::scrub(text).text;
-}
-
 QString tailOf(QString text) {
-    text = clean(text);
+    text = CommandLedger::redacted(text);
     // A key longer than the scan window may have neither PEM marker.
     static const QRegularExpression keyLines(QStringLiteral(
         R"((?m)^(?:[A-Za-z0-9+/=]{60,76}(?:\n|\z)){3,})"));
@@ -108,6 +97,17 @@ bool prune(QSqlDatabase &db) {
 }
 
 }  // namespace
+
+QString CommandLedger::redacted(QString text) {
+    SecretRedact::scrubCutPemHead(text);
+    static const QRegularExpression controls(QStringLiteral("[\\p{Cf}\\x00-\\x09\\x0b-\\x1f\\x7f-\\x9f]"));
+    static const QRegularExpression credentials(QStringLiteral("://[^/\\s\"]+@"));
+    text.replace('\t', ' ');
+    text.remove(controls);
+    text.replace(credentials, QStringLiteral("://"));
+    scrubArguments(text);
+    return SecretRedact::scrub(text).text;
+}
 
 QString CommandLedger::defaultPath() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
@@ -165,9 +165,9 @@ public:
     }
 
     bool append(const Entry &entry) {
-        const QString command = clean(entry.command).replace('\n', ' ').left(kCommandChars);
+        const QString command = CommandLedger::redacted(entry.command).replace('\n', ' ').left(kCommandChars);
         if (command.trimmed().isEmpty() || command.startsWith(' ')) return true;
-        if (clean(entry.cwd) != entry.cwd || clean(entry.tab) != entry.tab) return true;
+        if (CommandLedger::redacted(entry.cwd) != entry.cwd || CommandLedger::redacted(entry.tab) != entry.tab) return true;
         const bool failed = entry.exitCode.value_or(0) != 0;
         const QString tail = failed ? tailOf(entry.tail) : QString();
         if (!connection) {
@@ -394,10 +394,10 @@ QJsonObject CommandLedger::history(const QString &path, const QString &root, con
             && !tail.contains(needle, Qt::CaseInsensitive)) continue;
         if (++total > limit) continue;
         const auto started = QDateTime::fromMSecsSinceEpoch(q.value(3).toLongLong()).toUTC();
-        QJsonObject row{{"command", clean(command)}, {"cwd", clean(QDir(root).relativeFilePath(q.value(1).toString()))},
+        QJsonObject row{{"command", CommandLedger::redacted(command)}, {"cwd", CommandLedger::redacted(QDir(root).relativeFilePath(q.value(1).toString()))},
                         {"exit_code", q.isNull(2) ? QJsonValue(QJsonValue::Null) : QJsonValue(q.value(2).toInt())},
                         {"started", started.toString(Qt::ISODateWithMs)}, {"duration_ms", q.value(4).toLongLong()}};
-        if (q.value(2).toInt() != 0) row["tail"] = clean(tail);
+        if (q.value(2).toInt() != 0) row["tail"] = CommandLedger::redacted(tail);
         warnings.append(InjectionHint::scan(command + '\n' + tail));
         rows.append(row);
     }
@@ -472,7 +472,7 @@ QList<CommandLedger::Recurrence> CommandLedger::seenBefore(
     if (q.lastError().isValid()) return {};
     candidates.removeIf([](const Recurrence &item) { return item.passedMs < 0; });
     candidates = candidates.mid(0, maxReported);
-    for (auto &hit : candidates) hit.command = clean(hit.command).replace('\n', ' ');
+    for (auto &hit : candidates) hit.command = CommandLedger::redacted(hit.command).replace('\n', ' ');
     return candidates;
 }
 
@@ -514,7 +514,7 @@ QJsonObject likelyFix(const QString &root, const CommandLedger::Recurrence &hit,
     auto parts = show.split('\0');
     if (parts.size() < 3) return {};
     const auto oneLine = [](const QByteArray &bytes) {
-        return clean(QString::fromUtf8(bytes)).replace('\n', ' ').left(kCommandChars);
+        return CommandLedger::redacted(QString::fromUtf8(bytes)).replace('\n', ' ').left(kCommandChars);
     };
     const auto hash = oneLine(parts.takeFirst());
     const auto subject = oneLine(parts.takeFirst());

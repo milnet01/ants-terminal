@@ -30,6 +30,7 @@ TEST(McpUnknownOpCode, Inv1EveryMultiOpVerbAnswersBadMode) {
         QStringLiteral("ci_report"),       QStringLiteral("colony"),
         QStringLiteral("feedback_log"),
         QStringLiteral("git_state"),       QStringLiteral("know_how"),
+        QStringLiteral("processes"),
         QStringLiteral("project_settings"), QStringLiteral("roadmap_log"),
         QStringLiteral("roadmap_migrate"), QStringLiteral("run_trace"),
         QStringLiteral("session_memory"),  QStringLiteral("session_message"),

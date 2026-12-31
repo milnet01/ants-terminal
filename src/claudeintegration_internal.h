@@ -57,6 +57,7 @@ void appendToolSchemasOrientation(QJsonArray &tools);  // session_orient .. call
 void appendToolSchemasStore(QJsonArray &tools);        // roadmap_log .. session_cost
 void appendToolSchemasTrace(QJsonArray &tools);        // trace (ANTS-5734)
 void appendToolSchemasRequestSecret(QJsonArray &tools);  // request_secret (ANTS-7223)
+void appendToolSchemasProcesses(QJsonArray &tools);      // processes (ANTS-5172)
 void appendToolSchemasReports(QJsonArray &tools);      // dependency_inventory .. session_memory
 
 }  // namespace claudeintegrationdetail

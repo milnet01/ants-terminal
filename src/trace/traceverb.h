@@ -1,7 +1,8 @@
 // ANTS-5734 § 2.1, § 2.8 — registers the verbs only ants-mcpd serves:
-// `trace`, whose engine (ants_trace_lib) ants-terminal does not link, and
-// `request_secret` (ANTS-7223), which runs a program of its own. The
-// terminal never calls this, so its tools/list has neither (INV-13).
+// `trace`, whose engine (ants_trace_lib) ants-terminal does not link,
+// `request_secret` (ANTS-7223), which runs a program of its own, and
+// `processes` (ANTS-5172), which finds its session among its own parents. The
+// terminal never calls this, so its tools/list has none of them (INV-13).
 // Contract: docs/specs/ANTS-5734-trace-verb.md.
 
 #pragma once

@@ -167,54 +167,52 @@ void ClaudeIntegration::setShellPid(pid_t pid) {
     }
 }
 
+// True when the arguments (as /proc/<pid>/cmdline holds them) run Claude Code:
+// a direct `claude`/`claude-code` binary, or a node/deno/bun launcher running
+// the claude script. Matches the executable, not any substring: "grep claude
+// file" and "~/bin/claude-search" are not Claude Code.
+bool ClaudeIntegration::isClaudeCommandLine(const QByteArray &cmdline) {
+    const auto basename = [](const QString &path) {
+        return path.mid(path.lastIndexOf('/') + 1);
+    };
+    const auto isClaudeBin = [](const QString &name) {
+        return name == QLatin1String("claude") ||
+               name == QLatin1String("claude-code");
+    };
+    QList<QByteArray> argv = cmdline.split('\0');
+    while (!argv.isEmpty() && argv.last().isEmpty()) argv.removeLast();
+    if (argv.isEmpty()) return false;
+
+    const QString arg0 = basename(QString::fromUtf8(argv.first()));
+    if (isClaudeBin(arg0)) return true;
+
+    // Launchers: inspect argv[1..] for a script basename or a path
+    // containing "/claude/" or "/claude-code/".
+    if (arg0 != QLatin1String("node") && arg0 != QLatin1String("deno") &&
+        arg0 != QLatin1String("bun"))
+        return false;
+    for (qsizetype i = 1; i < argv.size(); ++i) {
+        const QString full = QString::fromUtf8(argv[i]);
+        if (isClaudeBin(basename(full)) ||
+            full.contains(QLatin1String("/claude-code/")) ||
+            full.contains(QLatin1String("/claude/")))
+            return true;
+    }
+    return false;
+}
+
 // Shared with ClaudeTabTracker. /proc-walking moved here in 0.7.57
 // (ANTS-1048) — see header for context.
 pid_t ClaudeIntegration::findClaudeChildPid(pid_t shellPid, bool scanOrphans,
                                             std::optional<ProcChildren> *procCache) {
     if (shellPid <= 0) return 0;
 
-    // Match the executable, not any substring. "grep claude file" or a
-    // user with "~/bin/claude-search" must NOT be mistaken for Claude Code.
-    auto basename = [](const QString &path) -> QString {
-        int slash = path.lastIndexOf('/');
-        return slash >= 0 ? path.mid(slash + 1) : path;
-    };
-    auto isClaudeBin = [](const QString &name) {
-        return name == QLatin1String("claude") ||
-               name == QLatin1String("claude-code");
-    };
-    // True when `pid`'s argv resolves to Claude Code — a direct
-    // `claude`/`claude-code` binary, or a node/deno/bun launcher running
-    // the claude script. Used inline by both the fast path and the
-    // fallback so each returns on the FIRST matching child rather than
-    // building a full child list and re-looping (ANTS-1845: bounds the
-    // fallback's per-tab 2 s /proc scan).
-    auto isClaudePid = [&](pid_t pid) -> bool {
+    // Used by both the fast path and the fallback, so each returns on the
+    // FIRST matching child rather than building a full child list and
+    // re-looping (ANTS-1845: bounds the fallback's per-tab 2 s /proc scan).
+    const auto isClaudePid = [](pid_t pid) {
         QFile cmdFile(QString("/proc/%1/cmdline").arg(pid));
-        if (!cmdFile.open(QIODevice::ReadOnly)) return false;
-        QByteArray raw = cmdFile.readAll();
-        cmdFile.close();
-        QList<QByteArray> argv = raw.split('\0');
-        while (!argv.isEmpty() && argv.last().isEmpty()) argv.removeLast();
-        if (argv.isEmpty()) return false;
-
-        QString arg0 = basename(QString::fromUtf8(argv.first()));
-        if (isClaudeBin(arg0)) return true;
-
-        // Node/deno/bun launchers: inspect argv[1..] for a script basename
-        // or a path containing "/claude/" or "/claude-code/".
-        if (arg0 == QLatin1String("node") || arg0 == QLatin1String("deno") ||
-            arg0 == QLatin1String("bun")) {
-            for (qsizetype i = 1; i < argv.size(); ++i) {
-                QString scriptName = basename(QString::fromUtf8(argv[i]));
-                QString full = QString::fromUtf8(argv[i]);
-                if (isClaudeBin(scriptName) ||
-                    full.contains(QLatin1String("/claude-code/")) ||
-                    full.contains(QLatin1String("/claude/")))
-                    return true;
-            }
-        }
-        return false;
+        return cmdFile.open(QIODevice::ReadOnly) && isClaudeCommandLine(cmdFile.readAll());
     };
 
     // Fast positive path: the kernel's `children` files list this shell's

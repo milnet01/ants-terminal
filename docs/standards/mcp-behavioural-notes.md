@@ -283,6 +283,15 @@ call made before dispatching verbs in parallel.
   thread while it waits. Then it replies `status:"waiting"`; the same call
   again waits on. Do not ask again after `declined`. Contract:
   [`docs/specs/ANTS-7223-secret-box.md`](../specs/ANTS-7223-secret-box.md).
+- **`processes` lists a whole tab but stops only what this Claude started**
+  (ANTS-5172). `ants-mcpd` only, like `trace`. `list` shows the Ants tab
+  above the server, or outside Ants the Claude above it, with what let go of
+  its parent but carries the tab's `ANTS_OSC133_TAB`. `stop` goes by the
+  Claude above a process, or by the `CLAUDE_PID` it was started with: this
+  Claude's, or one that has ended in the same tab. A row `stop` would refuse
+  says `protected`. `port` finds a holder anywhere. cc-job jobs are listed, not stopped: their own
+  units hold them. Contract:
+  [`tests/features/session_processes/spec.md`](../../tests/features/session_processes/spec.md).
 
 - **`function_sizes` measures only what `file_outline` calls a function**
   (ANTS-5787): its `func` symbols. A language `file_outline` does not

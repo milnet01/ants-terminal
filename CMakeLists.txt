@@ -676,6 +676,8 @@ add_library(ants_mcpcore_lib STATIC
     src/processdrain.cpp         # ANTS-6497
     src/envsecret.cpp            # ANTS-7223
     src/secretrequests.cpp       # ANTS-7223
+    src/proctree.cpp             # ANTS-5172
+    src/sessionprocesses.cpp     # ANTS-5172
     src/mutationjournal.cpp      # ANTS-5096
     src/mcploadhint.cpp          # ANTS-5736
     # ANTS-1993 — Claude permission-prompt structural gate (Qt6::Core-only).
@@ -5204,6 +5206,9 @@ if(ANTS_TESTS)
                 # ANTS-5299 — run_trace: the trace-index writer. Behavioural
                 # against a QTemporaryDir; INV-13/14 scrape ANTS_SRC_DIR.
                 tests/features/run_trace/test_run_trace.cpp
+                # ANTS-5172 — processes: a made-up /proc, and real children
+                # for the stop.
+                tests/features/session_processes/test_session_processes.cpp
                 # ANTS-5502 — quotation_check: the seam against a QTemporaryDir;
                 # INV-1 reads vectors/, INV-10 scrapes ANTS_SRC_DIR.
                 tests/features/mcp_quotation_check/test_mcp_quotation_check.cpp

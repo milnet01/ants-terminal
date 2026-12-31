@@ -569,6 +569,10 @@ Listed only where behavior isn't obvious from the name.
   request. Its window is `src/secretbox.cpp`; `src/envsecret.cpp` makes git
   ignore the `.env` file and writes the line. Only the window's process holds
   the value. Spec: `docs/specs/ANTS-7223-secret-box.md`.
+- `sessionprocesses` (ANTS-5172) — the `processes` verb: what a session left
+  running, its ports, cc-job jobs, and stopping a process tree. It reads
+  `/proc` through `src/proctree.cpp`, which `sessionmemory` shares.
+  `ants-mcpd` serves it. Contract: `tests/features/session_processes/spec.md`.
 - `trace` (ANTS-5734) — the engine behind the `trace` verb, in `src/trace/`
   (`ants_trace_lib`). It parses code with tree-sitter: the runtime is
   vendored in `third_party/tree-sitter/` and the grammars in

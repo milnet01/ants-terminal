@@ -276,6 +276,8 @@ public:
     // over several tabs passes `procCache`: the first scan that needs the map
     // builds it there, and the rest of that poll reuse it.
     using ProcChildren = QHash<pid_t, QList<pid_t>>;
+    // Whether a /proc/<pid>/cmdline is Claude Code's.
+    static bool isClaudeCommandLine(const QByteArray &cmdline);
     static ProcChildren procChildren();
     static pid_t findClaudeChildPid(pid_t shellPid, bool scanOrphans = true,
                                     std::optional<ProcChildren> *procCache = nullptr);

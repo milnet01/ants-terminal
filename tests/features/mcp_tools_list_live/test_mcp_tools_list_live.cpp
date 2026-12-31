@@ -100,7 +100,7 @@ TEST(McpToolsListLive, ReplyMatchesSourceAndDumpsWhenAsked) {
     ClaudeIntegration ci;
     // These descriptors are listed only by a process that registered the
     // verb; a stand-in makes them part of the reply.
-    for (const char *name : {"trace", "request_secret"})
+    for (const char *name : {"trace", "request_secret", "processes"})
         ci.registerToolProvider(QString::fromLatin1(name),
                                 ClaudeIntegration::CallerCwdContract::Required,
                                 ClaudeIntegration::ToolHandler(

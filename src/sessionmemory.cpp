@@ -3,6 +3,7 @@
 #include "configpaths.h"
 #include "futurecallback.h"
 #include "procstat.h"
+#include "proctree.h"
 #include "secretredact.h"
 #include "shellutils.h"
 
@@ -30,15 +31,10 @@ constexpr int kStopCheckMs = 50;
 // Claude starts its MCP and language servers in its first few seconds.
 constexpr int kHelperStartSeconds = 60;
 
-QByteArray readProc(const QString &path, int limit = 65536) {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return {};
-    const auto bytes = file.read(limit + 1);
-    return bytes.size() <= limit ? bytes : QByteArray();
-}
+using proctree::read;
 
 qint64 kilobytes(const QString &path, const QByteArray &key) {
-    for (const auto &line : readProc(path).split('\n')) {
+    for (const auto &line : read(path).split('\n')) {
         if (!line.startsWith(key)) continue;
         bool ok;
         const auto n = line.mid(key.size()).simplified().split(' ').first().toLongLong(&ok);
@@ -70,7 +66,7 @@ bool isHelper(const QString &procPath, qulonglong start, Helpers &helpers) {
     // Arguments may contain credentials. Remember only an exact fingerprint,
     // including argument boundaries, to recognise a reconnect.
     const bool early = start - helpers.start <= window;
-    const auto args = readProc(procPath + "/cmdline");
+    const auto args = read(procPath + "/cmdline");
     if (!args.endsWith('\0')) return early;
     const auto hash = QCryptographicHash::hash(exe.toUtf8() + '\0' + args, QCryptographicHash::Sha256);
     if (early && helpers.commands.size() < kMaxTreePids) helpers.commands.insert(hash);
@@ -88,22 +84,10 @@ QHash<pid_t, TreeSample> sampleTrees(const QList<pid_t> &roots, const QString &p
                                      const QHash<pid_t, Helpers> &known) {
     QHash<pid_t, TreeSample> trees;
     if (roots.isEmpty()) return trees;
-    QHash<pid_t, QList<pid_t>> children;
-    QHash<pid_t, qint64> ticks;
-    QHash<pid_t, qulonglong> starts;
     const QDir proc(procRoot);
-    for (const auto &name : proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Unsorted)) {
-        const pid_t pid = name.toInt();
-        if (pid <= 0) continue;
-        const auto fields = procstat::fieldsAfterComm(QString::fromUtf8(readProc(proc.filePath(name + "/stat"))));
-        if (fields.size() < 13) continue;
-        children[fields[1].toInt()].append(pid);
-        bool userOk, systemOk;
-        const auto user = fields[11].toLongLong(&userOk);
-        const auto system = fields[12].toLongLong(&systemOk);
-        ticks[pid] = userOk && systemOk ? user + system : -1;
-        starts[pid] = fields.value(19).toULongLong();
-    }
+    const auto all = proctree::scan(procRoot);
+    QHash<pid_t, QList<pid_t>> children;
+    for (auto it = all.cbegin(); it != all.cend(); ++it) children[it->ppid].append(it.key());
 
     struct Memory { qint64 kb; bool approximate; };
     QHash<pid_t, Memory> memory;
@@ -111,22 +95,22 @@ QHash<pid_t, TreeSample> sampleTrees(const QList<pid_t> &roots, const QString &p
         TreeSample tree;
         const pid_t claude = claudes.value(root);
         tree.helpers = known.value(root);
-        if (tree.helpers.pid != claude || tree.helpers.start != starts.value(claude))
-            tree.helpers = {claude, starts.value(claude), {}};
+        if (tree.helpers.pid != claude || tree.helpers.start != all.value(claude).start)
+            tree.helpers = {claude, all.value(claude).start, {}};
         QList<pid_t> pending{root};
         while (!pending.isEmpty()) {
             const pid_t pid = pending.takeFirst();
-            if (tree.counters.contains(pid) || !ticks.contains(pid)) continue;
+            if (tree.counters.contains(pid) || !all.contains(pid)) continue;
             if (tree.counters.size() == kMaxTreePids) {
                 tree.capped = true;
                 break;
             }
-            tree.counters[pid] = ticks.value(pid);
-            if (ticks.value(pid) < 0) tree.capped = true;
+            tree.counters[pid] = all.value(pid).cpuTicks;
+            if (all.value(pid).cpuTicks < 0) tree.capped = true;
             for (pid_t child : children.value(pid)) {
                 if (pid == claude && pending.size() < kMaxTreePids)
                     tree.otherDescendant |= !isHelper(proc.filePath(QString::number(child)),
-                                                      starts.value(child), tree.helpers);
+                                                      all.value(child).start, tree.helpers);
                 pending.append(child);
             }
             if (!memory.contains(pid)) {
@@ -244,7 +228,7 @@ constexpr int kRecentInputMs = 5 * 60000;
 
 bool exited(const QString &root, const ParkedRecord &record) {
     const auto dir = root + '/' + QString::number(record.claudePid);
-    const auto stat = QString::fromUtf8(readProc(dir + "/stat"));
+    const auto stat = QString::fromUtf8(read(dir + "/stat"));
     const auto fields = procstat::fieldsAfterComm(stat);
     const auto start = fields.value(19).toULongLong();
     if (!start) return ::access(QFile::encodeName(dir).constData(), F_OK) < 0 && errno == ENOENT;
@@ -264,7 +248,7 @@ ParkedRecord preparePark(const SessionMonitor::Facts &facts) {
 
     const QString cwd = workingDirectory(pid);
     if (cwd.isEmpty() || !QFileInfo(cwd).isDir()) return {};
-    const auto bytes = readProc(QString("/proc/%1/cmdline").arg(pid));
+    const auto bytes = read(QString("/proc/%1/cmdline").arg(pid));
     if (bytes.isEmpty() || !bytes.endsWith('\0')) return {};
     const auto text = QString::fromUtf8(bytes.constData(), bytes.size());
     if (text.toUtf8() != bytes) return {};

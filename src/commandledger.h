@@ -23,6 +23,9 @@ public:
     };
 
     static QString defaultPath();
+    // `text` with passwords, tokens and keys masked, in the forms a command
+    // line gives them, and control characters removed.
+    static QString redacted(QString text);
     // SHA-256 prefix of the failure text with volatile details folded away.
     static QString fingerprint(const QString &tail);
     // Read-only, on the MCP worker. Root is the canonical caller_cwd.

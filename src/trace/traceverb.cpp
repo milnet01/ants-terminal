@@ -5,6 +5,7 @@
 #include "resolvedroot.h"
 #include "runtraceverb.h"
 #include "secretrequests.h"
+#include "sessionprocesses.h"
 
 #include <QJsonDocument>
 
@@ -39,6 +40,23 @@ void registerRequestSecret(ToolSink &sink, const RegistryHost &host,
     sink.registerToolProvider("request_secret", CallerCwdContract::Required, std::move(handler));
 }
 
+// ANTS-5172 — stopping waits for processes to end, so the Bulk lane.
+void registerProcesses(ToolSink &sink, const RegistryHost &host) {
+    OffThreadHandler handler;
+    handler.lane = DispatchLane::Bulk;
+    handler.fn = [roots = host.roots](const QJsonObject &args) -> QString {
+        QJsonObject reply;
+        const QString cwd = ants::requiredCallerCwd(roots, args, QStringLiteral("processes"), &reply);
+        if (!cwd.isEmpty()) {
+            sessionprocs::Env env;
+            env.sessionId = qEnvironmentVariable("CLAUDE_CODE_SESSION_ID");
+            reply = sessionprocs::serve(args, RunTraceVerb::projectRootFor(cwd), env);
+        }
+        return compactJson(reply);
+    };
+    sink.registerToolProvider("processes", CallerCwdContract::Required, std::move(handler));
+}
+
 }  // namespace
 
 void registerMcpdOnlyVerbs(ToolSink &sink, const RegistryHost &host, trace::Env env,
@@ -59,6 +77,7 @@ void registerMcpdOnlyVerbs(ToolSink &sink, const RegistryHost &host, trace::Env 
     // mcp_provider_registry INV-8b greps for registerToolProvider("trace".
     sink.registerToolProvider("trace", CallerCwdContract::Required, std::move(handler));
     registerRequestSecret(sink, host, std::move(secrets));
+    registerProcesses(sink, host);
 }
 
 }  // namespace mcp

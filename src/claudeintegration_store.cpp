@@ -3751,4 +3751,49 @@ void appendToolSchemasRequestSecret(QJsonArray &tools) {
     tools.append(t);
 }
 
+void appendToolSchemasProcesses(QJsonArray &tools) {
+    const auto arg = [](const char *type, const char *d) {
+        return QJsonObject{{"type", type}, {"description", QString::fromUtf8(d)}};
+    };
+    QJsonObject t;
+    t["name"] = "processes";
+    t["selection_hint"] = QStringLiteral(
+        "Use for 'address already in use', or to find and stop a server or "
+        "background job left running.");
+    t["description"] = QStringLiteral(
+        "Lists what runs in this session's tab: each process with its command, age and "
+        "listening TCP ports, and the project's cc-job jobs with state and log tail. "
+        "port: who holds one port. op:\"stop\" ends one process this session started, "
+        "and everything below it. Refusals: bad_args, bad_mode, not_found, process_protected.");
+    t["detail"] = QStringLiteral(
+        "ANTS-5172 — list replies tabs[] {root_pid, root, cwd, mine, processes[]} and "
+        "jobs[]. root is \"shell\" for an Ants tab, else \"claude\". A process row "
+        "carries pid, ppid, start, age_s, command, and where they apply ports, "
+        "detached (it let go of its parent), protected (stop refuses it) and helper "
+        "(a server Claude itself uses, such as an MCP server; leave it running). "
+        "truncated: over 100 processes; jobs_truncated: older ended jobs may be left out. "
+        "port replies in_use and holders[], from any tab or none. stop asks with "
+        "SIGTERM, waits grace_ms, then ends the rest with SIGKILL; it replies "
+        "ended[], killed[], still_running[] and not_permitted[]. It takes only what "
+        "this Claude started, or one that has ended in the same tab; never what the "
+        "user started, another Claude, or a tree holding one, an Ants terminal or a "
+        "terminal window of its own. Stop a job "
+        "with cc-job stop <name>. Contract: tests/features/session_processes/spec.md.");
+    QJsonObject op = arg("string", "list (default) or stop.");
+    op["enum"] = QJsonArray{"list", "stop"};
+    QJsonObject schema;
+    schema["type"] = "object";
+    schema["properties"] = QJsonObject{
+        {"caller_cwd", arg("string", "Your $PWD, in the project whose jobs to list. REQUIRED.")},
+        {"op", op},
+        {"all_tabs", arg("boolean", "list: every Ants tab, and the jobs of every project. Default false.")},
+        {"port", arg("integer", "list: only who listens on this TCP port, wherever it runs.")},
+        {"tail_lines", arg("integer", "list: last log lines per job, 0 to 50. Default 3.")},
+        {"pid", arg("integer", "stop: the process to end, with everything below it.")},
+        {"start", arg("integer", "stop: that row's start, so a reused pid is never hit.")},
+        {"grace_ms", arg("integer", "stop: how long to wait before SIGKILL, 0 to 10000. Default 3000.")}};
+    setInputSchema(t, schema, {"caller_cwd"});
+    tools.append(t);
+}
+
 }  // namespace claudeintegrationdetail

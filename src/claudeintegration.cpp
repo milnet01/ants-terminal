@@ -2028,6 +2028,8 @@ QString kindForName(const QString &name) {
             name == QLatin1String("colony_spawn") ||
             // ANTS-7223 — the server's own windows, no terminal's.
             name == QLatin1String("request_secret") ||
+            // ANTS-5172 — what a session left running on this machine.
+            name == QLatin1String("processes") ||
             name == QLatin1String("workflow_state") ||
             // ANTS-5299 — run_trace records what a review
             // run did, for the sessions after it.
@@ -3053,6 +3055,8 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
     // ANTS-7223 — likewise: only ants-mcpd registers it.
     if (m_toolProviders.count(QStringLiteral("request_secret")))
         appendToolSchemasRequestSecret(tools);
+    if (m_toolProviders.count(QStringLiteral("processes")))
+        appendToolSchemasProcesses(tools);
     appendToolSchemasReports(tools);
 
     const QSet<QString> compactInjected = decorateToolDescriptors(tools);
