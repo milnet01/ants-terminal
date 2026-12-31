@@ -1,0 +1,8 @@
+# ANTS-5171 — go back to before a Claude step: review record
+
+## Cold-eyes loop log
+
+| Loop | Date | Lanes | Q1 | Q2 | Q3 | Q4 | Outcome |
+|---|---|---|---|---|---|---|---|
+| 1 | 2026-12-31 | 2 (one Sonnet, one Opus; each held every question) | 17 | 13 | 6 | 0 | 36 findings: 35 verified, 1 dismissed. All 35 fixed. 21 came from probes run while the packet was built, 14 from the lanes. The gravest: one `update-index` call stops when a file became a folder; a restore could destroy a file whose present version git no longer held; ignored files taken out of `.gitignore` were offered for removal; `update-ref` wrote to the project's `.git`; a queued prompt could get its neighbour's snapshot. Dismissed: § 1 item 3 said a commit turns the Review Changes button off, which is false on a branch that is ahead; nothing built changes, and the clause was deleted. |
+| 2 | 2026-12-31 | 2 (one Sonnet, one Opus; each held every question) | 3 | 2 | 1 | 1 | 7 findings, all verified and fixed: a store ref read under the project's git folder, the parent tree of an undone commit left out of the prune check, files ignored after they were copied, INV-3 on a file deleted mid-restore, INV-5 on a half-written file, INV-11 on what the store's index still names, and Put It Back offering to undo itself. 4 of the 7 landed on text loop 1 wrote. **Capped, calm**: they are consequences not yet carried through, not repairs of repairs. The document is new, so no share of the change is given. No lane has read these 7 fixes; a scripted run of snapshot, restore and put-back on git 2.98.0 stands in for part of them. |
