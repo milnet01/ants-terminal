@@ -303,6 +303,30 @@ void checkCommandWindow(bool background) {
     EXPECT_FALSE(text.contains("No matching step"));
 }
 
+// ANTS-8152
+TEST(ReviewSteps, AMovedFileAndALinkCountForTheirStep) {
+    Repo repo;
+    ASSERT_TRUE(repo.init());
+    ASSERT_TRUE(writeFile(repo.root + "/before", "x"));
+    {
+        QFile f(repo.root + "/before");
+        ASSERT_TRUE(f.open(QIODevice::ReadWrite));
+        ASSERT_TRUE(f.setFileTime(QDateTime::fromSecsSinceEpoch(1000), QFileDevice::FileModificationTime));
+    }
+    const QString root = QFileInfo(repo.root).canonicalFilePath();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    ASSERT_TRUE(QFile::rename(root + "/before", root + "/moved"));
+    ASSERT_TRUE(QFile::link("nowhere", root + "/link"));
+    EXPECT_TRUE(onDisk(root, "before").canonical.isEmpty());
+    const auto groups = group(root, {{"p", 5, {{Call::Command, {}, now, now + 5000}}}},
+                              {onDisk(root, "moved"), onDisk(root, "link"), onDisk(root, "before")});
+    ASSERT_EQ(groups.size(), 2);
+    ASSERT_EQ(groups[0].files.size(), 2);
+    EXPECT_EQ(groups[0].files[0].path, "moved");
+    EXPECT_EQ(groups[0].files[1].path, "link");
+    EXPECT_EQ(groups[1].files[0].path, "before");
+}
+
 TEST(ReviewSteps, BashWindow) {
     checkCommandWindow(false);
 }

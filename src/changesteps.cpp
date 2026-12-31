@@ -1,9 +1,25 @@
 #include "changesteps.h"
 
+#include <QFile>
 #include <QHash>
 #include <QMap>
 
+#include <algorithm>
+#include <sys/stat.h>
+
 namespace changesteps {
+
+File onDisk(const QString &canonicalRoot, const QString &path) {
+    File file{path, {}, 0};
+    const QString absolute = canonicalRoot + QLatin1Char('/') + path;
+    struct stat st;
+    if (::lstat(QFile::encodeName(absolute).constData(), &st) != 0) return file;
+    file.canonical = absolute;
+    // `mv` keeps the time a file was written, not the time its status changed.
+    for (const struct timespec &t : {st.st_mtim, st.st_ctim})
+        file.modifiedMs = std::max(file.modifiedMs, 1000 * qint64(t.tv_sec) + t.tv_nsec / 1000000);
+    return file;
+}
 
 QList<Group> group(const QString &canonicalRoot, const QList<SessionDigest::Step> &steps,
                    const QList<File> &files) {

@@ -1,7 +1,7 @@
 # Review Changes by Claude's steps (ANTS-5170)
 
 INV-1. Each Git file belongs to its newest successful step. Count distinct earlier steps, show newest first and leave unclaimed files last.
-INV-2. Commands and helpers match modification times within a second of the call. A later edit wins.
+INV-2. Commands and helpers match a file's time within a second of the call: when it was last written, moved or given other permissions. A link counts as itself. A later edit wins.
 INV-3. Read only real prompts and completed calls in the bounded main transcript. Scrub headings and resolve paths at the call, inside the repository.
 INV-4. Switching and live refresh keep each patch, its actions and an open draft. Reopening restores the grouping.
 INV-5. Explain why grouping is unavailable without a chat or repository.

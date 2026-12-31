@@ -11,6 +11,10 @@ struct File {
     qint64 modifiedMs = 0;
 };
 
+// The file at `path` under a root without links in it. A link stands for itself.
+// Its time is when it was last written, moved or given other permissions.
+File onDisk(const QString &canonicalRoot, const QString &path);
+
 struct Entry {
     QString path;
     SessionDigest::Call::Kind kind = SessionDigest::Call::Edit;

@@ -23,8 +23,6 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
-#include <sys/stat.h>
-
 using turnsnapshot::Change;
 
 struct TurnUndoDialog::Loaded {
@@ -92,8 +90,6 @@ QString transcriptOf(const QString &session) {
         }
     return {};
 }
-
-qint64 msOf(const struct timespec &t) { return 1000 * qint64(t.tv_sec) + t.tv_nsec / 1000000; }
 
 QString files(qsizetype count) {
     return count == 1 ? QObject::tr("1 file") : QObject::tr("%1 files").arg(count);
@@ -182,22 +178,18 @@ QSet<QString> TurnUndoDialog::ticked(const turnsnapshot::Plan &plan,
     QList<changesteps::File> there;
     for (const turnsnapshot::Row &row : plan.rows) {
         if (!row.why.isEmpty()) continue;
-        const QString path = plan.root + QLatin1Char('/') + row.path;
-        struct stat st;
-        if (::lstat(QFile::encodeName(path).constData(), &st) != 0) {
+        const changesteps::File file = changesteps::onDisk(plan.root, row.path);
+        if (file.canonical.isEmpty()) {
             // Gone: bringing it back overwrites nothing.
             if (row.change == Change::ComesBack) out << row.path;
             continue;
         }
-        // `mv` keeps the time a file was written, not the time its status changed.
-        const qint64 changed = msOf(st.st_ctim);
-        there.append({row.path, path, std::max(msOf(st.st_mtim), changed)});
+        there.append(file);
         // A new path whose file is older than the copy came with a folder that was
         // moved: then only that folder's time tells when.
-        if (row.change != Change::IsRemoved || changed >= plan.from.ms) continue;
-        for (QString folder = QFileInfo(path).path(); folder != plan.root; folder = QFileInfo(folder).path())
-            if (::lstat(QFile::encodeName(folder).constData(), &st) == 0)
-                there.append({row.path, path, msOf(st.st_ctim)});
+        if (row.change != Change::IsRemoved || file.modifiedMs >= plan.from.ms) continue;
+        for (QString folder = QFileInfo(row.path).path(); folder != QLatin1String("."); folder = QFileInfo(folder).path())
+            there.append({row.path, file.canonical, changesteps::onDisk(plan.root, folder).modifiedMs});
     }
     for (const changesteps::Group &group : changesteps::group(plan.root, steps, there))
         if (!group.prompt.isEmpty())

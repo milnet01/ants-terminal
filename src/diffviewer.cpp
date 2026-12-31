@@ -1121,12 +1121,10 @@ void startRound(const std::shared_ptr<ReviewView> &view);
 
 void groupByStep(ProbeState &state, const QString &transcript, const QList<diffrisks::File> &files) {
     const auto chat = SessionDigest::readSteps(transcript, state.cwd);
+    const QString root = QFileInfo(state.topLevel).canonicalFilePath();
     QList<changesteps::File> changed;
-    for (const auto &file : files) {
-        const QFileInfo info(state.topLevel + '/' + file.path);
-        changed.append({file.path, info.canonicalFilePath(), info.lastModified().toMSecsSinceEpoch()});
-    }
-    state.groups = changesteps::group(QFileInfo(state.topLevel).canonicalFilePath(), chat.steps, changed);
+    for (const auto &file : files) changed.append(changesteps::onDisk(root, file.path));
+    state.groups = changesteps::group(root, chat.steps, changed);
     state.chatCut = chat.cut;
 }
 
