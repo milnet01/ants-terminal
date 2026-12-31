@@ -99,6 +99,28 @@ test('INV-3: a secret is found however its assignment is written', () => {
   }
 })
 
+const awsKey = 'AKIA' + '0123456789ABCDEF'
+const otherAwsKey = 'ASIA' + caps(16)
+const urlValue = 'https://user:' + 'demo123456AbCD!;tail'
+for (const [name, prefix, value, suffix, kind] of [
+  ['assignment ends after a shape', 'password=', awsKey + '!rest-of-the-password', '', 'secret'],
+  ['assignment starts before a shape', 'password=', 'demo1-' + awsKey, '', 'secret'],
+  ['assignment equals a shape', 'password=', awsKey, '', 'aws_access_key'],
+  ['assignment overlaps two shapes', 'password=', awsKey + '!' + otherAwsKey, '', 'secret'],
+  ['two shapes overlap', 'Bearer ', urlValue, '@host/path', 'secret'],
+]) {
+  test('INV-3: ' + name, () => {
+    const text = prefix + value + suffix
+    const vault = createVault()
+    const { text: hidden, labels } = vault.hide(text)
+    assert.equal(vault.putBack(hidden, () => true), text)
+    assert.equal(labels.length, 1, hidden)
+    assert.equal(hidden, prefix + '{{ants-secret:' + labels[0] + '}}' + suffix)
+    assert.match(labels[0], new RegExp('^' + kind + '-[0-9a-f]{6}$'))
+    assert.equal(vault.get(labels[0]).source, kind === 'secret' ? 'place' : 'shape')
+  })
+}
+
 test('INV-4: ordinary settings in a .env stay readable, secrets do not', () => {
   const file = [
     '# comment', 'NODE_ENV=production', 'PORT=8080', 'SESSION_KEY_TTL=86400000', 'SSL_KEY_FILE=/etc/ssl/a.pem',

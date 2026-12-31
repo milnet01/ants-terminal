@@ -212,13 +212,24 @@ export function createVault() {
   function learnFrom(text) {
     const hidden = [...text.matchAll(STAND_IN)].map(m => [m.index, m.index + m[0].length])
     const touches = (ranges, start, end) => ranges.some(([a, b]) => start < b && end > a)
-    const taken = []
-    for (const s of shapesIn(text)) {
-      taken.push([s.start, s.end])
-      if (touches(hidden, s.start, s.end)) continue
+    const learnPlace = value => learn(value, 'secret-' + shortHash(value), { source: 'place' })
+    const shapes = shapesIn(text).filter(({ start, end }) => !touches(hidden, start, end))
+    for (const s of shapes) {
       const value = text.slice(s.start, s.end)
       learn(value, s.kind + '-' + shortHash(value), { source: s.byPlace ? 'place' : 'shape' })
     }
+
+    shapes.sort((a, b) => a.start - b.start || b.end - a.end)
+    const taken = []
+    for (let i = 0; i < shapes.length;) {
+      const first = shapes[i++]
+      let end = first.end
+      while (i < shapes.length && shapes[i].start < end) end = Math.max(end, shapes[i++].end)
+      taken.push({ start: first.start, end })
+      if (end > first.end) learnPlace(text.slice(first.start, end))
+    }
+
+    let firstTaken = 0
     let runEnd = 0   // a=b=c is one run, read once
     for (const m of text.matchAll(ASSIGNED)) {
       if (!namesSecret(m[1])) continue
@@ -229,9 +240,18 @@ export function createVault() {
       }
       const value = assignedValue(text, start, runEnd)
       if (value === undefined) continue
-      const end = start + value.length
-      if (touches(hidden, start, end) || touches(taken, start, end)) continue
-      learn(value, 'secret-' + shortHash(value), { source: 'place' })
+      let end = start + value.length
+      if (touches(hidden, start, end)) continue
+      while (firstTaken < taken.length && taken[firstTaken].end <= start) ++firstTaken
+      const first = taken[firstTaken]
+      if (first && first.start <= start && end <= first.end) continue
+
+      let unionStart = start
+      for (let i = firstTaken; i < taken.length && taken[i].start < end; ++i) {
+        unionStart = Math.min(unionStart, taken[i].start)
+        end = Math.max(end, taken[i].end)
+      }
+      learnPlace(text.slice(unionStart, end))
     }
   }
 

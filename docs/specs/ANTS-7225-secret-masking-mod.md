@@ -102,6 +102,10 @@ letter, at least two digits, and 3.5 bits or more of entropy a character.
 Random text on its own is not a secret here. Commit ids, checksums and lock-file
 hashes look the same, and hiding them would break ordinary work.
 
+An assignment wholly inside one shape uses the shape's label. If an assignment
+or another shape extends an overlapping range, the full union is hidden as one
+value with a `secret-<hash>` label. Ranges that only touch stay separate.
+
 A value found once is hidden wherever it appears later in the session, within the
 limits of §§ 6 and 11. All the text of one row, or of one tool's answer, is searched
 before any of it is changed: the last part can name a secret the first one holds.

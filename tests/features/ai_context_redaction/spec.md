@@ -132,14 +132,14 @@ contract break):
 A half of a broken surrogate pair is replaced by U+FFFD before any rule runs:
 Qt matches nothing in text that is not valid UTF-16.
 
-Precedence: higher-specificity patterns match first
-(`sk-ant-…` before `sk-…`, `github_pat_…` before the classic `ghp_`
-shape) so a key is labelled with the most accurate `<kind>`.
+Overlapping matches form one replacement covering their full union. The
+earliest start supplies the label, with rule priority breaking ties.
+Matches that only touch stay separate.
 
 ### Invariant 4 — `redactedCount` reports total replacements
 
-Zero when the input contained no matched shapes. One per matched
-secret. A buffer with three `ghp_…` tokens and one JWT reports
+Zero when the input contained no matched shapes. One per replacement.
+A buffer with three `ghp_…` tokens and one JWT reports
 `redactedCount == 4`.
 
 ### Invariant 5 — negative controls pass through verbatim

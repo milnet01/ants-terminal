@@ -282,16 +282,18 @@ inline Result scrub(const QString &raw)
         return a.priority < b.priority;
     });
 
-    // Drop overlapping matches. A later match whose start falls inside
-    // an already-kept range is discarded. Priority is encoded in the
-    // sort order above, so at equal starts the best-label wins.
+    // Extend each overlapping range so no tail survives, keeping the first label.
     std::vector<Match> kept;
     kept.reserve(matches.size());
-    int coveredEnd = 0;
     for (const auto &m : matches) {
-        if (m.start < coveredEnd) continue;
+        if (!kept.empty()) {
+            auto &last = kept.back();
+            if (m.start < last.start + last.length) {
+                last.length = std::max(last.length, m.start + m.length - last.start);
+                continue;
+            }
+        }
         kept.push_back(m);
-        coveredEnd = m.start + m.length;
     }
 
     QString result;

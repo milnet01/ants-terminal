@@ -550,6 +550,37 @@ TEST(AiContextRedaction, Main) {
     ASSERT_EQ(0, expect_finish());
 }
 
+TEST(AiContextRedaction, OverlappingMatches) {
+    expect_reset();
+    const QString awsKey = QStringLiteral("AKIA") + QStringLiteral("0123456789ABCDEF");
+    const QString basic = QStringLiteral("Basic ") + QStringLiteral("QUJDREVGR0hJSktM==");
+    const struct {
+        const char *name;
+        QString input;
+        QString output;
+        int count;
+    } cases[] = {
+        {"same start", QStringLiteral("password=") + awsKey + QStringLiteral("!rest-of-the-password"),
+         QStringLiteral("password=[REDACTED:aws_access_key]"), 1},
+        {"partial overlap", QStringLiteral("https://user:password=demo-tail@host/path end"),
+         QStringLiteral("https://user:[REDACTED:url_credentials] end"), 1},
+        {"contained", QStringLiteral("Bearer ") + awsKey,
+         QStringLiteral("[REDACTED:bearer]"), 1},
+        {"overlap chain", QStringLiteral("Bearer https://user:masked-head\\tail:password=demo-tail@host/path end"),
+         QStringLiteral("[REDACTED:bearer] end"), 1},
+        {"touching", basic + awsKey,
+         QStringLiteral("[REDACTED:basic_auth][REDACTED:aws_access_key]"), 2},
+    };
+    for (const auto &test : cases) {
+        const auto result = SecretRedact::scrub(test.input);
+        expect(result.text == test.output, test.name,
+               QStringLiteral("expected %1, got %2").arg(test.output, result.text));
+        expect(result.redactedCount == test.count, test.name,
+               QStringLiteral("expected count %1, got %2").arg(test.count).arg(result.redactedCount));
+    }
+    ASSERT_EQ(0, expect_finish());
+}
+
 // ANTS-8080 — GitHub has made its tokens longer before: a longer one of a known
 // family is a secret too, and is replaced whole.
 TEST(AiContextRedaction, Ants8080LongerGitHubTokens) {
