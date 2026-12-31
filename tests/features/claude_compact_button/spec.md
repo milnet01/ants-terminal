@@ -18,7 +18,9 @@ session and calls Claude Code's own `$.session.compact()`.
   characters. A request never reaches the chat that `/clear` or `/resume`
   put in its place.
 - **INV-3** — The add-on hooks each event once. Claude Code refuses a whole
-  add-on that hooks one twice, and secret masking would go with it.
+  add-on that hooks one twice, or that calls `$` in any way but
+  `$.noun.event(...)`, and secret masking would go with it. Where `claude` is
+  installed, its own `plugin validate` accepts the add-on.
 - **INV-4** — The button shows for a chat of `claude.compact_offer_tokens` tokens
   (100000 unless set; 0 for never) whose Claude process has the add-on's
   listener as a child. It shows only where the bar keeps room to spare, and the plan

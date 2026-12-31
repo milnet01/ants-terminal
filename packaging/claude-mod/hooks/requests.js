@@ -44,7 +44,7 @@ async function compactIfAsked($) {
   if (failure !== undefined) {
     const reason = failure.replace(/[\s\u0085]+/g, ' ').trim().slice(0, 200)
     try {
-      await $.ui?.toast?.('Ants could not compact this chat: ' + (reason || 'no reason given'))
+      await $.ui.toast('Ants could not compact this chat: ' + (reason || 'no reason given'))
     } catch {
       // Some sessions cannot show toasts.
     }

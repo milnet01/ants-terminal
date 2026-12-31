@@ -2,9 +2,11 @@
 // file (ANTS-7212), INV-1 to INV-3, ../claude_mcp_reconnect/spec.md (ANTS-6727) and
 // ../claude_context_report/spec.md (ANTS-5174).
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { readdir, readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { setImmediate as settle } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
 import { register } from '../../../packaging/claude-mod/hooks/register.js'
 
 const ME = 'c17cfddc-0438-4f68-b104-d728c37aedc9'
@@ -241,7 +243,18 @@ test('Ants5174 Claude Code can load every file', async () => {
   for (const name of files) {
     const code = (await readFile(new URL(name, folder), 'utf8')).replace(/^\s*\/\/.*$/gm, '')
     assert.doesNotMatch(code, /=\s*(async\s*)?(function\s*\w*\s*)?(\(\s*)?\$\s*[,)=]/, name)
+    // It wants every call spelled $.noun.event(...): $.ui?.toast is refused too.
+    assert.doesNotMatch(code, /\$\.(?!plugin\.root\b)\w+\b(?!\.\w+\()/, name)
   }
+})
+
+// Claude Code's own check reads the files as a session would, without a chat.
+test('Claude Code accepts the add-on', t => {
+  const { error, status, stdout, stderr } = spawnSync('claude',
+    ['plugin', 'validate', fileURLToPath(new URL('../../../packaging/claude-mod', import.meta.url))],
+    { encoding: 'utf8', timeout: 30000 })
+  if (error?.code === 'ENOENT') return t.skip('Claude Code is not installed here')
+  assert.equal(status, 0, stdout + stderr)
 })
 
 test('Inv3 each event is hooked once', () => {
