@@ -437,6 +437,55 @@ listed here only for the `codebase_index`-specific wiring sites:
   present (summary or a selector body); list `"etag"` to keep 304.
 - Auto-wrapped in `<ants_mcp_data tool="codebase_index">` (not control-plane).
 
+### 2.7 Ranked map (ANTS-5176)
+
+`codebase_index {mode:"ranked", budget_bytes:4096}` maps the current
+change. Omit all selectors and `lane_files`. Combining them with ranked,
+or supplying `focus` or `budget_bytes` without ranked, returns `bad_args`.
+The normal caller directory, dispatcher etag and field projection apply.
+
+On the MCP worker, GitWrap lists paths changed against HEAD and untracked,
+non-ignored paths. An explicit `focus` array of project paths replaces both
+calls, even when empty. `change_source` is `git`, `focus` or `no_git` (Git
+or its comparison unavailable). The response gives `changed_count` and
+the first 20 sorted `changed_files`. Only changed tests join the graph.
+`omitted_symbols` counts definitions in changed files, which are left
+out of the answer.
+
+Each file votes for other files defining its identifiers. Each name gets
+the square root of its use count divided by the number of defining files.
+Ignore keywords, names shorter than four characters and names with more
+than five owners. Multiply long (eight or more characters) mixed-case or
+snake_case names by ten and leading-underscore names by one half.
+Double the weight of an imported type or namespace named by a changed file.
+Discount votes by `log((N+1)/users) / log(N+1)`, counting distinct using
+files among N files. Where imports are present, an edge outside the first
+two import hops keeps a tenth of its weight, and none in another language. Imports match file stems,
+so a header also links its implementation. Qualified members require an
+import link or a mention of their owner. Unlinked inline methods marked
+const or override get half weight. Skip static implementation functions
+and definitions between explicitly paired anonymous namespace markers.
+
+PageRank follows these votes with probability 0.85, returning discounted
+weight to the restart distribution. It restarts on the
+changed files in the graph or uniformly if there are none. Stop after 50
+steps or a total absolute change below 1e-9. Divide a file's score among
+names by incoming votes weighted by their users' ranks, splitting overloads
+equally. Only symbols receiving votes appear. Break ties by path then line.
+
+The reply carries `ok`, `mode`, and `files` grouped by `path` in order of
+the best symbol, each with `symbols` giving `name`, `kind`, `line` and
+`signature` (up to 160 characters). `used_bytes` counts the compact UTF-8
+JSON files array before projection. `budget_bytes` defaults to 4096 and
+is clamped to 1024–32768. Stop at the first symbol that would overflow
+and set `truncated`.
+
+A separate owner-only `<hash>.json.ranked` beside the normal cache holds
+outlines, import stems and identifier counts (version 2). This keeps normal reads and writes unchanged.
+Rebuild on root or version mismatch, refresh by size and modification time.
+Skip binary files and files over 2 MiB. Report `files_truncated` when the
+walk exceeds 5000 files or 64 MiB of input. The cache write limit is 16 MiB.
+
 ## 3. Invariants
 
 - **INV-1** — A cold `build` walks `<root>/src` + `<root>/tests` (an absent

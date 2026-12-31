@@ -16,8 +16,8 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                 QJsonObject ciTool;
                 ciTool["name"] = "codebase_index";
                 ciTool["description"] = QStringLiteral(
-                    "Pre-computed project structural map, cached and lazily "
-                    "refreshed. No selector returns a summary; symbol=Foo::bar its "
+                    "Cached project map. mode=ranked finds symbols relevant to "
+                    "uncommitted changes. No selector returns a summary; symbol=Foo::bar its "
                     "definitions; lane=<name> a lane's files and symbols; "
                     "file_path=<rel> one file's outline; topic=<words> the files for "
                     "it, a line on each. At most one selector (else "
@@ -41,6 +41,9 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "sentence of the comment it opens with, or its header's; "
                     "lane= and file_path= carry it too, and the summary counts "
                     "files_without_purpose (ANTS-4914). "
+                    "Use mode=ranked alone for symbols related to uncommitted "
+                    "changes. focus replaces Git paths. Changed definitions "
+                    "and unchanged tests are omitted. budget_bytes limits files. "
                     "At most one selector (≥2 → bad_args). A miss is "
                     "ok:true,found:false (not an error). Symbol coverage = "
                     "file_outline coverage. ANTS-4419: a summary with "
@@ -97,6 +100,12 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["file_path"]  = fpProp;
                     props["topic"]      = topicProp;
                     props["lane_files"] = laneFilesProp;   // ANTS-3468
+                    props["mode"] = QJsonObject{{"type", "string"}, {"enum", QJsonArray{"ranked"}},
+                        {"description", "Rank symbols related to changed files. Use without symbol, lane, file_path, topic or lane_files."}};
+                    props["focus"] = QJsonObject{{"type", "array"}, {"items", QJsonObject{{"type", "string"}}},
+                        {"description", "Ranked only. Project paths replacing Git changes. Use [] for equal weight across files."}};
+                    props["budget_bytes"] = QJsonObject{{"type", "integer"},
+                        {"description", "Ranked only. UTF-8 byte limit for the files array. Defaults to 4096, clamped to 1024–32768."}};
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     props["etag_match"] = makeEtagMatchProp();   // ANTS-1499
                     props["fields"]     = makeFieldsProp();      // ANTS-1720

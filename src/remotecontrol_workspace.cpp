@@ -4703,6 +4703,8 @@ QJsonDocument RemoteControl::cmdCodebaseIndex(const QJsonObject &req) {
     if (!clash.isEmpty()) return QJsonDocument(clash);
     const QString rootCanonical = resolveRootOrGlobal(m_roots, req);
     if (rootCanonical.isEmpty()) return noFocusedProject("codebase_index");
+    if (req.contains("mode") || req.contains("focus") || req.contains("budget_bytes"))
+        return QJsonDocument(CodebaseIndex::ranked(rootCanonical, req));
 
     CodebaseIndex::QueryParams params;
     params.symbol = req.value(QStringLiteral("symbol")).toString();

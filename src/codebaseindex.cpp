@@ -1,10 +1,13 @@
-// ANTS-1637 — codebase_index pure helper. Qt6::Core-only, FS-reading, no
-// widgets / no subprocess (mirrors findsources.cpp). See docs/specs/ANTS-1637-codebase-index-mcp-tool-pre.md.
+// ANTS-1637 — codebase_index. Only ranked mode invokes Git.
 
 #include "codebaseindex.h"
 #include "codewalk.h"   // ANTS-7443 — the shared directory walk
+#include "gitwrap.h"
 #include "indexcache.h"
 #include "mcprefusal.h"
+#include "secretredact.h"
+#include "secureio.h"
+#include "symbolrank.h"
 
 #include "fileoutline.h"
 #include "filepurpose.h"
@@ -23,6 +26,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace CodebaseIndex {
@@ -785,6 +789,286 @@ QJsonObject serve(const QString &rootCanonical, qint64 nowMs,
             env[QStringLiteral("empty_detail")] = sug.reason;
     }
     return env;
+}
+
+namespace {
+
+constexpr int kRankCacheVersion = 2;
+
+// Only trust explicitly paired landmarks. Unmarked braces need a C++ parser.
+QList<QPair<int, int>> localRanges(const QString &text) {
+    static const QRegularExpression marker(QStringLiteral(
+        R"(^(?:(namespace\h*\{)|\}\h*//\h*namespace)\h*\r?$)"), QRegularExpression::MultilineOption);
+    QList<QPair<int, int>> ranges;
+    int start = 0, line = 1;
+    qsizetype offset = 0;
+    for (auto it = marker.globalMatch(text); it.hasNext();) {
+        const auto match = it.next();
+        line += QStringView(text).mid(offset, match.capturedStart() - offset).count('\n');
+        offset = match.capturedStart();
+        if (match.capturedStart(1) >= 0) start = line;
+        else if (start) {
+            ranges.append({start, line});
+            start = 0;
+        }
+    }
+    return ranges;
+}
+
+QJsonArray importStems(const QString &text, const QString &suffix) {
+    static const QRegularExpression directive(QStringLiteral(
+        R"rx(^\h*+(?:#\h*include\h*"([^"\r\n]+)"|(?:import|export)\b[^\r\n"']*["']([^"'\r\n]+))rx"
+        R"rx(|(?:(?:(?:const|let|var)\h+[^\r\n;]*)?\brequire\h*\(\h*["']([^"'\r\n]+))|(?:from|import)\h+([\w.]+))rx"
+        R"rx(|(?:pub\h+)?(?:use|mod)\h+([\w:]+)))rx"), QRegularExpression::MultilineOption);
+    QJsonArray stems;
+    for (auto it = directive.globalMatch(text); it.hasNext();) {
+        const auto m = it.next();
+        if (m.lastCapturedIndex() == 5) {
+            for (const auto &part : m.captured(5).split("::", Qt::SkipEmptyParts)) stems.append(part);
+        } else if (m.lastCapturedIndex() == 4) {
+            stems.append(m.captured(4).section('.', -1));
+        } else {
+            stems.append(QFileInfo(m.captured(m.lastCapturedIndex())).completeBaseName());
+        }
+    }
+    if (suffix == "go") {
+        static const QRegularExpression block(R"(\bimport\s*\(([^)]*)\))");
+        static const QRegularExpression path(R"go("([^"]+)")go");
+        for (auto it = block.globalMatch(text); it.hasNext();)
+            for (auto p = path.globalMatch(it.next().captured(1)); p.hasNext();)
+                stems.append(p.next().captured(1).section('/', -1));
+    }
+    return stems;
+}
+
+QJsonObject scanRankFile(const QString &root, const QFileInfo &info) {
+    QFile file(info.filePath());
+    if (!PathValidation::openInsideProject(file, root, info.filePath())) return {};
+    const auto bytes = file.read(CodeWalk::kMaxFileBytes + 1);
+    if (bytes.size() > CodeWalk::kMaxFileBytes || bytes.contains('\0')) return {};
+
+    const auto outline = FileOutline::compute(info.filePath(), FileOutline::Mode::Auto,
+                                              false, FileOutline::kMaxSymbolsCap, false, 0, root);
+    const auto suffix = info.suffix().toLower();
+    const QString text = QString::fromUtf8(bytes);
+    const auto ranges = (suffix == "cpp" || suffix == "cc" || suffix == "cxx")
+        ? localRanges(text) : QList<QPair<int, int>>{};
+    QJsonArray symbols;
+    for (const auto value : outline["symbols"].toArray()) {
+        const auto s = value.toObject();
+        // The outliner also picks up forward declarations, conversions and streamed temporaries.
+        static const QRegularExpression typeUse(QStringLiteral(
+            R"(^(?:(?:struct|class)\s+\w+\s*;|operator\s+|\w+\s*<<))"));
+        if (typeUse.match(s["signature"].toString()).hasMatch()) continue;
+        const int line = s["line"].toInt();
+        const bool local = std::any_of(ranges.begin(), ranges.end(), [line](const auto &range) {
+            return range.first < line && line < range.second;
+        });
+        symbols.append(QJsonArray{s["name"], s["kind"], line, s["signature"], local});
+    }
+
+    const bool slash = FileOutline::isCFamilyExt(suffix) || FileOutline::isGenericExt(suffix)
+                       || FileOutline::isGlslExt(suffix);
+    QHash<QStringView, int> counts;
+    for (qsizetype i = 0; i < text.size();) {
+        const QChar c = text.at(i++);
+        if ((!slash && c == '#') || (slash && c == '/' && i < text.size() && text[i] == '/')) {
+            while (i < text.size() && text[i] != '\n') ++i;
+            continue;
+        }
+        if (slash && c == '/' && i < text.size() && text[i] == '*') {
+            const auto end = text.indexOf("*/", i + 1);
+            if (end < 0) break;
+            i = end + 2;
+            continue;
+        }
+        if (c == '"' || c == '\'' || c == '`') {
+            while (i < text.size() && text[i] != '\n') {
+                const QChar next = text[i++];
+                if (next == c) break;
+                if (next == '\\') ++i;
+            }
+            continue;
+        }
+        if (c != '_' && !c.isLetter()) continue;
+        const auto start = i - 1;
+        while (i < text.size() && (text.at(i) == '_' || text.at(i).isLetterOrNumber())) ++i;
+        // A short class name can qualify a longer method even though it has no weight itself.
+        ++counts[QStringView(text).mid(start, i - start)];
+    }
+    // A declaration and its implementation should not vote for each other just by existing.
+    for (const auto value : symbols) {
+        const auto name = SymbolRank::identifier(value.toArray().at(0).toString());
+        auto it = counts.find(QStringView(name));
+        if (it != counts.end() && --it.value() == 0) counts.erase(it);
+    }
+    QJsonArray uses;
+    for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
+        uses.append(it.key().toString());
+        uses.append(it.value());
+    }
+    return {{"symbols", symbols}, {"uses", uses}, {"imports", importStems(text, suffix)}};
+}
+
+QVector<SymbolRank::File> rankFiles(const QString &root, const QSet<QString> &changed,
+                                    const QString &path, bool &capped) {
+    constexpr qint64 kMaxSourceBytes = 64 * 1024 * 1024; // Bound the in-memory graph before serialization.
+    const auto tests = ProjectSettings::load(root).testRoots.value_or(QStringList());
+    const auto cache = QFileInfo(path).size() <= kMaxCacheBytes ? IndexCache::read(path) : QJsonObject();
+    const auto entries = cache["root"] == root && cache["version"].toInt() == kRankCacheVersion
+        ? cache["files"].toObject() : QJsonObject();
+    QJsonObject updated;
+    bool dirty = false;
+    QVector<SymbolRank::File> files;
+    qint64 size = 0;
+    for (const QString &rel : candidates(root)) {
+        if (!changed.contains(rel) && CodeWalk::isTestPath(rel, tests)) continue;
+        const QFileInfo info(QDir(root).filePath(rel));
+        if (!info.isFile() || info.size() > CodeWalk::kMaxFileBytes) continue;
+        if (files.size() == kMaxIndexFiles || size + info.size() > kMaxSourceBytes) {
+            capped = true;
+            break;
+        }
+        const auto time = info.lastModified().toMSecsSinceEpoch();
+        auto row = entries[rel].toObject();
+        if (row.value("time").toInteger(-1) != time || row.value("size").toInteger(-1) != info.size()) {
+            row = scanRankFile(root, info);
+            row["time"] = time;
+            row["size"] = info.size();
+            dirty = true;
+        }
+        updated[rel] = row;
+        SymbolRank::File file;
+        file.path = rel;
+        for (const auto value : row.value("imports").toArray()) file.imports.insert(value.toString());
+        for (const auto value : row.value("symbols").toArray()) {
+            const auto s = value.toArray();
+            file.symbols.append(SymbolRank::Symbol{s.at(0).toString(), s.at(1).toString(),
+                                                  s.at(2).toInt(), s.at(3).toString(), s.at(4).toBool()});
+        }
+        const auto uses = row.value("uses").toArray();
+        file.uses.reserve(uses.size() / 2);
+        for (int i = 0; i + 1 < uses.size(); i += 2)
+            file.uses.insert(uses[i].toString(), uses[i + 1].toInt());
+        files.append(std::move(file));
+        size += info.size();
+    }
+    if ((dirty || entries.size() != updated.size()) && ensurePrivateDir(QFileInfo(path).absolutePath())) {
+        const QJsonObject obj{{"version", kRankCacheVersion}, {"root", root}, {"files", updated}};
+        const auto data = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+        if (data.size() <= kMaxCacheBytes)
+            (void)writeFileAtomicOwnerOnly(path, path + ".tmp", data, "codebase_index", TempPerms::Refuse);
+    }
+    return files;
+}
+
+QString safeText(const QString &input) {
+    QString text = SecretRedact::scrub(input).text;
+    for (QChar &c : text)
+        if (c.category() == QChar::Other_Control) c = '?';
+    return text;
+}
+
+QJsonObject packRanked(const SymbolRank::Result &result, int budget) {
+    QJsonArray files;
+    QHash<QString, int> positions;
+    int used = 2; // []
+    bool truncated = false;
+    for (const auto &item : result.symbols) {
+        const auto &s = item.symbol;
+        const QJsonObject symbol{{"name", safeText(s.name)}, {"kind", safeText(s.kind)},
+                                 {"line", s.line}, {"signature", safeText(s.signature).left(160)}};
+        const int pos = positions.value(item.path, -1);
+        QJsonObject group;
+        int cost;
+        if (pos < 0) {
+            group = {{"path", safeText(item.path)}, {"symbols", QJsonArray{symbol}}};
+            cost = QJsonDocument(group).toJson(QJsonDocument::Compact).size() + !files.isEmpty();
+        } else {
+            cost = QJsonDocument(symbol).toJson(QJsonDocument::Compact).size() + 1;
+        }
+        if (used + cost > budget) {
+            truncated = true;
+            break;
+        }
+        used += cost;
+        if (pos < 0) {
+            positions.insert(item.path, files.size());
+            files.append(group);
+        } else {
+            group = files.at(pos).toObject();
+            auto symbols = group["symbols"].toArray();
+            symbols.append(symbol);
+            group["symbols"] = symbols;
+            files[pos] = group;
+        }
+    }
+    return {{"ok", true}, {"mode", "ranked"}, {"files", files}, {"budget_bytes", budget},
+            {"used_bytes", used}, {"truncated", truncated}, {"omitted_symbols", result.omitted}};
+}
+
+} // namespace
+
+QJsonObject ranked(const QString &root, const QJsonObject &args, const QString &cachePathOverride) {
+    for (const auto key : {"symbol", "lane", "topic", "file_path", "path", "lane_files"})
+        if (args.contains(key))
+            return mcp::refusal("bad_args", "codebase_index: use ranked without selectors or lane_files");
+    if (args["mode"] != "ranked")
+        return mcp::refusal("bad_args", "codebase_index: use mode ranked with focus or budget_bytes");
+    const auto requested = args.value("budget_bytes");
+    const double budget = requested.toDouble(4096);
+    if ((!requested.isUndefined() && !requested.isDouble()) || std::floor(budget) != budget)
+        return mcp::refusal("bad_args", "codebase_index: budget_bytes must be an integer");
+
+    QString source = "focus";
+    QSet<QString> changed;
+    if (args.contains("focus")) {
+        const auto focus = args["focus"].toArray();
+        if (!args["focus"].isArray() || focus.size() > kMaxIndexFiles)
+            return mcp::refusal("bad_args", "codebase_index: focus must be an array of up to 5000 paths");
+        for (const auto value : focus) {
+            const QString path = value.toString();
+            if (path.isEmpty() || path.size() > 4096)
+                return mcp::refusal("bad_args", "codebase_index: give a nonempty focus path up to 4096 characters");
+            const auto check = PathValidation::validatePath(path, root, "codebase_index", "focus");
+            if (check.bad) return mcp::refusal("bad_path", "codebase_index: use focus paths inside the project");
+            const QDir project(root);
+            const QString rel = project.relativeFilePath(check.resolved.isEmpty()
+                ? QDir::cleanPath(project.absoluteFilePath(path)) : check.resolved);
+            if (rel.startsWith("../") || rel == "..")
+                return mcp::refusal("bad_path", "codebase_index: use focus paths inside the project");
+            changed.insert(rel);
+        }
+    } else {
+        source = "git";
+        for (const auto &argv : {QStringList{"diff", "--name-only", "--relative", "-z", "HEAD", "--"},
+                                 QStringList{"ls-files", "--others", "--exclude-standard", "-z"}}) {
+            const auto git = GitWrap::run(root, argv);
+            if (git.timedOut || git.crashed || git.stdoutTruncated)
+                return mcp::refusal("git_failed", "codebase_index: could not read all Git changes. Supply focus paths.");
+            if (!git.started || git.exitCode != 0) {
+                source = "no_git";
+                changed.clear();
+                break;
+            }
+            for (const auto &path : git.stdoutBytes.split('\0'))
+                if (!path.isEmpty()) changed.insert(QString::fromUtf8(path));
+        }
+    }
+
+    const QString cache = cachePathOverride.isEmpty() ? cachePathFor(root) + ".ranked" : cachePathOverride;
+    bool capped = false;
+    auto reply = packRanked(SymbolRank::rank(rankFiles(root, changed, cache, capped), changed),
+                            int(std::clamp(budget, 1024.0, 32768.0)));
+    if (capped) reply["files_truncated"] = true;
+    auto paths = changed.values();
+    paths.sort();
+    QJsonArray listed;
+    for (const QString &path : paths.mid(0, 20)) listed.append(safeText(path));
+    reply["changed_files"] = listed;
+    reply["changed_count"] = paths.size();
+    reply["change_source"] = source;
+    return reply;
 }
 
 }  // namespace CodebaseIndex

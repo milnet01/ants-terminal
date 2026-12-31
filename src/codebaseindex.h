@@ -1,6 +1,6 @@
 // ANTS-1637 — codebase_index MCP tool: a pre-computed project structural map.
-// Pure helper (Qt6::Core-only, FS-reading, no widgets / no subprocess —
-// mirrors findsources.h). Builds {symbols-per-file, lane→files} by walking
+// Qt6::Core-only (only ranked mode runs Git, unless focus is supplied).
+// Builds {symbols-per-file, lane→files} by walking
 // the declared source_roots + test_roots (default src/ + tests/) and reusing FileOutline + SubsystemMap, caches the
 // result to ~/.cache/ants-terminal/codebase-index/<hash>.json, and serves
 // symbol / lane / file_path / topic / summary queries so a session stops re-deriving
@@ -139,5 +139,9 @@ QString cachePathFor(const QString &rootCanonical);
 QJsonObject serve(const QString &rootCanonical, qint64 nowMs,
                   const QueryParams &params, const Options &opts = {},
                   const QString &cachePathOverride = {});
+
+// Serve mode=ranked on the MCP worker, with its own identifier cache.
+QJsonObject ranked(const QString &rootCanonical, const QJsonObject &args,
+                   const QString &cachePathOverride = {});
 
 }  // namespace CodebaseIndex

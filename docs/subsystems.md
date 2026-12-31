@@ -213,6 +213,8 @@ Listed only where behavior isn't obvious from the name.
 - `filepurpose` (Qt6::Core, `ants_mcpcore_lib`) — one line on what a file
   is for, from the comment it opens with. `codebase_index` and the File Map
   window show it. ANTS-4914.
+- `symbolrank` (Qt6::Core, `ants_mcpcore_lib`) — ranks symbols by following
+  identifier uses from changed files for `codebase_index`. ANTS-5176.
 - `indexcache` (header only) — the on-disk cache `codebase_index` and
   `docs_index` share: its path, its read and its atomic write (ANTS-6592).
 - `functionsizes` (Qt6::Core, `ants_mcpcore_lib`) — the `function_sizes`

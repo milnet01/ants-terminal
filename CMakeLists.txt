@@ -687,6 +687,7 @@ add_library(ants_mcpcore_lib STATIC
     src/applyedits.cpp
     # ANTS-1637 — codebase_index structural-map builder (Qt6::Core-only).
     src/codebaseindex.cpp
+    src/symbolrank.cpp
     # ANTS-2139 — docs_index documentation-map builder (Qt6::Core-only).
     src/docsindex.cpp
     # ANTS-2160 — per-project .ants/project.json settings loader (Qt6::Core-only).
@@ -3440,6 +3441,7 @@ if(ANTS_TESTS)
                 tests/features/mcp_apply_edits/test_mcp_apply_edits.cpp
                 # ANTS-1637 — codebase_index structural-map verb.
                 tests/features/mcp_codebase_index/test_mcp_codebase_index.cpp
+                tests/features/mcp_codebase_index_ranked/test_mcp_codebase_index_ranked.cpp
                 # ANTS-4914 — one line saying what each file is for.
                 tests/features/file_purpose/test_file_purpose.cpp
                 # ANTS-2139 — docs_index documentation-map verb.
