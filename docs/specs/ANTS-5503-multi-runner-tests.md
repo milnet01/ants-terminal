@@ -170,9 +170,9 @@ entries INV-10 drops are ignored. Then, per runner:
 | Runner | Narrowed run | Full run | `selection` |
 |--------|--------------|----------|-------------|
 | ctest | as today (ANTS-1302 § 3.4 steps 3, 6) | as today | `map` / `heuristic` / `full` |
-| pytest | `python3 -m pytest -rfE <paths>` | `python3 -m pytest -rfE` | `heuristic` / `full` |
-| jest | `npx --no-install jest --ci --findRelatedTests <paths>` | `npx --no-install jest --ci` | `related` / `full` |
-| vitest | `npx --no-install vitest related --run <paths>` | `npx --no-install vitest run` | `related` / `full` |
+| pytest | `python3 -m pytest -rfE -v <paths>` | `python3 -m pytest -rfE -v` | `heuristic` / `full` |
+| jest | `npx --no-install jest --ci --verbose --findRelatedTests <paths>` | `npx --no-install jest --ci --verbose` | `related` / `full` |
+| vitest | `npx --no-install vitest related --run --reporter=verbose <paths>` | `npx --no-install vitest run --reporter=verbose` | `related` / `full` |
 | cargo | `cargo test --no-fail-fast -p <pkg> [-p <pkg> …]` | `cargo test --no-fail-fast` | `related` / `full` |
 | go | `go test -v <./dir> [<./dir> …]` | `go test -v ./...` | `related` / `full` |
 
@@ -193,7 +193,19 @@ entries INV-10 drops are ignored. Then, per runner:
 - **jest and vitest** receive the changed files themselves and do their own
   dependency walk.
 
-The 0-match safety net (ANTS-1302 INV-16) applies to every runner: a narrowed
+Learned tests follow ANTS-1302 § 3.3. Pytest adds project-relative node
+IDs to its file selection when their files exist. If pytest exits with
+usage error 4 after adding IDs, retry the original file selection once.
+Verbose output supplies passing names for pytest, Jest and Vitest. Jest
+omits the file prefix from top-level test names for its name filter. A name filter would narrow a related-file or
+package selection, so those runners list learned tests without changing
+the default command. With `learned_only:true`, a related selection or
+full fallback uses Jest or Vitest `-t`, Go `-run`, Cargo's test harness
+`--exact` or pytest node IDs. If the runner cannot express the names,
+the reason says they were only listed. A requested learned fallback
+without matches refuses `no_tests_found`.
+
+By default the 0-match safety net (ANTS-1302 INV-16) applies to every runner: a narrowed
 run reporting `total == 0`, recognised or not, is re-run full once, with
 `downgraded_to_full`. Only the final output must be recognised.
 

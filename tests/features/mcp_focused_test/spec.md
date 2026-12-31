@@ -74,6 +74,22 @@ From `docs/specs/ANTS-5503-multi-runner-tests.md`:
 INV-11 to INV-14 call `cmdFocusedTest` itself, with a stub runner first on
 PATH.
 
+## Learned tests (ANTS-5183)
+
+INV-15. A known run links the runner's last pass to a failure, skipping first failures, repeat failures and same-code flips. Version 1 history without links still works.
+INV-16. More than 40 changed files or 50 breaks teaches nothing.
+INV-17. Keep the newest 500 files and 20 tests per file for 180 days. Show up to 10 files and 5 tests each.
+INV-18. Learned names join heuristics and map defaults. Explicit map entries and ignored files contribute none.
+INV-19. Full runs and empty heuristics stay full by default. learned_only selects exact names on fallback or refuses if none exist.
+INV-20. Pytest adds node IDs and Go filters by name. Runners never share links.
+INV-21. Both recorded and focused runs learn from tracked and untracked edits. Explicit selection paths do not change what is learned.
+INV-22. Failure names past the excerpt limit count toward transitions. Unknown fingerprints cannot establish a pass.
+
+INV-23. Learned hits cannot mask an empty base selection. A learned-only run needs a pass or failure and reports uncovered files alongside the original reason.
+INV-24. Use verbose output and runner-specific selectors. Skip missing pytest files and retry the base selection on usage error.
+INV-25. Remove flaky names and names absent from a completely named full run. Drop oldest links under byte pressure and select at most the newest 200 names.
+INV-26. A Git snapshot with paths hashes the same patch and learns tracked changes, rename destinations and untracked files.
+
 ## Out of scope
 
 Running a real ctest end-to-end (needs a live build).

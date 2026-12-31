@@ -277,7 +277,8 @@ Listed only where behavior isn't obvious from the name.
   phase; the fix path is ANTS-3669. Powers the `doc_lint` MCP verb. ANTS-3663.
 - `focusedtest` (Qt6::Core) — resolves the `focused_test` MCP tool:
   changed files → `ctest -R` patterns via `tests/coverage-map.json`, with
-  a basename heuristic + conservative full-suite fallback. Spec ANTS-1302.
+  a basename heuristic and a full-suite fallback. Local test history adds
+  names for files without explicit entries. See ANTS-1302 § 3.3.
 - `testhistory` (Qt6::Core, `ants_mcpcore_lib`) — keeps bounded test
   history and compares named results on identical code for `test_results`
   and `focused_test`. ANTS-5175, see ANTS-1300 § 3.3.3.

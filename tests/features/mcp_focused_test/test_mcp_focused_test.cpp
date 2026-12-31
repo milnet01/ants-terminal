@@ -11,6 +11,11 @@
 #include "focusedtest.h"
 #include "remotecontrol.h"
 #include "testrunners.h"
+#include "testhistory.h"
+#include "gitwrap.h"
+#include <QStandardPaths>
+#include <QDateTime>
+#include <QRegularExpression>
 #include "../../_support/peak_memory.h"
 
 #include <QJsonArray>
@@ -375,12 +380,12 @@ TEST(McpFocusedTest, Ants5503Inv9CommandPerRunner) {
 
     TR::Command c = build(TR::Runner::Pytest, root, {"src/foo.py"});
     EXPECT_EQ(c.program, "python3");
-    EXPECT_EQ(c.args, sl({"-m", "pytest", "-rfE", "./tests/test_foo.py"}));
-    EXPECT_EQ(c.fullArgs, sl({"-m", "pytest", "-rfE"}));
+    EXPECT_EQ(c.args, sl({"-m", "pytest", "-rfE", "-v", "./tests/test_foo.py"}));
+    EXPECT_EQ(c.fullArgs, sl({"-m", "pytest", "-rfE", "-v"}));
     EXPECT_EQ(c.selection, "heuristic");
     EXPECT_EQ(c.selector, sl({"./tests/test_foo.py"}));
     c = build(TR::Runner::Pytest, root, {"tests/test_foo.py"});
-    EXPECT_EQ(c.args, sl({"-m", "pytest", "-rfE", "./tests/test_foo.py"}));
+    EXPECT_EQ(c.args, sl({"-m", "pytest", "-rfE", "-v", "./tests/test_foo.py"}));
     c = build(TR::Runner::Pytest, root, {"src/foo.py", "README.md"});
     EXPECT_EQ(c.selection, "full");
     EXPECT_EQ(c.args, c.fullArgs);
@@ -388,13 +393,13 @@ TEST(McpFocusedTest, Ants5503Inv9CommandPerRunner) {
 
     c = build(TR::Runner::Jest, root, {"src/a.js"});
     EXPECT_EQ(c.program, "npx");
-    EXPECT_EQ(c.args, sl({"--no-install", "jest", "--ci", "--findRelatedTests", "./src/a.js"}));
-    EXPECT_EQ(c.fullArgs, sl({"--no-install", "jest", "--ci"}));
+    EXPECT_EQ(c.args, sl({"--no-install", "jest", "--ci", "--verbose", "--findRelatedTests", "./src/a.js"}));
+    EXPECT_EQ(c.fullArgs, sl({"--no-install", "jest", "--ci", "--verbose"}));
     EXPECT_EQ(c.selection, "related");
 
     c = build(TR::Runner::Vitest, root, {"src/a.js"});
-    EXPECT_EQ(c.args, sl({"--no-install", "vitest", "related", "--run", "./src/a.js"}));
-    EXPECT_EQ(c.fullArgs, sl({"--no-install", "vitest", "run"}));
+    EXPECT_EQ(c.args, sl({"--no-install", "vitest", "related", "--run", "--reporter=verbose", "./src/a.js"}));
+    EXPECT_EQ(c.fullArgs, sl({"--no-install", "vitest", "run", "--reporter=verbose"}));
 
     c = build(TR::Runner::Cargo, root, {"crates/bee/src/lib.rs", "src/main.rs"});
     EXPECT_EQ(c.program, "cargo");
@@ -610,4 +615,424 @@ TEST(McpFocusedTest, Ants7433ZeroMatchNetWrittenOnce) {
         << "one definition and two callers";
     EXPECT_EQ(ants_test::countOccurrences(rcCpp, "noteDowngrade("), 3u)
         << "one definition and two callers";
+}
+
+// ANTS-5183
+namespace {
+struct LearnedProject {
+    QTemporaryDir dir, bin;
+    QString root = dir.path();
+    QString path = root + "/.audit_cache/test-history.json";
+    PathGuard guard{bin.path()};
+    LearnedProject() {
+        EXPECT_TRUE(dir.isValid() && bin.isValid());
+        writeFile(root + "/build/CMakeCache.txt", "");
+        writeStub(bin.path(), "ctest",
+                  "echo \"$@\" > args\necho '1/1 Test #1: widget.Pass .... Passed 0.01 sec'\n");
+    }
+    QJsonObject history() const {
+        return QJsonDocument::fromJson(ants_test::slurpBytes(path)).object();
+    }
+    void record(const QStringList &passes, const QStringList &fails, const QStringList &files,
+                QChar code, const QString &runner = "ctest") {
+        TestResCache::ParsedTests tests;
+        tests.runner = runner;
+        tests.passedNames = passes;
+        tests.failed = fails.size();
+        for (const auto &name : fails) TestResCache::appendFailure(tests, name, {});
+        TestHistory::record(root, tests, QString(64, code), files);
+    }
+    QJsonObject run(const QStringList &files, bool only = false, const QString &runner = "ctest") {
+        return callFocused(root, {{"runner", runner}, {"changed_files", QJsonArray::fromStringList(files)},
+                                  {"learned_only", only}});
+    }
+};
+}  // namespace
+
+TEST(McpFocusedTest, LearnedTransitions) {
+    LearnedProject p;
+    p.record({"X", "flip"}, {}, {}, 'a');
+    auto old = p.history();
+    old.remove("links");
+    writeFile(p.path, QJsonDocument(old).toJson());
+    p.record({}, {"flip"}, {"item"}, 'a');
+    p.record({}, {"X", "new"}, {"item"}, 'b');
+    p.record({}, {"X"}, {"item"}, 'c');
+    p.record({"X", "flip"}, {}, {}, 'd');
+    p.record({}, {"X", "flip"}, {"item"}, 'e');
+    p.record({}, {"X"}, {"item"}, 'f', "go");
+    const auto out = p.run({"item"});
+    const QJsonArray expected{QJsonObject{{"file", "item"}, {"tests", QJsonArray{
+        QJsonObject{{"name", "X"}, {"times", 2}}}}}};
+    EXPECT_EQ(out.value("learned").toArray(), expected) << dump(out);
+    EXPECT_EQ(out.value("selection").toString(), "full") << dump(out);
+    EXPECT_FALSE(ants_test::slurpBytes(p.root + "/args").contains("-R"));
+}
+
+TEST(McpFocusedTest, LearnedNoiseLimits) {
+    LearnedProject p;
+    QStringList names, files;
+    for (int i = 0; i < 51; ++i) names << QString::number(i);
+    for (int i = 0; i < 41; ++i) files << "item" + QString::number(i);
+    p.record(names, {}, {}, 'a');
+    p.record({}, names, {"wide"}, 'b');
+    p.record(names, {}, {}, 'c');
+    p.record({}, {"0"}, files, 'd');
+    p.record(names, {}, {}, 'e');
+    p.record({}, names.mid(0, 50), files.mid(1), 'f');
+    const auto out = p.run({"wide", "item0", "item1"});
+    const auto learned = out.value("learned").toArray();
+    ASSERT_EQ(learned.size(), 1) << dump(out);
+    EXPECT_EQ(learned.at(0).toObject().value("file").toString(), "item1") << dump(out);
+}
+
+TEST(McpFocusedTest, LearnedRetention) {
+    LearnedProject p;
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    auto link = [](qint64 ms) { return QJsonObject{{"times", 1}, {"last_ms", ms}}; };
+    QJsonObject links, tests;
+    for (int i = 0; i < 500; ++i)
+        links[QString::number(i)] = QJsonObject{{"ctest:X", link(now - 1000 + i)}};
+    for (int i = 0; i < 20; ++i) tests["ctest:T" + QString::number(i)] = link(now - 100 + i);
+    tests["ctest:expired"] = link(now - 181LL * 86400000);
+    links["1"] = tests;
+    p.record({"new"}, {}, {}, 'a');
+    auto doc = p.history();
+    doc["links"] = links;
+    writeFile(p.path, QJsonDocument(doc).toJson());
+    p.record({}, {"new"}, {"1", "extra"}, 'b');
+    links = p.history().value("links").toObject();
+    EXPECT_EQ(links.size(), 500);
+    EXPECT_FALSE(links.contains("0"));
+    tests = links.value("1").toObject();
+    EXPECT_EQ(tests.size(), 20);
+    EXPECT_FALSE(tests.contains("ctest:T0"));
+    EXPECT_TRUE(tests.contains("ctest:new"));
+    QStringList files;
+    for (int i = 1; i <= 12; ++i) files << QString::number(i);
+    const auto out = p.run(files, true);
+    const auto learned = out.value("learned").toArray();
+    ASSERT_EQ(learned.size(), 10) << dump(out);
+    EXPECT_EQ(learned.at(0).toObject().value("tests").toArray().size(), 5) << dump(out);
+    EXPECT_TRUE(out.value("ctest_filter").toString().contains("^T1$")) << dump(out);
+}
+
+TEST(McpFocusedTest, LearnedExpiry) {
+    LearnedProject p;
+    p.record({"old", "recent"}, {}, {}, 'a');
+    auto doc = p.history();
+    QJsonObject tests;
+    for (int days : {179, 181})
+        tests["ctest:T" + QString::number(days)] = QJsonObject{
+            {"last_ms", QDateTime::currentMSecsSinceEpoch() - days * 86400000LL}, {"times", 1}};
+    doc["links"] = QJsonObject{{"item", tests}};
+    writeFile(p.path, QJsonDocument(doc).toJson());
+    const auto out = p.run({"item"}, true);
+    EXPECT_EQ(out.value("ctest_filter").toString(), "(^T179$)") << dump(out);
+    EXPECT_FALSE(ants_test::slurpBytes(p.path).contains("T181"));
+}
+
+TEST(McpFocusedTest, LearnedFilters) {
+    LearnedProject p;
+    const QStringList names{"Suite/Case.Param/0", "a++b"};
+    p.record(names, {}, {}, 'a');
+    p.record({}, names, {"widget.cpp", "data"}, 'b');
+    auto out = p.run({"widget.cpp"});
+    const QRegularExpression joined(out.value("ctest_filter").toString());
+    for (const auto &name : names) EXPECT_TRUE(joined.match(name).hasMatch()) << dump(out);
+    EXPECT_TRUE(joined.match("widget.Pass").hasMatch()) << dump(out);
+    EXPECT_TRUE(out.value("selection_reason").toString().contains("learned")) << dump(out);
+    out = p.run({"widget.cpp", "data"}, true);
+    const auto filter = out.value("ctest_filter").toString();
+    ASSERT_TRUE(!filter.isEmpty()) << dump(out);
+    EXPECT_TRUE(ants_test::slurpBytes(p.root + "/args").contains("-R " + filter.toUtf8())) << dump(out);
+    const QRegularExpression exact(filter);
+    for (const auto &name : names) EXPECT_TRUE(exact.match(name).hasMatch()) << dump(out);
+    for (const auto *miss : {"Suite/CaseXParam/0", "aaab", "xa++b", "a++bx", "widget.Pass"})
+        EXPECT_FALSE(exact.match(miss).hasMatch()) << miss << dump(out);
+}
+
+TEST(McpFocusedTest, LearnedMap) {
+    LearnedProject p;
+    for (const auto *name : {"explicit", "ignored", "other"}) {
+        p.record({name}, {}, {}, 'a');
+        p.record({}, {name}, {name}, 'b');
+    }
+    writeFile(p.root + "/tests/coverage-map.json",
+              R"({"schema_version":1,"map":{"explicit":["base"]},"ignore":["ignored"],"default":["fallback"]})");
+    writeStub(p.bin.path(), "ctest", "echo '1/1 Test #1: base .... Passed 0.01 sec'\n");
+    const auto out = p.run({"explicit", "ignored", "other"});
+    EXPECT_EQ(out.value("ctest_filter").toString(), "(base|fallback|^other$)") << dump(out);
+    EXPECT_EQ(out.value("learned").toArray().size(), 1) << dump(out);
+}
+
+TEST(McpFocusedTest, LearnedSafetyNet) {
+    LearnedProject p;
+    p.record({"X"}, {}, {}, 'a');
+    p.record({}, {"X"}, {"missing.cpp"}, 'b');
+    writeStub(p.bin.path(), "ctest", "case \"$*\" in *-R*) echo '1/1 Test #1: X .... Passed 0.01 sec';;"
+                                    " *) echo '100% tests passed out of 4';; esac\n");
+    const auto out = p.run({"missing.cpp"});
+    EXPECT_TRUE(out.value("downgraded_to_full").toBool()) << dump(out);
+    EXPECT_EQ(out.value("total").toInt(), 4) << dump(out);
+    const auto only = p.run({"missing.cpp"}, true);
+    EXPECT_EQ(only.value("ctest_filter").toString(), "(^X$)") << dump(only);
+}
+
+TEST(McpFocusedTest, LearnedRefusal) {
+    LearnedProject p;
+    const auto out = p.run({"data"}, true);
+    EXPECT_EQ(out.value("code").toString(), "no_tests_found") << dump(out);
+    EXPECT_FALSE(out.value("error").toString().isEmpty()) << dump(out);
+    EXPECT_FALSE(QFile::exists(p.root + "/args"));
+}
+
+TEST(McpFocusedTest, LearnedOtherRunners) {
+    LearnedProject p;
+    writeFile(p.root + "/test_b.py", "");
+    writeStub(p.bin.path(), "python3", "echo \"$@\" > args\necho 'test_a.py::test_y PASSED'\necho '2 passed in 0.01s'\n");
+    p.record({"test_b.py::test_x"}, {}, {}, 'a', "pytest");
+    p.record({}, {"test_b.py::test_x"}, {"test_a.py", "data"}, 'b', "pytest");
+    const auto out = p.run({"test_a.py"}, false, "pytest");
+    EXPECT_TRUE(ants_test::slurpBytes(p.root + "/args").contains("./test_a.py ./test_b.py::test_x")) << dump(out);
+    const auto only = p.run({"data"}, true, "pytest");
+    EXPECT_EQ(only.value("selector").toArray(), QJsonArray{"./test_b.py::test_x"}) << dump(only);
+    EXPECT_EQ(p.run({"data"}, true, "go").value("code").toString(), "no_tests_found");
+    writeStub(p.bin.path(), "go", "echo \"$@\" > args\necho '=== RUN   TestGo'\necho '--- PASS: TestGo (0.01s)'\n");
+    p.record({"TestGo"}, {}, {}, 'a', "go");
+    p.record({}, {"TestGo"}, {"data"}, 'b', "go");
+    const auto go = p.run({"data"}, true, "go");
+    EXPECT_TRUE(ants_test::slurpBytes(p.root + "/args").contains("-run ^TestGo$")) << dump(go);
+}
+
+TEST(McpFocusedTest, LearnedFailureCount) {
+    LearnedProject p;
+    QStringList passes;
+    QString output;
+    for (int i = 1; i <= 51; ++i) {
+        const auto name = "Test" + QString::number(i);
+        if (i == 51) passes << name;
+        output += QString("%1/51 Test #%1: %2 .... ***Failed 0.01 sec\n").arg(i).arg(name);
+    }
+    p.record(passes, {}, {}, 'a');
+    TestHistory::record(p.root, TestResCache::parseCtestOutput(output), QString(64, 'b'), {"data"});
+    const auto out = p.run({"data"}, true);
+    EXPECT_EQ(out.value("ctest_filter").toString(), "(^Test51$)") << dump(out);
+}
+
+TEST(McpFocusedTest, LearnedFingerprint) {
+    LearnedProject p;
+    writeFile(p.root + "/extra", "untracked");
+    writeFile(p.root + "/build/.ninja_log", "log");
+    writeStub(p.bin.path(), "git", R"sh(case "$1" in
+config) exit 1;;
+rev-parse) printf '\nhead\n';;
+diff) case "$*" in *--numstat*) printf '1\t0\ttracked\0\0';; esac
+      printf 'diff --git a/tracked b/tracked\n';;
+ls-files) printf 'extra\0';;
+esac
+)sh");
+    p.record({"X"}, {}, {}, 'a');
+    writeStub(p.bin.path(), "ctest", "echo '1/1 Test #1: X .... ***Failed 0.01 sec'\n");
+    const auto out = p.run({"requested"});
+    EXPECT_TRUE(out.value("ok").toBool()) << dump(out);
+    const auto files = p.history().value("links").toObject().keys();
+    EXPECT_EQ(files, (QStringList{"extra", "tracked"})) << dump(p.history());
+}
+
+TEST(McpFocusedTest, LearnedUnknownCode) {
+    LearnedProject p;
+    TestResCache::ParsedTests pass;
+    pass.notePass("X");
+    TestHistory::record(p.root, pass, {});
+    p.record({}, {"X"}, {"unknown"}, 'b');
+    p.record({"Y"}, {}, {}, 'c');
+    p.record({}, {"Y"}, {"known"}, 'd');
+    const auto out = p.run({"unknown", "known"}, true);
+    EXPECT_EQ(out.value("ctest_filter").toString(), "(^Y$)") << dump(out);
+}
+
+TEST(McpFocusedTest, LearnedRecordedRun) {
+    LearnedProject p;
+    writeStub(p.bin.path(), "git", R"sh(case "$1" in
+config) exit 1;;
+rev-parse) printf '\nhead\n';;
+diff) printf '1\t0\ttracked\0\0diff --git a/tracked b/tracked\n';;
+esac
+)sh");
+    p.record({"TestX"}, {}, {}, 'a', "go");
+    RemoteControl rc(nullptr);
+    const auto out = rc.cmdTestResults({{"caller_cwd", p.root}, {"op", "record"}, {"runner", "go"},
+        {"finished_at_ms", QDateTime::currentMSecsSinceEpoch()}, {"exit_code", 1},
+        {"output", "=== RUN   TestX\n--- FAIL: TestX (0.01s)"}}).object();
+    ASSERT_TRUE(out.value("ok").toBool()) << dump(out);
+    EXPECT_TRUE(p.history().value("links").toObject().value("tracked").toObject().contains("go:TestX"))
+        << dump(p.history());
+}
+
+TEST(McpFocusedTest, LearnedMapNet) {
+    LearnedProject p;
+    p.record({"widget.Pass"}, {}, {}, 'a');
+    p.record({}, {"widget.Pass"}, {"data"}, 'b');
+    writeFile(p.root + "/tests/coverage-map.json",
+              R"({"schema_version":1,"map":{"explicit":["base"]},"default":["fallback"]})");
+    const auto out = p.run({"data", "explicit"});
+    EXPECT_TRUE(out.value("downgraded_to_full").toBool()) << dump(out);
+}
+
+TEST(McpFocusedTest, LearnedPytestNet) {
+    LearnedProject p;
+    writeFile(p.root + "/test_b.py", "");
+    p.record({"test_b.py::test_x"}, {}, {}, 'a', "pytest");
+    p.record({}, {"test_b.py::test_x"}, {"test_a.py"}, 'b', "pytest");
+    writeStub(p.bin.path(), "python3", "echo 'test_b.py::test_x PASSED'\necho '1 passed in 0.01s'\n");
+    const auto out = p.run({"test_a.py"}, false, "pytest");
+    EXPECT_TRUE(out.value("downgraded_to_full").toBool()) << dump(out);
+}
+
+TEST(McpFocusedTest, LearnedPytestRetry) {
+    LearnedProject p;
+    writeFile(p.root + "/test_b.py", "");
+    const QStringList ids{"test_b.py::gone", "removed.py::gone"};
+    p.record(ids, {}, {}, 'a', "pytest");
+    p.record({}, ids, {"test_a.py"}, 'b', "pytest");
+    writeStub(p.bin.path(), "python3", R"sh(echo "$@" >> args
+case "$*" in *gone*) exit 4;; esac
+echo 'test_a.py::test_y PASSED'
+echo '1 passed in 0.01s'
+)sh");
+    const auto out = p.run({"test_a.py"}, false, "pytest");
+    EXPECT_EQ(out.value("selector").toArray(), QJsonArray{"./test_a.py"}) << dump(out);
+    EXPECT_EQ(ants_test::slurpBytes(p.root + "/args"),
+              "-m pytest -rfE -v ./test_a.py ./test_b.py::gone\n-m pytest -rfE -v ./test_a.py\n");
+}
+
+TEST(McpFocusedTest, LearnedNames) {
+    for (const auto &runner : QStringList{"cargo", "jest", "vitest"}) {
+        LearnedProject p;
+        const bool cargo = runner == "cargo", jest = runner == "jest";
+        const QString name = cargo ? "math::add" : jest ? "a.test.js › add" : "a.test.js > math > add";
+        p.record({name}, {}, {}, 'a', runner);
+        p.record({}, {name}, {"data"}, 'b', runner);
+        const QByteArray summary = cargo ? "test result: ok. 1 passed; 0 failed; 0 ignored;"
+            : jest ? "Tests: 1 passed, 1 total" : " Tests  1 passed (1)";
+        writeStub(p.bin.path(), cargo ? "cargo" : "npx",
+                  "printf '%s\\n' \"$@\" > args\necho '" + summary + "'\n");
+        const auto out = p.run({"data"}, true, runner);
+        EXPECT_TRUE(out.value("ok").toBool()) << dump(out);
+        const QByteArray expected = cargo ? "test\n--no-fail-fast\n--\n--exact\n--\nmath::add\n"
+            : jest ? "--no-install\njest\n--ci\n--verbose\n-t\n^add$\n"
+                   : "--no-install\nvitest\nrun\n--reporter=verbose\n-t\n^math\\ add$\n";
+        EXPECT_EQ(ants_test::slurpBytes(p.root + "/args"), expected) << runner.toStdString();
+    }
+}
+
+TEST(McpFocusedTest, LearnedSkipped) {
+    LearnedProject p;
+    p.record({"suite › name"}, {}, {}, 'a', "jest");
+    p.record({}, {"suite › name"}, {"data"}, 'b', "jest");
+    writeStub(p.bin.path(), "npx", "echo 'Tests: 1 skipped, 1 total'\n");
+    const auto out = p.run({"data"}, true, "jest");
+    EXPECT_EQ(out.value("code").toString(), "no_tests_found") << dump(out);
+}
+
+TEST(McpFocusedTest, LearnedMissing) {
+    LearnedProject p;
+    p.record({"X"}, {}, {}, 'a');
+    p.record({}, {"X"}, {"item"}, 'b');
+    QStringList files{"item", "CMakeLists.txt"};
+    for (int i = 0; i < 12; ++i) files << QString::number(i);
+    const auto out = p.run(files, true);
+    EXPECT_TRUE(out.value("selection_reason").toString().contains("build-system")) << dump(out);
+    EXPECT_EQ(out.value("learned_missing").toArray(), QJsonArray::fromStringList(files.mid(1, 10))) << dump(out);
+    EXPECT_FALSE(p.run({"item"}, true).contains("learned_missing"));
+}
+
+TEST(McpFocusedTest, LearnedUnlearn) {
+    LearnedProject p;
+    p.record({"flip", "gone", "widget.Pass"}, {}, {}, 'a');
+    p.record({}, {"flip", "gone", "widget.Pass"}, {"data"}, 'b');
+    p.record({"flip"}, {}, {}, 'b');
+    EXPECT_EQ(TestHistory::links(p.root).value("data").toObject().size(), 2);
+    p.run({"widget.cpp"});
+    EXPECT_EQ(TestHistory::links(p.root).value("data").toObject().size(), 2);
+    p.run({"data"});
+    EXPECT_EQ(TestHistory::links(p.root).value("data").toObject().keys(), QStringList{"ctest:widget.Pass"});
+}
+
+TEST(McpFocusedTest, LearnedCap) {
+    LearnedProject p;
+    p.record({}, {}, {}, 'a');
+    auto doc = p.history();
+    QJsonObject links;
+    QStringList files;
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    for (int i = 0; i <= 200; ++i) {
+        files << QString::number(i);
+        links[files.last()] = QJsonObject{{"ctest:X" + files.last(),
+            QJsonObject{{"times", 1}, {"last_ms", now - 200 + i}}}};
+    }
+    doc["links"] = links;
+    writeFile(p.path, QJsonDocument(doc).toJson());
+    const auto out = p.run(files, true);
+    const auto filter = out.value("ctest_filter").toString();
+    EXPECT_EQ(filter.count('^'), 200);
+    EXPECT_TRUE(filter.startsWith("(^X200$|"));
+    EXPECT_FALSE(filter.contains("^X0$"));
+    EXPECT_TRUE(out.value("selection_reason").toString().contains("200"));
+}
+
+TEST(McpFocusedTest, LearnedSize) {
+    LearnedProject p;
+    QStringList files;
+    for (int i = 0; i < 40; ++i) files << QString::number(i);
+    const QString large(110000, 'x');
+    p.record({large}, {}, {}, 'a');
+    auto doc = p.history();
+    const QJsonObject old{{"times", 1}, {"last_ms", QDateTime::currentMSecsSinceEpoch() - 86400000}};
+    doc["links"] = QJsonObject{{"old", QJsonObject{{"ctest:old", old}}}};
+    writeFile(p.path, QJsonDocument(doc).toJson());
+    p.record({}, {large}, files, 'b');
+    EXPECT_TRUE(QFileInfo(p.path).size() <= 4 * 1024 * 1024);
+    const auto kept = TestHistory::links(p.root);
+    EXPECT_TRUE(!kept.isEmpty());
+    EXPECT_FALSE(kept.contains("old"));
+    EXPECT_EQ(p.history().value("runs").toArray().last().toObject().value("code").toString(), QString(64, 'b'));
+}
+
+TEST(McpFocusedTest, LearnedGit) {
+    if (QStandardPaths::findExecutable("git").isEmpty()) GTEST_SKIP() << "git unavailable";
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const auto root = dir.path();
+    auto git = [&](const QStringList &args) {
+        const auto result = GitWrap::run(root, args);
+        EXPECT_EQ(result.exitCode, 0) << args.join(' ').toStdString();
+    };
+    git({"init", "-q"});
+    writeFile(dir.filePath("old.txt"), "rename\n");
+    writeFile(dir.filePath("delete.txt"), "delete\n");
+    writeFile(dir.filePath("with space.txt"), "one\n");
+    writeFile(dir.filePath("bin"), QByteArray("a\0b", 3));
+    git({"add", "."});
+    git({"-c", "user.name=test", "-c", "user.email=test@example.invalid",
+         "commit", "--no-gpg-sign", "-qm", "base"});
+    git({"mv", "old.txt", "new.txt"});
+    git({"rm", "delete.txt"});
+    writeFile(dir.filePath("with space.txt"), "two\n");
+    writeFile(dir.filePath("bin"), QByteArray("a\0c", 3));
+    writeFile(dir.filePath("extra.txt"), "new\n");
+    QStringList paths;
+    const auto code = TestHistory::fingerprint(root, 0, {}, &paths);
+    ASSERT_TRUE(!code.isEmpty());
+    EXPECT_EQ(code, TestHistory::fingerprint(root));
+    TestResCache::ParsedTests pass, fail;
+    pass.notePass("X");
+    TestResCache::appendFailure(fail, "X", {});
+    TestHistory::record(root, pass, QString(64, 'a'));
+    TestHistory::record(root, fail, code, paths);
+    const QStringList expected{"bin", "delete.txt", "extra.txt", "new.txt", "with space.txt"};
+    paths.sort();
+    EXPECT_EQ(paths, expected);
+    EXPECT_EQ(TestHistory::links(root).keys(), expected);
 }

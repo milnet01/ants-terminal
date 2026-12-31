@@ -3335,7 +3335,7 @@ QJsonDocument RemoteControl::cmdProjectConventions(const QJsonObject &req) {
 namespace rcdetail {
 
 namespace {
-struct FocusedRun { bool started = false; bool timedOut = false; bool crashed = false; QString output; };
+struct FocusedRun { bool started = false; bool timedOut = false; bool crashed = false; QString output; int exitCode = -1; };
 }  // namespace
 
 static FocusedRun runFocused(const QString &root, const QString &program,
@@ -3360,13 +3360,92 @@ static FocusedRun runFocused(const QString &root, const QString &program,
     if (!o.timedOut && !o.crashed
         && HostExec::hostStartFailed(HostExec::inFlatpak(), p.exitCode(), r.bytes))
         o.started = false;
+    o.exitCode = p.exitCode();
     o.output = QString::fromUtf8(r.bytes);
     return o;
 }
 
+struct LearnedTests {
+    QStringList names;
+    QJsonArray report, missing;
+    bool capped = false;
+    bool only = false;
+};
+
+static LearnedTests learnedTests(const QString &root, const QStringList &changed,
+                                 const FocusedTest::CoverageMap &map, const QString &runner,
+                                 bool only) {
+    LearnedTests result;
+    result.only = only;
+    const auto links = TestHistory::links(root);
+    const auto prefix = runner + ':';
+    QMap<QString, qint64> newest;
+    for (const auto &file : changed) {
+        const bool excluded = map.valid && (map.entries.contains(file)
+            || FocusedTest::matchesIgnore(file, map.ignoreGlobs));
+        const auto tests = excluded ? QJsonObject() : links.value(file).toObject();
+        QJsonArray rows;
+        for (auto it = tests.begin(); it != tests.end(); ++it) {
+            if (!it.key().startsWith(prefix)) continue;
+            const auto name = it.key().mid(prefix.size());
+            // A redacted name cannot safely be echoed in a selector.
+            if (TestHistory::replyText(name) != name) continue;
+            if (runner == u"pytest") {
+                const auto path = name.section("::", 0, 0);
+                if (!path.endsWith(".py") || QDir::isAbsolutePath(path) || path.split('/').contains("..")
+                    || !QFileInfo(root + '/' + path).isFile()) continue;
+            }
+            const auto last = it.value().toObject().value("last_ms").toInteger();
+            newest[name] = qMax(last, newest.value(name));
+            if (rows.size() < 5)
+                rows.append(QJsonObject{{"name", name}, {"times", it.value().toObject().value("times")}});
+        }
+        if (rows.isEmpty() && result.missing.size() < 10)
+            result.missing.append(TestHistory::replyText(file));
+        if (!rows.isEmpty() && result.report.size() < 10)
+            result.report.append(QJsonObject{{"file", TestHistory::replyText(file)}, {"tests", rows}});
+    }
+    constexpr int maxNames = 200;
+    result.names = newest.keys();
+    std::stable_sort(result.names.begin(), result.names.end(), [&](const QString &a, const QString &b) {
+        return newest.value(a) > newest.value(b);
+    });
+    result.capped = result.names.size() > maxNames;
+    if (result.capped) result.names.resize(maxNames);
+    return result;
+}
+
+static QStringList exactPatterns(const QStringList &names) {
+    QStringList patterns;
+    for (const auto &name : names)
+        patterns << '^' + QRegularExpression::escape(name) + '$';
+    return patterns;
+}
+
+static QJsonObject noLearnedTests() {
+    return mcp::refusal("no_tests_found",
+        "focused_test: No learned tests matched these files. Omit learned_only to run the full suite.");
+}
+
+static void focusedReason(QJsonObject &env, QString reason, const LearnedTests &learned,
+                          bool added, bool only) {
+    if (!learned.report.isEmpty()) {
+        env["learned"] = learned.report;
+        if (only) {
+            reason += ". Running only learned tests.";
+            if (!learned.missing.isEmpty()) env["learned_missing"] = learned.missing;
+        }
+        else if (added) reason += ". Added learned tests.";
+        else reason += ". Learned tests are listed only. The runner's selection is unchanged.";
+    }
+    if (learned.capped && (added || only))
+        reason += " Only the 200 most recent learned names were included.";
+    env["selection_reason"] = TestHistory::replyText(reason);
+}
+
 static QJsonArray toJsonArray(const QStringList &xs) {
     QJsonArray a;
-    for (const QString &s : xs) a.append(s);
+    for (const QString &s : xs) a.append(TestHistory::replyText(s));
     return a;
 }
 
@@ -3403,38 +3482,52 @@ static QJsonObject focusedRunRefusal(const FocusedRun &run, const QString &progr
     } else {
         return {};
     }
-    err[QStringLiteral("output_tail")] = run.output.right(2000);
+    err[QStringLiteral("output_tail")] = TestHistory::replyText(run.output.right(2000));
     return err;
 }
 
-// A run with the 0-match safety net (INV-11): a narrowed run that ran
-// nothing, recognised or not, is re-run full once. Only the final output must
-// be recognised; the caller checks that. `runOnce(rerunFull)` starts one run;
-// `rerunLabel` names the re-run in its timeout and crash messages.
+// Only the final output must be recognised. A zero-match run gets one
+// fallback, full by default or learned names when explicitly requested.
 namespace {
 struct NettedRun {
     FocusedRun run;
     TestResCache::ParsedTests parsed;
     bool downgraded = false;
+    bool learnedOnly = false;
     QJsonObject err;   // a run that did not finish
 };
 }  // namespace
 template <class RunOnce, class Parse>
 static NettedRun runWithZeroMatchNet(bool narrowed, RunOnce runOnce, Parse parse,
                                      const QString &program, const QString &rerunLabel,
-                                     int timeoutSec, const FocusedRunCodes &codes) {
+                                     int timeoutSec, const FocusedRunCodes &codes,
+                                     const LearnedTests &learned, const QString &basePattern = {}) {
     NettedRun n;
-    n.run = runOnce(false);
-    n.err = focusedRunRefusal(n.run, program, program, timeoutSec, codes);
-    if (!n.err.isEmpty()) return n;
-    n.parsed = parse(n.run.output);
-    if (!narrowed || n.parsed.total != 0) return n;
-    n.run = runOnce(true);
-    n.err = focusedRunRefusal(n.run, program, rerunLabel, timeoutSec, codes);
-    if (!n.err.isEmpty()) return n;
-    n.parsed = parse(n.run.output);
-    n.downgraded = true;
-    return n;
+    for (bool fallback = !narrowed; ; fallback = true) {
+        n.learnedOnly = fallback && learned.only;
+        if (n.learnedOnly && learned.names.isEmpty()) {
+            n.err = noLearnedTests();
+            return n;
+        }
+        const bool retry = narrowed && fallback;
+        n.run = runOnce(fallback);
+        n.err = focusedRunRefusal(n.run, program, retry ? rerunLabel : program, timeoutSec, codes);
+        if (!n.err.isEmpty()) return n;
+        n.parsed = parse(n.run.output);
+        if (fallback) {
+            n.downgraded = retry && !learned.only;
+            if (n.learnedOnly && n.parsed.passed + n.parsed.failed == 0) n.err = noLearnedTests();
+            return n;
+        }
+        if (!n.parsed.total) continue;
+        // A learned hit must not mask a base selection that selected nothing.
+        if (basePattern.isEmpty() || learned.names.isEmpty()) return n;
+        const QRegularExpression pattern(basePattern);
+        if (!n.parsed.passedNames.filter(pattern).isEmpty()
+            || !n.parsed.extraFailures.filter(pattern).isEmpty()) return n;
+        for (const auto &failure : n.parsed.failingTests)
+            if (pattern.match(failure.name).hasMatch()) return n;
+    }
 }
 
 // The reply fields saying the safety net re-ran the full suite.
@@ -3447,34 +3540,96 @@ static void noteDowngrade(QJsonObject &env, bool downgraded) {
 // Output no parser recognised, with the tail that shows what it was.
 static QJsonObject focusedUnrecognised(const FocusedRun &run, const QString &message) {
     QJsonObject e = mcp::refusal(QStringLiteral("unrecognised_output"), message);
-    e[QStringLiteral("output_tail")] = run.output.right(2000);
+    e[QStringLiteral("output_tail")] = TestHistory::replyText(run.output.right(2000));
     return e;
 }
 
 static QJsonObject focusedResults(const QString &root, const QString &before,
-                                  const TestResCache::ParsedTests &tests,
-                                  const QString &buildDir = {}) {
+                                  const TestResCache::ParsedTests &tests, const QStringList &changed,
+                                  bool fullSuite, const QString &buildDir = {}) {
     const QString code = before == TestHistory::fingerprint(root, 0, buildDir) ? before : QString();
-    TestHistory::record(root, tests, code);
+    TestHistory::record(root, tests, code, changed, fullSuite);
     auto env = TestResCache::toJsonWire(tests);
     TestHistory::annotate(root, tests, code, env);
+    auto failures = env.value("failing_tests").toArray();
+    for (int i = 0; i < failures.size(); ++i) {
+        auto item = failures.at(i).toObject();
+        for (const auto *key : {"name", "excerpt"})
+            item[key] = TestHistory::replyText(item.value(key).toString());
+        failures[i] = item;
+    }
+    env["failing_tests"] = failures;
     return env;
+}
+
+static QStringList learnedSelector(TestRunners::Runner runner, QStringList names) {
+    using R = TestRunners::Runner;
+    switch (runner) {
+        case R::Pytest:
+            for (auto &name : names) name.prepend("./");
+            return names;
+        case R::Cargo:
+            return QStringList{"--", "--exact", "--"} + names;
+        case R::Go:
+            return {"-run", exactPatterns(names).join('|')};
+        case R::Jest:
+        case R::Vitest:
+            for (auto &name : names) {
+                if (runner == R::Vitest) name = name.section(" > ", 1).replace(" > ", " ");
+                else {
+                    // Jest prefixes a top-level test with its file for history only.
+                    static const QRegularExpression file(R"(\.[cm]?[jt]sx?$)");
+                    if (file.match(name.section(" › ", 0, 0)).hasMatch())
+                        name = name.section(" › ", 1);
+                    name.replace(" › ", " ");
+                }
+                if (name.isEmpty()) return {};
+            }
+            return {"-t", exactPatterns(names).join('|')};
+        case R::Ctest: return {};
+    }
+    return {};
 }
 
 static QJsonObject focusedTestOtherRunner(TestRunners::Runner runner, const QString &evidence,
                                           const QString &root, const QStringList &changed,
                                           const FocusedTest::CoverageMap &map, int timeoutSec,
-                                          const QElapsedTimer &wall) {
-    const TestRunners::Command cmd = TestRunners::buildCommand(runner, root, changed, map);
-    const QString before = TestHistory::fingerprint(root);
+                                          const QElapsedTimer &wall, LearnedTests learned,
+                                          const QStringList &edits, const QString &before) {
+    auto cmd = TestRunners::buildCommand(runner, root, changed, map);
+    const auto selector = learned.names.isEmpty() ? QStringList() : learnedSelector(runner, learned.names);
+    const auto base = cmd;
+    QString basePattern;
+    if (cmd.selection == u"heuristic" && !selector.isEmpty()) {
+        for (const auto &id : selector) {
+            if (cmd.selector.contains(id.section("::", 0, 0))) continue;
+            cmd.selector << id;
+            cmd.args << id;
+        }
+        if (cmd.args != base.args) {
+            QStringList files;
+            for (const auto &file : base.selector)
+                files << QRegularExpression::escape(file.mid(2));
+            basePattern = "^(?:\\./)?(" + files.join('|') + ")::";
+        }
+    }
+    if (selector.isEmpty() && !learned.names.isEmpty()) learned.only = false;
+    const bool only = learned.only && cmd.selection == u"related";
+    const auto fallback = learned.only ? cmd.fullArgs + selector : cmd.fullArgs;
     const NettedRun n = runWithZeroMatchNet(
-        cmd.selection != u"full",
-        [&](bool rerunFull) {
-            return runFocused(root, cmd.program, rerunFull ? cmd.fullArgs : cmd.args,
-                              timeoutSec);
+        cmd.selection != u"full" && !only,
+        [&](bool useFallback) {
+            auto run = runFocused(root, cmd.program, useFallback ? fallback : cmd.args, timeoutSec);
+            // Pytest exits with usage error before running anything for a vanished node.
+            if (!useFallback && !basePattern.isEmpty() && run.exitCode == 4) {
+                cmd = base;
+                basePattern.clear();
+                run = runFocused(root, cmd.program, cmd.args, timeoutSec);
+            }
+            return run;
         },
         [&](const QString &out) { return TestRunners::parse(runner, out); },
-        cmd.program, cmd.program, timeoutSec, kRunnerCodes);
+        cmd.program, cmd.program, timeoutSec, kRunnerCodes, learned, basePattern);
     if (!n.err.isEmpty()) return n.err;
     const bool downgraded = n.downgraded;
     if (!n.parsed.recognised) {
@@ -3482,17 +3637,19 @@ static QJsonObject focusedTestOtherRunner(TestRunners::Runner runner, const QStr
                                               .arg(TestRunners::name(runner)));
     }
 
-    QJsonObject env = focusedResults(root, before, n.parsed);
+    QJsonObject env = focusedResults(root, before, n.parsed, edits,
+                                    downgraded || (cmd.selection == u"full" && !n.learnedOnly));
     env[QStringLiteral("ok")]               = true;
     env[QStringLiteral("runner")]           = TestRunners::name(runner);
     if (!evidence.isEmpty()) env[QStringLiteral("runner_evidence")] = evidence;
-    env[QStringLiteral("selection")]        = downgraded ? QStringLiteral("full") : cmd.selection;
-    env[QStringLiteral("selector")]         = toJsonArray(downgraded ? QStringList() : cmd.selector);
+    env[QStringLiteral("selection")]        = n.learnedOnly ? "learned" : downgraded ? "full" : cmd.selection;
+    env[QStringLiteral("selector")]         = downgraded ? QJsonArray()
+        : toJsonArray(n.learnedOnly ? selector : cmd.selector);
     env[QStringLiteral("changed_files")]    = toJsonArray(changed);
     env[QStringLiteral("mapped_files")]     = toJsonArray(cmd.mappedFiles);
     env[QStringLiteral("unmapped_files")]   = toJsonArray(cmd.unmappedFiles);
     env[QStringLiteral("ignored_files")]    = toJsonArray(cmd.ignoredFiles);
-    env[QStringLiteral("selection_reason")] = cmd.reason;
+    focusedReason(env, cmd.reason, learned, !basePattern.isEmpty() && !downgraded, n.learnedOnly);
     env[QStringLiteral("duration_ms")]      = static_cast<qint64>(wall.elapsed());
     noteDowngrade(env, downgraded);
     return env;
@@ -3535,6 +3692,8 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
         }
     }
     const bool isCtest = *detected.runner == TestRunners::Runner::Ctest;
+    if (req.contains("learned_only") && !req.value("learned_only").isBool())
+        return QJsonDocument(mcp::refusal("bad_args", "focused_test: Set learned_only to true or false."));
 
     // Build dir — default <root>/build, optional path-validated override.
     // ctest only: the other runners build what they test themselves.
@@ -3553,11 +3712,11 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
             !QFileInfo(buildAbs + QStringLiteral("/CMakeCache.txt")).isFile()) {
             return QJsonDocument(mcp::refusal(QStringLiteral("no_build_dir"),
                 QStringLiteral("focused_test: \"%1\" is not a configured CMake "
-                               "build dir (no CMakeCache.txt)").arg(buildRel)));
+                               "build dir (no CMakeCache.txt)").arg(TestHistory::replyText(buildRel))));
         }
     }
 
-    // Changed files — explicit array, else auto-derive from git status.
+    // Explicit paths steer selection only. Learn from the actual edits.
     QStringList changed;
     const bool haveArg = req.contains(QStringLiteral("changed_files"));
     if (haveArg) {
@@ -3573,7 +3732,11 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
             if (!s.isEmpty() && !changed.contains(s)) changed.append(s);
         }
     }
-    if (!haveArg) {
+    QStringList edits;
+    const auto before = TestHistory::fingerprint(root, 0, buildAbs, &edits);
+    if (!haveArg && !before.isEmpty()) {
+        changed = edits;
+    } else if (!haveArg) {
         QJsonObject gs;
         gs[QStringLiteral("caller_cwd")] = root;
         gs[QStringLiteral("op")]         = QStringLiteral("status");
@@ -3603,9 +3766,12 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
     QElapsedTimer wall;
     wall.start();
 
+    const auto learned = learnedTests(root, changed, map, TestRunners::name(*detected.runner),
+                                      req.value("learned_only").toBool());
     if (!isCtest) {
         return QJsonDocument(focusedTestOtherRunner(*detected.runner, detected.evidence,
-                                                    root, changed, map, timeoutSec, wall));
+                                                    root, changed, map, timeoutSec, wall,
+                                                    learned, edits, before));
     }
 
     const FocusedTest::Resolution res = FocusedTest::resolve(changed, map);
@@ -3629,21 +3795,24 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
         return runFocused(root, QStringLiteral("ctest"), argv, timeoutSec);
     };
 
-    const QString filter = FocusedTest::buildCtestRegex(res.patterns);
+    const auto exact = exactPatterns(learned.names);
+    const auto filter = FocusedTest::buildCtestRegex(res.patterns + exact);
+    const auto fallback = learned.only ? FocusedTest::buildCtestRegex(exact) : QString();
+    const auto basePattern = FocusedTest::buildCtestRegex(res.patterns);
 
     // ANTS-5812 — ANTS-1302 § 3.4 step 7: a timeout or crash refuses with
     // the tail ctest printed, which usually names the cause.
     const QString ctest = QStringLiteral("ctest");
     const bool narrowed = res.selection != FocusedTest::Selection::Full;
-    const QString before = TestHistory::fingerprint(root, 0, buildAbs);
     const NettedRun n = runWithZeroMatchNet(
         narrowed,
-        [&](bool rerunFull) { return runCtest(rerunFull || !narrowed ? QString() : filter); },
+        [&](bool useFallback) { return runCtest(useFallback ? fallback : filter); },
         [](const QString &out) { return TestResCache::parseCtestOutput(out); },
-        ctest, QStringLiteral("full-suite re-run"), timeoutSec, kCtestCodes);
+        ctest, QStringLiteral("full-suite re-run"), timeoutSec, kCtestCodes, learned, basePattern);
     if (!n.err.isEmpty()) return QJsonDocument(n.err);
     const bool downgraded = n.downgraded;
-    const bool isFull = !narrowed || downgraded;
+    const bool isFull = (!narrowed || downgraded) && !n.learnedOnly;
+    const auto used = TestHistory::replyText(n.learnedOnly ? fallback : isFull ? QString() : filter);
 
     if (!n.parsed.recognised) {
         return QJsonDocument(focusedUnrecognised(n.run,
@@ -3660,22 +3829,22 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
         return QStringLiteral("full");
     };
 
-    QJsonObject env = focusedResults(root, before, n.parsed, buildAbs);
+    QJsonObject env = focusedResults(root, before, n.parsed, edits, isFull, buildAbs);
     env[QStringLiteral("ok")]               = true;
     env[QStringLiteral("selection")]        =
-        downgraded ? QStringLiteral("full") : selToStr(res.selection);
-    env[QStringLiteral("ctest_filter")]     = isFull ? QString() : filter;
+        n.learnedOnly ? "learned" : downgraded ? QStringLiteral("full") : selToStr(res.selection);
+    env[QStringLiteral("ctest_filter")]     = used;
     env[QStringLiteral("runner")]           = QStringLiteral("ctest");
     if (!detected.evidence.isEmpty())
         env[QStringLiteral("runner_evidence")] = detected.evidence;
     env[QStringLiteral("selector")]         = isFull ? QJsonArray()
-                                                     : QJsonArray{QStringLiteral("-R"), filter};
+                                                     : QJsonArray{QStringLiteral("-R"), used};
     env[QStringLiteral("changed_files")]    = toJsonArray(changed);
     env[QStringLiteral("mapped_files")]     = toJsonArray(res.mappedFiles);
     env[QStringLiteral("unmapped_files")]   = toJsonArray(res.unmappedFiles);
     env[QStringLiteral("ignored_files")]    = toJsonArray(res.ignoredFiles);
-    env[QStringLiteral("selection_reason")] = res.reason;
-    env[QStringLiteral("build_dir")]        = buildRel;
+    focusedReason(env, res.reason, learned, !isFull, n.learnedOnly);
+    env[QStringLiteral("build_dir")]        = TestHistory::replyText(buildRel);
     env[QStringLiteral("duration_ms")]      =
         static_cast<qint64>(wall.elapsed());
     noteDowngrade(env, downgraded);

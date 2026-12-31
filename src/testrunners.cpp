@@ -146,6 +146,7 @@ ParsedTests parsePytest(const QString &output) {
         const auto f = failedRe.match(lines[i]);
         if (!f.hasMatch()) continue;
         const QString id = f.captured(1);
+        if (t.recordOverflowFailure(id)) continue;
         // The section header carries the id after the file, "::" as ".".
         const qsizetype sep = id.indexOf(QStringLiteral("::"));
         const QString key = sep < 0 ? id : id.mid(sep + 2).replace(QStringLiteral("::"),
@@ -160,7 +161,7 @@ ParsedTests parsePytest(const QString &output) {
                 ++end;
             block = joinLines(lines, h, end);
         }
-        if (!TestResCache::appendFailure(t, id, block)) break;
+        TestResCache::appendFailure(t, id, block);
     }
     return t;
 }
@@ -235,12 +236,13 @@ ParsedTests parseJest(const QString &output) {
         QString name = trimmed.mid(bullet.size());
         if (!name.contains(QStringLiteral(" › ")) && !file.isEmpty())
             name = file + QStringLiteral(" › ") + name;
+        if (t.recordOverflowFailure(name)) continue;
         qsizetype stop = i + 1;
         while (stop < end && !lines[stop].trimmed().startsWith(bullet) &&
                !fileRe.match(lines[stop]).hasMatch() &&
                !lines[stop].startsWith(QLatin1String("Test Suites:")))
             ++stop;
-        if (!TestResCache::appendFailure(t, name, joinLines(lines, i, stop))) break;
+        TestResCache::appendFailure(t, name, joinLines(lines, i, stop));
     }
     return t;
 }
@@ -289,12 +291,12 @@ ParsedTests parseVitest(const QString &output) {
     for (qsizetype i = 0; i < lines.size(); ++i) {
         const auto fm = failRe.match(lines[i]);
         if (!fm.hasMatch()) continue;
+        if (t.recordOverflowFailure(fm.captured(1))) continue;
         qsizetype stop = i + 1;
         while (stop < lines.size() && !failRe.match(lines[stop]).hasMatch() &&
                !lines[stop].trimmed().startsWith(rule))
             ++stop;
-        if (!TestResCache::appendFailure(t, fm.captured(1), joinLines(lines, i, stop)))
-            break;
+        TestResCache::appendFailure(t, fm.captured(1), joinLines(lines, i, stop));
     }
     return t;
 }
@@ -331,6 +333,7 @@ ParsedTests parseCargo(const QString &output) {
     t.durationMs = durationMs;
 
     for (const QString &name : failed) {
+        if (t.recordOverflowFailure(name)) continue;
         // "---- <name> stdout ----" up to the next block or "failures:".
         const QString head = QStringLiteral("---- %1 stdout ----").arg(name);
         QString block = QStringLiteral("test %1 ... FAILED").arg(name);
@@ -342,7 +345,7 @@ ParsedTests parseCargo(const QString &output) {
                 ++stop;
             block = joinLines(lines, h, stop);
         }
-        if (!TestResCache::appendFailure(t, name, block)) break;
+        TestResCache::appendFailure(t, name, block);
     }
     return t;
 }
@@ -603,17 +606,17 @@ Command buildCommand(Runner r, const QString &root, const QStringList &changedFi
         case Runner::Ctest:  return c;  // FocusedTest::resolve owns ctest
         case Runner::Pytest:
             c.program = QStringLiteral("python3");
-            c.fullArgs = {QStringLiteral("-m"), QStringLiteral("pytest"), QStringLiteral("-rfE")};
+            c.fullArgs = {QStringLiteral("-m"), QStringLiteral("pytest"), QStringLiteral("-rfE"), "-v"};
             break;
         case Runner::Jest:
             c.program = QStringLiteral("npx");
             c.fullArgs = {QStringLiteral("--no-install"), QStringLiteral("jest"),
-                          QStringLiteral("--ci")};
+                          QStringLiteral("--ci"), "--verbose"};
             break;
         case Runner::Vitest:
             c.program = QStringLiteral("npx");
             c.fullArgs = {QStringLiteral("--no-install"), QStringLiteral("vitest"),
-                          QStringLiteral("run")};
+                          QStringLiteral("run"), "--reporter=verbose"};
             break;
         case Runner::Cargo:
             c.program = QStringLiteral("cargo");
@@ -716,7 +719,7 @@ Command buildCommand(Runner r, const QString &root, const QStringList &changedFi
             // fullArgs' `--no-install vitest` prefix, with `related --run`
             // in place of `run`.
             c.args = c.fullArgs.mid(0, 2);
-            c.args << QStringLiteral("related") << QStringLiteral("--run")
+            c.args << QStringLiteral("related") << QStringLiteral("--run") << "--reporter=verbose"
                    << selector;
             break;
         case Runner::Go:

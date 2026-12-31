@@ -1068,14 +1068,15 @@ QJsonDocument RemoteControl::cmdTestResults(const QJsonObject &req) {
             tests.durationMs = static_cast<qint64>(
                 req.value(QStringLiteral("duration_ms")).toDouble(-1));
         }
-        tests.fingerprint = TestHistory::recordFingerprint(rootCanonical, tests, output);
+        QStringList changed;
+        tests.fingerprint = TestHistory::recordFingerprint(rootCanonical, tests, output, &changed);
         if (!TestResCache::recordTests(rootCanonical, tests)) {
             return QJsonDocument(mcp::refusal(
                 QStringLiteral("write_failed"),
                 QStringLiteral("test_results: failed to write "
                                ".audit_cache/tests.json")));
         }
-        TestHistory::record(rootCanonical, tests, tests.fingerprint);
+        TestHistory::record(rootCanonical, tests, tests.fingerprint, changed);
         QJsonObject env = TestResCache::toJsonWire(tests);
         TestHistory::annotate(rootCanonical, tests, tests.fingerprint, env);
         env["ok"] = true;

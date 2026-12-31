@@ -24,6 +24,11 @@ constexpr int kMaxBytes = 4 * 1024 * 1024;
 constexpr int kMaxUntracked = 2000;
 constexpr int kInputBytes = 64 * 1024 * 1024;
 constexpr int kListLimit = 50;
+constexpr int kMaxChanges = 40;
+constexpr int kMaxBreaks = 50;
+constexpr int kMaxFiles = 500;
+constexpr int kTestsPerFile = 20;
+constexpr qint64 kLifetimeMs = 180LL * 24 * 60 * 60 * 1000;
 
 QString path(const QString &root) {
     return PrivateJsonCache::dir(root) + "/test-history.json";
@@ -35,7 +40,7 @@ struct Run {
     QStringList passed, failed;
 };
 
-QList<Run> load(const QString &root) {
+QList<Run> load(const QString &root, QJsonObject *links = nullptr) {
     if (root.isEmpty() || !QFileInfo(path(root)).isFile()) return {};
     const auto doc = PrivateJsonCache::read(path(root), kMaxBytes);
     if (!doc || doc->value("version").toInt() != 1 || !doc->value("names").isArray())
@@ -71,8 +76,11 @@ QList<Run> load(const QString &root) {
         };
         if (!decode(obj.value("passed"), run.passed, ParsedTests::kMaxPassedNames)
             || !decode(obj.value("failed"), run.failed, TestResCache::kMaxFailures)) return {};
+        if (obj.contains("extra_failures")
+            && !decode(obj.value("extra_failures"), run.failed, ParsedTests::kMaxPassedNames)) return {};
         runs.append(run);
     }
+    if (links) *links = doc->value("links").toObject();
     return runs;
 }
 
@@ -93,8 +101,12 @@ QJsonObject encode(const QList<Run> &runs, int start) {
     };
     for (int i = start; i < runs.size(); ++i) {
         const auto &r = runs.at(i);
-        rows.append(QJsonObject{{"when", r.when}, {"runner", r.runner}, {"code", r.code},
-                                {"passed", encodeNames(r.passed)}, {"failed", encodeNames(r.failed)}});
+        QJsonObject row{{"when", r.when}, {"runner", r.runner}, {"code", r.code},
+                        {"passed", encodeNames(r.passed)},
+                        {"failed", encodeNames(r.failed.mid(0, TestResCache::kMaxFailures))}};
+        if (r.failed.size() > TestResCache::kMaxFailures)
+            row["extra_failures"] = encodeNames(r.failed.mid(TestResCache::kMaxFailures));
+        rows.append(row);
     }
     return {{"version", 1}, {"names", names}, {"runs", rows}};
 }
@@ -130,20 +142,92 @@ Results counts(const QList<Run> &runs) {
     }
     return results;
 }
+
+void prune(QJsonObject &links, qint64 now, const QSet<QString> &flaky = {},
+           const QString &fullPrefix = {}, const QSet<QString> &seen = {}) {
+    QMultiMap<qint64, QString> files;
+    for (const auto &file : links.keys()) {
+        auto tests = links.value(file).toObject();
+        QMultiMap<qint64, QString> ages;
+        for (const auto &key : tests.keys()) {
+            const auto link = tests.value(key).toObject();
+            const auto last = link.value("last_ms").toInteger();
+            const auto sep = key.indexOf(':');
+            if (flaky.contains(key)
+                || (!fullPrefix.isEmpty() && key.startsWith(fullPrefix) && !seen.contains(key.mid(sep + 1)))
+                || last < now - kLifetimeMs || last > now || link.value("times").toInt() <= 0
+                || sep <= 0 || sep == key.size() - 1 || !TestRunners::fromName(key.left(sep)))
+                tests.remove(key);
+            else
+                ages.insert(last, key);
+        }
+        if (ages.isEmpty()) {
+            links.remove(file);
+            continue;
+        }
+        files.insert(ages.lastKey(), file);
+        while (ages.size() > kTestsPerFile) {
+            tests.remove(ages.first());
+            ages.erase(ages.begin());
+        }
+        links[file] = tests;
+    }
+    while (files.size() > kMaxFiles) {
+        links.remove(files.first());
+        files.erase(files.begin());
+    }
+}
+
+void learn(QJsonObject &links, const QList<Run> &runs, const QStringList &changed,
+           const QSet<QString> &flaky) {
+    const auto &run = runs.last();
+    if (run.code.isEmpty() || run.failed.isEmpty() || changed.isEmpty() || changed.size() > kMaxChanges)
+        return;
+    QSet<QString> pending(run.failed.begin(), run.failed.end()), broke;
+    for (auto it = runs.crbegin() + 1; it != runs.crend() && !pending.isEmpty(); ++it) {
+        if (it->runner != run.runner) continue;
+        for (const auto &name : it->failed) pending.remove(name);
+        for (const auto &name : it->passed)
+            if (pending.remove(name) && !it->code.isEmpty()) broke.insert(name);
+    }
+    broke.removeIf([&](const QString &name) { return flaky.contains(run.runner + ':' + name); });
+    if (broke.isEmpty() || broke.size() > kMaxBreaks) return;
+    for (const auto &file : changed) {
+        auto tests = links.value(file).toObject();
+        for (const auto &name : std::as_const(broke)) {
+            const auto key = run.runner + ':' + name;
+            const auto previous = tests.value(key).toObject();
+            const auto last = previous.value("last_ms").toInteger();
+            const qint64 times = last >= run.when - kLifetimeMs && last <= run.when
+                ? previous.value("times").toInt() : 0;
+            tests[key] = QJsonObject{{"times", times + 1}, {"last_ms", run.when}};
+        }
+        links[file] = tests;
+    }
+}
 }  // namespace
 
-QString recordFingerprint(const QString &root, const ParsedTests &tests, const QString &output) {
+QString replyText(const QString &value) {
+    QString text = SecretRedact::scrub(SecretRedact::stripUrlCredentials(value)).text;
+    for (auto &ch : text)
+        if (ch.category() == QChar::Other_Control) ch = '?';
+    return text;
+}
+
+QString recordFingerprint(const QString &root, const ParsedTests &tests,
+                          const QString &output, QStringList *changed) {
     if (tests.finishedAtMs <= 0) return {};
     // The other runners compile or load the code they test. Ctest runs existing binaries.
-    if (tests.runner != u"ctest") return fingerprint(root, tests.finishedAtMs);
+    if (tests.runner != u"ctest") return fingerprint(root, tests.finishedAtMs, {}, changed);
     static const QRegularExpression header(QStringLiteral(
         R"(\A(?:Test project |Internal ctest changing into directory: )([^\r\n]+))"));
     const QString buildDir = header.match(output).captured(1);
     if (!QDir::isAbsolutePath(buildDir) || buildDir.contains(QChar::Null)) return {};
-    return fingerprint(root, tests.finishedAtMs, buildDir);
+    return fingerprint(root, tests.finishedAtMs, buildDir, changed);
 }
 
-QString fingerprint(const QString &root, qint64 finishedAtMs, const QString &buildDir) {
+QString fingerprint(const QString &root, qint64 finishedAtMs, const QString &buildDir,
+                    QStringList *changed) {
     if (root.isEmpty() || finishedAtMs < 0 || finishedAtMs > QDateTime::currentMSecsSinceEpoch())
         return {};
     QDeadlineTimer deadline(GitWrap::kWallBudgetMs);
@@ -154,12 +238,25 @@ QString fingerprint(const QString &root, qint64 finishedAtMs, const QString &bui
         return r.started && !r.timedOut && !r.crashed && !r.stdoutTruncated && r.exitCode == 0;
     };
     QByteArray head, diff, files;
+    QStringList diffArgs{"diff", "--binary", "--patch"};
+    if (changed) diffArgs << "--numstat" << "-z";
+    diffArgs << "HEAD" << "--";
     if (!git({"rev-parse", "--show-prefix", "HEAD"}, head) || !head.startsWith('\n')
-        || !git({"diff", "--binary", "HEAD", "--"}, diff)
+        || !git(diffArgs, diff)
         || !git({"ls-files", "-z", "--others", "--exclude-standard",
                  "--exclude=/.audit_cache/"}, files)
         || files.count('\0') > kMaxUntracked) return {};
 
+    // Keep hashing the original patch. Git prefixes it with NUL-delimited
+    // file statistics, including the destination path for a rename.
+    if (changed) {
+        changed->clear();
+        const auto boundary = diff.indexOf(QByteArray("\0\0", 2));
+        const auto start = boundary < 0 ? diff.lastIndexOf('\0') + 1 : boundary + 2;
+        for (const auto &row : GitWrap::parseNumstatZ(diff.left(start)))
+            changed->append(row.path);
+        diff.remove(0, start);
+    }
     const QDir dir(root);
     auto recent = [&](const QFileInfo &file) {
         return finishedAtMs && (file.lastModified().toMSecsSinceEpoch() > finishedAtMs
@@ -213,6 +310,7 @@ QString fingerprint(const QString &root, qint64 finishedAtMs, const QString &bui
         const QFileInfo info(dir, name);
         if (QFile::encodeName(name) != raw || !hashFile(info, raw, remaining)) return {};
         remaining -= info.size();
+        if (changed) changed->append(name);
     }
     QByteArray after;
     if (!git({"rev-parse", "--show-prefix", "HEAD"}, after) || after != head
@@ -220,11 +318,20 @@ QString fingerprint(const QString &root, qint64 finishedAtMs, const QString &bui
     return QString::fromLatin1(hash.result().toHex());
 }
 
-void record(const QString &root, const ParsedTests &tests, const QString &code) {
+QJsonObject links(const QString &root) {
+    QJsonObject result;
+    load(root, &result);
+    prune(result, QDateTime::currentMSecsSinceEpoch());
+    return result;
+}
+
+void record(const QString &root, const ParsedTests &tests, const QString &code,
+            const QStringList &changed, bool fullSuite) {
     if (root.isEmpty() || !ensurePrivateDir(PrivateJsonCache::dir(root))) return;
     QLockFile lock(path(root) + ".lock");
     if (!lock.tryLock()) return;
-    auto runs = load(root);
+    QJsonObject links;
+    auto runs = load(root, &links);
     Run run{QDateTime::currentMSecsSinceEpoch(), tests.runner, code, {}, {}};
     // Retries in a single run cannot provide two independent observations.
     QSet<QString> seen;
@@ -234,18 +341,65 @@ void record(const QString &root, const ParsedTests &tests, const QString &code) 
         names.append(name);
     };
     for (const auto &failure : tests.failingTests) add(run.failed, failure.name);
+    for (const auto &name : tests.extraFailures) add(run.failed, name);
     for (const auto &name : tests.passedNames) add(run.passed, name);
     runs.append(run);
+    QSet<QString> flaky;
+    const auto groups = counts(runs);
+    for (auto g = groups.begin(); g != groups.end(); ++g)
+        for (auto test = g->begin(); test != g->end(); ++test)
+            if (test->passed) flaky.insert(g.key().first + ':' + test.key());
+    if (tests.failed <= tests.failingTests.size() + tests.extraFailures.size())
+        learn(links, runs, changed, flaky);
+    // A summary alone, skipped tests or truncated output cannot prove absence.
+    const bool complete = fullSuite && tests.total > 0 && seen.size() == tests.total;
+    prune(links, run.when, flaky, complete ? run.runner + ':' : QString(), seen);
+    auto history = [&](int start) {
+        auto doc = encode(runs, start);
+        if (!links.isEmpty()) doc["links"] = links;
+        return doc;
+    };
     int start = qMax(0, int(runs.size()) - kMaxRuns);
     int end = runs.size();
-    auto doc = encode(runs, start);
+    auto doc = history(start);
     if (QJsonDocument(doc).toJson().size() > kMaxBytes) {
         while (start + 1 < end) {
             const int mid = (start + end) / 2;
-            if (QJsonDocument(encode(runs, mid)).toJson().size() > kMaxBytes) start = mid;
+            if (QJsonDocument(history(mid)).toJson().size() > kMaxBytes) start = mid;
             else end = mid;
         }
-        doc = encode(runs, end);
+        doc = history(end);
+        if (end == runs.size() && !links.isEmpty()) {
+            // Reserve space for the latest run, then keep the newest links that fit.
+            QMultiMap<qint64, Group> byAge;
+            for (auto f = links.constBegin(); f != links.constEnd(); ++f) {
+                const auto linked = f.value().toObject();
+                for (auto t = linked.begin(); t != linked.end(); ++t)
+                    byAge.insert(t.value().toObject().value("last_ms").toInteger(), {f.key(), t.key()});
+            }
+            const auto oldest = byAge.values();
+            const auto original = links;
+            auto trim = [&](int count) {
+                links = original;
+                for (int i = 0; i < count; ++i) {
+                    const auto &[file, key] = oldest.at(i);
+                    auto entries = links.value(file).toObject();
+                    entries.remove(key);
+                    if (entries.isEmpty()) links.remove(file);
+                    else links[file] = entries;
+                }
+            };
+            int low = 0, high = oldest.size();
+            while (low < high) {
+                const int mid = (low + high) / 2;
+                trim(mid);
+                if (QJsonDocument(history(end - 1)).toJson().size() > kMaxBytes) low = mid + 1;
+                else high = mid;
+            }
+            trim(low);
+            doc = history(end - 1);
+            if (QJsonDocument(doc).toJson().size() > kMaxBytes) doc = history(end);
+        }
     }
     (void)PrivateJsonCache::write(path(root), doc, "test history");
 }
@@ -297,9 +451,7 @@ QJsonObject summary(const QString &root) {
     for (const auto &key : std::as_const(keys)) {
         if (list.size() == kListLimit) break;
         const auto c = totals.value(key);
-        QString name = SecretRedact::scrub(SecretRedact::stripUrlCredentials(key.second)).text;
-        for (auto &ch : name)
-            if (ch.category() == QChar::Other_Control) ch = '?';
+        const auto name = replyText(key.second);
         list.append(QJsonObject{{"name", name}, {"runner", key.first}, {"passed", c.passed},
                                 {"failed", c.failed}, {"last_seen", runs.at(c.last).when}});
     }

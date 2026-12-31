@@ -217,7 +217,10 @@ of passes appears on the wire. Passing names stay out of `tests.json`.
 
 The history uses version 1, a single names table and runs in append order
 with epoch milliseconds, runner, code and arrays of numeric pass and failure
-IDs. Keep the newest 200 within 4 MiB, removing unused names. Writes are
+IDs. The optional `extra_failures` array holds failure IDs beyond the
+50 detailed failures, up to 20,000 additional names per run. The optional
+`links` object records file-to-test associations for `focused_test`
+(ANTS-1302 § 3.3). Keep the newest 200 runs within 4 MiB, removing unused names. Writes are
 atomic, owner-only and best effort. A busy writer can cost a run. Missing,
 invalid, oversized and unknown versions read as empty until the next write.
 

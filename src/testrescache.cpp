@@ -193,24 +193,20 @@ ParsedTests parseCtestOutput(const QString &output) {
     }
     for (int i = 0; i < hits.size(); ++i) {
         if (!isFailureStatus(hits[i].token)) continue;
+        if (t.recordOverflowFailure(hits[i].name)) continue;
         const int blockStart = hits[i].start;
         int blockEnd = summaryStart;
         if (i + 1 < hits.size() && hits[i + 1].start < blockEnd) {
             blockEnd = hits[i + 1].start;
         }
-        if (!appendFailure(t, hits[i].name,
-                           output.mid(blockStart, blockEnd - blockStart)))
-            break;
+        appendFailure(t, hits[i].name, output.mid(blockStart, blockEnd - blockStart));
     }
 
     return t;
 }
 
 bool appendFailure(ParsedTests &tests, const QString &name, QString block) {
-    if (tests.failingTests.size() >= kMaxFailures) {
-        tests.failingTestsTruncated = true;
-        return false;
-    }
+    if (tests.recordOverflowFailure(name)) return false;
     // Cap the full body at kFullExcerptCap chars, keeping the tail, where
     // the failure detail is.
     if (block.size() > kFullExcerptCap) {

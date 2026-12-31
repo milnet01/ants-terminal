@@ -6,14 +6,9 @@
 **Extended by:** ANTS-5503 (`ANTS-5503-multi-runner-tests.md`) — pytest,
 jest, vitest, cargo and go beside ctest.
 
-A new MCP tool that runs a *subset* of the test suite — the tests that
-exercise the files a session just changed — instead of the full
-~1200-test suite, then returns the ANTS-1300 `test_results` envelope.
-The file→test mapping comes from a project-supplied
-`tests/coverage-map.json`; a heuristic and a full-suite fallback keep
-it safe when the map is absent or incomplete. A new Qt6::Core-only
-`FocusedTest` lib does the pure resolution; the MCP layer runs `ctest`
-and parses it with the existing `TestResCache::parseCtestOutput`.
+`focused_test` runs tests for changed files and returns the ANTS-1300
+`test_results` envelope with selection details. ANTS-5503 covers the
+commands for pytest, Jest, Vitest, Cargo and Go.
 
 ## 1. Problem
 
@@ -35,7 +30,7 @@ might cover the change.
 
 ## 2. Goal
 
-One tool, `{caller_cwd, changed_files?, timeout_sec?, build_dir?}` in:
+One tool, `{caller_cwd, changed_files?, runner?, learned_only?, timeout_sec?, build_dir?}` in:
 
 - Resolve `changed_files` (or auto-derive from git) to a set of `ctest
   -R` name patterns via `tests/coverage-map.json`, a heuristic, or
@@ -46,14 +41,13 @@ One tool, `{caller_cwd, changed_files?, timeout_sec?, build_dir?}` in:
   envelope shape plus focused-test metadata (which selection was used,
   the filter, the unmapped files).
 
-**Safety invariant:** `focused_test` never reports a green result from a
-run that matched *zero* tests — that path falls back to the full suite.
-The tool errs toward running *more* tests, never fewer than the change
-demands.
+By default, an empty selection triggers the full suite. With
+`learned_only:true`, the fallback runs only learned tests and refuses
+if there are no matches.
 
 ## 3. Surface
 
-### 3.1 New lib — `src/focusedtest.{h,cpp}` (Qt6::Core only)
+### 3.1 Resolution library — `src/focusedtest.{h,cpp}` (Qt6::Core only)
 
 `namespace FocusedTest`. No GUI deps; lives in `ants_core_lib` next to
 `testrescache.cpp`. Pure — no process spawning, no filesystem writes;
@@ -134,7 +128,7 @@ Applied in order; the first rule that fully decides wins:
 
 1. `changedFiles` empty → `Selection::Full`, reason `"no changed
    files"`.
-2. `map.valid == false` → **heuristic mode**: for each changed file,
+2. A build-system change forces Full. Otherwise, `map.valid == false` → **heuristic mode**: for each changed file,
    `heuristicPattern(f)`; collect non-empty results into `patterns`,
    the contributing files into `mappedFiles`. A file yielding nothing
    (not source-like — no usable basename stem) goes into
@@ -164,13 +158,50 @@ Applied in order; the first rule that fully decides wins:
 
 Pattern unions are de-duplicated, order-preserved.
 
+#### Learning from local runs (ANTS-5183)
+
+Both `test_results op=record` and `focused_test` use the private history
+in ANTS-1300 § 3.3.3. On known code, a failure counts as a break if the
+last recorded run of that runner containing the name passed it on known
+code. A name that passed and failed on any one fingerprint for that
+runner is flaky and contributes nothing. Unrelated runs do not interrupt
+the comparison. A first failure and a repeated failure teach nothing.
+
+Link every break to each project-relative path differing from HEAD,
+including staged edits and non-ignored untracked files outside the root
+`.audit_cache/`. The fingerprint's binary diff also supplies file names
+via `--numstat -z`. Its untracked list supplies the remaining names.
+Learning runs no extra Git commands. More than 40 files or 50 breaks
+disqualifies the whole run. If failure names are incomplete, skip learning.
+
+The optional `links` key in version 1 of `.audit_cache/test-history.json`
+maps file → `runner:name` → `{times, last_ms}`. Increment once per break
+and record the observation time in epoch milliseconds. Ignore links
+older than 180 days and remove them on write. Keep the newest 20 per
+file and 500 files by newest link, within the history's 4 MiB limit.
+The same lock, private permissions and best-effort write cover both.
+Drop oldest links first if the newest run and the links exceed the byte
+limit. Remove links when the runner shows the name is flaky. A focused
+full run that names all its tests also removes missing names for that
+runner. Partial output and caller-supplied results cannot establish absence.
+
+For selection, ignore files with explicit coverage entries and files
+matching an ignore rule. A default pattern still allows learning.
+Add the runner's learned names as anchored, escaped alternatives to map
+and heuristic patterns. Preserve all existing patterns. Full stays full
+unless `learned_only:true` selects the learned names instead. The same
+choice applies when the original map, basename or pytest file selection
+matched nothing, even if learned names matched. Add at most 200 distinct
+names, newest first. The reason mentions any limit and retains the original
+selection reason. See ANTS-5503 § 2.4 for other runners.
+
 ### 3.4 MCP orchestration (`RemoteControl::cmdFocusedTest`)
 
-1. `resolveRootCanonical(m_main, req)`; empty → `no_project`.
+1. `resolveRootCanonical(m_roots, req)`; empty → `no_project`.
 2. Re-entrancy gate: `m_focusedTestInFlight` (member bool +
    `qScopeGuard` reset, mirrors `m_verifyInFlight`); busy →
    `focused_test_in_flight`. The refusal cannot fire while the run is
-   synchronous. The run blocks in `QProcess::waitForFinished` without
+   synchronous. The worker waits for the runner without
    spinning an event loop, so no second request reaches the verb
    mid-run. Each `ants-mcpd` process holds its own flag. The gate stays
    as a guard for an asynchronous run (ANTS-5096).
@@ -183,15 +214,13 @@ Pattern unions are de-duplicated, order-preserved.
    which requires an already-*configured* build dir — `CMakeCache.txt`
    is that signal. The QProcess mechanics in step 7 still mirror
    verifyengine; only this gate differs, by design.)
-4. `changed_files`: if the arg is a non-empty array, use it (each entry
-   trimmed, leading `./` stripped, deduped); if the arg is absent,
-   auto-derive from `cmdGitState({op:"status"})`'s `files[].path`
-   (worktree + staged + untracked); if the arg is present but not an
-   array → `bad_args`.
-5. `FocusedTest::loadCoverageMap(root)` then
-   `FocusedTest::resolve(changedFiles, map)`.
-6. Build argv: `ctest --test-dir <buildRel> --output-on-failure`, plus
-   `-R <buildCtestRegex(patterns)>` when `selection != Full`.
+4. An explicit `changed_files` array steers selection only. Trim entries,
+   strip leading `./` and remove duplicates. Otherwise reuse the paths
+   from the initial fingerprint, falling back to `cmdGitState` status
+   when it is unavailable. A non-array refuses `bad_args`.
+5. Load the coverage map, resolve the base selection, then apply § 3.3.
+6. Run `ctest --test-dir <buildRel> --output-on-failure` with up to four
+   jobs. Include `-R <buildCtestRegex(patterns)>` for a filtered run.
 7. Run via `QProcess` (workingDir = root, `MergedChannels`,
    `waitForFinished(timeoutMs)` with a 2 s kill grace — mirrors
    `verifyengine.cpp`). `timeout_sec` default 300, clamp [10, 1800].
@@ -199,10 +228,9 @@ Pattern unions are de-duplicated, order-preserved.
    Process failed to start → `ctest_missing`; timed out or crashed →
    `ctest_failed` (with the captured tail).
 8. `TestResCache::parseCtestOutput(output)` → `ParsedTests`.
-9. **0-match safety net:** if `selection != Full` and
-   `parsed.total == 0`, re-run once with the full command (no `-R`),
-   set `downgraded_to_full:true` and `downgrade_reason:"selection
-   matched 0 tests"`, and use the full run's parse.
+9. An empty narrowed selection retries once. A full retry sets
+   `downgraded_to_full:true` and `downgrade_reason:"selection matched 0 tests"`.
+   A learned-only fallback with no names or no passes or failures refuses `no_tests_found`.
 10. If the (final) parse has `recognised == false` → `unrecognised_output`.
 11. Envelope: start from `TestResCache::toJsonWire(parsed)` (which
     gives `passed, failed, skipped, total, failing_tests[]`,
@@ -231,7 +259,13 @@ the ANTS-1300 wire fields plus the focused-test fields:
   "build_dir": "build" }
 ```
 
-- `selection` ∈ `map` / `heuristic` / `full`.
+- `selection` is `map`, `heuristic`, `related`, `learned` or `full`.
+- When available, `learned` lists up to 10 files with up to 5 tests each,
+  for example `[{"file":"src/a.cpp","tests":[{"name":"A.X","times":2}]}]`.
+  These limits apply to the reply only. `selection_reason` says whether
+  the tests were added, selected alone or listed only.
+- On a learned-only run, `learned_missing` lists up to ten changed files
+  without a usable learned test. Omit this field when empty.
 - `ctest_filter` is the `-R` regex actually passed (`""` for full).
 - `downgraded_to_full` / `downgrade_reason` present only when the
   0-match net fired.
@@ -245,10 +279,11 @@ the ANTS-1300 wire fields plus the focused-test fields:
 
 | code | when |
 |------|------|
+| `no_tests_found` | No learned tests for a requested fallback or the names matched nothing. Omit `learned_only` to allow a full run. |
 | `no_project` | root unresolved. (`mcp-error-codes.md` § 2.) |
 | `no_build_dir` | no `build/` (or `build_dir`) directory with `CMakeCache.txt`. (§ 2 resource state.) |
 | `focused_test_in_flight` | a previous `focused_test` is still running. Unreachable while the run is synchronous (§ 3.4 step 2). (§ 2 resource state — mirrors `verify_in_flight`.) |
-| `bad_args` | `changed_files` present but not an array, or `timeout_sec`/`build_dir` malformed. (§ 1.) |
+| `bad_args` | `learned_only` is not boolean, `changed_files` present but not an array, or `timeout_sec`/`build_dir` malformed. (§ 1.) |
 | `bad_path` | `build_dir` escapes the project root (from `PathValidation`). (§ 3 caller-cwd.) |
 | `ctest_missing` | the `ctest` binary failed to start. (§ 4 I/O.) |
 | `ctest_failed` | ctest crashed or exceeded `timeout_sec`. (§ 4 I/O.) |
@@ -265,13 +300,13 @@ A run where tests *failed* (`failed > 0`, ctest exit non-zero) is a
 
 | Input | Behaviour |
 |-------|-----------|
-| `changed_files: []` (explicit empty) | treated as absent → auto-derive from git. |
+| `changed_files: []` (explicit empty) | no selected paths, so Full by default. |
 | auto-derive finds no changes (clean tree) | `resolve([])` → Full; runs the whole suite (reason `"no changed files"`). |
 | coverage-map.json absent | heuristic mode; near-certain 0-match on this bundled project → 0-match net → full. |
 | coverage-map.json malformed / wrong schema | `map.valid=false` → heuristic mode (not a refusal — a stale map must not break testing). |
 | changed file not in map, not ignored | full fallback (conservative). |
 | only `*.md` / ignored files changed | Full (reason `"only test-irrelevant files changed"`). |
-| selected regex matches 0 tests | re-run full, `downgraded_to_full:true`. |
+| selected regex matches 0 tests | retry full by default or use the learned fallback. |
 | ctest exits non-zero due to test failures | `ok:true`, `failed > 0` (not a refusal). |
 | `timeout_sec` out of range | clamped to [10, 1800]. |
 
@@ -287,19 +322,19 @@ A run where tests *failed* (`failed > 0`, ctest exit non-zero) is a
 | 6 | In map mode, when every changed file is ignored (none mapped, none unmapped), `resolve` returns `Selection::Full`. |
 | 7 | `map.valid == false` selects heuristic mode; if the heuristic yields no patterns, `resolve` returns `Selection::Full`. |
 | 8 | `buildCtestRegex` OR-joins patterns into `(a\|b\|c)` and returns `""` for an empty list. |
-| 9 | `cmdFocusedTest` declared in `remotecontrol.h`, defined in `remotecontrol.cpp` with an `ANTS-1302` anchor. Resolves root via `resolveRootCanonical` (empty → `no_project`). |
+| 9 | `cmdFocusedTest` declared in `remotecontrol.h`, defined in `remotecontrol_state.cpp` with an `ANTS-1302` anchor. Resolves root via `resolveRootCanonical` (empty → `no_project`). |
 | 10 | `cmdFocusedTest` sets an in-flight flag that refuses `focused_test_in_flight`, and the flag resets via `qScopeGuard` on every return path. While the run is synchronous no second call can observe the flag set (§ 3.4 step 2). |
-| 11 | Absent `changed_files`, the changed set is auto-derived from `cmdGitState({op:"status"})`. A present-but-non-array `changed_files` refuses `bad_args`. |
+| 11 | Absent `changed_files`, the changed set is derived from the fingerprint or Git status. A present-but-non-array `changed_files` refuses `bad_args`. |
 | 12 | The build dir is `<root>/build` (or the path-validated `build_dir` arg) and must contain `CMakeCache.txt`, else `no_build_dir`. |
 | 13 | The ctest invocation is `ctest --test-dir <build> --output-on-failure`, with `-R <buildCtestRegex>` appended iff `selection != Full`. |
 | 14 | `timeout_sec` defaults to 300 and clamps to [10, 1800]; a process that fails to start refuses `ctest_missing`; a timeout/crash refuses `ctest_failed`. |
 | 15 | Output is parsed with `TestResCache::parseCtestOutput`; the envelope's count/`failing_tests` fields come from `TestResCache::toJsonWire`; `cmdFocusedTest` sets `ok:true` itself (`toJsonWire` does not emit `ok`). |
-| 16 | 0-match safety net: when `selection != Full` and the parsed `total == 0`, the full suite is re-run and `downgraded_to_full:true` (with `downgrade_reason`) is set. A 0-match selection never returns a green result. |
+| 16 | Default 0-match safety net: when `selection != Full` and the parsed `total == 0`, the full suite is re-run and `downgraded_to_full:true` (with `downgrade_reason`) is set. A 0-match selection never returns a green result. |
 | 17 | In addition to the `toJsonWire` base fields (`passed`, `failed`, `skipped`, `total`, `failing_tests[]`, `exit_code`, …), the envelope carries `selection`, `ctest_filter`, `changed_files`, `mapped_files`, `unmapped_files`, `ignored_files`, `selection_reason`, `duration_ms`, `build_dir`; `downgraded_to_full`/`downgrade_reason` only when the net fired. |
-| 18 | `MainWindow::setupClaudeMcpProviders` registers `focused_test` via `registerToolProvider` with `CallerCwdContract::Required`, delegating to `cmdFocusedTest`, with the `kRcUnavailable` null fallback. MCP-only — not in the IPC `dispatch()` switch. |
+| 18 | `mcptoolregistry.cpp` registers `focused_test` with `CallerCwdContract::Required`. The Bulk worker handles file access and processes. |
 | 19 | `callerCwdContractFor` classifies `focused_test` as `Required`; `rateLimitClassFor` returns `RateLimitClass::Expensive` for it (shells out to ctest). |
 | 20 | `kindForName` gains a new branch mapping `focused_test` to the existing `"test"` bucket (`test_results` matches by exact name, so a fresh branch is required — without it `focused_test` falls into `"other"` and the `mcp_tool_prefix_tags` INV-3 test fails); the `kCosts` token-cost ledger carries `{focused_test,{800,4000}}`. |
-| 21 | The tools/list schema registers `focused_test` with `caller_cwd` (required) + optional `changed_files` (array), `timeout_sec` (integer), `build_dir` (string), `additionalProperties:false`, and a `selection_hint`. |
+| 21 | The tools/list schema registers `focused_test` with `caller_cwd` (required) + optional `learned_only` (boolean), `runner` (string), `changed_files` (array), `timeout_sec` (integer), `build_dir` (string), `additionalProperties:false`, and a `selection_hint`. |
 
 ## 5. Memory & cost budget
 
@@ -311,51 +346,16 @@ A run where tests *failed* (`failed > 0`, ctest exit non-zero) is a
   8000 chars, joined wire excerpt at 4000. Wall bounded by `timeout_sec`
   (default 300 s, max 1800 s) with a 2 s kill grace. Re-entrancy gate
   bounds it to one run at a time.
-- Worst-case heap: the 2 MiB capture + the parsed structure (≤ 50
-  failures × ≤ 8 KiB) ≈ a few MiB transiently, freed after the call.
-  No persistent state — `focused_test` does **not** write the
-  `.audit_cache/tests.json` cache (that is `test_results`' job; this
-  tool is a runner, not a recorder).
-- The win is wall-time + output-token reduction on focused changes; the
-  cost ceiling is one full-suite run (the fallback), i.e. never worse
-  than running `ctest` directly.
+- The worker reads and updates private history (§ 3.3). Only
+  `test_results op=record` replaces `.audit_cache/tests.json`.
 
-## 6. Out of scope
+## 6. Scope
 
-- **Writing the `tests.json` cache.** `focused_test` runs and reports;
-  `test_results` (ANTS-1300) owns the cache. A caller that wants the
-  result cached calls `test_results op=record` with the output. (A
-  future enhancement could record the focused run, but the partial-run
-  semantics would corrupt the "last full run" cache — deliberately
-  omitted.)
-- **Building before testing.** `focused_test` runs ctest against the
-  *existing* build; it does not `cmake --build`. Stale binaries are the
-  caller's problem (use `verify_changes` / `build_status` for the
-  build step). Documented in the `selection_hint`.
-- **Coverage-accurate mapping.** The map is human-maintained and
-  approximate; correctness is guaranteed only by the conservative
-  full-fallback, not by the map's completeness. A precise map is a
-  living doc, not a build artifact.
-- **Per-test-executable heuristic** beyond the basename token. The
-  bundled-suite naming defeats `foo.cpp → test_foo`; the heuristic is
-  retained as a documented best-effort with the 0-match net behind it.
-- **Auto-deriving the diff base.** Auto-derive uses working-tree status
-  (`cmdGitState op:status`), not an arbitrary `git diff <ref>`; a
-  caller wanting a specific base passes `changed_files` explicitly.
+CTest uses an existing build. Build it first. Both coverage and local
+failure history are approximate. A caller can pass `changed_files` for
+a different comparison base without changing which files teach links.
 
-## 7. Doc-drift fold-in (apply in the same commit)
+## 7. Reload
 
-- Flip `ROADMAP.md` ANTS-1302 to ✅.
-- Add a CHANGELOG entry to the `[Unreleased]` section.
-- `CLAUDE.md` `remotecontrol` module map: `focused_test` is MCP-only,
-  so no IPC verb-list edit (matches `spec_query` / `task_priors`).
-  Add a one-line note for the new `focusedtest` lib + the
-  `tests/coverage-map.json` convention.
-- Ship a starter `tests/coverage-map.json` covering the
-  clearly-segmented subsystems; unmapped files fall back to full by
-  design.
-- No new error codes for `docs/standards/mcp-error-codes.md`: reuses
-  `no_project`, `bad_args`, `bad_path`, plus resource-state
-  (`no_build_dir`, `focused_test_in_flight`) and I/O (`ctest_missing`,
-  `ctest_failed`, `unrecognised_output`) codes consistent with the
-  existing taxonomy.
+`ants-mcpd` serves this verb. Reconnect the MCP client after rebuilding
+the daemon. The terminal window can stay open.

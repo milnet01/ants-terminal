@@ -50,6 +50,14 @@ struct ParsedTests {
     QString fingerprint;   // private key for looking up a cached failure
     QStringList passedNames;   // history only
     static constexpr int kMaxPassedNames = 20'000;
+    // Keep names past the excerpt cap so history can count actual transitions.
+    QStringList extraFailures;
+    bool recordOverflowFailure(const QString &name) {
+        if (failingTests.size() < kMaxFailures) return false;
+        failingTestsTruncated = true;
+        if (extraFailures.size() < kMaxPassedNames) extraFailures.append(name);
+        return true;
+    }
     void notePass(const QString &name) {
         if (passedNames.size() < kMaxPassedNames) passedNames.append(name);
     }

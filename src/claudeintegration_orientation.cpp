@@ -1013,11 +1013,12 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     t["description"] = QStringLiteral(
                         "Run only the tests that exercise the changed files, under "
                         "%1 (detected, or `runner`). "
-                        "Maps `changed_files` (or git status) to the tests to run. Returns "
+                        "Maps `changed_files` (or local edits) to the tests to run. Returns "
                         "the test_results envelope {ok, runner, passed, failed, skipped, "
                         "total, nothing_ran, failing_tests[]} plus selection, selector and "
                         "mapping fields. An unmapped file or empty selection falls back to "
-                        "the full suite (downgraded_to_full). Refusals: no_project, "
+                        "the full suite unless learned_only is set. "
+                        "Refusals: no_project, no_tests_found, "
                         "no_runner, no_build_dir, focused_test_in_flight, bad_args, "
                         "ctest_missing, ctest_failed, runner_missing, runner_failed, "
                         "unrecognised_output. To check a test would CATCH a defect, use "
@@ -1025,14 +1026,13 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     t["detail"] = QStringLiteral(
                         "Run only the tests that exercise the changed "
                         "files, instead of the whole suite. Resolves "
-                        "`changed_files` (or auto-derives from git "
-                        "status) to ctest -R patterns via "
+                        "`changed_files` (or local edits) to ctest -R patterns via "
                         "`tests/coverage-map.json` (or a heuristic, or a "
                         "full-suite fallback), runs `ctest --test-dir "
                         "<build> -R <regex> --output-on-failure`, and "
                         "returns the test_results envelope {ok, passed, "
                         "failed, skipped, total, failing_tests[]} plus "
-                        "{selection (map/heuristic/full), ctest_filter, "
+                        "{selection (map/heuristic/related/full/learned), ctest_filter, "
                         "changed_files, mapped_files, unmapped_files, "
                         "ignored_files, selection_reason, build_dir, "
                         "duration_ms}. ANTS-5503 — pytest, jest, vitest, "
@@ -1045,7 +1045,10 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "ctest_filter and build_dir are ctest only. "
                         "nothing_ran is true when no test ran. "
                         "likely_flaky marks failures that also passed on the same code. "
-                        "Conservative: an unmapped source "
+                        "learned lists tests that broke after edits to files without map entries. "
+                        "These join mapped defaults and heuristics. learned_only replaces "
+                        "a full fallback with those names or refuses no_tests_found. "
+                        "By default an unmapped source "
                         "file or a 0-match selection falls back to the "
                         "full suite (sets downgraded_to_full) — it never "
                         "reports green from a run that matched no tests. "
@@ -1080,7 +1083,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "Use instead of a full `ctest` to verify a focused "
                         "change (5x-50x faster on mapped files). Build "
                         "FIRST — focused_test does not rebuild. Omit "
-                        "`changed_files` to use git status, or pass a set. "
+                        "`changed_files` to use local edits, or pass a set. "
                         "Sibling mutation_probe: would tests CATCH it?");
                     QJsonObject schema;
                     schema["type"] = "object";
@@ -1102,10 +1105,17 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         p["items"] = item;
                         p["description"] = QStringLiteral(
                             "Project-relative changed file paths. When "
-                            "omitted, derived from git working-tree "
-                            "status. Mapped to the tests each runner "
+                            "omitted, derived from local edits. "
+                            "Mapped to the tests each runner "
                             "should run.");
                         props["changed_files"] = p;
+                    }
+                    {
+                        QJsonObject p;
+                        p["type"] = "boolean";
+                        p["description"] = QStringLiteral(
+                            "Use learned tests for full fallbacks or related runs. Refuses if none match. Map and heuristic patterns still apply.");
+                        props["learned_only"] = p;
                     }
                     {
                         QJsonObject p;
