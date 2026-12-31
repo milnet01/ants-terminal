@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8150 -->
+<!-- ants-roadmap-id-high-water: ANTS=8151 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -96779,8 +96779,9 @@ measured Ants adding about 5,250 tokens to every request.
   Source: hearth-message-2026-12-29.
   Lanes: mcp-infra.
 
-- 💭 [ANTS-8139] **Show when a Claude Code session runs without the add-on that hides secrets**
+- 📋 [ANTS-8139] **Show when a Claude Code session runs without the add-on that hides secrets**
   ANTS-7225 § 6: a session whose Claude Code cannot load the mod runs unprotected and nothing in Ants shows it. Raised by the ANTS-7225 spec review, 2026-12-30.
+  User agreed 2026-12-31: build the warning.
   **Layman:** If a session starts without the protection that hides your keys, Ants would tell you, so you know it is unprotected.
   Kind: feature.
   Source: ANTS-7225 spec review 2026-12-30.
@@ -132790,6 +132791,15 @@ command ledger is the foundation several others read from.
   **Layman:** Two checks sometimes stop a push although nothing is broken, because the computer was busy.
   Kind: fix.
   Source: push-gate-2026-12-31.
+
+- 🚧 [ANTS-8151] **version_check, version_bump and doc_lint read ^ in a recipe's version_pattern as the start of the file, not of a line.**
+  Five projects' recipes refused with version_unreadable: frameledger, perch,
+  MAME_Curator, LocalWebServerManager and DOOM_Ants. doc_lint fell back to
+  CMakeLists.txt or pyproject.toml without saying so. Fix: one shared compile
+  with ^ and $ matching at any line.
+  **Layman:** The version-bump tool could not read the version in five other projects, so their releases needed a manual step.
+  Kind: fix.
+  Source: claude-config session request 2026-12-31.
 
 ## CI speed and memory (review 2026-09-14)
 
