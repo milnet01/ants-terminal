@@ -419,6 +419,9 @@ TEST_F(ThemeImports, Inv9TryOnAndOffOnlyRepaintsThisWindow) {
 }
 
 TEST_F(ThemeImports, Inv9EveryCloseRestoresTheTheme) {
+    // A new shell may still be running its startup programs, and the window
+    // asks before closing over a program.
+    Config().setConfirmCloseWithProcesses(false);
     const QString file = shared("try.json", sound("Candidate", "#111213"));
     for (const QString &way : QStringList{"Cancel", "Escape", "Close", "Parent", "Shutdown save", "Quit"}) {
         MainWindow window;
