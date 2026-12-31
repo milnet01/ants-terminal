@@ -461,9 +461,9 @@ TEST_F(ThemeImports, Inv10TryingDoesNotWriteAndAddingHonoursTheCheckbox) {
     ASSERT_NE(pane, nullptr);
     const QColor before = pane->grid()->defaultBg();
     const QString file = shared("try.json", sound("Candidate", "#111213"));
-    const QByteArray configBefore = ants_test::slurpBytes(Config::configPath());
     const QStringList namesBefore = Themes::names();
     for (bool useIt : {false, true}) {
+        const QByteArray configBefore = ants_test::slurpBytes(Config::configPath());
         report(window, file, [&](QDialog &box) {
             auto *tryIt = button(box, "Try It");
             ASSERT_NE(tryIt, nullptr);

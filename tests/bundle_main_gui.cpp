@@ -11,6 +11,7 @@
 #include <cstdio>
 
 #include "_support/git_env_guard.h"
+#include "_support/temp_folder.h"
 
 int main(int argc, char *argv[]) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -18,6 +19,7 @@ int main(int argc, char *argv[]) {
     // git-fixture test onto the developer's real repository. Scrub it before
     // any test runs; see tests/_support/git_env_guard.h for the measurement.
     ants_test::scrubInheritedGitEnv();
+    ants_test::avoidSharedTmp();
 
     // ANTS-5573 — the tab's ANTS_OSC133_KEY turns the OSC 133 HMAC verifier
     // on; see tests/bundle_main_core.cpp.

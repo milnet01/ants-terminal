@@ -8,12 +8,14 @@
 #include <cstdio>
 
 #include "_support/git_env_guard.h"
+#include "_support/temp_folder.h"
 
 int main(int argc, char *argv[]) {
     // ANTS-3841 — a git environment inherited from the caller redirects every
     // git-fixture test onto the developer's real repository. Scrub it before
     // any test runs; see tests/_support/git_env_guard.h for the measurement.
     ants_test::scrubInheritedGitEnv();
+    ants_test::avoidSharedTmp();
 
     // ANTS-5573 — an Ants tab exports ANTS_OSC133_KEY, and TerminalGrid turns
     // the OSC 133 HMAC verifier on when it is set, so a run from an Ants tab
