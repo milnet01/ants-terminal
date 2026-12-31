@@ -208,6 +208,9 @@ void MainWindow::makeSessionManager() {
     connect(m_claudeTabTracker, &ClaudeTabTracker::claudePidChanged, this, [this](pid_t shell) {
         if (auto *monitor = m_sessionManager->monitor()) monitor->reconcile(shell);
     });
+    connect(m_claudeTabTracker, &ClaudeTabTracker::shellStateChanged, this, [this](pid_t shell) {
+        if (auto *monitor = m_sessionManager->monitor()) monitor->reconcile(shell);
+    });
     m_sessionManagerAction->setEnabled(false);
     m_sessionManager->applyConfig(m_config);
 }

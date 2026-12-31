@@ -94,6 +94,10 @@ public:
 
     // Send raw data to the PTY (for actions like clear-line)
     void sendToPty(const QByteArray &data);
+    // Already encoded for this pane. Record input without broadcasting it back.
+    void receiveBroadcast(const QByteArray &data, const QKeyEvent *event);
+    // True only at an untouched primary prompt from this tab's shell.
+    bool atEmptyPrompt() const;
 
     // Whether this tab holds more than its shell's prompt or banner, so its
     // screen is worth saving: input (typed, pasted or sent by a command) went
@@ -171,16 +175,17 @@ public:
     // shell from the Claude trackers. -1 if no shell ever started.
     pid_t lastShellPid() const { return m_lastShellPid; }
 
-    // ANTS-1735 §2.4 — epoch-ms of the user's most recent keystroke,
-    // stamped at the top of keyPressEvent BEFORE forwarding to the
-    // PTY, and on an IME commit. -1 means no keystroke since the widget was constructed,
-    // which (combined with ShellState::idleSinceMs default 0) makes a
-    // fresh post-turn composer read empty.
+    // Last input sent to the PTY, including broadcasts, pastes and
+    // messages from Ants. -1 until the first input.
     qint64 lastUserKeystrokeMs() const { return m_lastUserKeystrokeMs; }
 
-    // ANTS-7222 — the user has typed or pasted since their last Enter, so a
-    // line sent now can go out as the end of their draft. Keys pressed at a
-    // prompt Claude shows are no draft, nor is what Ants types itself.
+    // While Claude works, Enter may queue text or select a suggestion.
+    void setClaudeBusy(bool busy) {
+        if (busy && !m_claudeBusy) m_enterWhileBusy = false;
+        // Claude sends what was queued before it goes idle.
+        if (!busy && std::exchange(m_onlyQueuedText, false)) m_mayHoldDraft = false;
+        m_claudeBusy = busy;
+    }
     bool mayHoldDraft() const { return m_mayHoldDraft; }
 
     // ANTS-6437 — epoch-ms when the user last pressed Enter on a typed line
@@ -567,7 +572,13 @@ private:
     // ANTS-1735 §2.4 — see lastUserKeystrokeMs() getter above.
     qint64 m_lastUserKeystrokeMs = -1;
     bool m_mayHoldDraft = false;
-    void noteDraftKey(const QKeyEvent *event);
+    bool m_trailingBackslash = false;
+    bool m_claudeBusy = false;
+    bool m_enterWhileBusy = false;
+    bool m_onlyQueuedText = false;  // nothing typed since that Enter
+    quint64 m_inputPrompt = 0;
+    void noteDraftKey(const QKeyEvent *event, const QByteArray &data);
+    void notePromptInput();
     // ANTS-6437 — see lastModelCommandMs(). Fed from sendKeyData.
     ModelSwitchConfirm::ModelCommandTracker m_modelCommandTracker;
     qint64 m_lastModelCommandMs = -1;

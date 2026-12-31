@@ -441,6 +441,8 @@ void ClaudeTabTracker::setBackgroundCounts(ShellEntry &entry,
     entry.state.backgroundShells = c.shells;
     entry.state.backgroundAgents = c.agents;
     entry.state.backgroundMonitors = c.monitors;
+    entry.state.scheduledWork = !entry.bg->cursor.primed || ClaudeBgTaskTracker::scheduledWork(
+        entry.bg->acc, entry.state.claudeStartMs, QDateTime::currentMSecsSinceEpoch());
 }
 
 void ClaudeTabTracker::resetBackground(ShellEntry &entry) {
@@ -448,6 +450,7 @@ void ClaudeTabTracker::resetBackground(ShellEntry &entry) {
     entry.state.backgroundShells = 0;
     entry.state.backgroundAgents = 0;
     entry.state.backgroundMonitors = 0;
+    entry.state.scheduledWork = false;
     entry.state.claudeStartMs = 0;
 }
 

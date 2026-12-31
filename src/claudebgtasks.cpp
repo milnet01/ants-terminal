@@ -84,6 +84,14 @@ int ClaudeBgTaskTracker::runningCount() const {
     return n;
 }
 
+bool ClaudeBgTaskTracker::scheduledWork(const ClaudeBgTaskAccum &acc, qint64 processStartMs, qint64 nowMs) {
+    const auto current = [processStartMs](qint64 start) { return !start || start >= processStartMs; };
+    for (const auto &wake : acc.wakeups)
+        if (current(wake.startMs) && (!wake.dueMs || wake.dueMs > nowMs)) return true;
+    return std::any_of(acc.cronJobs.cbegin(), acc.cronJobs.cend(), current)
+        || std::any_of(acc.workflows.cbegin(), acc.workflows.cend(), current);
+}
+
 ClaudeBgRunningCounts ClaudeBgTaskTracker::runningCounts(
         const QList<ClaudeBackgroundTask> &tasks) {
     ClaudeBgRunningCounts c;
@@ -190,6 +198,7 @@ QString outputPathFromResult(const QString &resultText) {
 
 void finishById(ClaudeBgTaskAccum &acc, const QString &id) {
     if (id.isEmpty()) return;
+    if (acc.workflows.remove(id)) return;
     auto it = acc.idxByBgId.constFind(id);
     if (it != acc.idxByBgId.constEnd()) acc.raw[it.value()].finished = true;
     else acc.endedBeforeStart.insert(id);  // startTask applies it
@@ -293,6 +302,50 @@ void finishIdsNamedIn(ClaudeBgTaskAccum &acc, const QString &text) {
     }
 }
 
+bool scheduledTool(const QString &name) {
+    return name == "ScheduleWakeup" || name == "CronCreate" || name == "CronDelete" || name == "Workflow";
+}
+
+// A missing result or unreadable deadline cannot prove the session is safe to end.
+qint64 wakeTime(const QJsonObject &fields, qint64 start) {
+    for (auto key : {"wakeAt", "wake_at", "scheduledAt"}) {
+        if (const auto due = ClaudeTranscript::parseIsoMs(fields.value(key).toString())) return due;
+    }
+    for (auto key : {"delaySeconds", "delay_seconds", "seconds"}) {
+        const int delay = fields.value(key).toInt(-1);
+        if (start && delay >= 0) return start + delay * 1000LL;
+    }
+    return 0;
+}
+
+void scheduleResult(ClaudeBgTaskAccum &acc, const ClaudeBgPendingCall &call, const QString &tuId,
+                    const QJsonObject &block, const QJsonObject &result) {
+    const QString status = result.value("status").toString();
+    const bool failed = block.value("is_error").toBool() || !result.value("success").toBool(true)
+        || status == "failed" || status == "killed";
+    const auto start = call.startedAt.toMSecsSinceEpoch();
+    if (call.name == "ScheduleWakeup") {
+        if (failed) acc.wakeups.remove(tuId);
+        else if (const auto due = wakeTime(result, start)) acc.wakeups[tuId].dueMs = due;
+    } else if (call.name == "CronDelete") {
+        if (!failed) acc.cronJobs.remove(call.command);
+    } else {
+        const bool cron = call.name == "CronCreate";
+        auto &jobs = cron ? acc.cronJobs : acc.workflows;
+        const bool pending = jobs.remove(tuId);
+        if (failed || (!cron && status == "completed")) return;
+        QString id;
+        for (auto key : {"jobId", "taskId", "backgroundTaskId", "runId", "workflowId", "id"}) {
+            id = result.value(key).toString();
+            if (!id.isEmpty()) break;
+        }
+        if (!cron && !pending && id.isEmpty() && !result.value("background").toBool()
+            && status != "async_launched") return;
+        if (id.isEmpty()) id = tuId;
+        if (cron || !acc.endedBeforeStart.remove(id)) jobs.insert(id, start);
+    }
+}
+
 // ANTS-5050 — fold one event into the accumulator. The full and incremental
 // paths share this one implementation.
 void applyBgEvent(ClaudeBgTaskAccum &acc, const QJsonObject &ev) {
@@ -325,6 +378,23 @@ void applyBgEvent(ClaudeBgTaskAccum &acc, const QJsonObject &ev) {
                 if (killId.isEmpty())
                     killId = input.value(QStringLiteral("shell_id")).toString();
                 finishById(acc, killId);
+                continue;
+            }
+
+            if (scheduledTool(toolName)) {
+                ClaudeBgPendingCall call;
+                call.name = toolName;
+                call.startedAt = QDateTime::fromString(ts, Qt::ISODateWithMs);
+                const auto start = call.startedAt.toMSecsSinceEpoch();
+                if (toolName == "ScheduleWakeup")
+                    acc.wakeups.insert(toolUseId, {start, wakeTime(input, start)});
+                else if (toolName == "CronCreate")
+                    acc.cronJobs.insert(toolUseId, start);
+                else if (toolName == "CronDelete")
+                    call.command = input.value("id").toString(input.value("jobId").toString());
+                else if (input.value("run_in_background").toBool() || input.value("background").toBool())
+                    acc.workflows.insert(toolUseId, start);
+                acc.calls.insert(toolUseId, call);
                 continue;
             }
 
@@ -383,6 +453,10 @@ void applyBgEvent(ClaudeBgTaskAccum &acc, const QJsonObject &ev) {
             const QString tuId = c.value(QStringLiteral("tool_use_id")).toString();
             const ClaudeBgPendingCall call = acc.calls.take(tuId);
 
+            if (scheduledTool(call.name)) {
+                scheduleResult(acc, call, tuId, c, tur);
+                continue;
+            }
             if (!bgId.isEmpty()) {
                 // A shell: flagged, or moved to the background on timeout.
                 ClaudeBackgroundTask &t = startTask(acc, tuId, call, ts,
@@ -427,6 +501,8 @@ void applyBgEvent(ClaudeBgTaskAccum &acc, const QJsonObject &ev) {
                 // task's end, though its text may name a running id.
                 const bool helperResult = call.name == QLatin1String("Agent")
                                        || call.name == QLatin1String("Task");
+                const auto taskId = tur.value("taskId").toString();
+                if (acc.workflows.contains(taskId)) finishById(acc, taskId);
                 if (!idHint.isEmpty()) {
                     finishById(acc, idHint);
                 } else if (!helperResult && !acc.idxByBgId.isEmpty()) {

@@ -64,6 +64,10 @@ struct ClaudeBgRunningCounts {
 // refers to. The liveness sweep is wall-clock dependent, so it is re-applied
 // on every emit rather than baked into `raw`.
 struct ClaudeBgTaskAccum {
+    // Timers and workflows prevent parking without adding visible task rows.
+    struct Wakeup { qint64 startMs, dueMs; };
+    QHash<QString, Wakeup> wakeups;
+    QHash<QString, qint64> cronJobs, workflows;
     QList<ClaudeBackgroundTask> raw;
     QHash<QString, int>         idxByToolUseId;  // tool_use_id → index
     QHash<QString, int>         idxByBgId;       // backgroundTaskId → index
@@ -124,6 +128,7 @@ public:
     // walk; applies the processStartMs rule above.
     static QList<ClaudeBackgroundTask> finalize(const ClaudeBgTaskAccum &acc,
                                                 qint64 processStartMs = 0);
+    static bool scheduledWork(const ClaudeBgTaskAccum &acc, qint64 processStartMs, qint64 nowMs);
     static ClaudeBgRunningCounts runningCounts(const QList<ClaudeBackgroundTask> &tasks);
 
     // The start time of the Claude process this tracker's transcript belongs

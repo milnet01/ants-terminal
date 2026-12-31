@@ -93,7 +93,10 @@ TEST(TerminalwidgetInputContracts, ImeCommitTakesTheKeyPath) {
         << "an IME commit writes to the PTY directly, skipping the selection "
            "clear and the broadcast";
     EXPECT_TRUE(body.contains(QStringLiteral("sendKeyData(data, nullptr)")));
-    EXPECT_TRUE(body.contains(QStringLiteral("m_lastUserKeystrokeMs =")));
+    const auto send = functionBody(src, QStringLiteral("void TerminalWidget::sendKeyData("));
+    EXPECT_TRUE(send.contains(QStringLiteral("noteDraftKey(event, data)")));
+    const auto draft = functionBody(src, QStringLiteral("void TerminalWidget::noteDraftKey("));
+    EXPECT_TRUE(draft.contains(QStringLiteral("m_lastUserKeystrokeMs =")));
     EXPECT_TRUE(body.contains(QStringLiteral("goToBottom()")));
     const QString press =
         functionBody(src, QStringLiteral("void TerminalWidget::keyPressEvent("));

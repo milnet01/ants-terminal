@@ -3,6 +3,7 @@
 #include "claudecachereport.h"
 #include "claudestateresolver.h"
 #include "claudestatuswidgets.h"
+#include "clipboardguard.h"
 #include "dialogchrome.h"
 #include "futurecallback.h"
 #include "procstat.h"
@@ -10,6 +11,7 @@
 #include "tablistpanel.h"
 #include "terminalwidget.h"
 
+#include <QApplication>
 #include <QFile>
 #include <QHeaderView>
 #include <QLabel>
@@ -29,12 +31,26 @@ QString reason(sessionmemory::ParkVerdict verdict) {
         case V::Busy: return QObject::tr("Claude is still working");
         case V::DraftInComposer: return QObject::tr("You may have an unsent message");
         case V::ChildrenBusy: return QObject::tr("Work may still be running in this tab");
+        case V::Unconfirmed: return QObject::tr("Claude has not confirmed this conversation is idle");
+        case V::Measuring: return QObject::tr("Waiting for enough CPU readings");
         case V::TooRecent: return QObject::tr("Only recently idle");
         case V::Focused: return QObject::tr("This tab is selected");
         case V::Ok: return {};
     }
     return {};
 }
+
+struct SessionItem : QTreeWidgetItem {
+    SessionMonitor::Facts facts;
+    QPointer<TerminalWidget> terminal;
+    QPushButton *park = nullptr;
+    bool parked = false;
+    qint64 kb = 0;
+
+    bool operator<(const QTreeWidgetItem &other) const override {
+        return kb < static_cast<const SessionItem &>(other).kb;
+    }
+};
 
 QString memoryText(qint64 kb, bool approximate) {
     if (kb < 0) return QObject::tr("unknown");
@@ -86,8 +102,8 @@ SessionManagerDialog *SessionManagerController::open() {
 void SessionManagerController::resume(pid_t shell) {
     if (!m_monitor || m_monitor->parking() || !m_monitor->parkedRecord(shell)) return;
     // A program started at the parked shell could take the command as input.
-    onFutureFinished(runOnGlobalPool([shell] {
-        QFile stat(QString("/proc/%1/stat").arg(shell));
+    onFutureFinished(runOnGlobalPool([shell, root = m_monitor->procRoot()] {
+        QFile stat(root + '/' + QString::number(shell) + "/stat");
         return stat.open(QIODevice::ReadOnly) && procstat::tpgid(QString::fromUtf8(stat.readAll())) == shell
             && !ClaudeIntegration::findClaudeChildPid(shell);
     }), m_monitor, [this, shell](const QFuture<bool> &ready) {
@@ -95,13 +111,15 @@ void SessionManagerController::resume(pid_t shell) {
         if (!record) return;
         for (const auto &tab : m_tabs()) {
             if (tab.facts.shellPid != shell || !tab.terminal) continue;
-            if (!ready.result() || tab.facts.claudePid || tab.terminal->mayHoldDraft()) {
-                emit message(tr("Return to an empty shell prompt in this tab before resuming."));
-                return;
-            }
-            tab.terminal->writeCommand(sessionmemory::resumeCommand(*record));
-            m_monitor->resumed(shell);
+            if (tab.facts.claudePid) return;
+            const bool copy = !ready.result() || !tab.terminal->atEmptyPrompt();
+            if (copy)
+                clipboardguard::writeText(sessionmemory::resumeCommand(*record), clipboardguard::Source::Trusted);
+            else
+                tab.terminal->writeCommand(sessionmemory::resumeCommand(*record));
             emit goToTab(tab.terminal);
+            if (copy)
+                emit message(tr("Resume command copied. In this tab, paste it at a fresh shell prompt and press Enter."));
             return;
         }
     });
@@ -130,7 +148,13 @@ SessionManagerDialog::SessionManagerDialog(SessionManagerController *controller,
 void SessionManagerDialog::refresh() {
     auto *monitor = m_controller->monitor();
     const int scroll = m_tree->verticalScrollBar()->value();
-    m_tree->clear();
+    const bool interactive = m_tree->underMouse() || m_tree->hasFocus()
+        || m_tree->isAncestorOf(QApplication::focusWidget());
+    QHash<pid_t, SessionItem *> previous;
+    for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
+        auto *item = static_cast<SessionItem *>(m_tree->topLevelItem(i));
+        previous.insert(item->facts.shellPid, item);
+    }
     qint64 total = 0;
     bool approximate = false;
     for (const auto &row : monitor->rows()) {
@@ -142,36 +166,51 @@ void SessionManagerDialog::refresh() {
         const bool partial = row.memory.approximate || row.memory.capped;
         total += row.memory.pssKb;
         approximate |= partial;
-        auto *item = new QTreeWidgetItem(m_tree, {row.tab.title, row.project,
-            row.parked ? tr("Parked") : TabListPanel::stateLabel(glyph), idle,
-            memoryText(row.memory.pssKb, partial)});
+        auto *item = previous.take(facts.shellPid);
+        if (!item) {
+            item = new SessionItem;
+            m_tree->addTopLevelItem(item);
+            auto *actions = new QWidget;
+            auto *buttons = new QHBoxLayout(actions);
+            buttons->setContentsMargins(0, 0, 0, 0);
+            item->park = new QPushButton;
+            auto *go = new QPushButton(tr("Go to tab"));
+            item->park->setAutoDefault(false);
+            go->setAutoDefault(false);
+            buttons->addWidget(item->park);
+            buttons->addWidget(go);
+            m_tree->setItemWidget(item, 5, actions);
+            connect(item->park, &QPushButton::clicked, this, [this, controller = m_controller, item] {
+                if (item->parked) controller->resume(item->facts.shellPid);
+                else {
+                    controller->monitor()->park(item->facts, false);
+                    refresh();
+                }
+            });
+            connect(go, &QPushButton::clicked, this, [this, item] {
+                if (item->terminal) emit m_controller->goToTab(item->terminal);
+            });
+        }
+        item->facts = facts;
+        item->terminal = row.tab.terminal;
+        item->parked = row.parked;
+        item->kb = row.memory.pssKb;
+        item->setText(0, row.tab.title);
+        item->setText(1, row.project);
+        item->setText(2, row.waiting ? tr("Claude has not exited yet")
+                                     : row.parked ? tr("Parked") : TabListPanel::stateLabel(glyph));
+        item->setText(3, idle);
+        item->setText(4, memoryText(item->kb, partial));
         item->setForeground(2, ClaudeTabIndicator::contrastColor(glyph, m_tree->palette().base().color()));
         item->setToolTip(0, Qt::convertFromPlainText(row.tab.title));
-        auto *actions = new QWidget;
-        auto *buttons = new QHBoxLayout(actions);
-        buttons->setContentsMargins(0, 0, 0, 0);
-        auto *park = new QPushButton(row.parked ? tr("Resume") : tr("Park"));
-        auto *go = new QPushButton(tr("Go to tab"));
-        park->setAutoDefault(false);
-        go->setAutoDefault(false);
-        buttons->addWidget(park);
-        buttons->addWidget(go);
-        m_tree->setItemWidget(item, 5, actions);
         const auto why = row.parked ? QString() : reason(monitor->verdict(row, false));
-        const bool pending = monitor->parking() || (!row.parked && monitor->parkedRecord(facts.shellPid));
-        park->setEnabled(!pending && why.isEmpty());
-        park->setToolTip(pending ? tr("Waiting for Claude to exit") : why);
-        connect(park, &QPushButton::clicked, this, [this, controller = m_controller, facts, resume = row.parked] {
-            if (resume) controller->resume(facts.shellPid);
-            else {
-                controller->monitor()->park(facts, false);
-                refresh();
-            }
-        });
-        if (row.tab.terminal)
-            connect(go, &QPushButton::clicked, row.tab.terminal,
-                    [controller = m_controller, terminal = row.tab.terminal] { emit controller->goToTab(terminal); });
+        const bool pending = row.waiting || monitor->parking() || (!row.parked && monitor->parkedRecord(facts.shellPid));
+        item->park->setText(row.parked ? tr("Resume") : tr("Park"));
+        item->park->setEnabled(!pending && why.isEmpty());
+        item->park->setToolTip(pending ? tr("Waiting for Claude to exit") : why);
     }
+    qDeleteAll(previous);
+    if (!interactive) m_tree->sortItems(4, Qt::DescendingOrder);
     m_tree->verticalScrollBar()->setValue(scroll);
     m_summary->setText(tr("Available memory %1     •     Sessions %2")
         .arg(memoryText(monitor->availableKb(), false), memoryText(total, approximate)));

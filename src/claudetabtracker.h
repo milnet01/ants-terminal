@@ -56,12 +56,7 @@ public:
         // surfaced both on the per-tab dot (Auditing glyph) and on the
         // bottom status-bar label.
         bool auditing = false;
-        // ANTS-1735 §2.4 — epoch-ms when this shell's state last
-        // *entered* `Idle`. Re-stamped on every transition into Idle so
-        // each turn boundary reopens the "composer is empty" window
-        // (composerEmpty == lastUserKeystrokeMs < idleSinceMs).
-        // Initial 0 with TerminalWidget::lastUserKeystrokeMs() default
-        // -1 makes a fresh post-turn composer read empty.
+        // Epoch milliseconds when this shell last entered Idle.
         qint64 idleSinceMs = 0;
         // ANTS-5747 — this shell's latest context reading, from its own
         // transcript parses: tokens (-1 when none seen yet) and whether
@@ -74,6 +69,7 @@ public:
         int backgroundShells = 0;
         int backgroundAgents = 0;
         int backgroundMonitors = 0;
+        bool scheduledWork = false;  // Parking only. These jobs do not change the tab indicator.
         qint64 claudeStartMs = 0;   // processStartTimeMs of the tab's Claude; 0 = unknown
     };
 

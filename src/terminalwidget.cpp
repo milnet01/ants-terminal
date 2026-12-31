@@ -775,7 +775,31 @@ void TerminalWidget::setSessionLogging(bool enabled) {
 }
 
 void TerminalWidget::sendToPty(const QByteArray &data) {
+    if (data.isEmpty() || !hasPty()) return;
+    m_lastUserKeystrokeMs = QDateTime::currentMSecsSinceEpoch();
     ptyWrite(data);
+}
+
+void TerminalWidget::receiveBroadcast(const QByteArray &data, const QKeyEvent *event) {
+    if (data.isEmpty() || !hasPty()) return;
+    noteDraftKey(event, data);
+    ptyWrite(data);
+}
+
+void TerminalWidget::notePromptInput() {
+    const auto &regions = m_grid->promptRegions();
+    if (!regions.empty()) m_inputPrompt = regions.back().id;
+}
+
+bool TerminalWidget::atEmptyPrompt() const {
+    const auto &regions = m_grid->promptRegions();
+    if (regions.empty() || m_grid->altScreenActive() || m_mayHoldDraft) return false;
+    const auto &prompt = regions.back();
+    const int line = m_grid->scrollbackSize() + m_grid->cursorRow();
+    if (!prompt.fromTabShell || !prompt.commandStartMs || prompt.hasOutput || prompt.commandEndMs
+        || prompt.id == m_inputPrompt || prompt.endLine != line || prompt.commandStartCol != m_grid->cursorCol())
+        return false;
+    return lineText(line).mid(lineColumns(line).offsetAt(prompt.commandStartCol)).trimmed().isEmpty();
 }
 
 pid_t TerminalWidget::ptyChildPid() const {
@@ -785,7 +809,10 @@ pid_t TerminalWidget::ptyChildPid() const {
 void TerminalWidget::ptyWrite(const QByteArray &data, bool isInput) {
     // Queued invoke so the PTY master FD is only touched on the worker
     // thread.
-    if (isInput && hasPty()) m_inputSent = true;
+    if (isInput && hasPty()) {
+        m_inputSent = true;
+        notePromptInput();
+    }
     if (m_ptyCaptureForTest) m_ptyCaptureForTest(data);
     if (!m_vtStream) return;
     QMetaObject::invokeMethod(m_vtStream, "write", Qt::QueuedConnection,
@@ -799,10 +826,11 @@ void TerminalWidget::sendKeyData(const QByteArray &data, const QKeyEvent *event)
     // so broadcast sent Ctrl+C to one pane only. ANTS-5224 — the event goes
     // to the broadcast, not `data`: `data` is encoded for this terminal's
     // modes, and a plain shell given Kitty codes runs them as commands.
+    if (data.isEmpty() || !hasPty()) return;
     if (m_hasSelection) clearSelection();
+    noteDraftKey(event, data);
     ptyWrite(data);
     if (event) noteModelCommandKey(*event);
-    noteDraftKey(event);
     if (m_broadcastCallback) m_broadcastCallback(this, event, data);
     // ANTS-4272 — watch-only: the key is already written. Withheld while the
     // PTY is at a password prompt, or before the first read says it is not.
@@ -821,15 +849,30 @@ void TerminalWidget::goToBottom() {
 }
 
 // `event` is null for text from an input method.
-void TerminalWidget::noteDraftKey(const QKeyEvent *event) {
+void TerminalWidget::noteDraftKey(const QKeyEvent *event, const QByteArray &data) {
+    m_lastUserKeystrokeMs = QDateTime::currentMSecsSinceEpoch();
     if (m_claudeQuestionActive || !m_lastDetectedRule.isEmpty()) return;   // the prompt takes it
     const int key = event ? event->key() : 0;
     const Qt::KeyboardModifiers mods = event ? event->modifiers() & ~Qt::KeypadModifier : Qt::NoModifier;
-    if (((key == Qt::Key_Return || key == Qt::Key_Enter) && mods == Qt::NoModifier)
-        || (key == Qt::Key_C && mods == Qt::ControlModifier))
-        m_mayHoldDraft = false;
-    else if (key != Qt::Key_Escape && key != Qt::Key_Backtab)   // Shift+Tab switches Claude's mode
+    const bool ctrlC = key == Qt::Key_C && mods == Qt::ControlModifier;
+    if (key == Qt::Key_Escape || (ctrlC && m_claudeBusy)) {   // can hand queued text back
+        if (m_enterWhileBusy) m_mayHoldDraft = true;
+        m_onlyQueuedText = false;
+        return;
+    }
+    if (key == Qt::Key_Backtab || (key >= Qt::Key_Left && key <= Qt::Key_Down)) return;
+    const bool enter = (key == Qt::Key_Return || key == Qt::Key_Enter) && mods == Qt::NoModifier;
+    if (enter && m_claudeBusy) {
+        m_enterWhileBusy = true;
+        m_onlyQueuedText = !m_trailingBackslash;
+    } else if (enter || ctrlC) {
+        m_enterWhileBusy = false;
+        m_mayHoldDraft = enter && m_trailingBackslash;
+    } else {
         m_mayHoldDraft = true;
+        m_onlyQueuedText = false;
+    }
+    m_trailingBackslash = data.endsWith('\\') || (event && event->text().endsWith('\\'));
 }
 
 // ANTS-6437 — see lastModelCommandMs(). Sorts the key for the tracker; only
@@ -2218,10 +2261,6 @@ void TerminalWidget::paintProgressStrip(QPainter &p) const {
 }
 
 void TerminalWidget::keyPressEvent(QKeyEvent *event) {
-    // ANTS-1735 §2.4 — stamp the user-keystroke timestamp BEFORE any
-    // forwarding logic runs, so "is the composer empty?"
-    // (lastUserKeystrokeMs < shellState.idleSinceMs) sees the freshest signal.
-    m_lastUserKeystrokeMs = QDateTime::currentMSecsSinceEpoch();
     // ANTS-5077 — never log what was typed: this is the path a password
     // takes. A key that produces text is logged without its key code too,
     // since key plus Shift would spell it out.
@@ -2549,7 +2588,6 @@ void TerminalWidget::inputMethodEvent(QInputMethodEvent *event) {
     // ANTS-7038 — committed text is typing: it gets a key's stamp, view reset,
     // selection clear and broadcast. No key event, so plugins see no keypress.
     if (!event->commitString().isEmpty() && hasPty()) {
-        m_lastUserKeystrokeMs = QDateTime::currentMSecsSinceEpoch();
         m_grid->markProgramStatusSeen();
         goToBottom();
         const QByteArray data = event->commitString().toUtf8();
@@ -3481,8 +3519,12 @@ QStringList TerminalWidget::pasteRiskReasons(const QByteArray &data) {
 }
 
 void TerminalWidget::submitPaste() {
+    if (!hasPty()) return;
+    m_lastUserKeystrokeMs = QDateTime::currentMSecsSinceEpoch();
+    m_mayHoldDraft = m_trailingBackslash;
+    m_enterWhileBusy = m_claudeBusy;
+    m_trailingBackslash = false;
     ptyWrite("\r");
-    m_mayHoldDraft = false;
 }
 
 void TerminalWidget::performPaste(const QByteArray &data) {
@@ -3499,7 +3541,10 @@ void TerminalWidget::performPaste(const QByteArray &data) {
     // PTY in slices as its write queue drains, so no tail and no end marker is
     // dropped.
     m_inputSent = true;
+    m_lastUserKeystrokeMs = QDateTime::currentMSecsSinceEpoch();
+    notePromptInput();
     m_mayHoldDraft = true;
+    m_trailingBackslash = data.endsWith('\\');
     if (m_ptyCaptureForTest) m_ptyCaptureForTest(payload);
     if (m_vtStream)
         QMetaObject::invokeMethod(m_vtStream, "writePaste", Qt::QueuedConnection,

@@ -268,7 +268,7 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
         for (TerminalWidget *t : panes) {
             if (t == source) continue;
             const QByteArray bytes = event ? t->encodeKey(event) : data;
-            if (!bytes.isEmpty()) t->sendToPty(bytes);
+            if (!bytes.isEmpty()) t->receiveBroadcast(bytes, event);
         }
     });
 
@@ -524,13 +524,16 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
             else terminal->clearClaudeQuestionPrompt();
         });
     }
+    terminal->setClaudeBusy(true);  // Until the first shell probe.
     // ANTS-7917 — nobody is waiting once this tab's Claude has gone, and a
     // question a hook lit has no closing hook when Claude is killed mid-way.
     if (m_claudeTabTracker) {
         connect(m_claudeTabTracker, &ClaudeTabTracker::shellStateChanged,
                 terminal, [this, terminal](pid_t pid) {
-            if (pid == terminal->shellPid() && terminal->claudeQuestionActive()
-                && m_claudeTabTracker->shellState(pid).state == ClaudeState::NotRunning)
+            if (pid != terminal->shellPid()) return;
+            const auto state = m_claudeTabTracker->shellState(pid).state;
+            terminal->setClaudeBusy(state != ClaudeState::Idle && state != ClaudeState::NotRunning);
+            if (terminal->claudeQuestionActive() && state == ClaudeState::NotRunning)
                 terminal->clearClaudeQuestionPrompt();
         });
         // ANTS-7918 — Claude Code's own status says when it starts and stops
@@ -688,7 +691,11 @@ void MainWindow::splitVertical() {
 void MainWindow::trackTerminalShell(TerminalWidget *terminal) {
     const pid_t pid = terminal ? terminal->shellPid() : 0;
     if (pid <= 0) return;
-    if (m_claudeTabTracker) m_claudeTabTracker->trackShell(pid);
+    if (m_claudeTabTracker) {
+        m_claudeTabTracker->trackShell(pid);
+        const auto state = m_claudeTabTracker->shellState(pid).state;
+        terminal->setClaudeBusy(state != ClaudeState::Idle && state != ClaudeState::NotRunning);
+    }
     if (m_claudeStatusBarController) m_claudeStatusBarController->trackBgShell(pid);
 }
 

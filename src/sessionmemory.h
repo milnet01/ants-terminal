@@ -4,10 +4,18 @@
 #include "claudetabtracker.h"
 #include "config.h"
 
+#include <stop_token>
+
 class SessionManagerDialog;
 class QWidget;
 
 namespace sessionmemory {
+
+struct Helpers {
+    pid_t pid = 0;
+    qulonglong start = 0;
+    QSet<QByteArray> commands;
+};
 
 struct TreeSample {
     qint64 pssKb = 0;
@@ -15,15 +23,19 @@ struct TreeSample {
     int processes = 0;
     bool capped = false;
     bool approximate = false;
+    bool otherDescendant = false;
     // Keep only the latest counters. An exiting child must not hide a busy sibling.
     QHash<pid_t, qint64> counters;
+    Helpers helpers;
 };
 constexpr int kMaxTreePids = 256;
-QHash<pid_t, TreeSample> sampleTrees(const QList<pid_t> &roots, const QString &procRoot = "/proc");
+QHash<pid_t, TreeSample> sampleTrees(const QList<pid_t> &roots, const QString &procRoot = "/proc",
+                                     const QHash<pid_t, pid_t> &claudes = {},
+                                     const QHash<pid_t, Helpers> &known = {});
 qint64 memAvailableKb(const QString &procRoot = "/proc");
 
 enum class ParkVerdict { Ok, NotRunning, NoSession, Busy, WaitingOnUser,
-                         DraftInComposer, ChildrenBusy, TooRecent, Focused };
+                         DraftInComposer, ChildrenBusy, Unconfirmed, Measuring, TooRecent, Focused };
 struct ParkInput {
     ClaudeState state;
     bool awaitingInput;
@@ -32,6 +44,10 @@ struct ParkInput {
     bool composerEmpty;
     qint64 cpuMsLastMinute;
     bool focusedTab;
+    bool backgroundPending = false;
+    bool otherDescendant = false;
+    bool confirmed = false;
+    int cpuIntervals = 0;
 };
 ParkVerdict parkVerdict(const ParkInput &in, bool automatic, qint64 minIdleMs,
                         int busyCpuMs = Config::SessionManagerSettings{}.busyCpuMs);
@@ -43,11 +59,15 @@ struct ParkedRecord {
     QString sessionId, cwd;
     QStringList flags;
     pid_t claudePid = 0;
+    qulonglong startTicks = 0;
+    qint64 lastInputMs = -1;
+    qint64 waitUntilMs = 0;
 };
 QStringList allowedFlags(const QStringList &arguments);
 QString resumeCommand(const ParkedRecord &record);
 enum class ParkResult { Exited, StillRunning, NoSuchProcess };
-ParkResult terminateAndWait(pid_t pid, int timeoutMs, std::optional<qulonglong> expected = {});
+ParkResult terminateAndWait(pid_t pid, int timeoutMs, std::optional<qulonglong> expected = {},
+                            std::stop_token stop = {});
 
 }  // namespace sessionmemory
 
@@ -68,6 +88,8 @@ public:
     struct Actions {
         std::function<sessionmemory::ParkedRecord(const Facts &)> prepare;
         std::function<sessionmemory::ParkResult(pid_t, int, qulonglong)> terminate;
+        std::function<ClaudeIntegration::RecordedSession(pid_t)> readSession;
+        QString procRoot;   // Empty selects /proc.
     };
     struct Row {
         Tab tab;
@@ -75,10 +97,17 @@ public:
         sessionmemory::TreeSample memory;
         QString project;
         bool parked;
+        bool waiting;
     };
 
     explicit SessionMonitor(Tabs tabs, Actions actions = {}, QObject *parent = nullptr);
+    ~SessionMonitor() override { m_stop.request_stop(); }
+    // One observation of this exact session. An incomplete walk resets the CPU baseline.
+    void recordSample(const Facts &facts, const sessionmemory::TreeSample &tree,
+                      const ClaudeIntegration::RecordedSession &live, const QString &project = {});
     void configure(const Config::SessionManagerSettings &settings);
+    void sample();
+    QString procRoot() const { return m_actions.procRoot; }
     bool active() const { return m_timer.isActive(); }
     qint64 availableKb() const { return m_available; }
     QList<Row> rows() const;
@@ -88,8 +117,7 @@ public:
     void park(const Facts &facts, bool automatic);
     const sessionmemory::ParkedRecord *parkedRecord(pid_t shell) const;
     void forget(pid_t shell);
-    void reconcile(pid_t shell);
-    void resumed(pid_t shell);
+    void reconcile(pid_t shell, qint64 nowMs = QDateTime::currentMSecsSinceEpoch());
 
 signals:
     void sampled();
@@ -99,11 +127,13 @@ signals:
     void pressure(bool low);
 
 private:
-    void sample();
+    void dropRecord(pid_t shell);
     bool eligible(const Facts &facts, bool automatic, const sessionmemory::TreeSample &fresh) const;
-    void finish(pid_t shell, const QString &title, sessionmemory::ParkResult result);
+    void finish(const Facts &facts, const QString &title, sessionmemory::ParkResult result);
 
     struct History {
+        Facts facts;
+        bool confirmed = false;
         sessionmemory::TreeSample last;
         struct Sample { qint64 pssKb, cpuTicks, delta; };
         QList<Sample> samples;
@@ -113,10 +143,12 @@ private:
     Tabs m_tabs;
     Actions m_actions;
     Config::SessionManagerSettings m_settings;
+    std::stop_source m_stop;
     QTimer m_timer;
     qint64 m_sampleTime = 0;
     bool m_sampling = false;
     QHash<pid_t, History> m_history;
+    QHash<pid_t, Facts> m_failed;
     QHash<pid_t, sessionmemory::ParkedRecord> m_parked;
     pid_t m_parking = 0;
     bool m_cancelled = false;
