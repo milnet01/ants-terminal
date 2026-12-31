@@ -1,4 +1,4 @@
-// Project folder resolution for know_how and command_history. The stores
+// ANTS-6310 TU 28/31 — Project folder resolution for know_how and command_history. The stores
 // own the queries and the replies. The know_how schema test checks the
 // arguments read here and in knowhowstore.cpp.
 

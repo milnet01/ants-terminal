@@ -1218,8 +1218,8 @@ void MainWindow::setupSettingsMenu() {
             connect(m_settingsDialog, &SettingsDialog::settingsChanged, this, [this]() {
                 applyTheme(m_config.theme());
                 reapplyConfig();
-                m_sessionManager->applyConfig(m_config);
                 onSystemColorSchemeChanged();  // ANTS-7047 — every Apply
+                m_sessionManager->applyConfig(m_config);
                 showStatusMessage("Settings applied", 3000);
             });
             // ANTS-7912 — the reply-pages switch (a child of this window, so
