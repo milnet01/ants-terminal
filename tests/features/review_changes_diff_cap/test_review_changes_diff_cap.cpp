@@ -37,6 +37,7 @@
 #include <QFile>
 #include <QFont>
 #include <QPointer>
+#include <QLabel>
 #include <QProcess>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -760,13 +761,15 @@ TEST(ReviewChangesDiffCap, Ants3355LinkClickScrollsAndTopReturns) {
 // and one that changed is.
 // ---------------------------------------------------------------------
 namespace {
-// Click Refresh and wait until every probe of the round has finished.
+// Click Refresh and wait until the round has been shown: the look-up that
+// ends it (ANTS-5179) runs after the last git process.
 bool refreshAndSettle(QDialog *dialog) {
     auto *btn = dialog->findChild<QPushButton *>(QStringLiteral("reviewRefreshBtn"));
     if (!btn) return false;
     btn->click();
-    const bool done = pumpUntil([dialog] {
-        return dialog->findChildren<QProcess *>().isEmpty();
+    auto *status = dialog->findChild<QLabel *>(QStringLiteral("reviewLiveStatus"));
+    const bool done = status && pumpUntil([status] {
+        return status->text().startsWith(QStringLiteral("● live"));
     }, 60000);
     QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
     return done;

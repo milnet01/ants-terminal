@@ -83,6 +83,9 @@ Listed only where behavior isn't obvious from the name.
   uses it. ANTS-5180.
 - `diffblocks` (`ants_core_lib`) — the blocks in Review Changes, which ones are
   kept, and how to keep, undo and restore them with a private copy. ANTS-8111.
+- `diffrisks` (`ants_core_lib`) — the “Worth a closer look” list and file notes
+  in `diffviewer`. `specscan` (`ants_mcpcore_lib`) finds documents that name
+  each path, sharing the first pass of `invariant_check`. ANTS-5179.
 - `diffcomments` (`ants_core_lib`) — which file and line a line of a diff is, and
   the message that holds the user's comments. `diffcommentspanel` collects them in
   Review Changes, and `MainWindow::giveComments` puts them in the chat. ANTS-8110.

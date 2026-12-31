@@ -776,6 +776,7 @@ add_library(ants_mcpcore_lib STATIC
     # ANTS-3665 — spec-body parser, hoisted out of remotecontrol.cpp's anonymous
     # namespace so the library's engines (ANTS-3662 spec_lint) can link it.
     src/specparse.cpp
+    src/specscan.cpp          # ANTS-5179
     # ANTS-2119 — shared JSONL line-file primitives (read, locked append,
     # atomic rewrite); one copy of the 0700/0600 write.
     src/jsonlfile.cpp
@@ -920,6 +921,7 @@ add_library(ants_core_lib STATIC
     src/claudeupdatewrapper.cpp  # ANTS-7844
     src/commandblockfile.cpp  # ANTS-5180
     src/diffblocks.cpp        # ANTS-8111
+    src/diffrisks.cpp         # ANTS-5179
     src/diffcomments.cpp      # ANTS-8110
     src/vtstream.cpp
     src/inlineimagedecode.cpp # ANTS-1061
@@ -4126,6 +4128,7 @@ if(ANTS_TESTS)
                 tests/features/give_output_to_claude/test_give_output_to_claude.cpp
                 tests/features/review_blocks/test_review_blocks.cpp
                 tests/features/review_comments/test_review_comments.cpp
+                tests/features/review_risks/test_review_risks.cpp
                 tests/features/program_status/test_program_status_window.cpp
                 tests/features/claude_waiting/test_claude_waiting.cpp)
     # claude_status_bar et al. use QSignalSpy (Qt6::Test); also pulls

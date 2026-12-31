@@ -22,6 +22,7 @@ nothing under it. -->
 - **A one-line summary after each reply.** The bottom bar shows how long it took, how many files changed and what it would cost.
 - **See whether your latest checks on GitHub passed.** The bottom bar shows it, and a click opens the one that failed. It needs GitHub's `gh` tool.
 - **Safer copy and paste.** A program in another tab can no longer replace what you copied.
+- **See where to look first.** In Review Changes, “Worth a closer look” points to removed tests, code changes without test changes, large deletions and files named in a project specification.
 
 ## 0.7.118
 

@@ -15,6 +15,7 @@
 #include "readregion.h"
 #include "secretredact.h"        // ANTS-4448 — strip credentials from a
                                  // SARIF-carried remote URL on read-back
+#include "specscan.h"
 #include "speclog.h"             // loopLogRefs, shared with append_loop
 #include "specparse.h"           // ANTS-3665 — hoisted spec-body parser
 #include "focusedtest.h"
@@ -1854,23 +1855,6 @@ static QJsonObject specListEnvelope(const QString &rootCanonical) {
     return out;
 }
 
-namespace {
-
-// ANTS-6498 — spec and decision bodies are read whole for matching. A file
-// longer than this is treated as unreadable: read() stops one byte past it,
-// so a file that grows, or a link to a device, is never held whole.
-constexpr qint64 kMaxSpecFileBytes = 4LL * 1024 * 1024;
-
-// Reads the open `f` into `body`; false when it is longer than the limit.
-bool readSpecFile(QFile &f, QString &body) {
-    const QByteArray bytes = f.read(kMaxSpecFileBytes + 1);
-    if (bytes.size() > kMaxSpecFileBytes) return false;
-    body = QString::fromUtf8(bytes);
-    return true;
-}
-
-}  // namespace
-
 // ANTS-4352 — mode:"gate_drift": which gated specs have been EDITED since
 // their last review loop.
 //
@@ -1964,7 +1948,7 @@ static QString specLastLoopDate(const QString &rootCanonical, const QString &rel
             QFile f(path);
             QString log;
             if (PathValidation::openInsideProject(f, rootCanonical, path) &&
-                readSpecFile(f, log))
+                SpecScan::readSpecFile(f, log))
                 latest = latestIsoDate(log, latest);
         }
     }
@@ -2009,7 +1993,7 @@ static QJsonObject specGateDriftEnvelope(const QString &rootCanonical, int budge
         row["status"] = e.value(QStringLiteral("status"));
         QFile f(rootCanonical + QLatin1Char('/') + rel);
         QString body;
-        if (!f.open(QIODevice::ReadOnly | QIODevice::Text) || !readSpecFile(f, body)) {
+        if (!f.open(QIODevice::ReadOnly | QIODevice::Text) || !SpecScan::readSpecFile(f, body)) {
             // ANTS-5096 — reported, not dropped: the buckets account for
             // every spec the list holds, and a spec nobody could read is not
             // current.
@@ -2304,11 +2288,11 @@ QJsonDocument RemoteControl::cmdSpecQuery(const QJsonObject &req) {
             QStringLiteral("spec_query: cannot open %1").arg(rel)));
     }
     QString body;
-    if (!readSpecFile(f, body)) {
+    if (!SpecScan::readSpecFile(f, body)) {
         return QJsonDocument(mcp::refusal(
             QStringLiteral("io_error"),
             QStringLiteral("spec_query: %1 is larger than %2 bytes")
-                .arg(rel).arg(kMaxSpecFileBytes)));
+                .arg(rel).arg(SpecScan::kMaxSpecFileBytes)));
     }
     f.close();
 
@@ -2356,22 +2340,11 @@ QJsonObject rcdetail::aliasClash(const QJsonObject &req, const QString &verb,
     return o;
 }
 
-// ANTS-5513 / ANTS-6955 — docs/decisions/README.md is the ADR index, not a
-// decision. invariant_check and task_priors both skip it, ignoring case.
-static bool isDecisionsIndex(const QString &fname) {
-    return fname.compare(QStringLiteral("README.md"), Qt::CaseInsensitive) == 0;
-}
-
 namespace rcdetail {
 namespace {
 
-// What one pass over the spec folders found for one set of search terms.
-struct SpecScanResult {
+struct SpecScanResult : SpecScan::Counts {
     QJsonArray matched;
-    int specsScanned = 0;
-    int phasesScanned = 0;
-    int decisionsScanned = 0;   // ANTS-5513
-    int total() const { return specsScanned + phasesScanned + decisionsScanned; }
 };
 
 // Where invariant_check looks, and whether its matches carry invariant bodies.
@@ -2381,83 +2354,28 @@ struct SpecScanScope {
     bool wantBodies = false;
 };
 
-QString decisionsDir() { return QStringLiteral("docs/decisions"); }
-
-// Calls `onFile(fname, text)` for each readable `glob` file in `absDir`, in
-// name order. `*filesSeen` (when given) counts every file reached, readable or
-// not. The ADR index (README.md) is skipped when `skipDecisionsIndex`. A file
-// over the size limit, or one that will not open, is passed over without a call.
-void forEachSpecFile(const QString &absDir, const QString &glob,
-                     bool skipDecisionsIndex, int *filesSeen,
-                     const std::function<void(const QString &fname,
-                                              const QString &text)> &onFile) {
-    QDir dir(absDir);
-    if (!dir.exists()) return;
-    const QStringList files =
-        dir.entryList({glob}, QDir::Files | QDir::Readable, QDir::Name);
-    for (const QString &fname : files) {
-        if (skipDecisionsIndex && isDecisionsIndex(fname)) continue;
-        if (filesSeen) ++*filesSeen;
-        QFile f(dir.filePath(fname));
-        QString text;
-        if (!f.open(QIODevice::ReadOnly | QIODevice::Text) || !readSpecFile(f, text))
-            continue;
-        f.close();
-        onFile(fname, text);
-    }
+// The MCP reply also needs each matching document's title and invariants.
+void scanSpecDir(const SpecScanScope &scope, const QString &dirRel, const QString &fname,
+                 const QString &text, const QStringList &hits, QJsonArray &matched) {
+    const QJsonObject parsed = SpecParse::parseSpecBody(text);
+    const QJsonArray invs = parsed.value(QStringLiteral("invariants")).toArray();
+    QJsonObject entry;
+    entry["id"] = SpecScan::id(fname);
+    entry["path"] = QDir(dirRel).filePath(fname);
+    entry["title"] = parsed.value(QStringLiteral("title"));
+    entry["matched_terms"] = QJsonArray::fromStringList(hits);
+    if (scope.wantBodies) entry["invariants"] = invs;
+    entry["invariants_count"] = invs.size();
+    matched.append(entry);
 }
 
-// Each spec in one folder whose text holds any of `terms`, appended to
-// `matched`; `counter` counts the files read.
-void scanSpecDir(const SpecScanScope &scope, const QString &dirRel,
-                 const QString &glob, const QStringList &terms,
-                 QJsonArray &matched, int &counter) {
-    forEachSpecFile(scope.root + QLatin1Char('/') + dirRel, glob,
-                    dirRel == decisionsDir(), &counter,
-                    [&](const QString &fname, const QString &text) {
-        QStringList hits;
-        for (const QString &needle : terms) {
-            if (text.contains(needle, Qt::CaseSensitive)) {
-                if (!hits.contains(needle)) hits.append(needle);
-            }
-        }
-        if (hits.isEmpty()) return;
-        const QJsonObject parsed = SpecParse::parseSpecBody(text);
-        const QJsonArray invs =
-            parsed.value(QStringLiteral("invariants")).toArray();
-        // ID = filename stem (ANTS-NNNN or phase_<NN>_<topic>).
-        QString sid = fname;
-        if (sid.endsWith(QStringLiteral(".md"))) sid.chop(3);
-        QJsonObject entry;
-        entry["id"]    = sid;
-        entry["path"]  = dirRel + QLatin1Char('/') + fname;
-        entry["title"] = parsed.value(QStringLiteral("title"));
-        QJsonArray hitArr;
-        for (const QString &h : hits) hitArr.append(h);
-        entry["matched_terms"] = hitArr;
-        if (scope.wantBodies) entry["invariants"] = invs;   // ANTS-3699
-        entry["invariants_count"] = invs.size();
-        matched.append(entry);
-    });
-}
-
-// ANTS-1880 — one pass over docs/specs/ (or the project's specs_dir),
-// docs/phases/ (phase_<NN>_<topic>) and docs/decisions/, merged into one
-// list. It returns its matches and counts rather than writing shared state,
-// so the fallback (ANTS-4644) and near-miss (ANTS-4566) passes cannot disturb
-// the first pass's answer.
-//
-// ANTS-4376 — scan every `*.md` in the specs folder, as spec_query does: a
-// project's id prefix is not fixed.
 SpecScanResult scanSpecs(const SpecScanScope &scope, const QStringList &terms) {
-    SpecScanResult r;
-    scanSpecDir(scope, scope.specsDir, QStringLiteral("*.md"), terms, r.matched,
-                r.specsScanned);
-    scanSpecDir(scope, QStringLiteral("docs/phases"), QStringLiteral("phase_*.md"),
-                terms, r.matched, r.phasesScanned);
-    scanSpecDir(scope, decisionsDir(), QStringLiteral("*.md"), terms, r.matched,
-                r.decisionsScanned);
-    return r;
+    QJsonArray matched;
+    const auto counts = SpecScan::scan(scope.root, scope.specsDir, terms,
+        [&](const QString &dir, const QString &name, const QString &text, const QStringList &hits) {
+            scanSpecDir(scope, dir, name, text, hits, matched);
+        });
+    return {counts, matched};
 }
 
 // A queried path with leading components stripped. `basename` marks the bare
@@ -3033,8 +2951,8 @@ QJsonDocument RemoteControl::cmdTaskPriors(const QJsonObject &req) {
     {
         QVector<TpScored> hits;
         const QString specsDir = ProjectSettings::specsDirOf(rootCanonical);
-        forEachSpecFile(rootCanonical + QLatin1Char('/') + specsDir,
-                        QStringLiteral("*.md"), false, nullptr,
+        SpecScan::forEachSpecFile(rootCanonical + QLatin1Char('/') + specsDir,
+                        QStringLiteral("*.md"), false,
                         [&](const QString &fname, const QString &body) {
             QString stem = fname;
             if (stem.endsWith(QStringLiteral(".md"))) stem.chop(3);
@@ -3190,8 +3108,8 @@ QJsonDocument RemoteControl::cmdTaskPriors(const QJsonObject &req) {
     // (4) adrs — docs/decisions/*.md minus README.md, score by needles.
     {
         QVector<TpScored> hits;
-        forEachSpecFile(rootCanonical + QLatin1Char('/') + decisionsDir(),
-                        QStringLiteral("*.md"), true, nullptr,
+        SpecScan::forEachSpecFile(rootCanonical + QLatin1Char('/') + SpecScan::decisionsDir(),
+                        QStringLiteral("*.md"), true,
                         [&](const QString &fname, const QString &body) {
             int score = tpDistinctNeedles(body.toLower(), terms);
             if (score <= 0) return;
@@ -3204,7 +3122,7 @@ QJsonDocument RemoteControl::cmdTaskPriors(const QJsonObject &req) {
                 }
             }
             QJsonObject e;
-            e["path"]  = decisionsDir() + QLatin1Char('/') + fname;
+            e["path"]  = SpecScan::decisionsDir() + QLatin1Char('/') + fname;
             e["title"] = title;
             e["score"] = score;
             hits.append({e, score, fname});

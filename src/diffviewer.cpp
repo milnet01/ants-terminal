@@ -5,6 +5,7 @@
 #include "dialogchrome.h"
 #include "diffblocks.h"
 #include "diffcommentspanel.h"
+#include "diffrisks.h"
 #include "filemap.h"      // countLines
 #include "futurecallback.h"  // ANTS-7956 — work off the GUI thread
 #include "themes.h"
@@ -12,6 +13,9 @@
 #include "gitwrap.h"    // ANTS-7294 — the shared git path parsers
 #include "hostexec.h"   // ANTS-5598 — git and gh run on the host inside a Flatpak
 #include "reviewwip.h"  // ANTS-6806 — the Work in progress lines
+#include "projectsettings.h"
+#include "secretredact.h"
+#include "specscan.h"
 
 #include <QDialog>
 #include <QFile>
@@ -27,6 +31,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScrollBar>
 #include <QSet>
 #include <QString>
@@ -210,6 +215,7 @@ struct ProbeState {
     QString topLevel;
     // The roadmap's id -> headline map, for the Work in progress section.
     QHash<QString, QString> headlines;
+    QList<diffrisks::Mark> marks;
     // One per runAsync(...) call at the end of startRound; startHeadlines
     // adds one when it has to read the roadmap.
     int pending = 7;
@@ -221,8 +227,20 @@ struct ProbeState {
     QString diffCommand = QStringLiteral("git diff");
 };
 
-// The Review Changes HTML for one finished round: the Work in progress,
-// Status, Unpushed, Branches, Diff and New files sections. `untracked` is
+QString reviewName(const QString &name) {
+    static const QRegularExpression controls(QStringLiteral(R"([\p{Cc}\p{Cf}\p{Zl}\p{Zp}])"));
+    return SecretRedact::scrub(name).text.replace(controls, QStringLiteral("�"));
+}
+
+// What to call a specification: its id where the file name starts with one.
+QString specName(const QString &fileName) {
+    static const QRegularExpression id(QStringLiteral("^[A-Z][A-Z0-9_]*-[0-9]+(?=-)"));
+    const QString stem = SpecScan::id(fileName);
+    const auto match = id.match(stem);
+    return reviewName(match.hasMatch() ? match.captured() : stem);
+}
+
+// The Review Changes HTML for one finished round. `untracked` is
 // untrackedFiles(state->status), which the caller has already worked out.
 QString renderHtml(const ProbeState *state, const QStringList &untracked,
                    const Theme &lth) {
@@ -276,6 +294,13 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
             .arg(lth.textSecondary.name(), s.toHtmlEscaped());
     };
 
+    QHash<QString, QString> notes;
+    for (const auto &mark : state->marks) {
+        if (!mark.path.isEmpty())
+            notes.insert(mark.path, QStringLiteral("<span style='color: %1;'>%2</span>\n")
+                .arg(lth.ansi[6].name(), mark.text.toHtmlEscaped()));
+    }
+
     // ANTS-1886 — new (untracked) files: render each as a synthetic
     // addition diff so their content is visible, not just a bare path.
     // A binary file gets a one-line summary; one over kNewFileCapBytes is
@@ -319,16 +344,17 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
                             " (binary, %3 bytes)</span>\n")
                             .arg(lth.ansi[3].name(), rel.toHtmlEscaped())
                             .arg(QFileInfo(abs).size());
+                newFilesHtml += notes.value(rel);
                 continue;
             }
             QStringList bodyLines = QString::fromUtf8(body).split('\n');
             // What follows the last line break is not a line.
             if (bodyLines.last().isEmpty()) bodyLines.removeLast();
             newFilesHtml += QStringLiteral(
-                        "<span style='color: %1;'>diff --git a/%2 b/%2</span>\n"
+                        "<span style='color: %1;'>diff --git a/%2 b/%2</span>\n%3"
                         "<span style='color: %1;'>--- /dev/null</span>\n"
                         "<span style='color: %1;'>+++ b/%2</span>\n")
-                        .arg(lth.ansi[3].name(), rel.toHtmlEscaped());
+                        .arg(lth.ansi[3].name(), rel.toHtmlEscaped(), notes.value(rel));
             newFilesHtml += QStringLiteral(
                         "<span style='color: %1;'>@@ -0,0 +1,%2 @@%3</span>\n")
                         .arg(lth.ansi[4].name())
@@ -369,6 +395,19 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
                             .arg(wip.size() - kMaxWipLines);
             html += "\n";
         }
+    }
+    if (!state->marks.isEmpty()) {
+        section(QStringLiteral("Worth a closer look"));
+        constexpr int maxRows = 12;
+        for (const auto &mark : state->marks.mid(0, maxRows)) {
+            if (!mark.path.isEmpty())
+                html += fileLink(mark.path, reviewName(mark.path)) + " — ";
+            html += mark.text.toHtmlEscaped() + "\n";
+        }
+        if (state->marks.size() > maxRows)
+            html += QStringLiteral("<span style='color: %1;'>… %2 more</span>\n")
+                .arg(lth.textSecondary.name()).arg(state->marks.size() - maxRows);
+        html += "\n";
     }
     if (!state->status.isEmpty()) {
         section(QStringLiteral("Status"));
@@ -484,10 +523,14 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
             // each file's patch header, so Status / diffstat links
             // land on the hunk.
             if (isHeader) {
-                const QString hp = GitWrap::diffGitHeaderPath(line);
-                if (!hp.isEmpty())
+                const QString path = GitWrap::diffGitHeaderPath(line);
+                if (!path.isEmpty())
                     html += QStringLiteral("<a name='%1'></a>")
-                                .arg(fileAnchorId(hp));
+                                .arg(fileAnchorId(path));
+                // Before the first @@, lineAt ignores metadata. Only patch lines advance number.
+                html += QStringLiteral("<span style='color: %1;'>%2</span>\n")
+                            .arg(lth.ansi[3].name(), line.toHtmlEscaped()) + notes.value(path);
+                continue;
             }
             QString rendered = line;
             if (inStatRegion) {
@@ -773,6 +816,7 @@ struct ReviewView {
     QString cwd;
     QString themeName;
     QString roadmapPath;
+    SpecScan::Cache specs;
     QProcessEnvironment gitEnv;     // every probe runs with GIT_OPTIONAL_LOCKS=0
     // The HTML last put in the viewer. A new render identical to it is
     // skipped, which keeps selection, cursor and scroll untouched on an idle
@@ -947,7 +991,8 @@ void renderRound(const std::shared_ptr<ReviewView> &viewPtr,
         && view.lastProbe->unstaged == state->unstaged && view.lastProbe->diffTruncated == state->diffTruncated
         && view.lastProbe->unstagedCut == state->unstagedCut && view.lastProbe->diffReady == state->diffReady
         && view.lastProbe->unstagedReady == state->unstagedReady;
-    if (!view.lastHtml.isEmpty() && view.lastRaw == rawKey && sameBlocks)
+    if (!view.lastHtml.isEmpty() && view.lastRaw == rawKey && sameBlocks
+        && view.lastProbe->marks == state->marks)
         return;
     view.lastRaw = rawKey;
     view.lastProbe = state;
@@ -1009,6 +1054,44 @@ void startHeadlines(const ReviewView &view, const std::shared_ptr<ProbeState> &s
     });
 }
 
+// Status, the patch and the repository root must all be ready for the last
+// part of a round. Publish the cache and the marks together on the GUI thread.
+void startRisks(const std::shared_ptr<ReviewView> &view, const std::shared_ptr<ProbeState> &state) {
+    if (state->generation != view->generation) return;
+    auto work = [state, cache = view->specs]() mutable {
+        const auto files = diffrisks::changedFiles(state->status, state->rawDiff);
+        constexpr int maxPaths = 200;
+        QStringList paths;
+        for (const auto &file : files) {
+            if (paths.size() >= maxPaths) break;
+            if (file.path.endsWith('/')) continue;
+            paths << file.path;
+            if (!file.oldPath.isEmpty() && paths.size() < maxPaths) paths << file.oldPath;
+        }
+        const auto &root = state->topLevel;
+        QHash<QString, QStringList> guards;
+        ProjectSettings::Settings settings;
+        if (!paths.isEmpty() && !root.isEmpty()) {
+            paths.sort();
+            settings = ProjectSettings::load(root);
+            SpecScan::scan(root, ProjectSettings::specsDirOf(root), paths,
+                [&](const QString &, const QString &name, const QString &, const QStringList &hits) {
+                    for (const auto &path : hits) guards[path].append(specName(name));
+                }, &cache);
+        }
+        auto marks = diffrisks::marks(files, settings.testRoots.value_or(QStringList{}),
+            settings.sourceRoots.value_or(QStringList{}), guards, state->diffTruncated);
+        return std::pair{cache, marks};
+    };
+    onFutureFinished(runOnGlobalPool(std::move(work)), view->dialog.data(), [view, state](const auto &future) {
+        if (state->generation != view->generation) return;
+        const auto result = future.result();
+        view->specs = result.first;
+        state->marks = result.second;
+        renderRound(view, state);
+    });
+}
+
 // Start one refresh round: cancel the previous one, then start the seven async
 // git probes and the roadmap read, and return. Called on dialog open, on every
 // watcher change, and on Refresh. Each round gets a fresh ProbeState so a slow
@@ -1025,11 +1108,10 @@ void startRound(const std::shared_ptr<ReviewView> &view) {
     // finalize and runAsync are built afresh every round, around that
     // round's state. Per-dialog state goes in ReviewView.
     //
-    // Finalizer: called once per probe. When pending hits 0, render
-    // the full HTML.
+    // Only the last probe starts the lookup that finishes the round.
     auto finalize = [view, state]() {
         if (--state->pending > 0) return;
-        renderRound(view, state);
+        startRisks(view, state);
     };
 
     startHeadlines(*view, state, finalize);

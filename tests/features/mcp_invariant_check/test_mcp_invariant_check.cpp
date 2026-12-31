@@ -82,16 +82,17 @@ TEST(McpInvariantCheck, WiringContract) {
            "code:bad_files");
 
     // INV-4 — directory walk via QDir + ANTS-*.md filter. ANTS-7433 — the
-    // walk is scanSpecDir, which the verb reaches through matchInvariantSpecs.
+    // walk is SpecScan::scan plus scanSpecDir, which the verb reaches through
+    // matchInvariantSpecs.
     const std::string walk =
         ants_test::slurpFunctionBody(rcCpp, "void scanSpecDir(") +
-        ants_test::slurpFunctionBody(rcCpp, "void forEachSpecFile(");
+        ants_test::slurpFile(ANTS_SOURCE_DIR "/src/specscan.cpp");
     expect(contains(body, "matchInvariantSpecs("),
            "INV-4",
            "cmdInvariantCheck must match specs through matchInvariantSpecs");
     expect(contains(walk, "QDir"),
            "INV-4a",
-           "scanSpecDir's walker (forEachSpecFile) must iterate via QDir");
+           "the walker (src/specscan.cpp) must iterate via QDir");
     // ANTS-4376 — this assertion used to REQUIRE the `ANTS-*.md` glob, which
     // pinned the defect: the verb saw nothing on any project whose id prefix
     // is not ANTS (LottoTracker 0 specs scanned where spec_query lists 8,
