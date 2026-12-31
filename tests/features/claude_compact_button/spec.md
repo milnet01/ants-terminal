@@ -11,10 +11,12 @@ session and calls Claude Code's own `$.session.compact()`.
 ## Invariants
 
 - **INV-1** — A session compacts when its own id arrives, and at no other id.
-- **INV-2** — Claude Code refuses while a turn runs. The request then waits, and
-  the add-on asks again when the session is idle. Another refusal drops it, and
-  so does a compaction that came first. A request never reaches the chat that
-  `/clear` or `/resume` put in the place of the one it was for.
+- **INV-2** — A running compaction meets further requests for the same chat.
+  A request refused because a turn is running waits for idle, unless another
+  compaction meets it first. Any other failure or skip drops the request and
+  shows one toast when available, with a one-line reason of at most 200
+  characters. A request never reaches the chat that `/clear` or `/resume`
+  put in its place.
 - **INV-3** — The add-on hooks each event once. Claude Code refuses a whole
   add-on that hooks one twice, and secret masking would go with it.
 - **INV-4** — The button shows for a chat of `claude.compact_offer_tokens` tokens

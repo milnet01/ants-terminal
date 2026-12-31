@@ -12,21 +12,49 @@ import { tellWhatFillsIt, tellWindow } from './context.js'
 
 let isListening = false
 let toCompact = ''   // the session id a request still waits for
+const compacting = new Set()
 
 // Claude Code refuses to compact while a turn runs. The request then waits, and
 // noteState() tries again. By then /clear may have started another chat.
 async function compactIfAsked($) {
   const id = toCompact
-  if (!id || id !== await $.session.id()) return
-  toCompact = ''
-  await $.session.compact().catch(error => {
-    if (/turn is running/i.test(String(error?.message ?? error))) toCompact = id
-  })
+  if (!id || compacting.has(id)) return
+  const current = await $.session.id()
+  if (toCompact !== id || compacting.has(id)) return
+  if (current !== id) {
+    toCompact = ''
+    return
+  }
+
+  compacting.add(id)
+  let failure
+  try {
+    const result = await $.session.compact()
+    if (result && 'skip' in result) {
+      failure = typeof result.skip === 'string' && result.skip.trim() ? result.skip : 'compaction was skipped'
+    }
+  } catch (error) {
+    failure = String(error?.message ?? error)
+    if (/turn is running/i.test(failure)) return
+  } finally {
+    compacting.delete(id)
+  }
+
+  if (toCompact === id) toCompact = ''
+  if (failure !== undefined) {
+    const reason = failure.replace(/[\s\u0085]+/g, ' ').trim().slice(0, 200)
+    try {
+      await $.ui?.toast?.('Ants could not compact this chat: ' + (reason || 'no reason given'))
+    } catch {
+      // Some sessions cannot show toasts.
+    }
+  }
 }
 
 async function act($, line) {
+  if (line.startsWith('compact ') && compacting.has(line.slice('compact '.length))) return
   const id = await $.session.id()
-  if (line === 'compact ' + id) {
+  if (line === 'compact ' + id && !compacting.has(id)) {
     toCompact = id
     await compactIfAsked($)
   }
