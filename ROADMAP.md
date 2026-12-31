@@ -132552,6 +132552,9 @@ command ledger is the foundation several others read from.
   Code's own rewind does not undo rm, mv or cp run through the shell.
   Needs a retention cap on the refs.
   Research links — https://thepromptshelf.dev/blog/claude-code-checkpointing-rewind-guide-2026/
+  2026-12-31: spec accepted, docs/specs/ANTS-5171-undo-claude-step.md
+  (c8247de81). It replaces the stash idea: git stash create leaves
+  untracked files out.
   **Layman:** An undo button for one of Claude's steps, which also covers files it deleted or moved with shell commands.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
@@ -132783,20 +132786,26 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: peer-session-hearth, in-session-2026-12-31.
 
-- 📋 [ANTS-8150] **Two tests fail when the machine stalls during the sanitizer run.**
+- ✅ [ANTS-8150] **Two tests fail when the machine stalls during the sanitizer run.**
   Push gate of 2026-12-31, build-asan, about 15 seconds of slow tests around test 310 to 390 (others took 10 to 12 s). Both passed in the same push's ordinary run and again alone under build-asan (1.0 s and 0.9 s).
   - McpWorkspaceSearch.Ants8087PagesMeetEveryRowOnce: cmdWorkspaceSearch answered without ok on its first page. The test prints no reply, so the reason is unknown. Print the reply first; a search time limit is the likely cause, not checked.
   - osc133_prompt_rebuild: hit its 60 s ctest limit.
   Done: the cause of each is known, and neither depends on how busy the machine is.
+  2026-12-31, 1c2fee731. For a while, starting any program took over
+  half a second. rg now gets the whole search budget to start; the shell
+  test has real, named limits. The stall itself was not reproduced:
+  inferred from what the two tests measure.
   **Layman:** Two checks sometimes stop a push although nothing is broken, because the computer was busy.
   Kind: fix.
   Source: push-gate-2026-12-31.
 
-- 🚧 [ANTS-8151] **version_check, version_bump and doc_lint read ^ in a recipe's version_pattern as the start of the file, not of a line.**
+- ✅ [ANTS-8151] **version_check, version_bump and doc_lint read ^ in a recipe's version_pattern as the start of the file, not of a line.**
   Five projects' recipes refused with version_unreadable: frameledger, perch,
   MAME_Curator, LocalWebServerManager and DOOM_Ants. doc_lint fell back to
   CMakeLists.txt or pyproject.toml without saying so. Fix: one shared compile
   with ^ and $ matching at any line.
+  2026-12-31, 211041ecd. One shared compile step
+  (VersionCheck::versionRegex); doc_lint reads the pattern the same way.
   **Layman:** The version-bump tool could not read the version in five other projects, so their releases needed a manual step.
   Kind: fix.
   Source: claude-config session request 2026-12-31.

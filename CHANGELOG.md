@@ -192,6 +192,9 @@ for security-relevant changes.
 
 ### Changed
 
+- **`^` and `$` in a version recipe match at the start and end of any line** (ANTS-8151)
+  `version_check`, `version_bump` and `doc_lint` all read `version_pattern` this way, so a pattern can name one line of a longer file.
+
 - **A folded command leaves no gap: the text after it moves up under the fold bar.** (ANTS-7893)
 
 - **Copied output keeps long lines whole** (ANTS-5180)
@@ -226,6 +229,9 @@ for security-relevant changes.
   It was off unless you turned it on. The status bar still suggests a model that fits the work, and a click still switches; the tip now says that a switch makes the new model re-read the whole conversation, which costs tokens. Your home model setting stays. The `model_switch_stats` tool is gone.
 
 ### Fixed
+
+- **Project search copes with a busy computer** (ANTS-8150)
+  A search now waits for its search program as long as its own time limit allows, instead of giving up after half a second.
 
 - **The time shown for a command in bash starts when you press Enter**
   It no longer counts the time the prompt was waiting.
