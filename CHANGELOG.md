@@ -14,6 +14,10 @@ for security-relevant changes.
 
 ### Added
 
+- **One `session_message` call counts the unread mail of many projects** (ANTS-8149)
+  `op:"unread"` takes up to 200 project folders and returns each one's unread
+  count, with the newest message and its sender. It marks nothing as read.
+
 - **Claude can find and stop servers and jobs it left running** (ANTS-5172)
   The `processes` tool lists each process in the tab with its age and ports, says who holds a port, and shows the project's long-running jobs. It stops only what Claude itself started, never your own programs.
 

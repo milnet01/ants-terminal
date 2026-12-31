@@ -132770,7 +132770,7 @@ command ledger is the foundation several others read from.
   Source: in-session-2026-12-31 (review of ANTS-5185).
   Lanes: claude-integration.
 
-- 📋 [ANTS-8149] **One read-only call answers the unread mail of a list of project folders.**
+- ✅ [ANTS-8149] **One read-only call answers the unread mail of a list of project folders.**
   Hearth (HRTH-0060) shows each project's unread inbox count. It calls
   session_message op:"inbox" once per project, 26 calls and about 1.1 s
   after each store change. Wanted: one call that takes a list of folders
