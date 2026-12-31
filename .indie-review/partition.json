@@ -61,6 +61,8 @@
         "src/terminalref.h",
         "src/terminalwidget.cpp",
         "src/terminalwidget.h",
+        "src/foldedview.cpp",
+        "src/foldedview.h",
         "src/utf16append.h"
       ]
     },

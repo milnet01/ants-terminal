@@ -346,7 +346,7 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
             // Direction convention matches wheelEvent: +offset = older (up), -offset = newer (down).
             // Dragging past top → direction=+1 → offset increases (reveal older).
             // Dragging past bottom → direction=-1 → offset decreases (reveal newer).
-            m_scrollOffset = std::clamp(m_scrollOffset + delta, 0, m_grid->scrollbackSize());
+            scrollByRows(delta);
             m_selEnd = pixelToCell(m_lastMousePos);
             m_hasSelection = (m_selStart != m_selEnd);
             updateScrollBar();
@@ -376,8 +376,8 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
     );
     connect(m_scrollBar, &QScrollBar::valueChanged, this, [this](int value) {
         // Scrollbar value 0 = top of scrollback, max = bottom (scrollOffset 0)
-        int maxScroll = m_grid->scrollbackSize();
-        m_scrollOffset = maxScroll - value;
+        stopSmoothScroll();
+        m_scrollOffset = currentView().offsetAt(value);
         // Route through updateScrollBar like every other scroll path, so
         // dragging up captures the frozen-view snapshot and dragging back to
         // the bottom drops it (otherwise the bottom view keeps painting the
@@ -1068,7 +1068,7 @@ void TerminalWidget::paintEvent(QPaintEvent *event) {
     QPainter p(this);
     p.setFont(m_font);
 
-    PaintFrame f;
+    PaintFrame f(currentView());
     f.rows = m_grid->rows();
     f.cols = m_grid->cols();
     f.defaultBg = m_grid->defaultBg();
@@ -1100,7 +1100,6 @@ void TerminalWidget::paintEvent(QPaintEvent *event) {
     paintBadge(p);
 
     f.scrollbackSize = m_grid->scrollbackSize();
-    f.viewStart = f.scrollbackSize - m_scrollOffset;
 
     f.bracket = (m_scrollOffset == 0) ? findMatchingBracket() : BracketPair{-1,-1,-1,-1};
     m_paintedBracket = f.bracket;  // ANTS-3464 — the next harvest clears these rows
@@ -1135,16 +1134,9 @@ void TerminalWidget::paintEvent(QPaintEvent *event) {
         firstRow = relTop > 0 ? std::min(f.rows - 1, relTop / m_cellHeight) : 0;
         lastRow = relBot >= 0 ? std::min(f.rows - 1, relBot / m_cellHeight) : -1;
     }
-    // ANTS-7253 — a folded block's output rows stay blank; the fold bar
-    // drawn by paintPromptChrome says how many lines they hold.
-    const auto folded = foldedOutputLines(f.viewStart, f.rows);
-    for (int vr = firstRow; vr <= lastRow; ++vr) {
-        const int gl = f.viewStart + vr;
-        if (std::any_of(folded.begin(), folded.end(),
-                        [gl](const auto &r) { return gl >= r.first && gl < r.second; }))
-            continue;
+    lastRow = std::min(lastRow, f.view.count() - 1);
+    for (int vr = firstRow; vr <= lastRow; ++vr)
         paintRow(p, f, vr);
-    }
 
     // Overlays, back to front: each helper returns at once when its
     // overlay is off.
@@ -1153,7 +1145,7 @@ void TerminalWidget::paintEvent(QPaintEvent *event) {
     paintInlineImages(p, f);
     paintCursor(p, f);
     paintSuggestionGhost(p, f);
-    paintPreedit(p);
+    paintPreedit(p, f);
 
     // Dim overlay for unfocused split panes
     if (!m_hasFocus && parentWidget() && qobject_cast<QSplitter *>(parentWidget())) {
@@ -1207,7 +1199,7 @@ void TerminalWidget::paintBadge(QPainter &p) const {
 // strikethrough, all coloured by selection, search, bracket, URL and
 // highlight-rule state.
 void TerminalWidget::paintRow(QPainter &p, const PaintFrame &f, int vr) {
-    const int globalLine = f.viewStart + vr;
+    const int globalLine = f.view.lineAt(vr);
     const int px_y = gridTop() + vr * m_cellHeight;
 
     // URL spans — use cache to avoid per-frame regex matching
@@ -1699,7 +1691,7 @@ void TerminalWidget::paintBookmarkMarkers(QPainter &p, const PaintFrame &f) cons
     p.setPen(Qt::NoPen);
     p.setBrush(m_cursorColor);
     for (int bm : m_bookmarks) {
-        int vr = bm - f.viewStart;
+        int vr = f.view.rowOf(bm);
         if (vr >= 0 && vr < f.rows) {
             int py = gridTop() + vr * m_cellHeight + m_cellHeight / 2;
             p.drawEllipse(QPoint(2, py), 2, 2);
@@ -1718,13 +1710,15 @@ void TerminalWidget::paintPromptChrome(QPainter &p, const PaintFrame &f) const {
     // falls below it, instead of scanning the whole session's command
     // history (O(#commands)) every paint just to `continue` past the
     // off-screen ones.
-    auto prFirst = std::lower_bound(regions.begin(), regions.end(), f.viewStart,
+    auto prFirst = std::lower_bound(regions.begin(), regions.end(), f.view.lineAt(0),
         [](const PromptRegion &r, int vs) { return r.startLine < vs; });
-    for (auto it = prFirst; it != regions.end() && it->startLine - f.viewStart < f.rows; ++it) {
+    const int bottom = f.view.lineAt(f.view.count() - 1);
+    for (auto it = prFirst; it != regions.end() && it->startLine <= bottom; ++it) {
         const auto &pr = *it;
-        int vr = pr.startLine - f.viewStart;   // guaranteed in [0, rows) by the loop bounds
+        const int vr = f.view.rowOf(pr.startLine);
 
         int py = gridTop() + vr * m_cellHeight;
+        int right = width() - m_padding;
 
         // Command duration and timestamp (right-aligned)
         if (pr.commandStartMs > 0) {
@@ -1744,8 +1738,8 @@ void TerminalWidget::paintPromptChrome(QPainter &p, const PaintFrame &f) const {
             // derived from the scroll bar's width.
             constexpr int kInfoRightGapPx = 14;
             int textW = sfm.horizontalAdvance(info);
-            p.drawText(width() - textW - m_padding - kInfoRightGapPx,
-                       py + sfm.ascent(), info);
+            right -= textW + kInfoRightGapPx;
+            p.drawText(right, py + sfm.ascent(), info);
             p.setFont(m_font);
         }
 
@@ -1763,31 +1757,36 @@ void TerminalWidget::paintPromptChrome(QPainter &p, const PaintFrame &f) const {
 
         // Fold indicator for completed command output
         if (canFold(regions, static_cast<std::size_t>(it - regions.begin())))
-            paintFoldIndicator(p, pr, static_cast<int>(it - regions.begin()), py);
+            paintFoldIndicator(p, f.view, pr, static_cast<int>(it - regions.begin()), py, right);
     }
 }
 
-std::vector<std::pair<int, int>> TerminalWidget::foldedOutputLines(int viewStart,
-                                                                  int rows) const {
-    std::vector<std::pair<int, int>> out;
-    const auto &regions = m_grid->promptRegions();
-    // The first region that can reach the view: the last one starting at or
-    // above its top (as paintStickyHeader finds it).
-    auto it = std::upper_bound(regions.begin(), regions.end(), viewStart,
-        [](int vs, const PromptRegion &r) { return vs < r.startLine; });
-    if (it != regions.begin()) --it;
-    for (; it != regions.end() && it->startLine < viewStart + rows; ++it) {
-        const auto i = static_cast<std::size_t>(it - regions.begin());
-        if (it->folded && canFold(regions, i))
-            out.push_back(m_grid->promptRegionOutputLines(static_cast<int>(i)));
+// ANTS-7893 — only the grid knows which folds survived eviction or a screen swap.
+FoldedView TerminalWidget::currentView() const {
+    const int screen = m_grid->scrollbackSize();
+    const int rows = m_grid->rows();
+    std::vector<std::pair<int, int>> hidden;
+    for (int i : m_grid->foldedRegions()) {
+        const auto &regions = m_grid->promptRegions();
+        if (!canFold(regions, i)) continue;
+        auto [first, end] = m_grid->promptRegionOutputLines(i);
+        first = std::max(first, regions[i].startLine + 1);
+        if (m_grid->altScreenActive()) end = std::min(end, screen);
+        // A cursor addressed back into old output must remain visible.
+        const int cursor = screen + effectiveCursorRow();
+        if (first <= cursor && cursor < end) {
+            if (first < cursor) hidden.emplace_back(first, cursor);
+            first = cursor + 1;
+        }
+        if (first < end) hidden.emplace_back(first, end);
     }
-    return out;
+    return FoldedView(hidden, screen + rows, rows, screen + rows - 1 - m_scrollOffset);
 }
 
 // A finished command's fold triangle (right = collapsed, down = expanded)
 // and, when collapsed, the bar saying how many lines it hides.
-void TerminalWidget::paintFoldIndicator(QPainter &p, const PromptRegion &pr,
-                                        int regionIndex, int py) const {
+void TerminalWidget::paintFoldIndicator(QPainter &p, const FoldedView &view, const PromptRegion &pr,
+                                        int regionIndex, int py, int right) const {
     const QFontMetrics &sfm = m_smallFontMetrics;  // ANTS-3460 — cached
     int foldX = m_padding - 2;
     if (foldX < 0) foldX = 2;
@@ -1807,19 +1806,24 @@ void TerminalWidget::paintFoldIndicator(QPainter &p, const PromptRegion &pr,
 
         // Draw fold summary bar
         const auto [outFirst, outEnd] = m_grid->promptRegionOutputLines(regionIndex);
-        int foldedLines = outEnd - outFirst;
+        const int foldedLines = outEnd - outFirst - (view.positionOf(outEnd) - view.positionOf(outFirst));
         if (foldedLines > 0) {
-            int barY = py + m_cellHeight;
+            // ANTS-7893 — fit the summary between the command and timestamp.
+            const QString summary = QString("... %1 lines hidden (click to expand)").arg(foldedLines);
+            constexpr int inset = 8;
+            const int afterText = m_padding + (a11yLastNonBlankCol(pr.startLine) + 1) * m_cellWidth;
             QColor barBg = m_grid->defaultBg().lighter(130);
             barBg.setAlpha(80);
-            p.fillRect(m_padding, barY, width() - m_padding * 2, m_cellHeight, barBg);
+            p.fillRect(m_padding, py, width() - m_padding * 2, m_cellHeight, barBg);
+            if (afterText + inset >= right) return;
+            p.save();
+            p.setClipRect(afterText, py, right - afterText, m_cellHeight, Qt::IntersectClip);
             p.setFont(m_smallFont);
             QColor foldText = m_grid->defaultFg();
             foldText.setAlpha(130);
             p.setPen(foldText);
-            p.drawText(m_padding + 8, barY + sfm.ascent() + 2,
-                       QString("... %1 lines hidden (click to expand)").arg(foldedLines));
-            p.setFont(m_font);
+            p.drawText(afterText + inset, py + sfm.ascent() + 2, summary);
+            p.restore();
         }
     } else {
         // Down-pointing triangle (expanded)
@@ -1838,7 +1842,9 @@ void TerminalWidget::paintInlineImages(QPainter &p, const PaintFrame &f) const {
     // An image scrolled part-way off the top shows the rest of itself.
     const QRect grid(m_padding, gridTop(), width() - m_padding, f.rows * m_cellHeight);
     for (const auto &img : m_grid->inlineImages()) {
-        const int vr = f.scrollbackSize + img.row - f.viewStart;
+        const auto start = f.view.relativeRow(f.scrollbackSize + img.row);
+        if (!start) continue;
+        const int vr = *start;
         const int px_x = m_padding + img.col * m_cellWidth;
         const int px_y = gridTop() + vr * m_cellHeight;
         int pw, ph;
@@ -1879,7 +1885,7 @@ void TerminalWidget::paintCursor(QPainter &p, const PaintFrame &f) const {
     // below, in paintSuggestionGhost and paintPreedit, plus
     // blinkCursor's partial-update rect).
     int cx = m_padding + effectiveCursorCol() * m_cellWidth;
-    int cy = gridTop() + effectiveCursorRow() * m_cellHeight;
+    int cy = gridTop() + f.view.rowOf(f.scrollbackSize + effectiveCursorRow()) * m_cellHeight;
     const int cw = cursorWidth();
     CursorShape shape = m_grid->cursorShape();
 
@@ -1933,7 +1939,7 @@ void TerminalWidget::paintSuggestionGhost(QPainter &p, const PaintFrame &f) cons
     if (m_scrollOffset != 0 || m_currentSuggestion.isEmpty()) return;
     int cursorCol = effectiveCursorCol();
     int gx = m_padding + cursorCol * m_cellWidth;
-    int gy = gridTop() + effectiveCursorRow() * m_cellHeight;
+    int gy = gridTop() + f.view.rowOf(f.scrollbackSize + effectiveCursorRow()) * m_cellHeight;
 
     QColor ghost = m_grid->defaultFg();
     ghost.setAlpha(80);
@@ -1950,11 +1956,11 @@ void TerminalWidget::paintSuggestionGhost(QPainter &p, const PaintFrame &f) cons
 // cursor with an underline so uncommitted CJK / dead-key input is
 // visible while composing. Painted after the cursor so it overlays
 // the block-cursor cell; the bg fill clears whatever is underneath.
-void TerminalWidget::paintPreedit(QPainter &p) const {
+void TerminalWidget::paintPreedit(QPainter &p, const PaintFrame &f) const {
     if (m_scrollOffset != 0 || m_preeditString.isEmpty()) return;
     int cursorCol = effectiveCursorCol();
     int gx = m_padding + cursorCol * m_cellWidth;
-    int gy = gridTop() + effectiveCursorRow() * m_cellHeight;
+    int gy = gridTop() + f.view.rowOf(f.scrollbackSize + effectiveCursorRow()) * m_cellHeight;
     QString text = m_preeditString;
     const QFontMetrics &fm = m_fontMetrics;  // ANTS-3460 — cached
     int textW = fm.horizontalAdvance(text);
@@ -1973,7 +1979,7 @@ void TerminalWidget::paintPreedit(QPainter &p) const {
 // New output separator line (when scrolled up and new output arrived)
 void TerminalWidget::paintNewOutputMarker(QPainter &p, const PaintFrame &f) const {
     if (m_newOutputMarkerLine < 0 || m_scrollOffset <= 0) return;
-    int vr = m_newOutputMarkerLine - f.viewStart;
+    int vr = f.view.rowOf(m_newOutputMarkerLine);
     if (vr < 0 || vr >= f.rows) return;
     int markerY = gridTop() + vr * m_cellHeight;
     QColor markerColor = m_cursorColor;
@@ -1995,7 +2001,7 @@ void TerminalWidget::paintQuickSelect(QPainter &p, const PaintFrame &f) const {
     const QFontMetrics &lfm = m_quickSelectFontMetrics;  // ANTS-3460 — cached
 
     for (const auto &ql : m_quickSelectLabels) {
-        int vr = ql.globalLine - f.viewStart;
+        int vr = f.view.rowOf(ql.globalLine);
         if (vr < 0 || vr >= f.rows) continue;
         int lx = m_padding + ql.startCol * m_cellWidth - 2;
         int ly = gridTop() + vr * m_cellHeight;
@@ -2034,7 +2040,7 @@ void TerminalWidget::paintQuickSelect(QPainter &p, const PaintFrame &f) const {
 // Sticky command header (pin command at top when scrolling through its output)
 void TerminalWidget::paintStickyHeader(QPainter &p, const PaintFrame &f) const {
     if (m_scrollOffset <= 0) return;
-    const int viewStart = f.viewStart;
+    const int viewStart = f.view.lineAt(0);
     const auto &regions = m_grid->promptRegions();
     // ANTS-3458 — the region whose output spans the viewport top is the
     // last one with startLine <= viewStart (outputs are contiguous and
@@ -2292,7 +2298,7 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
         // The scratchpad (multi-line command editor).
         {Qt::Key_Return, false, [](TerminalWidget &w) { w.showScratchpad(); }},
         {Qt::Key_Enter, false, [](TerminalWidget &w) { w.showScratchpad(); }},
-        {Qt::Key_Period, false, [](TerminalWidget &w) { w.toggleFoldAtCursor(); }},
+        {Qt::Key_Period, true, [](TerminalWidget &w) { w.toggleFoldAtCursor(); }},
         {Qt::Key_F11, false, [](TerminalWidget &w) {  // SGR debug log
             const bool on = !w.m_grid->debugLog();
             w.m_grid->setDebugLog(on);
@@ -2382,14 +2388,11 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
     if ((mods & Qt::ShiftModifier) && isShiftScrollKey(key)) {
         stopSmoothScroll();
         if (key == Qt::Key_Home)
-            m_scrollOffset = m_grid->scrollbackSize();
+            m_scrollOffset = currentView().offsetAt(0);
         else if (key == Qt::Key_End)
             m_scrollOffset = 0;
-        else if (key == Qt::Key_PageUp)
-            m_scrollOffset = std::min(m_scrollOffset + m_grid->rows(),
-                                      m_grid->scrollbackSize());
         else
-            m_scrollOffset = std::max(m_scrollOffset - m_grid->rows(), 0);
+            scrollByRows(key == Qt::Key_PageUp ? m_grid->rows() : -m_grid->rows());
         updateScrollBar();
         update();
         return;
@@ -2466,7 +2469,7 @@ void TerminalWidget::wheelEvent(QWheelEvent *event) {
     if (mouseReportingActive() && !(event->modifiers() & Qt::ShiftModifier)) {
         CellPos cellPos = pixelToCell(event->position().toPoint());
         int col = cellPos.col + 1;
-        int row = cellPos.line - m_grid->scrollbackSize() + m_scrollOffset + 1;
+        int row = cellPos.line - m_grid->scrollbackSize() + 1;
         if (row >= 1 && row <= m_grid->rows()) {
             // ANTS-1752 — report BOTH axes (pre-fix dropped horizontal
             // scroll) and route through the shared emitMouseReport
@@ -2498,10 +2501,10 @@ void TerminalWidget::wheelEvent(QWheelEvent *event) {
     int delta = event->angleDelta().y();
     double lines = delta / 40.0;  // ~3 lines per standard wheel notch (120 units)
     m_smoothScrollTarget += lines;
-    int maxScroll = m_grid->scrollbackSize();
+    const auto view = currentView();
     m_smoothScrollTarget = std::clamp(m_smoothScrollTarget,
-                                       -static_cast<double>(m_scrollOffset),
-                                       static_cast<double>(maxScroll - m_scrollOffset));
+                                       static_cast<double>(view.position() - view.maximum()),
+                                       static_cast<double>(view.position()));
     m_smoothScrollCurrent = 0.0;
     // ANTS-1118 fix: lock the snapshot + scrollback-pause flag on
     // scroll INTENT, not committed offset. The first
@@ -2564,7 +2567,9 @@ QVariant TerminalWidget::inputMethodQuery(Qt::InputMethodQuery query) const {
         // effectiveCursorRow/Col already encapsulate the
         // "snapshot if frozen, else live" logic that paintEvent uses.
         int x = m_padding + effectiveCursorCol() * m_cellWidth;
-        int y = gridTop() + effectiveCursorRow() * m_cellHeight;
+        const int row = currentView().rowOf(m_grid->scrollbackSize() + effectiveCursorRow());
+        if (row < 0) return QRect();
+        const int y = gridTop() + row * m_cellHeight;
         return QRect(x, y, m_cellWidth, m_cellHeight);
     }
     return QWidget::inputMethodQuery(query);
@@ -2595,6 +2600,10 @@ void TerminalWidget::scheduleCoalescedUpdate() {
     }
     issueOutputDamage();
     m_paintPacer.start();
+}
+
+bool TerminalWidget::screenHasFoldedRows() const {
+    return !m_grid->foldedRegions().empty() && currentView().hiddenFrom(m_grid->scrollbackSize());
 }
 
 // ANTS-3464 — a screen row's full-width pixel band at scroll offset 0.
@@ -2628,6 +2637,8 @@ void TerminalWidget::harvestOutputDamage(bool scrolled, bool snapshotShown,
     for (int r = 0; r < rows; ++r)
         if (m_grid->screenLineDirty(r)) ++dirtyRows;
 
+    // ANTS-7893 — a cursor move can reveal the last hidden row, shifting the rest.
+    const bool folded = screenHasFoldedRows();
     const bool full =
         m_scrollOffset != 0                                            // F1
         || snapshotShown || !m_frozenScreenRows.empty()                // F2
@@ -2639,7 +2650,8 @@ void TerminalWidget::harvestOutputDamage(bool scrolled, bool snapshotShown,
         || m_grid->kittyGeneration() != m_damageKittyGeneration
         || promptMark != m_damagePromptMark                            // F7
         || m_showPerfOverlay || m_urlQuickSelectActive                 // F8
-        || selectionCleared;                                           // F9
+        || selectionCleared                                            // F9
+        || folded || m_damageFolded;                                   // F10
 
     if (full) {
         m_outputDamageFull = true;
@@ -2660,6 +2672,7 @@ void TerminalWidget::harvestOutputDamage(bool scrolled, bool snapshotShown,
     }
 
     m_damageCursorRow = cursorRow;
+    m_damageFolded = folded;
     m_damageCursorVisible = m_grid->cursorVisible();
     m_damageCursorShape = m_grid->cursorShape();
     m_damageImages = std::move(images);
@@ -3032,7 +3045,9 @@ void TerminalWidget::blinkCursor() {
     // m_grid->cursorRow/Col() here would invalidate a rect that
     // paintEvent doesn't paint, leaving the blink visually stalled.
     int cx = m_padding + effectiveCursorCol() * m_cellWidth;
-    int cy = gridTop() + effectiveCursorRow() * m_cellHeight;
+    const int row = currentView().rowOf(m_grid->scrollbackSize() + effectiveCursorRow());
+    if (row < 0) return;
+    const int cy = gridTop() + row * m_cellHeight;
     // Cover the glow paintCursor draws around the cell, or the halo outside
     // the cell stays on screen through the blink-off phase.
     update(cx - kCursorGlowPx, cy - kCursorGlowPx,
@@ -3069,7 +3084,7 @@ void TerminalWidget::smoothScrollStep() {
     int intStep = static_cast<int>(m_smoothScrollCurrent
                                    + std::copysign(1e-6, m_smoothScrollCurrent));
     if (intStep != 0) {
-        m_scrollOffset = std::clamp(m_scrollOffset + intStep, 0, m_grid->scrollbackSize());
+        scrollByRows(intStep);
         m_smoothScrollCurrent -= intStep;
         updateScrollBar();
         updateScrollToBottomButton();
@@ -3933,7 +3948,7 @@ void TerminalWidget::navigatePrompt(int direction) {
     }
     const auto &regions = m_grid->promptRegions();
     const int scrollbackSize = m_grid->scrollbackSize();
-    const int viewTop = scrollbackSize - m_scrollOffset;  // a global line
+    const int viewTop = firstVisibleGlobalLine();
 
     // A prompt within one line of the view's top counts as the current
     // one, so a repeat press moves past it. Bookmarks do the same.
@@ -3960,10 +3975,16 @@ void TerminalWidget::navigatePrompt(int direction) {
     }
 }
 
+// ANTS-7893 — wheel, keys and drag all step in visible lines.
+void TerminalWidget::scrollByRows(int delta) {
+    const auto view = currentView();
+    m_scrollOffset = view.offsetAt(view.position() - delta);
+}
+
 void TerminalWidget::scrollToGlobalLine(int line) {
     stopSmoothScroll();
-    const int scrollbackSize = m_grid->scrollbackSize();
-    m_scrollOffset = std::clamp(scrollbackSize - line, 0, scrollbackSize);
+    const auto view = currentView();
+    m_scrollOffset = view.offsetAt(view.positionOf(line));
     updateScrollBar();  // ANTS-5078 — keep the bar in step with the view
     update();
 }
@@ -4103,18 +4124,11 @@ void TerminalWidget::positionScrollBar() {
 
 void TerminalWidget::updateScrollBar() {
     if (!m_scrollBar) return;
-    int maxScroll = m_grid->scrollbackSize();
-    // 0.6.27 — clamp m_scrollOffset against the current scrollback size.
-    // When the shell runs `clear` (which on xterm-256color emits
-    // `\E[H\E[2J\E[3J`), the grid wipes scrollback but m_scrollOffset is
-    // a widget-side value that would otherwise stay at its pre-clear
-    // value. That left the scroll-to-bottom button visible with nothing
-    // to scroll to, and let wheel-scrolling paint phantom empty rows
-    // (viewStart = scrollbackSize - m_scrollOffset going negative).
-    // Clamping here — the single choke-point called after every output
-    // batch — keeps the widget's scroll state consistent with the grid.
-    if (m_scrollOffset > maxScroll) m_scrollOffset = maxScroll;
-    if (m_scrollOffset < 0) m_scrollOffset = 0;
+    // ANTS-7893 — normalise after output, eviction or resize. Counting
+    // visible lines keeps the thumb moving steadily across long folds.
+    const auto view = currentView();
+    const int maxScroll = view.maximum();
+    m_scrollOffset = view.offsetAt(view.position());
 
     // 0.6.33 — frozen-view snapshot (user spec 2026-04-18: "I wanted
     // the ability to be able to scrollback and read previously provided
@@ -4142,7 +4156,7 @@ void TerminalWidget::updateScrollBar() {
     m_scrollBar->blockSignals(true);
     m_scrollBar->setMaximum(maxScroll);
     m_scrollBar->setPageStep(m_grid->rows());
-    m_scrollBar->setValue(maxScroll - m_scrollOffset);
+    m_scrollBar->setValue(view.position());
     m_scrollBar->blockSignals(false);
     // Show scrollbar only when there's scrollback
     m_scrollBar->setVisible(maxScroll > 0);
@@ -4152,8 +4166,10 @@ void TerminalWidget::updateScrollBar() {
 TerminalWidget::CellPos TerminalWidget::pixelToCell(const QPoint &pos) const {
     int col = std::clamp((pos.x() - m_padding) / m_cellWidth, 0, m_grid->cols() - 1);
     int vr = std::clamp((pos.y() - gridTop()) / m_cellHeight, 0, m_grid->rows() - 1);
-    int globalLine = m_grid->scrollbackSize() - m_scrollOffset + vr;
-    return {globalLine, col};
+    const auto view = currentView();
+    if (m_selecting && vr >= view.count())
+        return {view.lineAt(view.count() - 1), m_grid->cols() - 1};
+    return {view.lineAt(vr), col};
 }
 
 TerminalWidget::GlobalRow TerminalWidget::globalRow(int globalLine) const {
@@ -4349,7 +4365,7 @@ void TerminalWidget::sendMouseEvent(QMouseEvent *event, bool press, bool release
     if (!hasPty()) return;
     CellPos cell = pixelToCell(event->pos());
     int col = cell.col + 1; // 1-based
-    int row = cell.line - m_grid->scrollbackSize() + m_scrollOffset + 1; // 1-based screen row
+    int row = cell.line - m_grid->scrollbackSize() + 1; // 1-based screen row
     if (row < 1 || row > m_grid->rows()) return;
 
     const int button = mouseReportButton(event->button(), event->buttons(), press, release);
@@ -4378,9 +4394,15 @@ void TerminalWidget::mousePressEvent(QMouseEvent *event) {
             return;
         }
 
+        const CellPos cell = pixelToCell(event->pos());
+        if (cell.line < 0) {   // the spare rows a fold leaves at the bottom
+            clearSelection();
+            update();
+            return;
+        }
+
         // Ctrl+Click opens URLs and file paths
         if (event->modifiers() & Qt::ControlModifier) {
-            CellPos cell = pixelToCell(event->pos());
             const auto &spans = urlSpansForLine(cell.line);
             for (const auto &s : spans) {
                 if (cell.col >= s.startCol && cell.col <= s.endCol) {
@@ -4397,13 +4419,11 @@ void TerminalWidget::mousePressEvent(QMouseEvent *event) {
         if (event->modifiers() & Qt::AltModifier) {
             if (event->modifiers() & Qt::ShiftModifier) {
                 // Alt+Shift+Click: semantic output selection
-                CellPos cell = pixelToCell(event->pos());
                 selectCommandOutput(cell.line);
                 return;
             }
             // Alt+drag starts rectangular/column selection
             m_rectSelection = true;
-            CellPos cell = pixelToCell(event->pos());
             clearSelection();
             m_selecting = true;
             m_selStart = cell;
@@ -4414,23 +4434,19 @@ void TerminalWidget::mousePressEvent(QMouseEvent *event) {
 
         // Click on fold triangle to toggle fold
         if (event->pos().x() < m_padding + 10) {
-            CellPos cell = pixelToCell(event->pos());
             const auto &regions = m_grid->promptRegions();
-            for (std::size_t i = 0; i < regions.size(); ++i) {
-                const PromptRegion &pr = regions[i];
-                int vr = pr.startLine - (m_grid->scrollbackSize() - m_scrollOffset);
-                if (vr >= 0 && vr < m_grid->rows() && cell.line == pr.startLine) {
-                    // Close enough — toggle fold for prompt at this line
-                    if (canFold(regions, i)) {
-                        toggleFoldAt(static_cast<int>(i));
-                        return;
-                    }
+            auto it = std::lower_bound(regions.begin(), regions.end(), cell.line,
+                [](const PromptRegion &pr, int line) { return pr.startLine < line; });
+            for (; it != regions.end() && it->startLine == cell.line; ++it) {
+                const auto i = static_cast<std::size_t>(it - regions.begin());
+                if (canFold(regions, i)) {
+                    toggleFoldAt(static_cast<int>(i));
+                    return;
                 }
             }
         }
 
         // Triple-click detection: select entire line
-        CellPos cell = pixelToCell(event->pos());
         if (m_lastClickTime.elapsed() < 400 && cell.line == m_lastClickCell.line) {
             m_clickCount++;
         } else {
@@ -4554,10 +4570,10 @@ void TerminalWidget::mouseReleaseEvent(QMouseEvent *event) {
     }
 
     if (endsSelection) {
+        m_selEnd = pixelToCell(event->pos());
         m_selecting = false;
         m_selectionScrollTimer.stop();
         m_selectionScrollDirection = 0;
-        m_selEnd = pixelToCell(event->pos());
         m_hasSelection = (m_selStart != m_selEnd);
         if (m_hasSelection) {
             publishSelection();
@@ -4580,6 +4596,7 @@ void TerminalWidget::mouseDoubleClickEvent(QMouseEvent *event) {
     if (event->button() == Qt::LeftButton) {
         CellPos cell = pixelToCell(event->pos());
         int globalLine = cell.line;
+        if (globalLine < 0) return;
         int col = cell.col;
         // ANTS-7253 — this event is the second press: count it, so the
         // next press in mousePressEvent is the third of a triple-click.
@@ -4716,7 +4733,7 @@ bool TerminalWidget::rowWrapped(int globalLine) const {
 // combiningAt / effectiveCursorRow()/Col() directly (grid() is non-const).
 
 int TerminalWidget::firstVisibleGlobalLine() const {
-    return m_grid->scrollbackSize() - m_scrollOffset;
+    return currentView().lineAt(0);
 }
 
 // Last column of `globalLine` that is not a blank cell — blank ==
@@ -4756,13 +4773,12 @@ QString TerminalWidget::composeCols(int globalLine, int beginCol, int endCol) co
 
 // One emitted line per viewport row (trailing blank cells trimmed),
 // with trailing all-blank lines dropped. Line index i == viewport row i.
-QStringList TerminalWidget::a11yViewportLines() const {
-    const int rows = m_grid->rows();
-    const int top = firstVisibleGlobalLine();
+QStringList TerminalWidget::a11yViewportLines(const FoldedView &view) const {
+    const int rows = view.count();
     QStringList lines;
     lines.reserve(rows);
     for (int r = 0; r < rows; ++r) {
-        const int gl = top + r;
+        const int gl = view.lineAt(r);
         const int last = a11yLastNonBlankCol(gl);
         lines << (last < 0 ? QString() : composeCols(gl, 0, last + 1));
     }
@@ -4772,20 +4788,21 @@ QStringList TerminalWidget::a11yViewportLines() const {
 }
 
 QString TerminalWidget::accessibleText() const {
-    return a11yViewportLines().join(QLatin1Char('\n'));
+    return a11yViewportLines(currentView()).join(QLatin1Char('\n'));
 }
 
 int TerminalWidget::accessibleCaretOffset() const {
-    const QStringList lines = a11yViewportLines();
+    const auto view = currentView();
+    const QStringList lines = a11yViewportLines(view);
     int total = 0;
     for (int i = 0; i < lines.size(); ++i)
         total += lines[i].size() + (i ? 1 : 0);   // +1 per '\n' join
 
-    const int caretRow = effectiveCursorRow() + m_scrollOffset;  // viewport row
+    const int gl = m_grid->scrollbackSize() + effectiveCursorRow();
+    const int caretRow = view.rowOf(gl);
     if (caretRow < 0 || caretRow >= lines.size())
         return total;                              // caret scrolled out of view
 
-    const int gl = firstVisibleGlobalLine() + caretRow;
     int caretCol = effectiveCursorCol();
     const int last = a11yLastNonBlankCol(gl);
     if (caretCol > last + 1) caretCol = last + 1;  // clamp into trimmed content
@@ -4798,14 +4815,14 @@ int TerminalWidget::accessibleCaretOffset() const {
 
 QRect TerminalWidget::accessibleRectForOffset(int offset) const {
     if (offset < 0 || m_cellWidth <= 0 || m_cellHeight <= 0) return {};
-    const QStringList lines = a11yViewportLines();
-    const int top = firstVisibleGlobalLine();
+    const auto view = currentView();
+    const QStringList lines = a11yViewportLines(view);
     int acc = 0;
     for (int i = 0; i < lines.size(); ++i) {
         const int lineLen = lines[i].size();
         if (offset >= acc && offset < acc + lineLen) {
             const int inLine = offset - acc;       // UTF-16 index within line i
-            const GlobalRow row = globalRow(top + i);
+            const GlobalRow row = globalRow(view.lineAt(i));
             const int cols = m_grid->cols();
             int used = 0;
             for (int c = 0; c < cols; ++c) {
@@ -4832,10 +4849,11 @@ int TerminalWidget::accessibleOffsetAt(const QPoint &widgetPos) const {
     if (widgetPos.x() < m_padding || widgetPos.y() < gridTop()) return -1;
     const int col = (widgetPos.x() - m_padding) / m_cellWidth;
     const int row = (widgetPos.y() - gridTop()) / m_cellHeight;
-    const QStringList lines = a11yViewportLines();
+    const auto view = currentView();
+    const QStringList lines = a11yViewportLines(view);
     if (row < 0 || row >= lines.size()) return -1;
     if (col < 0 || col >= m_grid->cols()) return -1;
-    const int gl = firstVisibleGlobalLine() + row;
+    const int gl = view.lineAt(row);
     // A point over a wide character's second column is that character.
     const int glyphCol = (col > 0 && cellAtGlobal(gl, col).isWideCont) ? col - 1 : col;
     const int prefix = composeCols(gl, 0, glyphCol).size();
@@ -5639,7 +5657,8 @@ void TerminalWidget::continueSearchScan() {
 
 void TerminalWidget::pickPendingCurrentMatch() {
     if (!m_searchPickPending) return;
-    const int viewCenter = m_grid->scrollbackSize() - m_scrollOffset + m_grid->rows() / 2;
+    const auto view = currentView();
+    const int viewCenter = view.lineAt(std::min(view.count() - 1, m_grid->rows() / 2));
     const bool done = m_searchScanNext < 0;
     // A line at or below the centre not yet scanned could hold the match.
     if (!done && m_searchScanNext >= viewCenter) return;
@@ -5743,12 +5762,12 @@ void TerminalWidget::rescanSearchFrom(int firstLine) {
 void TerminalWidget::scrollToMatch() {
     if (m_currentMatchIdx < 0) return;
     const auto &m = m_searchMatches[m_currentMatchIdx];
-    const int rows = m_grid->rows();
-    const int viewStart = m_grid->scrollbackSize() - m_scrollOffset;
-    const int viewEnd = viewStart + rows - 1;
-    // An off-screen match lands mid-view.
-    if (m.globalLine < viewStart || m.globalLine > viewEnd)
-        scrollToGlobalLine(m.globalLine - rows / 2);
+    revealLine(m.globalLine);
+    const auto view = currentView();
+    if (view.rowOf(m.globalLine) < 0) {
+        const int top = view.positionOf(m.globalLine) - m_grid->rows() / 2;
+        scrollToGlobalLine(view.globalLine(std::max(0, top)));
+    }
 }
 
 void TerminalWidget::searchNext() {
@@ -5867,10 +5886,7 @@ void TerminalWidget::enterUrlQuickSelect() {
     m_quickSelectInput.clear();
     m_quickSelectLabels.clear();
 
-    int scrollbackSize = m_grid->scrollbackSize();
-    int viewStart = scrollbackSize - m_scrollOffset;
-    int viewEnd = viewStart + m_grid->rows();
-
+    const auto view = currentView();
     // Collect all URLs visible on screen
     int labelIdx = 0;
     QString labels = "asdfghjklqwertyuiopzxcvbnm";
@@ -5880,7 +5896,8 @@ void TerminalWidget::enterUrlQuickSelect() {
     static QRegularExpression rxIp("\\b(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d+)?\\b");
     static QRegularExpression rxEmail("\\b[\\w.+-]+@[\\w.-]+\\.[a-zA-Z]{2,}\\b");
 
-    for (int gl = viewStart; gl < viewEnd && labelIdx < labels.size(); ++gl) {
+    for (int row = 0; row < view.count() && labelIdx < labels.size(); ++row) {
+        const int gl = view.lineAt(row);
         // First: URLs and file paths (from existing detection)
         const auto &spans = urlSpansForLine(gl);
         for (const auto &s : spans) {
@@ -5960,8 +5977,7 @@ void TerminalWidget::toggleFoldAtCursor() {
     // Newest first: the block the cursor is in, else the nearest above it.
     for (size_t i = regions.size(); i-- > 0;) {
         if (globalLine >= regions[i].startLine && canFold(regions, i)) {
-            regions[i].folded = !regions[i].folded;
-            update();
+            toggleFoldAt(static_cast<int>(i));
             return;
         }
     }
@@ -6205,25 +6221,29 @@ void TerminalWidget::toggleBookmark() {
 
 void TerminalWidget::nextBookmark() {
     if (m_bookmarks.empty()) return;
-    const int viewTop = m_grid->scrollbackSize() - m_scrollOffset;
+    const int viewTop = firstVisibleGlobalLine();
     for (int bm : m_bookmarks) {
         if (bm > viewTop + 1) {  // one-line margin: see navigatePrompt
+            revealLine(bm);
             scrollToGlobalLine(bm);
             return;
         }
     }
+    revealLine(m_bookmarks.front());
     scrollToGlobalLine(m_bookmarks.front());  // wrap to the first
 }
 
 void TerminalWidget::prevBookmark() {
     if (m_bookmarks.empty()) return;
-    const int viewTop = m_grid->scrollbackSize() - m_scrollOffset;
+    const int viewTop = firstVisibleGlobalLine();
     for (int i = static_cast<int>(m_bookmarks.size()) - 1; i >= 0; --i) {
         if (m_bookmarks[i] < viewTop - 1) {  // one-line margin: see navigatePrompt
+            revealLine(m_bookmarks[i]);
             scrollToGlobalLine(m_bookmarks[i]);
             return;
         }
     }
+    revealLine(m_bookmarks.back());
     scrollToGlobalLine(m_bookmarks.back());  // wrap to the last
 }
 
@@ -7407,9 +7427,26 @@ void TerminalWidget::toggleFoldAt(int index) {
     auto &regions = m_grid->promptRegions();
     if (index < 0 || index >= static_cast<int>(regions.size())) return;
     if (!canFold(regions, static_cast<std::size_t>(index))) return;
-    PromptRegion &pr = regions[index];
-    pr.folded = !pr.folded;
+    // ANTS-7893 — preserve the prompt's row unless following live output.
+    stopSmoothScroll();
+    const int prompt = regions[index].startLine;
+    const int row = currentView().rowOf(prompt);
+    m_grid->toggleRegionFold(index);
+    m_damageFolded = screenHasFoldedRows();
+    if (m_scrollOffset && row >= 0) {
+        const auto view = currentView();
+        m_scrollOffset = view.offsetAt(view.positionOf(prompt) - row);
+    }
+    updateScrollBar();
     update();
+}
+
+void TerminalWidget::revealLine(int line) {
+    if (m_grid->foldedRegions().empty()) return;
+    const int i = promptRegionIndexAtLine(line);
+    if (i < 0 || !m_grid->promptRegions()[i].folded) return;
+    const auto [first, end] = m_grid->promptRegionOutputLines(i);
+    if (line >= first && line < end) toggleFoldAt(i);
 }
 
 // "Last completed command" action: walk promptRegions backwards for the most

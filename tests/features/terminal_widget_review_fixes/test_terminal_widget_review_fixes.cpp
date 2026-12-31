@@ -489,7 +489,7 @@ TEST(TerminalWidgetReviewFixes, FoldedOutputIsNotPainted) {
     w.resize(640, 400);
     w.grid()->resize(8, 40);
     feedBatch(w, "\x1B]133;A\x07$ \x1B]133;B\x07ls\r\n\x1B]133;C\x07"
-                 "out1\r\nWWWWWWWW\r\nWWWWWWWW\r\n\x1B]133;D;0\x07\x1B]133;A\x07$ "
+                 "out1\r\nWWWWWWWW\r\nWWWWWWWW\r\n\x1B]133;D;0\x07\x1B]133;A\x07$ next"
                  "\x1B[?25l");   // no cursor: its outline reaches the row above
     ASSERT_EQ(w.grid()->promptRegions().size(), 2u);
     const int ch = w.cellHeightForTest();
@@ -506,11 +506,11 @@ TEST(TerminalWidgetReviewFixes, FoldedOutputIsNotPainted) {
     };
     const QImage before = w.grab().toImage();
     ASSERT_GT(inked(before, 2), 0) << "the probe sees no text on an output row";
+    ASSERT_GT(inked(before, 4), 0) << "the probe sees no next prompt";
     w.toggleFoldAt(0);
     ASSERT_TRUE(w.grid()->promptRegions()[0].folded);
     const QImage after = w.grab().toImage();
-    EXPECT_EQ(inked(after, 2), 0) << "a folded output line is still drawn";
-    EXPECT_EQ(inked(after, 3), 0) << "a folded output line is still drawn";
+    EXPECT_EQ(inked(after, 1), inked(before, 4)) << "the next prompt did not move under the bar";
 }
 
 // ANTS-7381 — nine Kitty images shown through placeholders are each scaled

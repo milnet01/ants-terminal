@@ -5,6 +5,7 @@
 
 #include "commandblockfile.h"      // ANTS-5180
 #include "terminalgrid.h"
+#include "foldedview.h"        // ANTS-7893
 #include "scrollbackexporter.h"
 #include "vtstream.h"
 #include "shapedruncache.h"
@@ -143,7 +144,7 @@ public:
     // cellAtGlobal / combiningAt / effectiveCursorRow()/Col() directly —
     // grid() has no const overload. Offsets are UTF-16 indices into
     // accessibleText(). See docs/specs/ANTS-1078-screen-reader-accessibility.md.
-    int firstVisibleGlobalLine() const;                     // scrollbackSize() - m_scrollOffset
+    int firstVisibleGlobalLine() const;
     QString accessibleText() const;                         // visible viewport as plain text
     int accessibleCaretOffset() const;                      // caret offset within accessibleText()
     QRect accessibleRectForOffset(int offset) const;        // widget-relative cell rect; null if none
@@ -978,7 +979,11 @@ private:
     bool m_hasFocus = true;
 
     // Scrollback viewing
-    int m_scrollOffset = 0;
+    int m_scrollOffset = 0;  // raw lines below the view
+    FoldedView currentView() const;
+    bool screenHasFoldedRows() const;
+    void scrollByRows(int delta);
+    void revealLine(int line);
 
     // Frozen-view snapshot (0.6.33, user spec 2026-04-18). When the
     // user scrolls up (m_scrollOffset transitions 0 → >0), the current
@@ -1230,6 +1235,7 @@ private:
     QRegion m_outputDamageIssued;  // since the last takeOutputDamageForTest
     // What the last harvest saw, so the next can tell what changed.
     int m_damageCursorRow = -1;
+    bool m_damageFolded = false;
     bool m_damageCursorVisible = true;
     CursorShape m_damageCursorShape = CursorShape::BlinkBlock;
     // ANTS-7957 — what paintInlineImages draws, per image. An unchanged list
@@ -1327,10 +1333,11 @@ private:
     // once per frame; paintRow draws one view row; each paint* overlay
     // helper returns at once when its overlay is off.
     struct PaintFrame {
+        explicit PaintFrame(FoldedView layout) : view(std::move(layout)) {}
         int rows = 0;
         int cols = 0;
         int scrollbackSize = 0;
-        int viewStart = 0;          // global line shown on view row 0
+        FoldedView view;
         QColor defaultBg;
         int effectiveAlpha = 255;   // terminal-area alpha from the Opacity setting
         BracketPair bracket{-1, -1, -1, -1};
@@ -1341,8 +1348,6 @@ private:
     void paintBackgroundImage(QPainter &p) const;
     void paintBadge(QPainter &p) const;
     void paintRow(QPainter &p, const PaintFrame &f, int vr);
-    // ANTS-7253 — [first, end) global lines of each folded block's output.
-    std::vector<std::pair<int, int>> foldedOutputLines(int viewStart, int rows) const;
     void paintCellDecorations(QPainter &p, const Cell &c, const QColor &fg,
                               int px_x, int px_y, bool isHoveredUrl) const;
     void drawTextRuns(QPainter &p, int px_y);
@@ -1352,8 +1357,8 @@ private:
     }
     void paintBookmarkMarkers(QPainter &p, const PaintFrame &f) const;
     void paintPromptChrome(QPainter &p, const PaintFrame &f) const;
-    void paintFoldIndicator(QPainter &p, const PromptRegion &pr,
-                            int regionIndex, int py) const;
+    void paintFoldIndicator(QPainter &p, const FoldedView &view, const PromptRegion &pr,
+                            int regionIndex, int py, int right) const;
     void paintInlineImages(QPainter &p, const PaintFrame &f) const;
     void paintCursor(QPainter &p, const PaintFrame &f) const;
     // The cell under the painted cursor, and that cell's width in pixels: a
@@ -1361,7 +1366,7 @@ private:
     const Cell &cursorCell() const;
     int cursorWidth() const;
     void paintSuggestionGhost(QPainter &p, const PaintFrame &f) const;
-    void paintPreedit(QPainter &p) const;
+    void paintPreedit(QPainter &p, const PaintFrame &f) const;
     void paintNewOutputMarker(QPainter &p, const PaintFrame &f) const;
     void paintQuickSelect(QPainter &p, const PaintFrame &f) const;
     void paintStickyHeader(QPainter &p, const PaintFrame &f) const;
@@ -1408,7 +1413,7 @@ private:
     QString composeCols(int globalLine, int beginCol, int endCol) const;
     // True when the grid soft-wrapped this row onto the next one.
     bool rowWrapped(int globalLine) const;
-    QStringList a11yViewportLines() const;
+    QStringList a11yViewportLines(const FoldedView &view) const;
 
     // ANTS-1780 — IME pre-edit (composition) text. Held between
     // inputMethodEvent updates so paintEvent can render in-progress

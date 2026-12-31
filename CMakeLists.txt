@@ -1028,6 +1028,8 @@ add_library(ants_vt_lib STATIC
     src/programstatus.cpp     # ANTS-8107
     src/scrollbackexporter.cpp
     src/terminalwidget.cpp
+    src/foldedview.cpp        # ANTS-7893
+    src/foldedview.h
     src/terminalref.cpp       # ANTS-7882
     src/kittyplaceholder.cpp  # ANTS-7203
     src/terminalaccessible.cpp
@@ -3025,6 +3027,7 @@ if(ANTS_TESTS)
                 tests/features/kitty_key_text_encoding/test_kitty_key_text_encoding.cpp
                 tests/features/mouse_report_encoding/test_mouse_report_encoding.cpp
                 tests/features/terminal_widget_review_fixes/test_terminal_widget_review_fixes.cpp
+                tests/features/folded_view/test_folded_view.cpp  # ANTS-7893
                 # ANTS-8013 — coloured text uses the theme's own 16 colours.
                 tests/features/terminal_theme_colours/test_terminal_theme_colours.cpp
                 # ANTS-7204 — a placeholder cell in a palette colour draws its image.

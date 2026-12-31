@@ -777,6 +777,12 @@ public:
     // list). A stored index can name a different region after regions
     // shift; an id cannot.
     int promptRegionIndexById(quint64 id) const;
+    // ANTS-7893 — only folded regions need visiting to lay out a view.
+    const std::vector<int> &foldedRegions() const {
+        if (!m_foldedRegions.empty()) applyPromptRegionShift();
+        return m_foldedRegions;
+    }
+    void toggleRegionFold(int index);
     // The output lines of region `index`, as global lines [first, end):
     // from the OSC 133 C line (or the line after the prompt when C never
     // fired) up to the next region's start, or the grid's end.
@@ -1315,6 +1321,8 @@ private:
 
     // Shell integration (OSC 133)
     mutable std::vector<PromptRegion> m_promptRegions;
+    mutable std::vector<int> m_foldedRegions;
+    void indexFolds() const;
     // ANTS-5029 — lines evicted from the front of the scrollback since the
     // regions' line numbers were last shifted. The evicting paths only add
     // to it, so the hot scroll path stays O(1); applyPromptRegionShift()

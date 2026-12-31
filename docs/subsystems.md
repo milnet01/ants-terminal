@@ -52,6 +52,7 @@ Listed only where behavior isn't obvious from the name.
 - `kittyplaceholder` — resolves Kitty Unicode placeholder cells (U+10EEEE)
   to an image, row and column, and the part of the image a run of them
   shows. `TerminalWidget` draws them. ANTS-7203.
+- `foldedview` (`ants_vt_lib`) — maps terminal rows to history lines across collapsed output. ANTS-7893.
 - `terminalwidget` (QWidget) — QPainter + QTextLayout renderer with
   HarfBuzz ligatures. SGR mouse, focus reporting, sync output, undercurl,
   per-pixel bg alpha. (Was QOpenGLWidget pre-0.7.4; glyph-atlas

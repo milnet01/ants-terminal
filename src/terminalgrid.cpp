@@ -395,6 +395,7 @@ void TerminalGrid::applyPromptRegionShift() const {
     };
     shift(m_promptRegions);
     shift(m_savedMainPromptRegions);
+    if (!m_foldedRegions.empty()) indexFolds();
     // Output whose first lines were evicted now starts at the oldest line left.
     if (m_commandOutputStart >= 0)
         m_commandOutputStart = static_cast<int>(std::max<qint64>(m_commandOutputStart - n, 0));
@@ -427,6 +428,20 @@ void TerminalGrid::dropErasedPromptRegions(int top, int bottom) {
                            return r.startLine >= screenTop + top && r.startLine <= screenTop + bottom;
                        }),
         m_promptRegions.end() - 1);
+    if (!m_foldedRegions.empty()) indexFolds();
+}
+
+// ANTS-7893 — rebuild on a toggle or removal, never on paint or mouse motion.
+void TerminalGrid::indexFolds() const {
+    m_foldedRegions.clear();
+    for (int i = 0; i < static_cast<int>(m_promptRegions.size()); ++i)
+        if (m_promptRegions[i].folded) m_foldedRegions.push_back(i);
+}
+
+void TerminalGrid::toggleRegionFold(int index) {
+    auto &region = promptRegions()[index];
+    region.folded = !region.folded;
+    indexFolds();
 }
 
 int TerminalGrid::promptRegionIndexById(quint64 id) const {
@@ -1695,8 +1710,10 @@ void TerminalGrid::oscShellIntegration(const std::string &rest) {
         m_pointerShape.reset();
         endProgram();
         // Regions are kept in line order; one below this prompt was erased.
-        while (!m_promptRegions.empty() && m_promptRegions.back().startLine > globalLine)
+        while (!m_promptRegions.empty() && m_promptRegions.back().startLine > globalLine) {
+            if (m_promptRegions.back().folded) m_foldedRegions.pop_back();
             m_promptRegions.pop_back();
+        }
         m_promptRegions.push_back({.startLine = globalLine,
                                    .endLine = globalLine,
                                    .id = m_nextPromptRegionId++,
@@ -1780,8 +1797,10 @@ void TerminalGrid::oscShellIntegration(const std::string &rest) {
     if (m_promptMarkerCallback)
         m_promptMarkerCallback(marker, marker == 'D' ? m_lastExitCode : 0);
     // Cap stored prompt regions
-    while (static_cast<int>(m_promptRegions.size()) > MAX_PROMPT_REGIONS)
+    while (static_cast<int>(m_promptRegions.size()) > MAX_PROMPT_REGIONS) {
         m_promptRegions.erase(m_promptRegions.begin());
+        if (!m_foldedRegions.empty()) indexFolds();
+    }
 }
 
 // OSC 1337 ; SetUserVar=<NAME>=<base64> — a user variable (WezTerm/iTerm2).
@@ -2915,6 +2934,7 @@ void TerminalGrid::enterAltScreen(int mode) {
     }
     m_inlineImages.clear();
     m_promptRegions.clear();
+    m_foldedRegions.clear();
     // Each screen has its own Kitty keyboard stack; the alternate one
     // starts empty.
     SavedCursor fresh;
@@ -2950,6 +2970,7 @@ void TerminalGrid::exitAltScreen() {
     m_inlineImages = std::move(m_savedMainInlineImages);
     applyPromptRegionShift();  // ANTS-5029
     m_promptRegions = std::move(m_savedMainPromptRegions);
+    indexFolds();
     m_scrollTop = m_savedMainScrollTop;
     m_scrollBottom = m_savedMainScrollBottom;
     if (enteredMode == 1049) {

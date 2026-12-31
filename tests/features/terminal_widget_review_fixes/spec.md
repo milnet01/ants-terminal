@@ -58,7 +58,7 @@ needs a live PTY, a launched process or a modal dialog.
 - **INV-17 — a triple-click selects the line.** A press, a double-click
   (Qt's second press), then a press select the whole line.
 - **INV-18 — folded output is not drawn.** After `toggleFoldAt` folds a
-  block, its output rows paint as blank background under the fold bar.
+  block, the next prompt paints directly below the fold bar (ANTS-7893).
 - **INV-19 — Kitty images on screen are scaled once.** Nine images shown
   through placeholder cells are scaled for the first paint, and a second
   paint of the same screen scales none of them again.
