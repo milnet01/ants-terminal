@@ -2216,6 +2216,13 @@ if(ANTS_TESTS)
         LABELS "features;fast"
         TIMEOUT 60)
 
+    add_test(NAME vtparser_diff
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/vtparser_diff/test_vtparser_diff.sh")
+    set_tests_properties(vtparser_diff PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 180
+        ENVIRONMENT "ANTS_SCRATCH=${CMAKE_CURRENT_BINARY_DIR}")
+
     # ANTS-6286 — a bundle's cut-short test list stops ctest.
     add_test(NAME bundle_listing_check
              COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/bundle_listing_check/test_bundle_listing_check.sh"

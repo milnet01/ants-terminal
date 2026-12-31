@@ -36,6 +36,7 @@ Listed only where behavior isn't obvious from the name.
 
 - `vtparser` — VT100/xterm state machine. Emits `VtAction` structs
   (Print/Execute/CSI/ESC/OSC/DCS/APC).
+  Run `tools/vtparser-diff.sh` to compare its actions with an earlier revision.
 - `terminalgrid` — cell grid + scrollback + cursor + modes. Owns OSC 8
   hyperlinks, OSC 52 clipboard, OSC 133 shell integration, OSC 9/777
   notifications, OSC 9;4 progress (peek-disambiguated from OSC 9), Kitty

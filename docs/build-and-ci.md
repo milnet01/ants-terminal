@@ -32,6 +32,8 @@ or Qt-major updates. **Cppcheck:** pass `--library=qt`, on Qt projects only.
 in `tests/fuzz/corpus/` and the normal suite replays it. Contract:
 `tests/features/terminal_fuzz_corpus/spec.md`.
 
+Run `tools/vtparser-diff.sh` after tidying the parser to check that it still emits the same actions as HEAD.
+
 ## Screens against other terminals
 
 `tools/compare-terminals.sh [case...]` runs vttest, vim, htop, tmux, neovim,
