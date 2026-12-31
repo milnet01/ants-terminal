@@ -63,10 +63,19 @@ Entry entryOf(const QString &path) {
 
 // --- git ----------------------------------------------------------------------
 
+// An empty .git folder is no repository to git either. The sandbox that other
+// AI helpers run in leaves one in /tmp while it works. One that cannot be read
+// counts as a repository, so that a secret is not saved where git might take it.
+bool isRepositoryMark(const QString &path) {
+    const QFileInfo info(path);
+    if (!info.isDir() || !info.isReadable()) return info.exists();
+    return !QDir(path).isEmpty(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+}
+
 bool inRepository(const QString &folder) {
     QDir d(folder);
     do {
-        if (QFileInfo::exists(d.filePath(QStringLiteral(".git")))) return true;
+        if (isRepositoryMark(d.filePath(QStringLiteral(".git")))) return true;
     } while (d.cdUp());
     return false;
 }

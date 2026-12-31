@@ -133,6 +133,11 @@ TEST(EnvSecret, Inv2WithNoRepositoryNoGitignoreIsMade) {
     EXPECT_CODE(r, "");
     EXPECT_FALSE(r.gitignoreAdded);
     EXPECT_FALSE(QFileInfo::exists(p.path(".gitignore")));
+
+    ASSERT_TRUE(QDir(p.root).mkpath(".git"));
+    EXPECT_CODE(p.store("w"), "");
+    EXPECT_FALSE(QFileInfo::exists(p.path(".gitignore")));
+    EXPECT_EQ(p.get(".env"), "KEY=w\n");
 }
 
 TEST(EnvSecret, Inv2ARuleThatWinsOverOursStopsTheSave) {

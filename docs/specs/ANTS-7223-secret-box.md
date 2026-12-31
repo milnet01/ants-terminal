@@ -143,7 +143,8 @@ each other's line:
 1. **Check**, all of it again, since minutes may have passed: the path is inside
    the project (`PathValidation::validatePath`) and usable (`file_unusable`), and
    git does not track it. Where the file's folder has no `.git` in it or above it,
-   every git step is skipped.
+   every git step is skipped. An empty `.git` folder counts as none, as it does
+   to git; one that cannot be read counts as a repository.
    Git runs through `GitWrap::run` from the file's folder, which keeps the
    repository's own programs off. A run that was stopped or crashed is
    `git_failed`, whatever its exit code.
@@ -198,7 +199,8 @@ with a stand-in program). Each uses a temporary project.
   `/.env` in `.gitignore` and `git status` lists no `.env`; a tracked `.env`
   refuses `file_tracked` and is unchanged; where the project is no
   repository and the file is in a clone below it, both hold, the line going into
-  the clone's `.gitignore`; with a nested `.gitignore` holding
+  the clone's `.gitignore`; below an empty `.git` folder it is saved and no
+  `.gitignore` is made; with a nested `.gitignore` holding
   `!.env` and `file` in that folder, `store()` fails `gitignore_failed` and
   leaves both files as they were; with a `git` that fails, or is killed when asked what is ignored,
   `git_failed` and no file. *Breaks when:* the write runs before the second `check-ignore`, or a git
