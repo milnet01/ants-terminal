@@ -132515,13 +132515,17 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5168] **Remember which commit fixed a recurring error, and say so when that error appears again.**
+- ✅ [ANTS-5168] **Remember which commit fixed a recurring error, and say so when that error appears again.**
   Research rank 7 of 24; memory management. Normalise error text
   (paths and numbers stripped) into a fingerprint. When a failing
   command in the command ledger is followed by a green run, link the
   fingerprint to the commit that fixed it; recent_errors then adds a
   seen-before line naming that commit and file. Depends on the command
   ledger item in this section.
+  Shipped 2026-12-31. Worked out from the command history when asked,
+  nothing stored. The commit is a guess by time: the first within an
+  hour after the pass, else the last before it. Cold review: 11
+  findings, all settled.
   **Layman:** When an error shows up that was fixed before, Ants points at the earlier fix instead of it being debugged from scratch.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
@@ -132700,7 +132704,7 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 📋 [ANTS-5183] **Teach focused_test which tests an edit tends to break, for files with no coverage mapping.**
+- ✅ [ANTS-5183] **Teach focused_test which tests an edit tends to break, for files with no coverage mapping.**
   Research rank 22 of 24. focused_test covers mapped files; for
   unmapped ones, learn edit-to-failing-test links from the command
   ledger and the flaky-test history items in this section, which it
@@ -132709,6 +132713,10 @@ command ledger is the foundation several others read from.
   2026-12-26: Reviewed on the user's rule of today: can it be built now,
   and should it be? Yes, after the two items it learns from: ANTS-5163
   (command ledger) and ANTS-5175 (per-test history).
+  Shipped 2026-12-31 for ctest, pytest, jest, vitest, cargo and go. Cold
+  review: 12 findings, 11 fixed. Only ctest and pytest add learned tests
+  to an ordinary narrowed run; the others list them, because a name
+  filter would narrow their own choice.
   **Layman:** Run only the tests likely to be affected by a change, learned from past failures.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).

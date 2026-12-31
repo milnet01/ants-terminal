@@ -14,6 +14,12 @@ for security-relevant changes.
 
 ### Added
 
+- **`focused_test` learns which tests an edit breaks** (ANTS-5183)
+  When a change breaks a test, Ants remembers which files were being edited. The next edit of those files runs that test too. `learned_only` runs just those tests.
+
+- **`recent_errors` says when an error was fixed before** (ANTS-5168)
+  It names the command, when it last failed that way, and the commit that probably fixed it.
+
 - **Session Manager: see every Claude session and free memory by parking idle ones** (ANTS-5719)
   Tools → Claude Code → Session Manager lists each session with its state, idle time and memory. Park ends an idle session, and Resume brings the same conversation back in its tab. Ants warns when memory is low and parks the longest-idle session itself only when memory is nearly gone. A session with unfinished work, an unsent message or a question for you is never parked.
 
