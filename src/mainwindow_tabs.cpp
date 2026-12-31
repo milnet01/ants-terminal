@@ -18,6 +18,7 @@
 #include "claudestatuswidgets.h"
 #include "claudetabtracker.h"
 #include "claudewaitalerts.h"
+#include "permissionnotices.h"
 #include "configpaths.h"
 #include "sessionmanager.h"
 #include "colonyspawn.h"
@@ -689,6 +690,7 @@ void MainWindow::releaseTerminalShell(TerminalWidget *terminal) {
     if (pid <= 0) pid = terminal->lastShellPid();
     if (pid <= 0) return;
     if (m_claudeTabTracker) m_claudeTabTracker->untrackShell(pid);
+    if (m_permissionNotices) m_permissionNotices->endWait(pid);
     if (m_waitAlerts) m_waitAlerts->noteChange();
     if (m_claudeStatusBarController) m_claudeStatusBarController->untrackBgShell(pid);
     // ANTS-1131 — also prune the ClaudeIntegration plan-mode cache for the

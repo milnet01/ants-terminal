@@ -821,6 +821,9 @@ signals:
     void tokensSavedUpdated(qint64 sessionSaved);
     void tokenSessionEnding();
     void permissionRequested(const QString &tool, const QString &input);
+    // ANTS-8109 — Ants's add-on sent a permission question of any session, for a
+    // notice to ask it. PermissionAsk::read() reads the event.
+    void permissionOffered(const QJsonObject &event);
     // ANTS-7917 — a question (AskUserQuestion) in session `sessionId` was put
     // to the user (pending) or ended: answered, refused, or the turn
     // stopped. Sent for every session, whichever tab is

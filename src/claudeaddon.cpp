@@ -95,6 +95,10 @@ void tidyContexts() {
     CacheSweep::removeOlderThan(contextsDir(), kKeptSecs, {QStringLiteral("*")});
 }
 
+bool answerPermission(const QString &token, const QString &answer) {
+    return ask("answer " + token.toLatin1() + ' ' + answer.toLatin1());
+}
+
 bool askToReconnect() {
     return ask("reconnect");
 }

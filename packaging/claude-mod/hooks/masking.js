@@ -154,6 +154,14 @@ export async function hideAttachment($, e, next) {
   return { ...answer, text }
 }
 
+// A value with its secrets hidden, for a text that leaves Claude Code another way.
+export async function hideIn($, value) {
+  await readSettings($)
+  if (!settings.maskSecrets) return value
+  await learnEnvFiles($)
+  return hideOver(change => mapText(value, change), new Set())
+}
+
 export async function attachmentFailed() {
   return { text: UNCHECKED }
 }

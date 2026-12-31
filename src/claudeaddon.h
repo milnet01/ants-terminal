@@ -23,6 +23,10 @@ QString requestsPath();
 // session id or the file cannot be written.
 bool askToCompact(const QString &sessionId);
 
+// Answers the permission question that `token` names (ANTS-8109). The answer is
+// one word: "allow", "deny", or "none" where nobody answers it here.
+bool answerPermission(const QString &token, const QString &answer);
+
 // Asks every session to start the Ants MCP server again. False when the file
 // cannot be written.
 bool askToReconnect();

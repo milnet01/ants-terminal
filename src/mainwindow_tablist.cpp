@@ -24,7 +24,9 @@
 #include "claudewaitingpage.h"
 #include "hostexec.h"
 #include "configpaths.h"
+#include "desktopnotices.h"
 #include "coloredtabbar.h"
+#include "permissionnotices.h"
 #include "sidepanel.h"
 #include "tablistpanel.h"
 
@@ -38,6 +40,8 @@
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QTimer>
+
+#include <memory>
 
 using namespace mainwindowdetail;
 
@@ -199,7 +203,9 @@ void MainWindow::makeClaudeWaitAlerts() {
     };
     m_waitAlerts = new ClaudeWaitAlerts(
         tabs, [this] { return ClaudeWaitAlerts::modeFromName(m_config.claudeWaitAlerts()); },
-        [this](const QString &title, const QString &body) {
+        [this](const QString &title, const QString &body, const void *pane) {
+            for (TerminalWidget *t : liveTerminals())
+                if (t == pane && m_permissionNotices->tell(t->shellPid(), title)) return;
             // As for a trigger: without notify-send the status bar says it.
             if (!showDesktopNotification(title, body)) showStatusMessage(title + QStringLiteral(" — ") + body);
         }, {}, this);
@@ -218,6 +224,48 @@ void MainWindow::makeClaudeWaitAlerts() {
     connect(new QFileSystemWatcher({ClaudeAddon::contextsDir()}, this), &QFileSystemWatcher::directoryChanged,
             this, lookSoon);
     connect(&m_chatLook, &QTimer::timeout, this, &MainWindow::warnAboutChats);
+}
+
+void MainWindow::makePermissionNotices() {
+    m_permissionNotices = new PermissionNotices(std::make_unique<DesktopNotices>(), &ClaudeAddon::answerPermission, this);
+    connect(m_claudeIntegration, &ClaudeIntegration::permissionOffered, this, [this](const QJsonObject &event) {
+        const QString token = PermissionAsk::tokenIn(event);
+        if (token.isEmpty()) return;
+        if (event.value(QLatin1String("answered")).toBool()) {
+            m_permissionNotices->withdraw(token);
+            return;
+        }
+        const std::optional<PermissionAsk> ask = PermissionAsk::read(event);
+        const pid_t shell = ask ? m_claudeTabTracker->shellForSessionId(ask->sessionId) : pid_t(0);
+        // Not marked as waiting: answered already, or in no tab of this window.
+        if (shell > 0 && m_claudeTabTracker->shellState(shell).awaitingInput) m_permissionNotices->add(shell, *ask);
+        else ClaudeAddon::answerPermission(token, QStringLiteral("none"));
+    });
+    connect(m_claudeTabTracker, &ClaudeTabTracker::shellStateChanged, m_permissionNotices, [this](pid_t shell) {
+        if (!m_claudeTabTracker->shellState(shell).awaitingInput) m_permissionNotices->endWait(shell);
+    });
+    connect(m_permissionNotices, &PermissionNotices::allAnswered, this,
+            [this](pid_t shell) {
+        for (TerminalWidget *t : liveTerminals())
+            if (t->shellPid() == shell && t->claudeQuestionActive()) return;   // another question is on the screen
+        m_claudeTabTracker->markShellAwaitingInput(shell, false);
+    });
+    connect(m_permissionNotices, &PermissionNotices::nextWaits, this, [this](pid_t shell, const QString &title) {
+        if (ClaudeWaitAlerts::modeFromName(m_config.claudeWaitAlerts()) != ClaudeWaitAlerts::Mode::Off)
+            m_permissionNotices->tell(shell, title);
+    });
+    connect(m_permissionNotices, &PermissionNotices::notShown, this, [this](const QString &title) {
+        showStatusMessage(tr("%1 — Claude is waiting for your answer.").arg(title));
+    });
+    connect(m_permissionNotices, &PermissionNotices::tabWanted, this, [this](pid_t shell) {
+        for (TerminalWidget *t : liveTerminals()) {
+            if (t->shellPid() != shell) continue;
+            setWindowState(windowState() & ~Qt::WindowMinimized);
+            raise();
+            activateWindow();
+            goToTerminal(t);
+        }
+    });
 }
 
 void MainWindow::noteProgramStatus() {

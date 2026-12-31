@@ -34,9 +34,11 @@ public:
         int apartMs  = 15000;   // least time between two notices
     };
 
+    // `pane`: the one Claude the notice says is waiting; null for any other notice.
+    using Show = std::function<void(const QString &title, const QString &body, const void *pane)>;
+
     // `mode` is asked for each notice, so a changed setting needs no call.
-    ClaudeWaitAlerts(std::function<QList<Tab>()> tabs, std::function<Mode()> mode,
-                     std::function<void(const QString &title, const QString &body)> show,
+    ClaudeWaitAlerts(std::function<QList<Tab>()> tabs, std::function<Mode()> mode, Show show,
                      Delays delays, QObject *parent = nullptr);
 
     static Mode modeFromName(const QString &name);
@@ -59,7 +61,7 @@ private:
 
     std::function<QList<Tab>()> m_tabs;
     std::function<Mode()> m_mode;
-    std::function<void(const QString &, const QString &)> m_show;
+    Show m_show;
     Delays m_delays;
     QHash<const void *, Seen> m_seen;
     int m_waiting = 0;

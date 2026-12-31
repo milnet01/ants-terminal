@@ -951,6 +951,7 @@ qt_add_resources(ants_core_lib "claude_mod"
         packaging/claude-mod/hooks/limits.js
         packaging/claude-mod/hooks/masking.js
         packaging/claude-mod/hooks/notes.js
+        packaging/claude-mod/hooks/permission.js
         packaging/claude-mod/hooks/register.js
         packaging/claude-mod/hooks/repeats.js
         packaging/claude-mod/hooks/requests.js
@@ -1151,6 +1152,10 @@ add_library(ants_claude_lib STATIC
     src/claudewaits.cpp
     # ANTS-5181 — when to tell the user that a Claude in another tab waits.
     src/claudewaitalerts.cpp
+    # ANTS-8109 — a permission question, answered from its desktop notice.
+    src/desktopnotices.cpp
+    src/permissionask.cpp
+    src/permissionnotices.cpp
     # ANTS-1897 — MCP discoverability via SessionStart hook installer.
     src/mcporientation.cpp
 )
@@ -1988,6 +1993,13 @@ if(ANTS_TESTS)
     add_test(NAME claude_notes_add_on
              COMMAND node "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/claude_notes/test_notes.mjs")
     set_tests_properties(claude_notes_add_on PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 60)
+
+    # ANTS-8109 — how the add-on asks Ants a permission question.
+    add_test(NAME claude_permission_add_on
+             COMMAND node "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/claude_permission_notice/test_permission.mjs")
+    set_tests_properties(claude_permission_add_on PROPERTIES
         LABELS "features;fast"
         TIMEOUT 60)
 
@@ -4087,6 +4099,7 @@ if(ANTS_TESTS)
                 tests/features/claude_notes/test_claude_notes.cpp
                 tests/features/claude_drawings/test_claude_drawings.cpp
                 tests/features/claude_wait_alerts/test_claude_wait_alerts.cpp
+                tests/features/claude_permission_notice/test_claude_permission_notice.cpp
                 tests/features/theme_import/test_theme_import.cpp
                 tests/features/plan_usage/test_plan_usage.cpp
                 tests/features/claude_compact_button/test_claude_compact_button.cpp

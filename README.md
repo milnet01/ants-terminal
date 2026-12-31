@@ -114,6 +114,11 @@ a running total of what the tools have saved you this session.
 - **Look back at its drawings** — while the panel is on, its Drawings page keeps
   the diagrams Claude draws in the tab until you close it. This needs a plugin
   that draws Claude's diagrams as pictures, such as cc-intelligent-ui.
+- **Allow or refuse from the desktop** — when Claude asks for permission in a
+  tab you aren't looking at, the desktop notice shows what it wants to run,
+  with Allow, Deny and Open Tab. Allow is there only for a shell command that the
+  notice can show in full. (Needs the Claude Code hooks from Settings. Not in the
+  Flatpak version.)
 - **See who is waiting for you** — the panel's Waiting page lists every tab
   in the window whose Claude is waiting on you, and what for. Click one to go
   there, or click an answer such as **Yes** or **As you recommend** to reply

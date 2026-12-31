@@ -5,10 +5,13 @@ export const settings = { maskSecrets: true, warnRepeats: true }
 
 let checkedAt = 0, stamp = ''
 
+export async function configHome($) {
+  return (await $.env.get('XDG_CONFIG_HOME')) || (await $.env.get('HOME')) + '/.config'
+}
+
 export async function readSettings($) {
   if (Math.abs(Date.now() - checkedAt) < 1000) return   // the clock can be set back
-  const home = (await $.env.get('XDG_CONFIG_HOME')) || (await $.env.get('HOME')) + '/.config'
-  const path = home + '/ants-terminal/config.json'
+  const path = await configHome($) + '/ants-terminal/config.json'
   const found = await $.fs.stat(path).catch(() => undefined)
   const now = found ? found.mtimeMs + ':' + found.size : 'none'
   if (now !== stamp) {

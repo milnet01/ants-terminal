@@ -1798,6 +1798,7 @@ void MainWindow::setupClaudeServices() {
     // ANTS-5645 — the tab list's Claude dots follow the tab bar's.
     connect(m_claudeTabTracker, &ClaudeTabTracker::shellStateChanged, this,
             [this] { scheduleTabListRefresh(); });
+    makePermissionNotices();
     makeClaudeWaitAlerts();
 
     connect(m_claudeStatusBarController, &ClaudeStatusBarController::reviewClicked,

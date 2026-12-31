@@ -13,6 +13,8 @@ the red tab dot's rule (`src/claudestateresolver.h`).
   window.
 - **INV-3** — Waits that settle together share one notice naming each tab. A
   tab with several panes is named once.
+  A notice for one waiting Claude names its pane, for
+  `../claude_permission_notice/spec.md`.
   Two notices are at least `Delays::apartMs` apart; what comes between waits,
   and is told if still true.
 - **INV-4** — With the setting on "When it waits or finishes", a turn that ends

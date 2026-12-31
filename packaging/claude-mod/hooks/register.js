@@ -11,6 +11,7 @@ import {
 } from './masking.js'
 import { noteLimits } from './limits.js'
 import { giveNotes, noteShrunk } from './notes.js'
+import { noteRan, offerPermission } from './permission.js'
 import { noteScript, noticeRepeat, noteUserSpoke } from './repeats.js'
 import { listen, noteCompact, noteState } from './requests.js'
 
@@ -49,4 +50,9 @@ export function register(on) {
   on('session.start', listen)
   on('session.state', noteState)
   on('session.compact', onCompact)
+
+  // ANTS-8109 — answer a permission question from Ants's desktop notice.
+  on('classic.PermissionRequest', offerPermission)
+  on('classic.PostToolUse', noteRan)
+  on('classic.PostToolUseFailure', noteRan)
 }

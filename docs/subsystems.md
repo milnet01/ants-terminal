@@ -712,6 +712,11 @@ Listed only where behavior isn't obvious from the name.
   window, and says which chats have just got too full (ANTS-5174).
 - `claudewaitalerts` — tells the user, by desktop notice, which background tab's
   Claude waits for them, and counts those tabs for the window title (ANTS-5181).
+- `permissionnotices` — keeps each tab's permission questions, and answers one
+  from its notice through `claudeaddon`. `permissionask` words a question and
+  says whether Allow may be offered. `desktopnotices` shows a notice with
+  buttons through the desktop's own service. The add-on's half is
+  `permission.js` (ANTS-8109).
 - `claudeagentcards` — what each running helper agent is doing, from its
   transcript. `claudeagentspage` shows it (ANTS-7218).
 - `claudedrawings` — the diagrams Claude drew in each terminal, picked out of

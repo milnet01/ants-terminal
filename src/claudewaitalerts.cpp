@@ -11,8 +11,7 @@
 constexpr int kMostSettles = 3;
 
 ClaudeWaitAlerts::ClaudeWaitAlerts(std::function<QList<Tab>()> tabs, std::function<Mode()> mode,
-                                   std::function<void(const QString &, const QString &)> show,
-                                   Delays delays, QObject *parent)
+                                   Show show, Delays delays, QObject *parent)
     : QObject(parent), m_tabs(std::move(tabs)), m_mode(std::move(mode)), m_show(std::move(show)),
       m_delays(delays) {
     m_look.setSingleShot(true);
@@ -74,12 +73,14 @@ void ClaudeWaitAlerts::tell() {
     QStringList waiting, finished, failed;
     QString who;
     bool onlyClaude = true;
+    const void *pane = nullptr;   // the last one named
     QSet<const void *> named;   // a split tab is named once, as waiting if any pane is
     const auto collect = [&, tabs = m_tabs()](State state, QStringList &names) {
         for (const Tab &tab : tabs) {
             if (tab.state != state || tab.inView || !m_seen.value(tab.key).owed || named.contains(tab.page)) continue;
             named.insert(tab.page);
             names << tab.name;
+            pane = tab.key;
             who = tab.program.isEmpty() ? QStringLiteral("Claude") : tab.program;
             onlyClaude = onlyClaude && tab.program.isEmpty();
         }
@@ -96,12 +97,13 @@ void ClaudeWaitAlerts::tell() {
     if (all.size() == 1) {
         m_show(all.first(), (!waiting.isEmpty()  ? tr("%1 is waiting for your answer.")
                              : !failed.isEmpty() ? tr("%1 has failed.")
-                                                 : tr("%1 has finished.")).arg(who));
+                                                 : tr("%1 has finished.")).arg(who),
+               !waiting.isEmpty() && onlyClaude ? pane : nullptr);
         return;
     }
     QStringList lines;
     if (!waiting.isEmpty()) lines << tr("Waiting for you: %1").arg(waiting.join(QStringLiteral(", ")));
     if (!failed.isEmpty()) lines << tr("Failed: %1").arg(failed.join(QStringLiteral(", ")));
     if (!finished.isEmpty()) lines << tr("Finished: %1").arg(finished.join(QStringLiteral(", ")));
-    m_show((onlyClaude ? tr("Claude in %1 tabs") : tr("%1 tabs")).arg(all.size()), lines.join(u'\n'));
+    m_show((onlyClaude ? tr("Claude in %1 tabs") : tr("%1 tabs")).arg(all.size()), lines.join(u'\n'), nullptr);
 }

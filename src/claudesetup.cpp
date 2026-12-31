@@ -532,7 +532,11 @@ QString statusHookScript() {
         "# Sends the hook event JSON on stdin to the terminal's Unix socket,\n"
         "# $ANTS_CLAUDE_HOOK_SOCKET, exported by the terminal this session runs in.\n"
         "sock=\"${ANTS_CLAUDE_HOOK_SOCKET:-}\"\n"
-        "[[ -S \"$sock\" ]] || exit 0\n"
+        // A hook that fails shows an error in Claude Code. The add-on asks to be
+        // told instead (packaging/claude-mod/hooks/permission.js).
+        "failed=0\n"
+        "[[ \"${1:-}\" == --must-arrive ]] && failed=1\n"
+        "[[ -S \"$sock\" ]] || exit \"$failed\"\n"
         "timeout 1 python3 -c \"\n"
         "import os, socket, struct, sys\n"
         "s = socket.socket(socket.AF_UNIX)\n"
@@ -541,12 +545,11 @@ QString statusHookScript() {
         // Send the hook event (commands, file paths) only to a socket this
         // user's process is listening on.
         "u = struct.unpack('3i', s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]\n"
-        "if u != os.getuid(): sys.exit(0)\n"
+        "if u != os.getuid(): sys.exit(1)\n"
         "s.sendall(sys.stdin.buffer.read())\n"
         "s.shutdown(socket.SHUT_WR)\n"
         "s.close()\n"
-        "\" \"$sock\" 2>/dev/null\n"
-        "exit 0\n");
+        "\" \"$sock\" 2>/dev/null || exit \"$failed\"\n");
 }
 
 Outcome refreshStatusHookScript() {

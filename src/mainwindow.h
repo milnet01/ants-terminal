@@ -56,6 +56,7 @@ struct ClaudeIdleTab;
 class ClaudeWaitingPage;
 class ClaudePanel;
 class ClaudeWaitAlerts;
+class PermissionNotices;
 class TabListPanel;
 struct TabListEntry;
 class QSplitter;
@@ -467,6 +468,7 @@ private:
     void makeClaudePanel();
     QList<ClaudeIdleTab> idleClaudeTabs() const;   // ANTS-7220
     void makeClaudeWaitAlerts();   // ANTS-5181
+    void makePermissionNotices();   // ANTS-8109
     // Tells the user when a chat has just filled up (ANTS-5174), or goes round
     // in circles (ANTS-5164).
     void warnAboutChats();
@@ -888,6 +890,7 @@ private:
     ClaudeDrawings *m_claudeDrawings = nullptr;   // ANTS-7219 — made with the panel
     QAction *m_claudePanelAction = nullptr;
     ClaudeWaitAlerts *m_waitAlerts = nullptr;
+    PermissionNotices *m_permissionNotices = nullptr;
     ClaudeFillWatch m_fillWatch;
     QTimer m_chatLook;   // between a state change and warnAboutChats()
     int m_claudesWaiting = 0;    // the count the window title starts with

@@ -250,6 +250,10 @@ bool ClaudeIntegration::isFocusedTabSession(const QString &sessionId) const {
 
 void ClaudeIntegration::processHookEvent(const QJsonObject &event) {
     ++m_hookEventsProcessed;  // ANTS-5144 — on entry, before any gate
+    if (event.contains(QLatin1String("ants_permission"))) {
+        emit permissionOffered(event);
+        return;
+    }
     QString hookName = event.value("hook_event_name").toString();
     QString toolName = event.value("tool_name").toString();
     QJsonObject toolInput = event.value("tool_input").toObject();

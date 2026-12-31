@@ -39,7 +39,10 @@ void runFor(int ms) {
 // Tabs the test sets by hand, and the notices they led to.
 struct Desk {
     explicit Desk(Alerts::Delays delays) : alerts([this] { return tabs; }, [this] { return mode; },
-          [this](const QString &title, const QString &body) { notices << title + u'|' + body; }, delays) {}
+          [this](const QString &title, const QString &body, const void *pane) {
+              notices << title + u'|' + body;
+              panes << pane;
+          }, delays) {}
 
     void set(int tab, State state, bool inView = false) {
         while (tabs.size() <= tab)
@@ -55,6 +58,7 @@ struct Desk {
     QList<Alerts::Tab> tabs;
     Alerts::Mode mode = Alerts::Mode::Waiting;
     QStringList notices;
+    QList<const void *> panes;   // the one Claude each notice said was waiting
     Alerts alerts;
 };
 
@@ -70,6 +74,7 @@ TEST(ClaudeWaitAlerts, Inv1EachWaitIsToldOnce) {
     d.alerts.noteChange();
     runFor(150);
     EXPECT_EQ(d.notices, QStringList{kWaits});
+    EXPECT_EQ(d.panes, QList<const void *>{&d.keys[0]});
 
     d.set(0, State::Busy);
     d.set(0, State::Waiting);
@@ -139,6 +144,7 @@ TEST(ClaudeWaitAlerts, Inv3WaitsShareANotice) {
     since.start();
     ASSERT_TRUE(waitUntil([&d] { return !d.notices.isEmpty(); }));
     EXPECT_EQ(d.notices, QStringList{QStringLiteral("Claude in 2 tabs|Waiting for you: a, b")});
+    EXPECT_EQ(d.panes, QList<const void *>{nullptr});
 
     d.set(2, State::Waiting);
     d.set(3, State::Waiting);
@@ -187,6 +193,7 @@ TEST(ClaudeWaitAlerts, AnotherProgramIsToldByItsName) {
     d.mode = Alerts::Mode::WaitingAndFinished;
     EXPECT_EQ(next(State::Failed), QStringLiteral("a|The program “brew” has failed."));
     EXPECT_EQ(next(State::Finished), QStringLiteral("a|The program “brew” has finished."));
+    EXPECT_EQ(d.panes.count(nullptr), d.panes.size()) << "a program was taken for a waiting Claude";
     d.set(1, State::Waiting);
     d.tabs[0].state = State::Busy;
     d.set(0, State::Failed);
