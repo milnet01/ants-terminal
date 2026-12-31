@@ -2956,15 +2956,15 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "not by session. Ends in a receipt, not a roadmap "
                         "id.");
                     t["description"] = QStringLiteral(
-                        "Leave a message for whoever next picks up another project, and "
-                        "see when it has been read. Addressed to a project by "
-                        "export_slug, never to a session. op:\"send\" (needs `to` + "
+                        "Leave mail for another project and see when it is read. "
+                        "Addressed by export_slug, never to a session. op:\"send\" (needs `to` + "
                         "`body`; to:\"*\" reaches every registered project, a list "
                         "each named one; both return sent[] and refused[]), op:\"inbox\" (default: your unacked mail, newest "
                         "first; include_body adds long bodies), op:\"outbox\" (mail you sent), op:\"ack\" (needs "
                         "`message_id`; idempotent), op:\"snooze\" (also needs "
                         "`days`), op:\"projects\" (every "
-                        "registered slug, root and github_repo). `acked_at` "
+                        "registered slug, root and github_repo), op:\"unread\" (needs "
+                        "`folders`: each one's unread count). `acked_at` "
                         "marks mail as read. Refusals: no_project (run "
                         "roadmap_migrate first), unknown_project, inbox_full, "
                         "not_found. Distinct from the *_Ants_MCP_Feedback.md corpus, "
@@ -2988,7 +2988,14 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "origin, github_repo (owner/name), plus github_repos "
                         "(ANTS-6726: every GitHub remote, origin first, so a "
                         "fork matches too), so a caller outside "
-                        "Claude can find the slug for a repo. `dedupe:true` on "
+                        "Claude can find the slug for a repo. "
+                        "op:\"unread\" (ANTS-8149) takes `folders`, up to 200 "
+                        "project folders, and answers inboxes[] in their order: "
+                        "folder, unacked_count and, with mail waiting, the "
+                        "newest message_id and its from; a folder that is missing "
+                        "or in no project carries code `no_project`. It marks "
+                        "nothing, and the caller's own project need not be "
+                        "registered. `dedupe:true` on "
                         "a send answers with the id of your identical unacked "
                         "message to that project instead of writing a second; "
                         "once that one is acked, the same body sends again. "
@@ -3001,7 +3008,7 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "lapsed mail too. "
                         "Confirmation is two states in "
                         "one nullable column: an entry carrying `acked_at` has "
-                        "been read. Every op needs the CALLING project "
+                        "been read. Every op but unread needs the CALLING project "
                         "registered in the roadmap store, else `no_project` — "
                         "run roadmap_migrate first. An unresolvable `to` "
                         "refuses `unknown_project` rather than accepting mail "
@@ -3030,7 +3037,7 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         p["type"] = "string";
                         p["description"] = QStringLiteral(
                             "Your $PWD. REQUIRED — resolves WHICH project's "
-                            "mailbox this is, on every op including the reads.");
+                            "mailbox this is; op:\"unread\" names folders instead.");
                         props["caller_cwd"] = p;
                     }
                     {
@@ -3043,12 +3050,23 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         e.append(QStringLiteral("ack"));
                         e.append(QStringLiteral("snooze"));
                         e.append(QStringLiteral("projects"));
+                        e.append(QStringLiteral("unread"));
                         p["enum"] = e;
                         p["description"] = QStringLiteral(
                             "Default \"inbox\". \"outbox\": mail you sent. \"send\" "
                             "needs `to`, `body`; \"ack\", \"snooze\": "
-                            "`message_id`. \"projects\": every slug.");
+                            "`message_id`. \"unread\": `folders`.");
                         props["op"] = p;
+                    }
+                    {
+                        // ANTS-8149 — read by op:"unread".
+                        QJsonObject p;
+                        p["type"] = "array";
+                        p["items"] = QJsonObject{{"type", "string"}};
+                        p["description"] = QStringLiteral(
+                            "op:\"unread\" — absolute project folders, 1 to 200, "
+                            "whose unread mail to count.");
+                        props["folders"] = p;
                     }
                     {
                         // ANTS-6758 — read by op:"send" and op:"snooze".

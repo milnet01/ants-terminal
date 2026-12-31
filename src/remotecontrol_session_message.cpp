@@ -57,6 +57,8 @@ namespace {
 
 // ANTS-6758 — the longest a message can be snoozed, or given to lapse.
 constexpr int kMaxDays = 365;
+// ANTS-8149 — the folders one op:"unread" call may name.
+constexpr int kMaxFolders = 200;
 
 QJsonDocument refuse(const char *code, const QString &message) {
     return QJsonDocument(mcp::refusal(QString::fromLatin1(code), message));
@@ -365,6 +367,50 @@ QJsonDocument opProjects(MailCall &c) {
     return QJsonDocument(c.out);
 }
 
+// ANTS-8149 — the waiting mail of a list of project folders, for a caller that
+// shows many projects at once. A read of each inbox, so no mailbox of its own is
+// needed: a folder in no project answers for itself.
+QJsonDocument unreadOf(const RoadmapStore &store, const QJsonObject &req) {
+    QStringList folders;
+    if (const QJsonObject bad = mcp::stringList(req, QStringLiteral("session_message"),
+                                                QStringLiteral("folders"), &folders);
+        !bad.isEmpty())
+        return QJsonDocument(bad);
+    if (folders.isEmpty() || folders.size() > kMaxFolders)
+        return refuse("bad_args",
+                      QStringLiteral("session_message: op:\"unread\" needs `folders`, "
+                                     "1 to %1 project folders").arg(kMaxFolders));
+    QJsonArray inboxes;
+    for (const QString &folder : std::as_const(folders)) {
+        QJsonObject o{{QStringLiteral("folder"), folder}};
+        QString err;
+        // A relative path would be read against the server's own folder.
+        const auto project = QDir::isAbsolutePath(folder)
+            ? store.projectIdContaining(ProjectSettings::repoRootOf(folder), &err)
+            : std::nullopt;
+        if (!err.isEmpty())
+            return refuseStore(QString(), err);
+        if (!project) {
+            o[QStringLiteral("code")] = QStringLiteral("no_project");
+            inboxes.append(o);
+            continue;
+        }
+        QVector<RoadmapStore::Message> newest;
+        int unacked = 0;
+        if (!store.inboxFor(*project, false, 1, 0, &newest, &unacked, &err))
+            return refuseStore(QString(), err);
+        o[QStringLiteral("unacked_count")] = unacked;
+        if (!newest.isEmpty()) {
+            o[QStringLiteral("message_id")] = double(newest.first().id);
+            o[QStringLiteral("from")]       = newest.first().fromSlug;
+        }
+        inboxes.append(o);
+    }
+    return QJsonDocument(QJsonObject{{QStringLiteral("ok"), true},
+                                     {QStringLiteral("op"), QStringLiteral("unread")},
+                                     {QStringLiteral("inboxes"), inboxes}});
+}
+
 // ANTS-5098 — range-checked before the cast. A fractional, negative or
 // out-of-range double cast to qint64 is undefined behaviour or names a
 // different row. Shared by ack and by inbox's single-message read. 0 when
@@ -563,11 +609,12 @@ QJsonDocument RemoteControl::cmdSessionMessage(const QJsonObject &req) {
         QStringLiteral("inbox"));
     if (op != QStringLiteral("send") && op != QStringLiteral("inbox")
         && op != QStringLiteral("outbox") && op != QStringLiteral("ack")
-        && op != QStringLiteral("snooze") && op != QStringLiteral("projects"))
+        && op != QStringLiteral("snooze") && op != QStringLiteral("projects")
+        && op != QStringLiteral("unread"))
         return refuse("bad_mode",
                       QStringLiteral("session_message: unknown op \"%1\" — "
-                                     "expected send, inbox, outbox, ack, snooze "
-                                     "or projects").arg(op));
+                                     "expected send, inbox, outbox, ack, snooze, "
+                                     "projects or unread").arg(op));
 
     RoadmapStore store(RoadmapStore::defaultPath());
     QString err;
@@ -576,7 +623,10 @@ QJsonDocument RemoteControl::cmdSessionMessage(const QJsonObject &req) {
                       QStringLiteral("session_message: cannot open the roadmap "
                                      "store: %1").arg(err));
 
-    // § 2.3 — every op requires the CALLER's project to be registered.
+    if (op == QStringLiteral("unread"))
+        return unreadOf(store, req);
+
+    // § 2.3 — every other op requires the CALLER's project to be registered.
     // `from_project_id` is NOT NULL and inbox/ack resolve the caller the same
     // way, so this is one condition with one code. Deliberately NOT
     // registerProject(): that is upsert-shaped and would silently register any

@@ -1614,3 +1614,70 @@ TEST(SessionMessage, Ants6758TheVerbSnoozesExpiresAndPreviews) {
     EXPECT_EQ(as("alpha", {{"op", "send"}, {"to", "bravo"}, {"body", "x"}, {"dry_run", true}}).value("code").toString(),
               QStringLiteral("inbox_full"));
 }
+
+// ANTS-8149 — op:"unread" counts the waiting mail of a list of folders in one
+// call, for a caller whose own project is not registered, and marks nothing.
+TEST(SessionMessage, Ants8149UnreadCountsAListOfFolders) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("xdg")).toUtf8());
+    ASSERT_TRUE(RoadmapStore::defaultPath().startsWith(tmp.path()))
+        << "the store must be sandboxed: " << RoadmapStore::defaultPath().toStdString();
+    const auto folder = [&](const char *name) {
+        const QString path = tmp.filePath(QString::fromLatin1(name));
+        EXPECT_TRUE(QDir().mkpath(path));
+        return QFileInfo(path).canonicalFilePath();
+    };
+    const QString alpha = folder("alpha");
+    const QString bravo = folder("bravo");
+    const QString below = folder("bravo/docs");
+    const QString stranger = folder("stranger");
+    {
+        RoadmapStore store(RoadmapStore::defaultPath());
+        QString err;
+        ASSERT_TRUE(store.open(&err)) << err.toStdString();
+        ASSERT_TRUE(store.registerProject(alpha, QStringLiteral("alpha"), QStringLiteral("alpha"), &err));
+        ASSERT_TRUE(store.registerProject(bravo, QStringLiteral("bravo"), QStringLiteral("bravo"), &err));
+    }
+    RemoteControl rc(nullptr);
+    const auto call = [&](const QString &cwd, QJsonObject req) {
+        req[QStringLiteral("caller_cwd")] = cwd;
+        return rc.cmdSessionMessage(req).object();
+    };
+    const auto text = [](const QJsonObject &o) { return QJsonDocument(o).toJson().toStdString(); };
+    const auto send = [&](const char *body) {
+        const QJsonObject r = call(alpha, {{"op", "send"}, {"to", "bravo"}, {"body", body}});
+        EXPECT_TRUE(r.value("ok").toBool()) << text(r);
+        return r.value("message_id").toDouble();
+    };
+    send("first waiting");
+    const double newest = send("second waiting");
+    const double read = send("newer still, and already read");
+    ASSERT_TRUE(call(bravo, {{"op", "ack"}, {"message_id", read}}).value("ok").toBool());
+
+    // Leads to bravo from here, so only the absolute-path rule can refuse it.
+    const QString relative = QDir::current().relativeFilePath(bravo);
+    const QJsonObject ask{{"op", "unread"}, {"folders", QJsonArray{stranger, below, alpha, relative}}};
+    const QJsonObject r = call(stranger, ask);
+    ASSERT_TRUE(r.value("ok").toBool()) << text(r);
+    const QJsonArray expected{
+        QJsonObject{{"folder", stranger}, {"code", "no_project"}},
+        QJsonObject{{"folder", below}, {"unacked_count", 2}, {"message_id", newest}, {"from", "alpha"}},
+        QJsonObject{{"folder", alpha}, {"unacked_count", 0}},
+        QJsonObject{{"folder", relative}, {"code", "no_project"}}};
+    EXPECT_EQ(r.value("inboxes").toArray(), expected) << text(r);
+    EXPECT_EQ(call(stranger, ask), r) << "asking must mark nothing";
+
+    QJsonArray most, tooMany;
+    for (int i = 0; i < 200; ++i) most.append(bravo);
+    tooMany = most;
+    tooMany.append(bravo);
+    EXPECT_EQ(call(stranger, {{"op", "unread"}, {"folders", most}}).value("inboxes").toArray().size(), 200);
+    for (const QJsonObject &bad : {QJsonObject{{"op", "unread"}},
+                                   QJsonObject{{"op", "unread"}, {"folders", QJsonArray{}}},
+                                   QJsonObject{{"op", "unread"}, {"folders", QJsonArray{7}}},
+                                   QJsonObject{{"op", "unread"}, {"folders", bravo}},
+                                   QJsonObject{{"op", "unread"}, {"folders", tooMany}}})
+        EXPECT_EQ(call(stranger, bad).value("code").toString(), QStringLiteral("bad_args")) << text(bad);
+}

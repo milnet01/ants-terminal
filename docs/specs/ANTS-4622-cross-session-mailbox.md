@@ -154,6 +154,7 @@ three thin verbs.
 | `ack` | `caller_cwd`, `message_id` | `dry_run` | `acked_at`, `already_acked` |
 | `snooze` | `caller_cwd`, `message_id`, `days` | `dry_run` | `snoozed_until`, `already_acked` (§ 2.8) |
 | `projects` | `caller_cwd` | — | `projects[]` (`export_slug`, `name`, `root`, `github_repo`, `github_repos`), `count` |
+| `unread` | `caller_cwd`, `folders` | — | `inboxes[]` in the order asked (`folder`, then `unacked_count` with the newest `message_id` and `from`, or `code: no_project`) |
 
 `inbox` with `message_id` returns that one message, acked or not (ANTS-5601).
 Without it, `limit` pages at most 200 rows, and 0 or less asks for 200
@@ -182,7 +183,13 @@ entry only once it is acked, in `inbox` and `outbox` alike; it is absent, not
 null, on unread mail. Acked mail leaves the outbox when § 2.6 prunes it.
 `unacked_count` is the true total for that recipient filter, whatever the page.
 
-**All four ops require the CALLING project to be registered**, because
+`unread` (ANTS-8149) gives the `unacked_count` that `inbox` would show for up
+to 200 project folders in one call, for a program that shows many projects at
+once. Snoozed and lapsed mail is left out (§ 2.8). Each folder resolves to the
+project that contains it. A folder that is relative, missing, or in no project
+answers `no_project` in its own entry. It is a read and marks nothing.
+
+**Every op but `unread` requires the CALLING project to be registered**, because
 `from_project_id` is `NOT NULL` and `inbox`/`ack` resolve the caller the same
 way. That refusal is `no_project`, which the taxonomy already carries — a
 caller in an unregistered checkout must be able to tell *you are not

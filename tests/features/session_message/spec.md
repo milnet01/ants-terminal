@@ -137,6 +137,11 @@ sleeping or faking a clock.
 - **`send` takes a one-line `subject`** (ANTS-7825): it is sent as the
   body's first line, so the inbox row shows it as the subject. A subject
   holding a newline refuses `bad_args`. *Test:* `Ants7825SubjectBecomesTheFirstLine`.
+- **`unread` counts a list of folders in one call** (ANTS-8149): the entries
+  keep the order asked, a folder below a root finds that root's inbox, acked
+  mail is not counted, a folder in no project carries `no_project`, and asking
+  marks nothing. The caller's own project need not be registered. *Test:*
+  `Ants8149UnreadCountsAListOfFolders`.
 
 ## Inspected, not driven
 
