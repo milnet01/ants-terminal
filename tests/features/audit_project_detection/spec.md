@@ -44,3 +44,5 @@ A tool that fits and is not installed stays listed, off, and says so.
 
 `test_audit_project_detection.cpp` opens the window on scratch projects and
 reads its "Detected:" line, its checks and its "Not offered" lines.
+- **INV-11.** Workflow and Python checks default on when installed. Deptry, typos and pip-audit default off and pip-audit names its online access.
+- **INV-12.** Malformed reports warn. The window compares only checks that ran in the saved baseline and ignores line moves for Vulture. A baseline without a list of checks predates the six external checkers.

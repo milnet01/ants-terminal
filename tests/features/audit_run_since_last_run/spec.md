@@ -22,12 +22,12 @@ a rename (`R old -> new`) to the new path.
 
 **INV-3 (per-tool language filter)** — `filterForTool` keeps only files
 matching a tool's language set: cppcheck/clazy/clang-tidy → C/C++,
-ruff/bandit/mypy → `.py`, shellcheck → `.sh`/`.bash`, eslint → JavaScript
-and TypeScript; semgrep (and any
-tool with no specific set) receives every file.
+ruff/bandit/mypy/vulture → `.py`, shellcheck → `.sh`/`.bash`, eslint → JavaScript
+and TypeScript, zizmor/actionlint → GitHub Actions workflow YAML.
+Semgrep, typos and tools with no specific set receive every file.
 
-**INV-4 (repo-global skip)** — `isFileScopedTool` is false for `gitleaks`
-and `trivy`, true for every other tool.
+**INV-4 (repo-global skip)** — `isFileScopedTool` is false for `gitleaks`,
+`trivy`, `deptry` and `pip-audit`, true for every other tool.
 
 **INV-5 (path-safety drop)** — the runAudit wiring validates each
 git-derived path through `isAuditArgSafe` before argv (source-scrape).

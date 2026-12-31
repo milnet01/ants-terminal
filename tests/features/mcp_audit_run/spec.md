@@ -142,7 +142,8 @@ in v2 (roadmap follow-up).
 - **INV-31 (ANTS-8086) — clazy or clang-tidy handed no file reports
   `no_files`, not the whole project.** Same test.
 - **INV-32 (ANTS-8086) — a failing exit code is `crashed`**: any code but 0,
-  except 1 with findings. `Ants8086FailingExitCodeIsNotClean`.
+  except the tool’s findings exit with findings (3 for Vulture, 2 for typos,
+  0 for offline zizmor and 1 for the others). `Ants8086FailingExitCodeIsNotClean`.
 - **INV-33 (ANTS-8086) — a finding's fingerprint is the same whether the tool
   printed an absolute or a relative path.**
   `Ants8086FingerprintIsTheSameForBothPathForms`.
@@ -158,3 +159,9 @@ in v2 (roadmap follow-up).
   turns each vulnerability, secret and misconfiguration into one entry with
   file, rule, message and severity, and passes a finding-less target through
   so ANTS-3590 still drops it. Test: `TrivyNestedFindingsAreFlattened`.
+- **INV-37** The six external reports retain file, line, rule and message through suppression and fingerprinting. Ignored zizmor entries and non-typos are omitted.
+- **INV-38** Only workflow files reach the workflow tools. Vulture reads Python. Deptry and pip-audit are project-wide. Only named runs may use deptry, typos or pip-audit. Zizmor stays offline and pip-audit cannot install packages.
+- **INV-39** A fake project selects only applicable default tools, explains opt-ins and missing tools, and accepts documented findings exits.
+- **INV-40** All six checkers receive exact arguments for the tree, named files and exclusions. Workflow lists omit excluded files. Vulture matches directory segments inside the project. Deptry gets one regex per flag. Unchecked packages appear in a bounded preview with their total count.
+- **INV-41** Missing binaries are listed when the run can proceed. Vulture syntax errors on stderr are parse failures, including alongside findings.
+- **INV-42** Vulture reads unchanged callers on a diff and reports only changed files. A tool absent from the prior run contributes no additions.

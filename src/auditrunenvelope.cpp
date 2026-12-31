@@ -20,8 +20,8 @@ QJsonArray toArray(const QStringList &list) {
 }
 
 // ANTS-8094 — thousands of files a tool cannot parse would otherwise take the
-// reply past its cap. Each of the two lists gets this much.
-constexpr qsizetype kParseFailureBytes = 4096;
+// reply past its cap. Each coverage list gets this much.
+constexpr qsizetype kCoverageListBytes = 4096;
 
 // The leading rows of `rows` that fit in `bytes`; at least one.
 QJsonArray firstBytes(const QJsonArray &rows, qsizetype bytes) {
@@ -98,7 +98,7 @@ QJsonObject doneEnvelope(const RunResult &r) {
     if (!r.incompleteToolsDetail.isEmpty())
         env["incomplete_tools_detail"] = r.incompleteToolsDetail;
     if (!r.parseFailures.isEmpty()) {
-        const QJsonArray files = firstBytes(toArray(r.parseFailures), kParseFailureBytes);
+        const QJsonArray files = firstBytes(toArray(r.parseFailures), kCoverageListBytes);
         env["parse_failures"] = files;
         if (files.size() < r.parseFailures.size())
             env["parse_failures_total"] = r.parseFailures.size();
@@ -106,13 +106,24 @@ QJsonObject doneEnvelope(const RunResult &r) {
         // (fixable) is distinguishable from a frontend limitation.
         if (!r.parseFailuresDetail.isEmpty())
             env["parse_failures_detail"] =
-                firstBytes(r.parseFailuresDetail, kParseFailureBytes);
+                firstBytes(r.parseFailuresDetail, kCoverageListBytes);
     }
     if (!r.sarifPath.isEmpty()) env["sarif_path"] = r.sarifPath;
     // ANTS-6981 — why no sarif_path came back; omitted when a write landed.
     if (!r.sarifError.isEmpty()) env["sarif_error"] = r.sarifError;
     if (!r.htmlPath.isEmpty())  env["html_path"]  = r.htmlPath;
     if (!r.htmlError.isEmpty()) env["html_error"] = r.htmlError;  // ANTS-6984
+    if (!r.missingTools.isEmpty()) env["missing_tools"] = toArray(r.missingTools);
+    if (!r.packagesNotChecked.isEmpty()) {
+        QJsonArray preview;
+        for (const auto rows = firstBytes(r.packagesNotChecked, kCoverageListBytes); const auto &row : rows) {
+            const auto package = row.toObject();
+            preview.append(QJsonObject{{"name", internal::capMessage(package["name"].toString())},
+                                       {"skip_reason", internal::capMessage(package["skip_reason"].toString())}});
+        }
+        env["packages_not_checked"] = preview;
+        env["packages_not_checked_total"] = r.packagesNotChecked.size();
+    }
     QJsonArray skipped;
     for (const auto &ts : r.toolsSkipped) {
         QJsonObject s;

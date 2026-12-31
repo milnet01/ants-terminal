@@ -29,6 +29,7 @@
 #include <QSaveFile>
 #include <QSet>
 #include <QTextStream>
+#include <QStringTokenizer>
 #include <QXmlStreamReader>
 
 #include <algorithm>
@@ -296,16 +297,40 @@ QStringList banditExcludeArgs(const QStringList &dirs) {
 }
 
 namespace {
-// argv as a shell fragment: a flag bare, a value single-quoted. The values
-// are folder names and globs, none holding a single quote.
+// argv as a shell fragment: a flag bare, a value single-quoted. Values can include the project path.
 QString shellFragment(const QStringList &argv) {
     QString s;
     for (const QString &a : argv)
         s += a.startsWith(QLatin1Char('-')) ? QLatin1Char(' ') + a
-                                            : QStringLiteral(" '") + a + QLatin1Char('\'');
+                                            : QStringLiteral(" '") + QString(a).replace("'", "'\\''") + QLatin1Char('\'');
     return s;
 }
 }  // namespace
+
+static QString folderRegex(const QString &dir) {
+    return "(^|/)" + QRegularExpression::escape(dir).replace("\\*", "[^/]*") + "(/|$)";
+}
+
+QStringList checkerExclusions(const QString &tool, const QStringList &dirs, const QString &root) {
+    QStringList args;
+    if (tool == "vulture") {
+        // Bare names match substrings anywhere in the absolute file name.
+        QStringList patterns;
+        const QString prefix = root + '/';
+        for (const QString &dir : dirs)
+            patterns += {prefix + dir + "/*", prefix + "*/" + dir + "/*"};
+        return {"--exclude", patterns.join(',')};
+    }
+    for (const QString &dir : dirs) {
+        if (tool == "deptry") args += {"--extend-exclude", folderRegex(dir)};
+        else args += {"--exclude", dir};
+    }
+    return args;
+}
+
+QString checkerExcludeExpr(const QString &tool, const QString &root) {
+    return shellFragment(checkerExclusions(tool, excludedDirGlobs(), root));
+}
 
 QString semgrepExcludeExpr() {
     return shellFragment(semgrepExcludeArgs(excludedDirGlobs()));
@@ -319,10 +344,7 @@ const QStringList &excludedDirRegexes() {
     static const QStringList kRegexes = [] {
         QStringList out;
         for (const QString &d : excludedDirGlobs())
-            out << QStringLiteral("(^|/)")
-                       + QRegularExpression::escape(d).replace(QStringLiteral("\\*"),
-                                                               QStringLiteral("[^/]*"))
-                       + QStringLiteral("(/|$)");
+            out << folderRegex(d);
         return out;
     }();
     return kRegexes;
@@ -586,7 +608,100 @@ QString resolveUnderCanonicalRoot(const QString &maybeRelative,
     return canonCandidate;
 }
 
+int findingsExitCode(const QString &tool) {
+    if (tool == "vulture") return 3;
+    if (tool == "typos") return 2;
+    if (tool == "zizmor") return 0;
+    return 1;
+}
+
+QString checkerText(QString text) {
+    static const QRegularExpression controls(QStringLiteral(R"(\p{Cc})"));
+    return SecretRedact::scrub(text.replace(controls, " ")).text;
+}
+
+bool hasCheckerReport(const QString &tool) {
+    return AuditScope::isWorkflowTool(tool) || tool == "deptry" || tool == "typos" || tool == "pip-audit";
+}
+
+QJsonDocument checkerReport(const QString &tool, const QString &raw, QJsonArray *unchecked) {
+    QJsonArray findings;
+    const auto add = [&](const QString &path, int line, const QString &rule,
+                         const QString &message, const QString &severity = {}) {
+        QJsonObject entry{{"path", checkerText(path)}, {"check_id", checkerText(rule)},
+                          {"message", checkerText(message)}, {"severity", checkerText(severity)}};
+        if (line > 0) entry["line_number"] = line;
+        findings.append(entry);
+    };
+    if (tool == "typos") {
+        for (const QStringView line : QStringTokenizer{raw, u'\n', Qt::SkipEmptyParts}) {
+            const auto item = QJsonDocument::fromJson(line.toUtf8()).object();
+            if (!item["type"].isString()) return {};
+            if (item["type"] != "typo") continue;
+            QStringList words;
+            for (const auto corrections = item["corrections"].toArray(); const auto &word : corrections)
+                words << word.toString();
+            QString message = "'" + item["typo"].toString() + "'";
+            if (!words.isEmpty()) message += " should be '" + words.join("' or '") + "'";
+            add(item["path"].toString(), item["line_num"].toInt(), tool, message);
+        }
+        return QJsonDocument(findings);
+    }
+    const auto doc = QJsonDocument::fromJson(raw.toUtf8());
+    if (tool == "pip-audit") {
+        const auto dependencies = doc.object().value("dependencies");
+        if (!dependencies.isArray()) return {};
+        for (const auto packages = dependencies.toArray(); const auto &package : packages) {
+            const auto dep = package.toObject();
+            if (!dep["name"].isString()) return {};
+            if (dep["skip_reason"].isString()) {
+                if (unchecked)
+                    unchecked->append(QJsonObject{{"name", checkerText(dep["name"].toString())},
+                                                  {"skip_reason", checkerText(dep["skip_reason"].toString())}});
+                continue;
+            }
+            if (!dep["vulns"].isArray()) return {};
+            for (const auto vulns = dep["vulns"].toArray(); const auto &v : vulns) {
+                const auto vuln = v.toObject();
+                add("requirements.txt", 0, vuln["id"].toString(), dep["name"].toString()
+                    + " " + dep["version"].toString() + ": " + vuln["description"].toString());
+            }
+        }
+        return QJsonDocument(findings);
+    }
+    if (!doc.isArray()) return {};
+    for (const auto rows = doc.array(); const auto &row : rows) {
+        const auto item = row.toObject();
+        if (item.isEmpty()) return {};
+        if (tool == "actionlint") {
+            add(item["filepath"].toString(), item["line"].toInt(), item["kind"].toString(),
+                item["message"].toString());
+        } else if (tool == "deptry") {
+            const auto location = item["location"].toObject();
+            const auto error = item["error"].toObject();
+            add(location["file"].toString(), location["line"].toInt(), error["code"].toString(),
+                error["message"].toString());
+        } else if (!item["ignored"].toBool()) {
+            for (const auto locations = item["locations"].toArray(); const auto &v : locations) {
+                const auto location = v.toObject();
+                const auto symbolic = location["symbolic"].toObject();
+                if (symbolic["kind"] != "Primary") continue;
+                const auto local = symbolic["key"].toObject().value("Local").toObject();
+                const auto start = location["concrete"].toObject().value("location").toObject()
+                                       .value("start_point").toObject();
+                const int offset = start["row"].toInt(-1);
+                add(local["verbatim_path"].toString(), offset == INT_MAX ? 0 : offset + 1,
+                    item["ident"].toString(), item["desc"].toString(),
+                    item["determinations"].toObject().value("severity").toString());
+                break;
+            }
+        }
+    }
+    return QJsonDocument(findings);
+}
+
 QString sourceForCheck(const QString &checkId) {
+    if (hasCheckerReport(checkId) || checkId == "vulture") return checkId;
     if (checkId.startsWith("cppcheck"))  return "cppcheck";
     if (checkId == "clang_tidy")         return "clang-tidy";
     if (checkId == "clazy")              return "clazy";
@@ -663,6 +778,7 @@ int computeConfidence(const Finding &f) {
         "pylint", "bandit", "ruff", "mypy", "shellcheck", "luacheck",
         "cargo-clippy", "cargo-audit", "go vet", "govulncheck",
         "golangci-lint", "eslint", "npm audit", "gcc",
+        "zizmor", "actionlint", "deptry", "vulture", "typos", "pip-audit",
         "osv-scanner", "trufflehog", "hadolint", "checkov", "ast-grep",
         "secrets",  // ANTS-2003 — gitleaks/secrets_scan family
     };
@@ -857,7 +973,8 @@ std::optional<LocatedLine> parseLocatedLine(const QString &line) {
     return LocatedLine{m.captured(1), m.captured(2).toInt(), m.captured(3)};
 }
 
-QList<Finding> parseFindings(const QString &body, const AuditCheck &check) {
+QList<Finding> parseFindings(const QString &body, const AuditCheck &check, bool *invalidReport) {
+    if (invalidReport) *invalidReport = false;
     QList<Finding> out;
     if (body.isEmpty()) return out;
 
@@ -874,10 +991,18 @@ QList<Finding> parseFindings(const QString &body, const AuditCheck &check) {
         R"(^([^\s:]+\.[A-Za-z][A-Za-z0-9_]{0,15})$)");
 
     const QString source = sourceForCheck(check.id);
-    const QStringList lines = body.split('\n', Qt::SkipEmptyParts);
-    for (const QString &rawLine : lines) {
-        const QString line = rawLine.trimmed();
-        if (line.isEmpty()) continue;
+    const bool structured = hasCheckerReport(check.id);
+    QJsonArray entries;
+    if (structured) {
+        const auto report = checkerReport(check.id, body);
+        if (invalidReport) *invalidReport = report.isNull();
+        entries = report.array();
+    }
+    const QStringList lines = structured ? QStringList{} : body.split('\n', Qt::SkipEmptyParts);
+    for (qsizetype i = 0; i < (structured ? entries.size() : lines.size()); ++i) {
+        QString line = structured ? QString() : lines.at(i).trimmed();
+        if (check.id == "vulture") line = checkerText(line);
+        if (!structured && line.isEmpty()) continue;
 
         Finding f;
         f.checkId   = check.id;
@@ -894,7 +1019,17 @@ QList<Finding> parseFindings(const QString &body, const AuditCheck &check) {
         // only by column were kept as separate entries (computeFingerprint
         // already stripLocation()s, so the learned-FP ledger is unaffected).
         // Lines that match no pattern keep the full line as their message.
-        if (const auto located = parseLocatedLine(line)) {
+        if (structured) {
+            const auto entry = entries.at(i).toObject();
+            f.file = entry["path"].toString();
+            f.line = entry["line_number"].toInt();
+            f.message = entry["message"].toString();
+            f.checkId = entry["check_id"].toString();
+            const auto severity = entry["severity"].toString();
+            if (severity == "High") f.severity = Severity::Critical;
+            if (severity == "Medium") f.severity = Severity::Major;
+            if (severity == "Low" || severity == "Informational") f.severity = Severity::Minor;
+        } else if (const auto located = parseLocatedLine(line)) {
             f.file = located->file;
             f.line = located->line;
             f.message = located->message;
@@ -903,7 +1038,7 @@ QList<Finding> parseFindings(const QString &body, const AuditCheck &check) {
         }
 
         const QString title = f.message.left(80);
-        f.dedupKey = computeDedup(f.file, f.line, check.id, title);
+        f.dedupKey = computeDedup(f.file, check.id == "vulture" ? 0 : f.line, f.checkId, title);
         out.append(f);
     }
     return out;

@@ -1511,9 +1511,34 @@ void AuditDialog::addScannerChecks() {
 }
 
 void AuditDialog::addLanguageChecks() {
+    if (offer(m_project.facets.contains("workflows"), "GitHub Actions workflow",
+              "Zizmor, actionlint")) {
+        addToolCheck("zizmor", "Zizmor", "Check workflow security offline", "Security", "zizmor",
+                     "shopt -s nullglob dotglob; "
+                     "zizmor --offline --format=json-v1 --no-exit-codes .github/workflows/*.{yml,yaml}",
+                     CheckType::Hotspot, Severity::Major, true);
+        addToolCheck("actionlint", "actionlint", "Check GitHub Actions workflows", "Git",
+                     "actionlint", "shopt -s nullglob dotglob; "
+                     "actionlint -format '{{json .}}' .github/workflows/*.{yml,yaml}",
+                     CheckType::Bug, Severity::Major, true);
+    }
+    addToolCheck("typos", "Typos", "Tune the word list first to avoid thousands of hits",
+                 "General", "typos", "typos --format json ." + AuditEngine::checkerExcludeExpr("typos"),
+                 CheckType::CodeSmell, Severity::Major, false);
+    if (offer(m_project.facets.contains("requirements"), "requirements.txt", "pip-audit"))
+        addToolCheck("pip-audit", "pip-audit (online)", "Ask a server about package vulnerabilities",
+                     "Python", "pip-audit", "pip-audit -r requirements.txt -f json --disable-pip --no-deps",
+                     CheckType::Vulnerability, Severity::Major, false);
+
     // ========== Python ==========
     if (offer(m_project.has(QStringLiteral("python")), QStringLiteral("Python"),
-              QStringLiteral("Pylint, Bandit, mypy, Ruff"))) {
+              QStringLiteral("Pylint, Bandit, mypy, Ruff, Vulture, deptry"))) {
+        addToolCheck("vulture", "Vulture", "Find unused Python code", "Python", "vulture",
+                     "vulture --min-confidence 80 ." + AuditEngine::checkerExcludeExpr("vulture", m_projectPath),
+                     CheckType::CodeSmell, Severity::Major, true);
+        addToolCheck("deptry", "deptry", "Needs the project's packages installed", "Python", "deptry",
+                     "deptry . --json-output /dev/stdout" + AuditEngine::checkerExcludeExpr("deptry"),
+                     CheckType::Bug, Severity::Major, false);
         const bool hasPylint = toolExists("pylint");
         m_checks.append({
             "pylint", "Pylint Analysis",

@@ -68,7 +68,7 @@ unit-testable without spawning git (mirrors `ReadLog::filter` and the
 - **Pure** `filterForTool(files, tool) → QStringList` — keeps only files
   whose extension matches the tool's language set (§ 2.3).
 - **Pure** `isFileScopedTool(tool) → bool` — false for `gitleaks` /
-  `trivy` (§ 2.4).
+  `trivy` / `deptry` / `pip-audit` (§ 2.4).
 
 ### 2.2 Anchor per scope
 
@@ -107,9 +107,11 @@ Only files matching a tool's languages are passed to it:
 | tool | extensions |
 |---|---|
 | cppcheck, clazy, clang-tidy | `.c .cc .cpp .cxx .c++ .h .hh .hpp .hxx` |
-| ruff, bandit, mypy | `.py .pyi` |
+| ruff, bandit, mypy, vulture | `.py .pyi` |
 | shellcheck | `.sh .bash` |
 | eslint | `.js .jsx .mjs .cjs .ts .tsx .mts .cts` |
+| actionlint, zizmor | `.yml` and `.yaml` directly in `.github/workflows/` |
+| typos | all changed files |
 | semgrep | all changed files (semgrep self-selects by rule language) |
 
 A file-scoped tool whose filtered set is **empty** is not spawned; it is
@@ -119,7 +121,7 @@ tools run).
 
 ### 2.4 Repo-global tools
 
-`gitleaks` (secret scan) and `trivy` (dependency/vuln scan) are
+`gitleaks`, `trivy`, `deptry` and `pip-audit` are
 repo-global — a secret or a vulnerable dependency is not tied to the
 files you just edited. Under **any** narrowing scope they are skipped and
 recorded in `tools_skipped` with reason `not_file_scoped`. A full
@@ -253,7 +255,7 @@ New `RunResult` fields (appended after the ANTS-1555 `cachePath` /
   skips the tool with reason `no_changed_files_for_languages`. *Test:*
   mixed `.cpp`/`.py` changed set → cppcheck gets the `.cpp`, ruff gets
   the `.py`, shellcheck is skipped.
-- **INV-4** — `gitleaks` and `trivy` are skipped under any narrowing
+- **INV-4** — `gitleaks`, `trivy`, `deptry` and `pip-audit` are skipped under any narrowing
   scope with reason `not_file_scoped`; `isFileScopedTool` returns false
   for them and true for the rest. *Test:* narrowing-scope run with
   gitleaks+trivy requested → both in `tools_skipped`; pure-helper unit
@@ -370,7 +372,7 @@ lands.
    extend it to every file-oriented tool and wire it through the
    currently-no-op `files`/`branch-diff`/`since-tag` scopes — not just a
    2-tool `since-last-run`.
-2. **Repo-global tools skipped.** `gitleaks` + `trivy` are skipped under
+2. **Repo-global tools skipped.** `gitleaks`, `trivy`, `deptry` and `pip-audit` are skipped under
    narrowing scopes with `not_file_scoped`; a full `auto` run covers them
    (§ 2.4).
 3. **Precise delta deferred.** No `delta` field this pass; deferred to the

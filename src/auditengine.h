@@ -11,6 +11,7 @@
 
 #include <QHash>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QList>
 #include <QRegularExpression>
 #include <QSet>
@@ -166,8 +167,9 @@ FilterResult applyFilter(const QString &raw,
                          const OutputFilter &f,
                          const QString &projectPath);
 
-// Parse a filtered check output into Findings.
-QList<Finding> parseFindings(const QString &body, const AuditCheck &check);
+// Parse a filtered check output. invalidReport flags malformed non-empty structured output.
+QList<Finding> parseFindings(const QString &body, const AuditCheck &check,
+                             bool *invalidReport = nullptr);
 
 // A tool's `file:line[:col]: message` line, split. parseFindings and the
 // headless runner both read tool lines with it, so a false positive learned
@@ -417,6 +419,21 @@ const QStringList &excludedDirRegexes();
 
 // ESLint `--ignore-pattern '**/<dir>/'` per folder, matched at any depth.
 QStringList eslintExcludeArgs(const QStringList &dirs);
+
+// Native exclusions for vulture, typos and deptry, and their shell spelling.
+QStringList checkerExclusions(const QString &tool, const QStringList &dirs, const QString &root = {});
+QString checkerExcludeExpr(const QString &tool, const QString &root = {});
+
+// The exit accepted with findings, or zero when only success is valid.
+int findingsExitCode(const QString &tool);
+
+// Scrub decoded fields before they reach the dialog or MCP reply.
+QString checkerText(QString text);
+
+// Convert structured reports before filtering. unchecked collects skipped pip-audit packages.
+bool hasCheckerReport(const QString &tool);
+QJsonDocument checkerReport(const QString &tool, const QString &raw,
+                            QJsonArray *unchecked = nullptr);
 
 // ANTS-7975 — the same folders for ESLint (eslintExcludeArgs) and ast-grep (`--globs '!**/<dir>/**'`), one flag per entry, leading space.
 QString eslintIgnoreExpr();

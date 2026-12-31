@@ -206,6 +206,8 @@ const QStringList &kExclusionCapableTools() {
         QStringLiteral("bandit"),   QStringLiteral("semgrep"),
         QStringLiteral("trivy"),    QStringLiteral("mypy"),
         QStringLiteral("shellcheck"), QStringLiteral("eslint"),
+        QStringLiteral("deptry"), QStringLiteral("vulture"), QStringLiteral("typos"),
+        QStringLiteral("actionlint"), QStringLiteral("zizmor"),
     };
     return v;
 }
@@ -326,12 +328,15 @@ const QStringList &kKnownTools() {
         QStringLiteral("shellcheck"),
         QStringLiteral("eslint"),       // ANTS-7860
         QStringLiteral("mypy"),
+        QStringLiteral("zizmor"), QStringLiteral("actionlint"), QStringLiteral("vulture"),
+        QStringLiteral("deptry"), QStringLiteral("typos"), QStringLiteral("pip-audit"),
     };
     return v;
 }
 
-// ANTS-3418 — tools auto-selected when the caller omits `tools`. This is
-// kKnownTools() minus eslint and mypy. ESLint runs the project's own config
+// ANTS-3418 — tools auto-selected when the caller omits `tools`.
+// Only named runs use deptry, typos, pip-audit, eslint and mypy.
+// ESLint runs the project's own config
 // and plugins as code, so it runs only when named (ANTS-7860); a default
 // sweep says so (internal::eslintSkipReason). As for mypy: the audit runner invokes tools deps-less (no
 // `uv sync` / venv), so a full-sweep mypy emits dozens of import-not-found /
@@ -346,6 +351,9 @@ const QStringList &kAutoDetectTools() {
         QStringList t = kKnownTools();
         t.removeAll(QStringLiteral("mypy"));
         t.removeAll(QStringLiteral("eslint"));
+        t.removeAll(QStringLiteral("deptry"));
+        t.removeAll(QStringLiteral("typos"));
+        t.removeAll(QStringLiteral("pip-audit"));
         return t;
     }();
     return v;
@@ -413,11 +421,11 @@ QString flagSafeScopedPathImpl(const QString &p) {
 // auto-detected so flat-layout projects (RetroArch et al.) no longer
 // pass `-I src/` against a missing directory and silently parse no
 // sources.
-// ANTS-3710 — true when project-relative `p` is one of `excludePaths` or
+// ANTS-3710 — true when project-relative `p` is one of `paths` or
 // lies under one, at a path-segment boundary so "src/vendor" does not also
 // swallow "src/vendorish.c".
-bool isExcludedPath(const QString &p, const QStringList &excludePaths) {
-    for (const QString &x : excludePaths) {
+bool isUnderAnyPath(const QString &p, const QStringList &paths) {
+    for (const QString &x : paths) {
         const QString pre = x.endsWith(QLatin1Char('/')) ? x : x + QLatin1Char('/');
         if (p == x || p.startsWith(pre)) return true;
     }
@@ -443,7 +451,7 @@ void collectFiles(const QString &projectRoot, const QString &rel,
     for (const QFileInfo &fi : entries) {
         const QString path = rel.isEmpty() ? fi.fileName()
                                            : rel + QLatin1Char('/') + fi.fileName();
-        if (isExcludedPath(path, excludePaths)) continue;
+        if (isUnderAnyPath(path, excludePaths)) continue;
         if (fi.isDir()) {
             if (fi.isSymLink()
                 || AuditEngine::inIgnoredDir(path + QLatin1Char('/'), gitIgnored)
@@ -500,6 +508,23 @@ QStringList toolArgv(const QString &tool, const QString &projectRoot,
     scoped.reserve(scopedPaths.size());
     for (const QString &p : scopedPaths)
         scoped += flagSafeScopedPathImpl(p);
+    if (tool == "zizmor")
+        return QStringList{"--offline", "--format=json-v1", "--no-exit-codes"}
+            + scoped;
+    if (tool == "actionlint")
+        return QStringList{"-format", "{{json .}}"} + scoped;
+    if (tool == "pip-audit")
+        return {"-r", "requirements.txt", "-f", "json", "--disable-pip", "--no-deps"};
+    if (tool == "deptry")
+        return QStringList{".", "--json-output", "/dev/stdout"}
+            + AuditEngine::checkerExclusions(tool, kExclusions() + excludePaths);
+    if (tool == "typos" || tool == "vulture") {
+        QStringList args = tool == "typos" ? QStringList{"--format", "json"}
+                                           : QStringList{"--min-confidence", "80"};
+        if (tool == "vulture" && !scoped.isEmpty()) return args + scoped;
+        return args + AuditEngine::checkerExclusions(tool, kExclusions() + excludePaths, projectRoot)
+            + (scoped.isEmpty() ? QStringList{"."} : scoped);
+    }
     // ANTS-1456 — auto-detect src/ for flat-layout projects.
     const bool hasSrcDir = QFileInfo(
         projectRoot + QLatin1String("/src")).isDir();
@@ -696,19 +721,21 @@ QStringList toolArgv(const QString &tool, const QString &projectRoot,
 // Its age is measured on a clock that never steps back (ANTS-8094).
 struct ToolResolveCacheEntry {
     QString absolutePath;
+    QByteArray searchPath;
     std::chrono::steady_clock::time_point resolvedAt;
 };
 QHash<QString, ToolResolveCacheEntry> g_toolResolveCache;
 std::mutex                            g_toolResolveCacheMutex;
 
 QString resolveToolAbsolute(const QString &tool) {
+    const QByteArray searchPath = qgetenv("PATH");
     const auto now = std::chrono::steady_clock::now();
     {
         std::lock_guard<std::mutex> lk(g_toolResolveCacheMutex);
         auto it = g_toolResolveCache.find(tool);
         // ANTS-7197 — a cached path that no longer runs (the tool moved or was
         // removed) is looked up again rather than served until the TTL ends.
-        if (it != g_toolResolveCache.end() &&
+        if (it != g_toolResolveCache.end() && it->searchPath == searchPath &&
             now - it->resolvedAt < std::chrono::milliseconds(kToolResolveCacheTtlMs) &&
             (it->absolutePath.isEmpty() || QFileInfo(it->absolutePath).isExecutable())) {
             return it->absolutePath;
@@ -718,7 +745,7 @@ QString resolveToolAbsolute(const QString &tool) {
     {
         std::lock_guard<std::mutex> lk(g_toolResolveCacheMutex);
         g_toolResolveCache[tool] =
-            ToolResolveCacheEntry{resolved, now};
+            ToolResolveCacheEntry{resolved, searchPath, now};
     }
     return resolved;
 }
@@ -884,8 +911,9 @@ QString allocFallbackPath(const QString &ext) {
 struct ParsedOutput {
     int        rawCount = 0;
     int        suppressedCount = 0;  // ledger, allowlist and quiet-rule matches
-    int        outOfScopeCount = 0;  // in a path git ignores or the project skips
+    int        outOfScopeCount = 0;  // ignored or outside the requested files
     int        projectSkippedCount = 0;  // the project's share of outOfScopeCount
+    QJsonArray packagesNotChecked;  // pip-audit dependencies with skip_reason
     QJsonArray samples;  // first N matching lines as {file,line,message,severity}
     // ANTS-1870 — the FULL per-finding set (every non-suppressed finding,
     // not just the `sampleCap` preview), each carrying its `fp`. Bounded at
@@ -900,22 +928,22 @@ struct ParsedOutput {
     // ANTS-3585 — files cppcheck flagged with a frontend parse-failure id
     // (syntaxError / internalError / …): the whole TU failed to parse, so it
     // got zero real coverage. An eslint parse error counts too (ANTS-7860).
-    // Deduped; empty for other tools and clean runs.
+    // Vulture reports broken files separately on stderr.
     QStringList parseFailureFiles;
     // ANTS-3706 — file → "<checkId>: <first diagnostic>" for each of the above.
     QHash<QString, QString> parseFailureReasons;
 };
 
-// ANTS-3395 — tools whose findings are a single JSON document. Their output
+// ANTS-3395 — tools whose findings are JSON. Their output
 // must be parsed as JSON ONLY: the line-based fallback would mis-read a
 // progress bar (bandit's Rich bar) or a log line (trivy's FATAL) as a
-// finding. The plain-text tools (cppcheck / clazy / clang-tidy / mypy) stay
+// finding. The plain-text tools (cppcheck / clazy / clang-tidy / mypy / vulture) stay
 // line-based — their findings have no JSON form.
 bool isJsonFindingTool(const QString &tool) {
     return tool == QLatin1String("ruff")    || tool == QLatin1String("bandit")
         || tool == QLatin1String("semgrep") || tool == QLatin1String("gitleaks")
         || tool == QLatin1String("trivy")   || tool == QLatin1String("shellcheck")
-        || tool == QLatin1String("eslint");
+        || tool == QLatin1String("eslint") || AuditEngine::hasCheckerReport(tool);
 }
 
 // ANTS-7414 / ANTS-5857 — where each JSON tool puts a finding's fields, read
@@ -1107,7 +1135,8 @@ ParsedOutput parseToolOutput(const QString &tool,
                              // root a tool's absolute paths start with.
                              const QStringList &ignoredDirs = {},
                              const QString &root = {},
-                             const ProjectRules &project = {}) {
+                             const ProjectRules &project = {},
+                             const QSet<QString> &wanted = {}) {
     ParsedOutput out;
     // ANTS-7860 — ESLint reports even a clean run, so no report means it
     // stopped before checking anything, as on a config it cannot load.
@@ -1128,6 +1157,7 @@ ParsedOutput parseToolOutput(const QString &tool,
         return fileStr.startsWith(QLatin1String("./")) ? fileStr.mid(2) : fileStr;
     };
     const auto outOfScope = [&](const QString &fileStr) {
+        if (!wanted.isEmpty() && !wanted.contains(relPath(fileStr))) return true;
         if (project.skipped && project.skipped->match(relPath(fileStr)).hasMatch()) {
             ++out.projectSkippedCount;
             return true;
@@ -1182,20 +1212,19 @@ ParsedOutput parseToolOutput(const QString &tool,
         out.aborted = true;
         return out;
     }
-    // ANTS-3395 — JSON tools (isJsonFindingTool)
-    // emit a single JSON document, sometimes wrapped in progress-bar / log
+    // ANTS-3395 — typos emits one JSON object per line. The other JSON tools
+    // emit one document, sometimes wrapped in progress-bar / log
     // noise on the merged stream. Parse ONLY the extracted JSON span, and
     // never fall through to the line-based path below (which would turn a
     // progress bar or a FATAL log line into a phantom finding). The plain-text
     // tools fall straight through to the line-based parser.
     if (isJsonFindingTool(tool)) {
-        const QString jsonDoc = eslint ? extractEslintDocument(raw)
-                                       : extractJsonDocument(raw);
-        QJsonParseError err;
-        const QJsonDocument doc = jsonDoc.isEmpty()
-            ? QJsonDocument()
-            : QJsonDocument::fromJson(jsonDoc.toUtf8(), &err);
-        if (!jsonDoc.isEmpty() && err.error == QJsonParseError::NoError) {
+        const QString jsonDoc = tool == "typos" ? raw
+            : eslint ? extractEslintDocument(raw) : extractJsonDocument(raw);
+        const QJsonDocument doc = AuditEngine::hasCheckerReport(tool)
+            ? AuditEngine::checkerReport(tool, jsonDoc, &out.packagesNotChecked)
+            : QJsonDocument::fromJson(jsonDoc.toUtf8());
+        if (!doc.isNull()) {
             // Recognise common shapes; an unknown shape yields zero findings.
             QJsonArray arr;
             if (doc.isArray())
@@ -1282,7 +1311,7 @@ ParsedOutput parseToolOutput(const QString &tool,
         // through to the line-based parser (it would manufacture findings from
         // a progress bar / log line). If the stream carries a fatal-abort
         // marker, flag it so the runner records the tool as crashed.
-        if (eslint || hasToolAbortMarker(raw)) out.aborted = true;
+        if (eslint || AuditEngine::hasCheckerReport(tool) || hasToolAbortMarker(raw)) out.aborted = true;
         return out;
     }
     // Line-based fallback for plain-text tools.
@@ -1294,7 +1323,8 @@ ParsedOutput parseToolOutput(const QString &tool,
     int located = 0;
     for (int i = 0; i < lines.size(); ++i) {
         // ANTS-6586 — the GUI's parser, so both fingerprint a line alike.
-        const auto loc = AuditEngine::parseLocatedLine(lines.at(i));
+        const auto loc = AuditEngine::parseLocatedLine(
+            tool == "vulture" ? AuditEngine::checkerText(lines.at(i)) : lines.at(i));
         if (!loc) continue;
         const QString &fileStr = loc->file;
         const QString &msg     = loc->message;
@@ -1356,7 +1386,7 @@ ParsedOutput parseToolOutput(const QString &tool,
             }
         }
         ++located;  // rawCount keeps the raw total, learned FPs included
-        // The line-based tools (cppcheck/clazy/clang-tidy/mypy) key on the
+        // The line-based tools (cppcheck/clazy/clang-tidy/mypy/vulture) key on the
         // tool name. (shellcheck is NOT one of them — isJsonFindingTool
         // routes it down the JSON branch above.)
         const QString context = learnedFps.contextAt(fileStr, loc->line);
@@ -2201,7 +2231,7 @@ QString sarifLevelFor(const QString &severity) {
         || s == QLatin1String("moderate"))
         return QStringLiteral("warning");
     if (s == QLatin1String("note") || s == QLatin1String("info")
-        || s == QLatin1String("information") || s == QLatin1String("low")
+        || s == "informational" || s == QLatin1String("information") || s == QLatin1String("low")
         || s == QLatin1String("style") || s == QLatin1String("convention")
         || s == QLatin1String("performance")
         || s == QLatin1String("portability")
@@ -2734,6 +2764,7 @@ struct ScopePlan {
 
     // The positionals toolArgv gets for `tool`.
     QStringList argvPaths(const QString &tool) const {
+        if (tool == "vulture" && scopeNarrowed) return {};
         return tool == QLatin1String("shellcheck") ? shellScripts
                                                    : perToolPaths.value(tool);
     }
@@ -2810,7 +2841,7 @@ QStringList pathsForTool(const QString &canonProject, const QStringList &paths,
 // ── ANTS-1504 — narrowing-scope resolution. A narrowing scope
 // (since-last-run / files / branch-diff / since-tag) resolves the
 // changed-file set and runs each file-oriented tool against only its
-// matching files; repo-global tools (gitleaks/trivy) and tools with no
+// matching files; repo-global tools and tools with no
 // matching changed file are skipped and removed from `toolAbsPath`.
 // `auto` (default) keeps the full tree. Returns false when the changeset
 // is empty: `r` then holds the finished reply.
@@ -2818,11 +2849,11 @@ bool resolveScope(const RunRequest &req, const QString &canonProject,
                   QHash<QString, QString> &toolAbsPath, ScopePlan &plan,
                   RunResult &r) {
     QHash<QString, QStringList> &perToolPaths = plan.perToolPaths;
-    // ANTS-7198 — gitleaks and trivy scan the whole tree whatever `paths`
+    // ANTS-7198 — project-wide tools scan the whole tree whatever `paths`
     // says, so they get none, and their coverage fields say so.
     const auto applyFullScan = [&](const QString &resolvedLabel) {
         r.scopeResolved = resolvedLabel;
-        // A single tool named by the caller gets the paths as they are.
+        // Explicit paths for Vulture and workflow tools must match their languages.
         const bool sort = !req.paths.isEmpty() && req.tools.size() != 1;
         QStringList none;
         for (auto it = toolAbsPath.constBegin();
@@ -2830,7 +2861,7 @@ bool resolveScope(const RunRequest &req, const QString &canonProject,
             const QString &tool = it.key();
             QStringList given =
                 AuditScope::isFileScopedTool(tool) ? req.paths : QStringList{};
-            if (sort && !given.isEmpty()) {
+            if ((sort || tool == "vulture") && !given.isEmpty() && !AuditScope::isWorkflowTool(tool)) {
                 given = pathsForTool(canonProject, given, tool);
                 if (given.isEmpty()) none << tool;
             }
@@ -2846,7 +2877,7 @@ bool resolveScope(const RunRequest &req, const QString &canonProject,
     // of git diff state. clazy/clang-tidy need explicit source positionals
     // or they scan nothing, so `auto` (empty positionals) makes a full
     // clazy run impossible on a clean tree. Hand the file-scoped tools the
-    // tracked src/ list; the repo-global scanners (gitleaks/trivy) and any
+    // tracked src/ list; the repo-global scanners and any
     // tool whose language has no src/ file fall back to their own full scan
     // via empty paths. No tool is skipped — full means full.
     if (req.scope == QLatin1String("full")) {
@@ -2864,8 +2895,8 @@ bool resolveScope(const RunRequest &req, const QString &canonProject,
         for (auto it = toolAbsPath.constBegin();
              it != toolAbsPath.constEnd(); ++it) {
             const QString &tool = it.key();
-            if (!AuditScope::isFileScopedTool(tool)) {
-                perToolPaths[tool] = {};  // gitleaks/trivy: full repo (ANTS-7198)
+            if (!AuditScope::isFileScopedTool(tool) || tool == "vulture") {
+                perToolPaths[tool] = {};  // full repo (ANTS-7198)
                 continue;
             }
             QStringList safe;
@@ -2963,7 +2994,7 @@ bool resolveScope(const RunRequest &req, const QString &canonProject,
 }
 
 // ── ANTS-3710 — apply exclude_paths to every positional file list, in
-// one place, after whichever scope branch built it (isExcludedPath). The
+// one place, after whichever scope branch built it (isUnderAnyPath). The
 // whole-tree half of the feature
 // rides on each tool's native flag (toolExclusionArgs); this half is what
 // covers a project that HAS a positional list.
@@ -2974,7 +3005,7 @@ void applyExcludePaths(const RunRequest &req,
     for (auto it = scope.perToolPaths.begin(); it != scope.perToolPaths.end(); ++it) {
         QStringList kept;
         for (const QString &p : it.value())
-            if (!isExcludedPath(p, req.excludePaths)) kept.append(p);
+            if (!isUnderAnyPath(p, req.excludePaths)) kept.append(p);
         // ANTS-8093 — an emptied list is not "no list", which means the whole
         // tree.
         if (kept.isEmpty() && !it.value().isEmpty()) {
@@ -2985,7 +3016,7 @@ void applyExcludePaths(const RunRequest &req,
     }
     // A file left out was not re-checked, so its earlier findings stand.
     scope.sinceLastRunChangedFiles.removeIf([&req](const QString &f) {
-        return isExcludedPath(f, req.excludePaths);
+        return isUnderAnyPath(f, req.excludePaths);
     });
     r.excludePathsApplied = req.excludePaths;
     // Name the tools in THIS run that cannot honour it, so a partial
@@ -2995,6 +3026,26 @@ void applyExcludePaths(const RunRequest &req,
         if (!kExclusionCapableTools().contains(it.key()))
             r.excludePathsIgnoredBy.append(it.key());
     r.excludePathsIgnoredBy.sort();
+}
+
+void listWorkflows(const QString &root, QHash<QString, QString> &tools,
+                   ScopePlan &scope, RunResult &r) {
+    if (!tools.contains("zizmor") && !tools.contains("actionlint")) return;
+    const QStringList workflows = AuditScope::workflowFiles(root);
+    for (const QString tool : {"zizmor", "actionlint"}) {
+        if (!tools.contains(tool)) continue;
+        QStringList &paths = scope.perToolPaths[tool];
+        QStringList selected;
+        for (const QString &file : workflows)
+            if (paths.isEmpty() || paths.contains(".") || isUnderAnyPath(file, paths))
+                selected << file;
+        if (selected.isEmpty()) {
+            tools.remove(tool);
+            r.toolsSkipped.append({tool, "no matching GitHub Actions workflows"});
+        } else {
+            paths = selected;
+        }
+    }
 }
 
 // ANTS-7984 — the shell scripts shellcheck reads. With none it is skipped:
@@ -3068,6 +3119,7 @@ struct RecordedFindings {
     // The whole-tree set the next sidecar holds: AuditDelta's `merged`
     // under since-last-run, the current set under auto/full.
     QJsonArray mergedForRecord;
+    QStringList findingsTools;
     bool       mergedTruncated = false;
     // ANTS-5228 — what the caps shed; empty with mergedTruncated: not known.
     AuditDelta::CutFiles cutFiles;
@@ -3206,6 +3258,8 @@ void writeArtifacts(const RunRequest &req, const QString &canonProject,
         byToolJson[it.key()] = t;
     }
     lastRunJson[QStringLiteral("by_tool")] = byToolJson;
+    lastRunJson["findings_tools"] = QJsonArray::fromStringList(recorded.findingsTools);
+    lastRunJson["findings_empty"] = recorded.mergedForRecord.isEmpty() && recorded.cutFiles.isEmpty();
     // ANTS-1870 — the sidecar's `truncated` flag mirrors this; a later
     // clean run records false and self-heals the baseline (§ 2.6).
     lastRunJson[QStringLiteral("findings_truncated")] =
@@ -3213,9 +3267,7 @@ void writeArtifacts(const RunRequest &req, const QString &canonProject,
 
     QJsonObject prior;
     // ANTS-1870 — persist the whole-tree merged findings as the next
-    // sidecar baseline, so the next since-last-run can diff (§ 2.3). A run
-    // with no findings writes no sidecar, and the next since-last-run then
-    // reports no_prior_findings.
+    // sidecar baseline. A known empty set needs no sidecar.
     const AuditCache::RecordedRun run = AuditCache::recordRun(
         canonProject, lastRunJson, &prior, recorded.mergedForRecord,
         recorded.cutFiles);
@@ -3328,7 +3380,7 @@ FindingFilters loadFindingFilters(const RunRequest &req, const QString &canonPro
 }
 
 // ── INV-10 / INV-14 — each wanted tool's absolute path. A tool not on PATH
-// is listed in toolsSkipped, or refused when the caller named it.
+// is reported as missing. Refuse only when no named binary can run.
 // ANTS-3605 — an auto-detect sweep (empty req.tools) with no external tool
 // on PATH is NOT refused: the in-process drift lanes need no external
 // binary, so a tool-less host still gets that coverage — matching the GUI
@@ -3336,24 +3388,31 @@ FindingFilters loadFindingFilters(const RunRequest &req, const QString &canonPro
 bool resolveToolPaths(const RunRequest &req, const QString &canonProject,
                       const QStringList &wantedTools,
                       QHash<QString, QString> &toolAbsPath, RunResult &r) {
+    if (req.tools.isEmpty()) {
+        r.toolsSkipped.append(ToolSkip{"deptry", "Name deptry in tools. Accurate results need the project’s packages installed."});
+        r.toolsSkipped.append(ToolSkip{"typos", "Name typos in tools. Without a tuned word list it can report thousands of hits."});
+        r.toolsSkipped.append(ToolSkip{"pip-audit", "Name pip-audit in tools. It asks an online server about the project’s packages."});
+    }
     for (const QString &t : wantedTools) {
+        if (t == "vulture" && req.tools.isEmpty()
+            && !AuditProject::withOwnerLanguages(AuditProject::detect(canonProject)).has("python")) {
+            r.toolsSkipped.append({t, "no Python files"});
+            continue;
+        }
         const QString abs = resolveToolFor(t, canonProject);
         if (abs.isEmpty()) {
+            r.missingTools << t;
             r.toolsSkipped.append({t,
                 QStringLiteral("not found on PATH")});
+        } else if (t == "pip-audit" && !AuditScope::hasRequirements(canonProject)) {
+            r.toolsSkipped.append({t, "no regular requirements.txt at the project root"});
         } else {
             toolAbsPath[t] = abs;
         }
     }
-    if (req.tools.isEmpty()) return true;
-    if (toolAbsPath.isEmpty())
+    if (!req.tools.isEmpty() && toolAbsPath.isEmpty() && !r.missingTools.isEmpty())
         return refuse(r, QStringLiteral("no_tools_runnable"), QStringLiteral(
             "audit_run: no requested tools resolved on PATH"));
-    for (const QString &t : req.tools) {
-        if (!toolAbsPath.contains(t))
-            return refuse(r, QStringLiteral("no_tools_runnable"), QStringLiteral(
-                "audit_run: requested tool \"%1\" not runnable").arg(t));
-    }
     return true;
 }
 
@@ -3389,7 +3448,8 @@ public:
     // Records the end of `tool` and returns true. A tool already recorded
     // keeps its first result, and the call returns false (INV-4).
     bool record(const QString &tool, const QString &status,
-                const QString &rawOutput, qint64 elapsedMs, int exitCode = 0);
+                const QString &rawOutput, qint64 elapsedMs, int exitCode = 0,
+                const QByteArray &diagnostics = {});
 
     // Each tool's scrubbed output, cut to what writeSarif reads.
     QHash<QString, QString>    rawByTool;
@@ -3408,15 +3468,19 @@ private:
 
 bool ToolRecorder::record(const QString &tool, const QString &status,
                           const QString &rawOutput, qint64 elapsedMs,
-                          int exitCode) {
+                          int exitCode, const QByteArray &diagnostics) {
     if (m_r.byTool.contains(tool)) return false;
     ToolResult tr;
     tr.tool       = tool;
     tr.status     = status;
     tr.elapsedMs  = elapsedMs;
-    // ANTS-4371 — the coverage evidence, read from the same list that was
-    // handed to the process as positionals. No new parsing.
-    tr.pathsGiven   = m_scope.perToolPaths.value(tool).size();
+    // Vulture needs the unchanged callers too. Only its findings are narrowed.
+    QSet<QString> wanted;
+    if (tool == "vulture" && m_scope.scopeNarrowed) {
+        const auto files = m_scope.perToolPaths.value(tool);
+        wanted = QSet<QString>(files.cbegin(), files.cend());
+    }
+    tr.pathsGiven = wanted.isEmpty() ? m_scope.perToolPaths.value(tool).size() : 0;
     // clazy and clang-tidy handed no file scan nothing, unlike the tools that
     // fall back to the project root.
     tr.wholeProject = tr.pathsGiven == 0 && tool != QLatin1String("clazy")
@@ -3436,11 +3500,26 @@ bool ToolRecorder::record(const QString &tool, const QString &status,
     // ANTS-7314 — writeSarif reads only this much, and whether it is
     // empty, so the rest is not kept until writeArtifacts.
     rawByTool[tool] = scrubbed.left(kSarifNotificationMaxChars);
-    const ParsedOutput parsed =
+    ParsedOutput parsed =
         parseToolOutput(tool, scrubbed, kSamplesPerToolDefault,
                         m_filters.learnedFps, m_filters.allowlist,
                         tr.wholeProject ? m_filters.gitIgnored : QStringList{},
-                        m_canonProject, m_filters.project);
+                        m_canonProject, m_filters.project, wanted);
+    if (tool == "pip-audit") m_r.packagesNotChecked = parsed.packagesNotChecked;
+    if (tool == "vulture") {
+        bool parseErrorsOnly = true;
+        for (const auto &line : QString::fromUtf8(diagnostics).split('\n', Qt::SkipEmptyParts)) {
+            const auto loc = AuditEngine::parseLocatedLine(AuditEngine::checkerText(line));
+            if (!loc) {
+                parseErrorsOnly = false;
+                continue;
+            }
+            parsed.parseFailureReasons.insert(loc->file, "Python syntax error");
+        }
+        parsed.parseFailureFiles = parsed.parseFailureReasons.keys();
+        if (exitCode == 1 && parseErrorsOnly && !parsed.parseFailureFiles.isEmpty()
+            && scrubbed.trimmed().isEmpty()) exitCode = 0;
+    }
     tr.rawCount         = parsed.rawCount;
     // The runner's suppression sources (the learned-FP ledger,
     // `.audit_allowlist.json` and the project's quiet rules) all drop into
@@ -3454,10 +3533,9 @@ bool ToolRecorder::record(const QString &tool, const QString &status,
     // zero-finding run.
     if (tr.status == QLatin1String("ok") && parsed.aborted)
         tr.status = QStringLiteral("crashed");
-    // Exit 1 is how a tool says it found something. Any other failure, or
-    // exit 1 with nothing found, means the tool did not do its job.
+    const int findingsExit = AuditEngine::findingsExitCode(tool);
     if (tr.status == QLatin1String("ok") && exitCode != 0
-        && !(exitCode == 1 && parsed.rawCount + parsed.outOfScopeCount > 0))
+        && !(exitCode == findingsExit && parsed.rawCount + parsed.outOfScopeCount > 0))
         tr.status = QStringLiteral("crashed");
     tr.parseFailureFiles = parsed.parseFailureFiles;      // ANTS-3585
     tr.parseFailureReasons = parsed.parseFailureReasons;  // ANTS-3706
@@ -3505,18 +3583,18 @@ void runToolProcesses(const RunRequest &req, const QString &canonProject,
 
     // A tool's end: the first one recorded counts, and the loop ends once
     // none is left running.
-    const auto finish = [&](const QString &tool, const QString &status,
-                            const QString &rawOutput, qint64 elapsedMs,
-                            int exitCode) {
-        if (rec.record(tool, status, rawOutput, elapsedMs, exitCode) && --pending <= 0)
+    const auto finish = [&](const QString &tool, bool timeout, bool crash, int code) {
+        const QByteArray err = errBuf.take(tool);
+        const bool separate = tool == "vulture" || AuditEngine::hasCheckerReport(tool);
+        const internal::ToolEnd end = internal::toolEnd(
+            outputCapped.contains(tool), timeout, crash, outBuf.take(tool),
+            separate ? QByteArray{} : err, !isJsonFindingTool(tool));
+        if (rec.record(tool, end.status, end.raw, perToolTimer.value(tool).elapsed(), code, err)
+            && --pending <= 0)
             loop.quit();
     };
-    // A tool still running at a deadline: what it has printed so far counts.
     const auto cutOff = [&](const QString &tool) {
-        const internal::ToolEnd end = internal::toolEnd(
-            outputCapped.contains(tool), /*timedOut=*/true, /*crashExit=*/true,
-            outBuf.take(tool), errBuf.take(tool), !isJsonFindingTool(tool));
-        finish(tool, end.status, end.raw, perToolTimer.value(tool).elapsed(), 0);
+        finish(tool, /*timeout=*/true, /*crash=*/true, 0);
     };
 
     for (auto it = toolAbsPath.constBegin();
@@ -3556,17 +3634,12 @@ void runToolProcesses(const RunRequest &req, const QString &canonProject,
         // ANTS-7414 — both handlers end the tool here. Qt emits errorOccurred
         // before finished on a crash, so the first call is the one finish()
         // keeps (ANTS-6198).
-        const auto settle = [tool, drain, &finish, &perToolTimer, &timedOut, &outBuf,
-                             &errBuf, &outputCapped, &groupIds](bool crashExit, int exitCode) {
-            const qint64 ms = perToolTimer.value(tool).elapsed();
+        const auto settle = [tool, drain, &finish, &timedOut, &groupIds](bool crashExit, int exitCode) {
             // ANTS-8094 — a group with nobody left is forgotten: its number can
             // be given to another program before the reap below.
             if (ProcessGroup::waitGroupGone(groupIds.value(tool), 0)) groupIds.remove(tool);
             drain();   // whatever arrived after the last readyRead
-            const internal::ToolEnd end = internal::toolEnd(
-                outputCapped.contains(tool), timedOut.contains(tool), crashExit,
-                outBuf.take(tool), errBuf.take(tool), !isJsonFindingTool(tool));
-            finish(tool, end.status, end.raw, ms, exitCode);
+            finish(tool, timedOut.contains(tool), crashExit, exitCode);
         };
         QProcess::connect(proc,
             qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
@@ -3767,6 +3840,8 @@ RecordedFindings recordedFindings(const RunRequest &req, const ScopePlan &scope,
     const QJsonObject priorLastRun = AuditCache::loadManifest(canonProject).lastRun;
     recorded.heldAnchor  = anchorCommitOf(priorLastRun);
     recorded.anchorTools = anchorToolsOf(priorLastRun);
+    recorded.findingsTools = checked.values();
+    recorded.findingsTools.sort();
     QSet<QString> covered = checked;
     for (const auto &skipped : std::as_const(r.toolsSkipped))
         covered.insert(skipped.tool);
@@ -3784,19 +3859,29 @@ RecordedFindings recordedFindings(const RunRequest &req, const ScopePlan &scope,
     if (scope.sinceLastRunActive) {
         const AuditCache::SidecarLoad prior = AuditCache::readFindingsSidecar(
             canonProject, scope.priorFindingsFile);
-        if (scope.priorFindingsFile.isEmpty()) {
+        const bool empty = priorLastRun.value("findings_empty").toBool();
+        if (scope.priorFindingsFile.isEmpty() && !empty) {
             r.deltaUnavailableReason = QStringLiteral("no_prior_findings");
-        } else if (!prior.valid) {
+        } else if (!prior.valid && !empty) {
             r.deltaUnavailableReason =
                 QStringLiteral("prior_findings_unreadable");
         } else {
-            // ANTS-6540 — a tool skipped under narrowing (gitleaks, trivy)
+            QSet<QString> absent = checked;
+            const auto tools = priorLastRun.value("findings_tools");
+            if (tools.isArray()) {
+                for (const auto list = tools.toArray(); const auto &tool : list)
+                    absent.remove(tool.toString());
+            } else {
+                for (const auto &finding : prior.findings)
+                    absent.remove(finding.toObject().value("tool").toString());
+            }
+            // ANTS-6540 — a tool skipped under narrowing
             // or one that failed re-checked nothing; its prior findings stay.
             const AuditDelta::DeltaResult d = AuditDelta::computeDelta(
                 currentFindings, prior.findings,
                 scope.sinceLastRunChangedFiles, checked, canonProject,
                 goneFiles(prior.findings, prior.cutFiles, canonProject), rec.cutFiles,
-                prior.cutFiles);
+                prior.cutFiles, absent);
             recorded.mergedForRecord = d.merged;
             recorded.cutFiles        = d.cut;
             cutUnknown = prior.truncated && prior.cutFiles.isEmpty();
@@ -3818,6 +3903,11 @@ RecordedFindings recordedFindings(const RunRequest &req, const ScopePlan &scope,
             } else {
                 // Preview arrays, exact *_count fields (§ 2.8).
                 QJsonObject delta;
+                if (!absent.isEmpty()) {
+                    QStringList names = absent.values();
+                    names.sort();
+                    delta["tools_not_in_baseline"] = QJsonArray::fromStringList(names);
+                }
                 delta[QStringLiteral("added")]   = previewFindings(d.added);
                 delta[QStringLiteral("removed")] = previewFindings(d.removed);
                 delta[QStringLiteral("added_count")]   = d.addedCount;
@@ -3943,6 +4033,7 @@ RunResult runAudit(const RunRequest &given) {
     if (!resolveToolPaths(req, canonProject, wantedTools, toolAbsPath, r)) return r;
     ScopePlan scope;
     if (!resolveScope(req, canonProject, toolAbsPath, scope, r)) return r;
+    listWorkflows(canonProject, toolAbsPath, scope, r);
     applyExcludePaths(req, toolAbsPath, scope, r);
     listShellScripts(req, canonProject, filters.gitIgnored, toolAbsPath, scope, r);
     checkEslint(req, canonProject, scope, toolAbsPath, r);

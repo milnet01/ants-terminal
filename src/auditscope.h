@@ -14,14 +14,21 @@
 namespace AuditScope {
 
 // True for tools that narrow by source file. False for the repo-global
-// scanners (gitleaks secret-scan, trivy dependency-scan): a secret or a
+// scanners (gitleaks, trivy, deptry and pip-audit): a secret or a
 // vulnerable dependency is not tied to the files you just edited, so they
 // are skipped under a narrowing scope (INV-4).
 bool isFileScopedTool(const QString &tool);
 
+// Project-relative workflow files directly under .github/workflows.
+QStringList workflowFiles(const QString &root);
+bool isWorkflowTool(const QString &tool);
+
+// pip-audit accepts only a regular requirements.txt at the project root.
+bool hasRequirements(const QString &root);
+
 // Return the subset of `files` whose extension matches `tool`'s language
-// set (INV-3): cppcheck/clazy/clang-tidy → C/C++, ruff/bandit/mypy → .py,
-// shellcheck → .sh/.bash. semgrep self-selects by rule language, so it
+// set (INV-3): cppcheck/clazy/clang-tidy → C/C++, ruff/bandit/mypy/vulture → .py,
+// shellcheck → .sh/.bash, actionlint/zizmor → workflow YAML. typos takes all. semgrep self-selects by rule language, so it
 // receives every changed file. A tool with no known language set also
 // receives every file (safe default). Not meaningful for the repo-global
 // tools — callers gate on isFileScopedTool first.

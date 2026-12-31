@@ -42,7 +42,8 @@ DeltaResult computeDelta(const QJsonArray &current,
                          const QString &projectRoot,
                          const QSet<QString> &goneFiles,
                          const CutFiles &currentCut,
-                         const CutFiles &priorCut) {
+                         const CutFiles &priorCut,
+                         const QSet<QString> &toolsNotInBaseline) {
     DeltaResult d;
     const auto rechecked = [&](const QString &tool, const QString &file) {
         return goneFiles.contains(file)
@@ -81,11 +82,13 @@ DeltaResult computeDelta(const QJsonArray &current,
     //    priorOnUntouched; comparing against priorOnChanged alone counted
     //    those as added on every run.
     for (const QJsonValue &v : current)
-        if (!priorFps.contains(fpOf(v)) && !undecidable(priorCut, v)) d.added.append(v);
+        if (!toolsNotInBaseline.contains(toolOf(v)) && !priorFps.contains(fpOf(v))
+            && !undecidable(priorCut, v)) d.added.append(v);
 
     // 3. removed = priorOnChanged ∖ current.
     for (const QJsonValue &v : std::as_const(priorOnChanged))
-        if (!currentFps.contains(fpOf(v)) && !undecidable(currentCut, v)) d.removed.append(v);
+        if (!toolsNotInBaseline.contains(toolOf(v)) && !currentFps.contains(fpOf(v))
+            && !undecidable(currentCut, v)) d.removed.append(v);
 
     // 4. carriedForward = (current ∩ prior) ∪ (priorOnUntouched ∖ current).
     for (const QJsonValue &v : current)

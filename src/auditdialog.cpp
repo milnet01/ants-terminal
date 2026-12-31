@@ -3,6 +3,7 @@
 #include "auditdialog_internal.h"
 #include "auditautofix.h"
 #include "auditcache.h"
+#include "auditscope.h"
 #include "auditcachedir.h"
 #include "codewalk.h"        // ANTS-4120 — the generated-file predicate
 #include "auditfpledger.h"
@@ -218,6 +219,12 @@ AuditDialog::AuditDialog(const QString &projectPath,
                          Config *config,
                          const std::optional<AuditProject::Detection> &project)
     : QDialog(parent), m_projectPath(projectPath), m_config(config) {
+    const auto checkerInputs = runOnWorker([projectPath]() {
+        QStringList inputs;
+        if (!AuditScope::workflowFiles(projectPath).isEmpty()) inputs << "workflows";
+        if (AuditScope::hasRequirements(projectPath)) inputs << "requirements";
+        return inputs;
+    });
     setWindowTitle(QStringLiteral("Project Audit — ants-audit v") + ANTS_VERSION);
     setMinimumSize(900, 600);
     resize(1050, 750);
@@ -251,6 +258,7 @@ AuditDialog::AuditDialog(const QString &projectPath,
     // writes back on destruction (RAII) so save() is automatic at dialog
     // close.
     m_qualityTracker = std::make_unique<RuleQualityTracker>(m_projectPath);
+    m_project.facets += checkerInputs.get();
     populateChecks();
     scaleTimeouts();
     const int userRules = loadUserRules();
@@ -1240,6 +1248,7 @@ bool AuditDialog::visibleSinceBaseline(
 }
 
 bool AuditDialog::passesSinceBaselineFilter(const Finding &f) const {
+    if (!findingIsNew(f)) return false;
     if (!m_recentScopeError.isEmpty())
         return !m_baselineFingerprints.contains(f.dedupKey);
     return visibleSinceBaseline(f, m_recentLines, m_baselineFingerprints,
@@ -1253,8 +1262,7 @@ void AuditDialog::setRecentLines(QHash<QString, QSet<int>> lines) {
 
 bool AuditDialog::inBaselineView(const Finding &f) const {
     if (m_sinceBaseline) return passesSinceBaselineFilter(f);
-    return !(m_showNewOnly && m_hasBaseline
-             && m_baselineFingerprints.contains(f.dedupKey));
+    return !m_showNewOnly || findingIsNew(f);
 }
 
 AuditDialog::FindingFilter AuditDialog::findingFilter(const Finding &f) const {
@@ -1878,6 +1886,7 @@ QString AuditDialog::outdatedBaselineText() {
 
 void AuditDialog::loadBaseline() {
     m_baselineFingerprints.clear();
+    m_baselineTools.reset();
     m_hasBaseline = false;
     m_baselineOutdated = false;
     QByteArray baselineBytes;
@@ -1894,15 +1903,22 @@ void AuditDialog::loadBaseline() {
     }
     const QJsonArray arr = doc.object().value("fingerprints").toArray();
     for (const QJsonValue &v : arr) m_baselineFingerprints.insert(v.toString());
-    m_hasBaseline = !m_baselineFingerprints.isEmpty();
+    if (const auto tools = doc.object().value("tools"); tools.isArray()) {
+        m_baselineTools.emplace();
+        for (const auto list = tools.toArray(); const auto &tool : list)
+            m_baselineTools->insert(tool.toString());
+    }
+    m_hasBaseline = !m_baselineFingerprints.isEmpty() || m_baselineTools;
 }
 
 void AuditDialog::saveBaseline() {
     ensurePrivateDir(AuditCacheDir::path(m_projectPath));   // ANTS-1988 — 0700
-    QJsonArray arr;
+    QJsonArray arr, tools;
     for (const CheckResult &r : std::as_const(m_completedResults)) {
         // Per-finding fingerprints — stable across unrelated code changes,
-        // because dedupKey is (file:line:checkId:title-hash).
+        // because dedupKey is (file:line:checkId:title-hash). A failed check
+        // counts as run: hiding what it finds later would be a false all-clear.
+        tools.append(r.checkId);
         for (const Finding &f : r.findings)
             arr.append(f.dedupKey);
     }
@@ -1910,6 +1926,7 @@ void AuditDialog::saveBaseline() {
     root["generated"] = QDateTime::currentDateTime().toString(Qt::ISODate);
     root["version"] = 2;               // v2 = per-finding dedupKey
     root["fingerprints"] = arr;
+    root["tools"] = tools;
     // Atomic write — baseline is the anchor for "new findings only" views;
     // a torn write leaves the filter off-by-many until re-saved.
     QSaveFile f(baselinePath());
@@ -3106,13 +3123,14 @@ void AuditDialog::onCheckFinished(CheckRun &run, int exitCode, QProcess::ExitSta
         return;
     }
 
+    const bool external = AuditEngine::hasCheckerReport(check.id) || check.id == "vulture";
     // Tool-health branch 2: signal exit (segfault, SIGABRT, OOM-killed).
     // Distinguishes a tool bug from "tool ran cleanly with no findings."
     if (exitStatus == QProcess::CrashExit) {
         const QString errOut = QString::fromUtf8(run.currentError).trimmed();
         QString msg = "Tool crashed (signal exit) — tool-health issue, "
                       "not a finding";
-        if (!errOut.isEmpty())
+        if (!external && !errOut.isEmpty())
             msg += "\n" + errOut;
         endCheck(index, makeToolHealthWarning(check, msg));
         return;
@@ -3122,6 +3140,16 @@ void AuditDialog::onCheckFinished(CheckRun &run, int exitCode, QProcess::ExitSta
     // converted, before parsing builds its own copies.
     QString output = QString::fromUtf8(std::exchange(run.currentOutput, {})).trimmed();
     const QString errOutput = QString::fromUtf8(std::exchange(run.currentError, {})).trimmed();
+
+    if (external) {
+        if (exitCode != 0 && (output.isEmpty() || exitCode != AuditEngine::findingsExitCode(check.id))) {
+            endCheck(index, makeToolHealthWarning(check,
+                QString("Check failed with exit code %1. Check the tool configuration.").arg(exitCode)));
+            return;
+        }
+        handleCheckOutput(index, SecretRedact::scrub(output).text);
+        return;
+    }
 
     // Tool-health branch 3: non-zero exit, empty stdout, stderr text.
     // The tool errored out before producing findings (clang-tidy
@@ -3172,8 +3200,10 @@ void AuditDialog::handleCheckOutput(int index, const QString &output,
     const auto &check = m_checks[index];
 
     // Apply declarative post-filter (noise excludes, head caps, etc).
-    const FilterResult filtered =
-        AuditEngine::applyFilter(output, check.filter, m_projectPath);
+    // Line limits would cut a JSON document in half. Cap parsed findings below.
+    const bool structured = AuditEngine::hasCheckerReport(check.id);
+    const FilterResult filtered = structured ? FilterResult{output}
+        : AuditEngine::applyFilter(output, check.filter, m_projectPath);
 
     CheckResult r;
     r.checkId   = check.id;
@@ -3182,7 +3212,7 @@ void AuditDialog::handleCheckOutput(int index, const QString &output,
     r.type      = check.type;
     r.severity  = check.severity;
     r.source    = AuditEngine::sourceForCheck(check.id);
-    r.output    = filtered.body;
+    if (!structured && check.id != "vulture") r.output = filtered.body;
     r.warning   = false;
 
     // Parse body into structured findings. Apply in order:
@@ -3194,7 +3224,13 @@ void AuditDialog::handleCheckOutput(int index, const QString &output,
     //      recent-commits set (unfiled findings always pass)
     //   6. Dedup within this single check (exact-duplicate message lines)
     QSet<QString> seenKeys;
-    QList<Finding> parsed = AuditEngine::parseFindings(filtered.body, check);
+    bool invalidReport = false;
+    QList<Finding> parsed = AuditEngine::parseFindings(filtered.body, check, &invalidReport);
+    if (invalidReport) {
+        endCheck(index, makeToolHealthWarning(check,
+            "Could not read the report. Check the tool version and output format."));
+        return;
+    }
     QSet<QString> recent;
     if (m_recentOnly) for (const QString &p : std::as_const(m_recentFiles)) recent.insert(p);
     // Mark suppressed instead of dropping so the SARIF export can surface
@@ -3516,7 +3552,13 @@ void AuditDialog::enrichFindings() {
 }
 
 bool AuditDialog::findingIsNew(const Finding &f) const {
-    return !m_hasBaseline || !m_baselineFingerprints.contains(f.dedupKey);
+    if (!m_hasBaseline) return true;
+    const bool report = AuditEngine::hasCheckerReport(f.source);
+    const QString tool = report ? f.source : f.checkId;
+    // A baseline without a list of checks is older than these six checkers.
+    const bool ran = m_baselineTools ? m_baselineTools->contains(tool)
+                                     : !report && tool != "vulture";
+    return ran && !m_baselineFingerprints.contains(f.dedupKey);
 }
 
 // Counts by severity. Only isFindingVisible's suppression and baseline

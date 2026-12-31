@@ -5,6 +5,7 @@
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
 #include "auditrunner.h"
+#include "auditscope.h"
 #include "auditengine.h"  // ANTS-2182 — resolveCompileCommands
 #include "claudeintegration.h"
 #include "mcpprojection.h"
@@ -1398,27 +1399,30 @@ TEST(mcp_audit_run, Ants8076WireToolListMatchesTheRunner) {
     McpReplyChannel out([&line](const QByteArray &l) { line = l; }, [] {},
                         [] { return true; });
     ci.handleMcpLine(R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})", &out);
-    QString text;
+    QString text, warning;
     const QJsonArray tools = QJsonDocument::fromJson(line).object()
         .value(QStringLiteral("result")).toObject()
         .value(QStringLiteral("tools")).toArray();
     for (const auto &v : tools) {
         const QJsonObject t = v.toObject();
         if (t.value(QStringLiteral("name")).toString() != QStringLiteral("audit_run")) continue;
+        warning = t["inputSchema"].toObject()["properties"].toObject()["tools"].toObject()
+                     ["items"].toObject()["description"].toString();
         text = t.value(QStringLiteral("inputSchema")).toObject()
                    .value(QStringLiteral("properties")).toObject()
                    .value(QStringLiteral("tools")).toObject()
                    .value(QStringLiteral("description")).toString();
     }
     ASSERT_FALSE(text.isEmpty());
-    const QString excluded = text.section(QStringLiteral("all but "), 1);
+    const QString excluded = text.section(QStringLiteral(" + "), 1);
     for (const QString &tool : AuditRunner::kKnownTools()) {
         EXPECT_TRUE(text.contains(tool)) << tool.toStdString();
         EXPECT_EQ(excluded.contains(tool), !AuditRunner::kAutoDetectTools().contains(tool))
             << tool.toStdString() << ": " << text.toStdString();
     }
     // INV-27 — naming either one runs the project's own code, and it says so.
-    EXPECT_TRUE(excluded.contains(QStringLiteral("run project code"))) << text.toStdString();
+    EXPECT_TRUE(warning.contains("eslint and mypy run project code")) << warning.toStdString();
+    EXPECT_TRUE(warning.contains("pip-audit goes online")) << warning.toStdString();
 }
 
 // INV-28 (ANTS-8085) — no tool takes a write from the audited project's config.
@@ -1591,4 +1595,362 @@ TEST(mcp_audit_run, Ants8094OnlyItsOwnOldReportsAreSwept) {
     EXPECT_FALSE(QFile::exists(ours));
     EXPECT_TRUE(QFile::exists(fresh));
     EXPECT_TRUE(QFile::exists(theirs));
+}
+
+// INV-37 — pip-audit uses a synthetic dependency report.
+TEST(mcp_audit_run, ExternalCheckerReports) {
+    struct Example {
+        QString tool, report, file;
+        int line;
+        QString rule, message;
+    };
+    const Example examples[] = {
+        {"zizmor", R"([{"ignored":true,"ident":"hidden"},{"ident":"artipacked","desc":"credential persistence through GitHub Actions artifacts","determinations":{"confidence":"Low","severity":"Medium","persona":"Regular"},"locations":[{"symbolic":{"kind":"Related"}},{"symbolic":{"key":{"Local":{"verbatim_path":"./.github/workflows/x.yml"}},"annotation":"does not set persist-credentials: false","kind":"Primary"},"concrete":{"location":{"start_point":{"row":6,"column":8}},"feature":"uses: actions/checkout@v4"}}],"ignored":false}])",
+         "./.github/workflows/x.yml", 7, "artipacked", "credential persistence through GitHub Actions artifacts"},
+        {"actionlint", R"([{"message":"shellcheck reported issue in this script: SC2086:info:1:45: Double quote to prevent globbing","filepath":".github/workflows/x.yml","line":9,"column":9,"kind":"shellcheck","snippet":"..."}])",
+         ".github/workflows/x.yml", 9, "shellcheck", "shellcheck reported issue in this script: SC2086:info:1:45: Double quote to prevent globbing"},
+        {"vulture", "src/a.py:1: unused import 'os' (90% confidence)",
+         "src/a.py", 1, "vulture", "unused import 'os' (90% confidence)"},
+        {"vulture", "src/a.py:1: unused\x1b[31m name",
+         "src/a.py", 1, "vulture", "unused [31m name"},
+        {"deptry", R"([{"error":{"code":"DEP001","message":"'requests' imported but missing from the dependency definitions"},"module":"requests","location":{"file":"src/a.py","line":2,"column":8}}])",
+         "src/a.py", 2, "DEP001", "'requests' imported but missing from the dependency definitions"},
+        {"deptry", R"([{"error":{"code":"DEP002","message":"unused"},"location":{"file":"pyproject.toml","line":null}}])",
+         "pyproject.toml", 0, "DEP002", "unused"},
+        {"typos", R"({"type":"binary","path":"image"}
+{"type":"typo","path":"./src/a.py","line_num":4,"byte_offset":14,"typo":"recieve","corrections":["receive"]})",
+         "./src/a.py", 4, "typos", "'recieve' should be 'receive'"},
+        {"pip-audit", R"({"dependencies":[{"name":"demo","version":"1","vulns":[{"id":"PYSEC-TEST","description":"sample"}]}],"fixes":[]})",
+         "requirements.txt", 0, "PYSEC-TEST", "demo 1: sample"},
+    };
+    for (const auto &e : examples) {
+        SCOPED_TRACE(e.tool.toStdString());
+        const auto parsed = AuditRunner::internal::parseWithSuppression(e.tool, e.report, 5, {});
+        EXPECT_EQ(parsed.rawCount, 1);
+        EXPECT_TRUE(parsed.allFindingsHaveHexFp);
+        const auto sample = parsed.samples.at(0).toObject();
+        EXPECT_EQ(sample["file"].toString(), e.file);
+        EXPECT_EQ(sample["line"].toInt(), e.line);
+        EXPECT_EQ(sample["rule"].toString(), e.rule);
+        EXPECT_EQ(sample["message"].toString(), e.message);
+        if (e.tool == "zizmor") {
+            EXPECT_EQ(sample["severity"].toString(), "Medium");
+        }
+
+        AuditCheck check;
+        check.id = e.tool;
+        const auto findings = AuditEngine::parseFindings(e.report, check);
+        ASSERT_EQ(findings.size(), 1);
+        const auto &finding = findings.first();
+        EXPECT_EQ(finding.source, e.tool);
+        EXPECT_EQ(finding.file, e.file);
+        EXPECT_EQ(finding.line, e.line);
+        EXPECT_EQ(finding.checkId, e.rule);
+        EXPECT_EQ(finding.message, e.message);
+        ants::auditfp::Ledger ledger;
+        ledger.add(ants::auditfp::computeFingerprint(QDir::cleanPath(e.file), e.rule, e.message));
+        EXPECT_EQ(AuditRunner::internal::parseWithSuppression(e.tool, e.report, 5, ledger)
+                      .afterFilterCount, 0);
+    }
+}
+
+// INV-38
+TEST(mcp_audit_run, ExternalCheckerScopeAndSafety) {
+    const QStringList files{"a.py", "a.yml", ".github/workflows/a.yaml", ".github/workflows/sub/a.yml"};
+    for (const QString tool : {"actionlint", "zizmor"}) {
+        SCOPED_TRACE(tool.toStdString());
+        EXPECT_EQ(AuditScope::filterForTool(files, tool), QStringList{".github/workflows/a.yaml"});
+        EXPECT_TRUE(AuditRunner::kAutoDetectTools().contains(tool));
+    }
+    EXPECT_EQ(AuditScope::filterForTool(files, "vulture"), QStringList{"a.py"});
+    EXPECT_EQ(AuditScope::filterForTool(files, "typos"), files);
+    EXPECT_FALSE(AuditScope::isFileScopedTool("deptry"));
+    EXPECT_FALSE(AuditScope::isFileScopedTool("pip-audit"));
+    EXPECT_TRUE(AuditRunner::kAutoDetectTools().contains("vulture"));
+    for (const QString tool : {"deptry", "typos", "pip-audit"}) {
+        SCOPED_TRACE(tool.toStdString());
+        EXPECT_TRUE(AuditRunner::kKnownTools().contains(tool));
+        EXPECT_FALSE(AuditRunner::kAutoDetectTools().contains(tool));
+    }
+    using AuditRunner::internal::toolArgv;
+    for (const QString tool : {"vulture", "typos", "deptry"}) {
+        SCOPED_TRACE(tool.toStdString());
+        const auto args = toolArgv(tool, {}, {}, {"ignored"});
+        const auto flag = args.indexOf(tool == "deptry" ? "--extend-exclude" : "--exclude");
+        ASSERT_GE(flag, 0);
+        EXPECT_TRUE(args.join(' ').contains("ignored"));
+    }
+    EXPECT_TRUE(toolArgv("zizmor", {}).contains("--offline"));
+    EXPECT_TRUE(toolArgv("vulture", {}).contains("80"));
+    EXPECT_EQ(AuditRunner::internal::sarifLevelFor("Informational"), "note");
+    EXPECT_EQ(toolArgv("pip-audit", {}), (QStringList{"-r", "requirements.txt", "-f", "json",
+                                                      "--disable-pip", "--no-deps"}));
+}
+
+// INV-39
+TEST(mcp_audit_run, ExternalCheckerSelection) {
+    QTemporaryDir bin, project;
+    ASSERT_TRUE(bin.isValid() && project.isValid());
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit());
+    writeStandIn(bin.filePath("zizmor"), "echo '[]'\n");
+    writeStandIn(bin.filePath("actionlint"),
+                 "[ \"$3\" = .github/workflows/a.yml ] || exit 4\necho '[{\"kind\":\"syntax\"}]'\nexit 1\n");
+    writeStandIn(bin.filePath("vulture"), "echo 'a.py:1: unused variable'\nexit 3\n");
+    writeStandIn(bin.filePath("deptry"),
+                 "echo '[{\"error\":{\"code\":\"DEP001\"}}]' > \"$3\"\nexit 1\n");
+    writeStandIn(bin.filePath("typos"), "echo '{\"type\":\"typo\",\"typo\":\"recieve\"}'\nexit 2\n");
+    writeStandIn(bin.filePath("pip-audit"), "echo '{\"dependencies\":[]}'\n");
+    AuditRunner::RunRequest req;
+    req.projectRoot = project.path();
+    const auto empty = AuditRunner::runAudit(req);
+    for (const QString tool : {"zizmor", "actionlint", "vulture"}) {
+        SCOPED_TRACE(tool.toStdString());
+        EXPECT_FALSE(empty.byTool.contains(tool));
+    }
+    writeProjectFile(project.filePath(".github/workflows/a.yml"), "on: push\n");
+    writeProjectFile(project.filePath("a.py"), "x = 1\n");
+    req.excludePaths = {"vendor"};
+    const auto automatic = AuditRunner::runAudit(req);
+    ASSERT_TRUE(automatic.ok);
+    EXPECT_FALSE(automatic.excludePathsIgnoredBy.contains("zizmor"));
+    EXPECT_FALSE(automatic.excludePathsIgnoredBy.contains("actionlint"));
+    EXPECT_FALSE(automatic.excludePathsIgnoredBy.contains("vulture"));
+    for (const QString tool : {"zizmor", "actionlint", "vulture"}) {
+        SCOPED_TRACE(tool.toStdString());
+        EXPECT_EQ(automatic.byTool.value(tool).status, "ok");
+    }
+    const auto reason = [](const AuditRunner::RunResult &result, const QString &tool) {
+        for (const auto &skip : result.toolsSkipped)
+            if (skip.tool == tool) return skip.reason;
+        return QString();
+    };
+    EXPECT_TRUE(reason(automatic, "deptry").contains("installed"));
+    EXPECT_TRUE(reason(automatic, "typos").contains("word list"));
+    EXPECT_TRUE(reason(automatic, "pip-audit").contains("online"));
+    req.tools = {"pip-audit"};
+    EXPECT_TRUE(reason(AuditRunner::runAudit(req), "pip-audit").contains("requirements.txt"));
+    writeProjectFile(project.filePath("requirements.txt"), "demo==1\n");
+    for (const QString tool : {"deptry", "typos", "pip-audit"}) {
+        SCOPED_TRACE(tool.toStdString());
+        EXPECT_FALSE(automatic.byTool.contains(tool));
+        req.tools = {tool};
+        EXPECT_EQ(AuditRunner::runAudit(req).byTool.value(tool).status, "ok");
+    }
+    req.tools = {"zizmor", "actionlint", "vulture", "typos"};
+    req.paths = {"a.py"};
+    const auto scoped = AuditRunner::runAudit(req);
+    EXPECT_FALSE(scoped.byTool.contains("zizmor"));
+    EXPECT_FALSE(scoped.byTool.contains("actionlint"));
+    EXPECT_EQ(scoped.byTool.value("vulture").status, "ok");
+    EXPECT_EQ(scoped.byTool.value("typos").status, "ok");
+    req.paths.clear();
+    req.tools = {"pip-audit"};
+    ASSERT_TRUE(QFile::rename(bin.filePath("pip-audit"), bin.filePath("disabled")));
+    const auto missing = AuditRunner::runAudit(req);
+    EXPECT_EQ(missing.code, "no_tools_runnable");
+    EXPECT_FALSE(missing.byTool.contains("pip-audit"));
+    EXPECT_EQ(reason(missing, "pip-audit"), "not found on PATH");
+}
+
+// INV-40
+TEST(mcp_audit_run, ExternalArguments) {
+    ants_test::XdgGuard env;
+    QTemporaryDir bin, parent;
+    env.setEnv("PATH", bin.path().toLocal8Bit());
+    AuditRunner::RunRequest req;
+    req.projectRoot = parent.filePath("data/project");
+    const QString a = ".github/workflows/a.yml", b = ".github/workflows/b.yaml";
+    for (const QString &file : QStringList{a, b, "src/metadata.py", "requirements.txt"})
+        writeProjectFile(req.projectRoot + "/" + file, "demo\n");
+    const QString root = QDir(req.projectRoot).canonicalPath();
+    writeStandIn(bin.filePath("git"), R"SH(case "$1 $2" in
+    'rev-parse --is-inside-work-tree') echo true;;
+    'ls-files '*) echo src/metadata.py;;
+    'diff '*) printf '%s\n' src/metadata.py .github/workflows/a.yml;;
+esac
+)SH");
+    const QStringList selected{"src/metadata.py", a};
+    for (const QString mode : {"full", "named", "excluded", "branch-diff"}) {
+        SCOPED_TRACE(mode.toStdString());
+        req.scope = mode == "full" || mode == "branch-diff" ? mode : "auto";
+        req.paths = mode == "named" ? selected : QStringList{};
+        req.excludePaths = mode == "excluded" ? QStringList{b, "vendor"} : QStringList{};
+        QStringList dirs = AuditEngine::excludedDirGlobs();
+        dirs += {"_build", "logs", "data", "database", "env"};
+        dirs += req.excludePaths;
+        QStringList patterns, deptry{".", "--json-output", "/dev/stdout"}, typos{"--format", "json"};
+        for (const auto &dir : dirs) {
+            patterns += {root + "/" + dir + "/*", root + "/*/" + dir + "/*"};
+            deptry += {"--extend-exclude", "(^|/)" + QRegularExpression::escape(dir).replace("\\*", "[^/]*") + "(/|$)"};
+            typos += {"--exclude", dir};
+        }
+        const QStringList workflows = mode == "full" ? QStringList{a, b} : QStringList{a};
+        if (mode == "full") typos << "src/metadata.py";
+        else if (mode == "excluded") typos << ".";
+        else typos += selected;
+        QStringList vulture{"--min-confidence", "80"};
+        if (mode == "named") vulture << "src/metadata.py";
+        else vulture += {"--exclude", patterns.join(','), "."};
+        const QHash<QString, QStringList> expected{
+            {"vulture", vulture}, {"deptry", deptry},
+            {"typos", typos},
+            {"actionlint", QStringList{"-format", "{{json .}}"} + workflows},
+            {"zizmor", QStringList{"--offline", "--format=json-v1", "--no-exit-codes"} + workflows},
+            {"pip-audit", {"-r", "requirements.txt", "-f", "json", "--disable-pip", "--no-deps"}}};
+        for (auto it = expected.cbegin(); it != expected.cend(); ++it) {
+            SCOPED_TRACE(it.key().toStdString());
+            const QString tool = it.key();
+            req.tools = {tool};
+            const QString path = bin.filePath(tool);
+            writeProjectFile(path + ".args", "not run");
+            writeProjectFile(path + ".expected", it.value().join('\n').toUtf8() + "\n");
+            writeStandIn(path, R"SH(printf '%s\n' "$@" > "$0.args"
+for arg do
+    IFS= read -r expected && [ "$expected" = "$arg" ] || exit 5
+done < "$0.expected"
+case "${0##*/}" in
+    vulture)
+        if [ "$3" = --exclude ]; then
+            IFS=,
+            set -f
+            for pattern in $4; do
+                case "$PWD/src/metadata.py" in $pattern) exit 6;; esac
+            done
+        fi
+        echo 'src/metadata.py:1: unused name'; exit 3;;
+    deptry) echo '[]' > "$3";;
+    pip-audit) printf '%s\n' '{"dependencies":[{"name":"demo","skip_reason":"private\u001bpackage"}]}';;
+    typos) exit 0;;
+    *) echo '[]';;
+esac
+)SH");
+            const auto r = AuditRunner::runAudit(req);
+            if (mode == "branch-diff" && (tool == "deptry" || tool == "pip-audit")) {
+                ASSERT_TRUE(r.ok) << r.error.toStdString();
+                EXPECT_FALSE(r.byTool.contains(tool));
+                ASSERT_EQ(r.toolsSkipped.size(), 1);
+                EXPECT_EQ(r.toolsSkipped.first().reason, "not_file_scoped");
+                continue;
+            }
+            QFile args(path + ".args");
+            ASSERT_TRUE(args.open(QIODevice::ReadOnly)) << r.error.toStdString();
+            EXPECT_EQ(args.readAll(), it.value().join('\n').toUtf8() + "\n");
+            EXPECT_EQ(r.byTool.value(tool).status, "ok");
+            if (tool == "vulture") {
+                EXPECT_EQ(r.totalRaw, 1);
+            }
+            if (tool == "pip-audit") {
+                EXPECT_EQ(AuditRunner::doneEnvelope(r)["packages_not_checked"].toArray(),
+                          (QJsonArray{QJsonObject{{"name","demo"},{"skip_reason","private package"}}}));
+            }
+        }
+    }
+}
+
+// INV-41
+TEST(mcp_audit_run, VultureDiagnosticsAndMissingTools) {
+    ants_test::XdgGuard env;
+    QTemporaryDir bin, project;
+    env.setEnv("PATH", bin.path().toLocal8Bit());
+    AuditRunner::RunRequest req;
+    req.projectRoot = project.path();
+    writeProjectFile(project.filePath("src/broken.py"), "def\n");
+    EXPECT_TRUE(AuditRunner::doneEnvelope(AuditRunner::runAudit(req))["missing_tools"].toArray().contains("vulture"));
+    QTemporaryDir installed;
+    env.setEnv("PATH", installed.path().toLocal8Bit());
+    req.tools = {"pip-audit"};
+    EXPECT_EQ(AuditRunner::runAudit(req).code, "no_tools_runnable");
+    req.tools = {"vulture", "typos"};
+    for (int code : {1, 3}) {
+        SCOPED_TRACE(code);
+        writeStandIn(installed.filePath("vulture"), "echo 'src/broken.py:1: invalid syntax at def' >&2\n"
+            + QByteArray(code == 3 ? "echo 'src/a.py:2: unused name'\n" : "")
+            + "exit " + QByteArray::number(code) + "\n");
+        const auto r = AuditRunner::runAudit(req);
+        EXPECT_TRUE(r.ok);
+        EXPECT_EQ(AuditRunner::doneEnvelope(r)["missing_tools"].toArray(), QJsonArray{"typos"});
+        EXPECT_EQ(AuditRunner::doneEnvelope(r)["parse_failures"].toArray(), QJsonArray{"src/broken.py"});
+        EXPECT_EQ(r.totalRaw, code == 3 ? 1 : 0);
+        EXPECT_FALSE(r.partial);
+        EXPECT_EQ(r.byTool.value("vulture").status, "ok");
+    }
+}
+
+// INV-42
+TEST(mcp_audit_run, VultureSinceLastRun) {
+    ants_test::XdgGuard env;
+    QTemporaryDir bin;
+    env.setEnv("PATH", bin.path().toLocal8Bit());
+    writeStandIn(bin.filePath("git"), R"SH(case "$1 $2" in
+    'rev-parse --is-inside-work-tree') echo true;;
+    'rev-parse --short') echo abc1234;;
+    'diff '*) echo src/a.py;;
+esac
+)SH");
+    writeStandIn(bin.filePath("typos"), R"SH(echo '{"type":"typo","path":"./src/a.py","line_num":1,"typo":"recieve"}'
+exit 2
+)SH");
+    writeStandIn(bin.filePath("vulture"), R"SH(printf '%s\n' "$@" > "$0.args"
+[ -f clean ] && exit 0
+for file do last=$file; done
+if [ "$last" != . ] || ! read -r use < src/client.py || [ "$use" != 'used()' ]; then
+    echo 'src/a.py:1: unused function used'
+fi
+echo 'src/client.py:2: unused name'
+echo 'src/a.py:2: unused function dead'
+exit 3
+)SH");
+    for (const QString first : {"present", "absent", "clean", "legacy-present", "legacy-absent"}) {
+        SCOPED_TRACE(first.toStdString());
+        const bool firstHasVulture = !first.endsWith("absent");
+        QTemporaryDir project;
+        writeProjectFile(project.filePath("src/a.py"), "def used(): pass\ndef dead(): pass\n");
+        writeProjectFile(project.filePath("src/client.py"), "used()\n");
+        AuditRunner::RunRequest req;
+        req.projectRoot = project.path();
+        req.tools = {"typos"};
+        if (firstHasVulture) req.tools << "vulture";
+        if (first == "clean") {
+            req.tools = {"vulture"};
+            writeProjectFile(project.filePath("clean"), "");
+        }
+        const auto initial = AuditRunner::runAudit(req);
+        ASSERT_TRUE(initial.ok) << initial.error.toStdString();
+        if (first == "clean") {
+            ASSERT_TRUE(QFile::remove(project.filePath("clean")));
+        }
+        if (first.startsWith("legacy")) {
+            QFile index(project.filePath(".audit_cache/index.json"));
+            ASSERT_TRUE(index.open(QIODevice::ReadOnly));
+            auto manifest = QJsonDocument::fromJson(index.readAll()).object();
+            index.close();
+            auto last = manifest.value("last_run").toObject();
+            last.remove("findings_tools");
+            manifest["last_run"] = last;
+            writeProjectFile(index.fileName(), QJsonDocument(manifest).toJson());
+        }
+        req.scope = "since-last-run";
+        req.tools = {"vulture"};
+        const auto r = AuditRunner::runAudit(req);
+        ASSERT_TRUE(r.ok) << r.error.toStdString();
+        EXPECT_EQ(r.totalRaw, 1);
+        EXPECT_EQ(r.byTool.value("vulture").status, "ok");
+        EXPECT_TRUE(r.byTool.value("vulture").wholeProject);
+        EXPECT_EQ(r.delta["added_count"].toInt(-1), first == "clean" ? 1 : 0);
+        EXPECT_EQ(r.delta["tools_not_in_baseline"].toArray().contains("vulture"), !firstHasVulture);
+    }
+}
+
+// INV-40
+TEST(mcp_audit_run, UncheckedPackagePreviewIsBounded) {
+    AuditRunner::RunResult run;
+    run.packagesNotChecked.append(QJsonObject{{"name", "sample"}, {"skip_reason", QString(10000, 'x')}});
+    const auto reply = AuditRunner::doneEnvelope(run);
+    EXPECT_EQ(reply["packages_not_checked_total"].toInt(), 1);
+    const auto entries = reply["packages_not_checked"].toArray();
+    ASSERT_EQ(entries.size(), 1);
+    EXPECT_EQ(entries.first().toObject()["name"].toString(), "sample");
+    EXPECT_EQ(entries.first().toObject()["skip_reason"].toString(),
+              AuditRunner::internal::capMessage(QString(10000, 'x')));
 }

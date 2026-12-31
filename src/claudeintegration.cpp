@@ -2650,10 +2650,10 @@ const QHash<QString, QString> kLeanSummary = {
     {QStringLiteral("audit_run/exclude_paths"), QStringLiteral("Path prefixes to leave out (vendored code); exclude_paths_ignored_by names tools that cannot honour it.")},
     {QStringLiteral("audit_run/save_baseline"), QStringLiteral("Pin this run's findings as the baseline (whole-tree runs only); later runs add since_baseline:{new[], new_count}.")},
     {QStringLiteral("audit_run/min_confidence"), QStringLiteral("Hide findings scored below this (0-100, default 0 = off) from counts and samples; adds below_confidence_floor_count.")},
-    {QStringLiteral("audit_run/paths"), QStringLiteral("Paths to narrow file-scoped tools to; gitleaks and trivy ignore them. Scope auto only: full or a narrowing scope refuses bad_args.")},
+    {QStringLiteral("audit_run/paths"), QStringLiteral("Narrow file checks under scope auto only. gitleaks, trivy, deptry and pip-audit always check the whole project.")},
     {QStringLiteral("audit_run/scope"), QStringLiteral("auto (default), full (whole tracked src/, deterministic), files, since-last-run (adds delta), since-tag:<tag>, branch-diff.")},
     {QStringLiteral("audit_run/suppressions"), QStringLiteral("auto (default: learned-FP ledger, allowlist, the project's quiet rules), none, or path:<file>. Never lifts audit_skip.")},
-    {QStringLiteral("audit_run/tools"), QStringLiteral("cppcheck, clazy, clang-tidy, ruff, bandit, semgrep, gitleaks, trivy, shellcheck, eslint, mypy; all but eslint, mypy (they run project code).")},
+    {QStringLiteral("audit_run/tools"), QStringLiteral("Auto cppcheck clazy clang-tidy ruff bandit semgrep gitleaks trivy shellcheck zizmor actionlint vulture + eslint mypy deptry typos pip-audit")},
 };
 // ANTS-7342 — the deferred verbs outside kLeanVerbs: an argument
 // whose text ran past 140 characters gets this one-line summary

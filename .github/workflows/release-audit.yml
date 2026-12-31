@@ -88,7 +88,7 @@ jobs:
                         "Ants_Terminal-${VER}-x86_64.AppImage.manifest" \
                         "Ants_Terminal-${VER}-x86_64.AppImage.manifest.sig" \
                         "Ants_Terminal-x86_64.AppImage"; do
-              if ! printf '%s\n' "${NAMES}" | grep -Fxq "${want}"; then
+              if ! grep -Fxq "${want}" <<< "${NAMES}"; then
                 echo "::error::${TAG} is missing ${want}"
                 fail=1
               fi

@@ -83,6 +83,8 @@ public:
     // ANTS-7313 — replaces the catalogue with `checks`, each selected, and
     // runs them as a click on Run does; the rest reads or stops that run.
     void runChecksForTest(const QList<AuditCheck> &checks);
+    void saveBaselineForTest() { saveBaseline(); }
+    bool findingIsNewForTest(const Finding &f) const { return findingIsNew(f); }
     void cancelForTest() { cancelAudit(); }
     bool runFinishedForTest() const;
     QStringList checksInFlightForTest() const;
@@ -549,6 +551,8 @@ private:
     int m_checksRun = 0;
     int m_totalSelected = 0;
 
+    // Checks the baseline's run included; nullopt in a file without that list.
+    std::optional<QSet<QString>> m_baselineTools;
     // Baseline: the per-finding dedupKeys saved by the last saveBaseline (v2).
     QSet<QString> m_baselineFingerprints;
     bool m_hasBaseline = false;

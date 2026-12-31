@@ -50,6 +50,7 @@ struct DeltaResult {
 // `currentCut`, `priorCut` — ANTS-5228: what a cap shed from each set. A
 //                  finding those files make undecidable is in neither
 //                  `added` nor `removed`.
+// `toolsNotInBaseline` — retain findings but omit both sides of the comparison.
 DeltaResult computeDelta(const QJsonArray &current,
                          const QJsonArray &prior,
                          const QSet<QString> &changedFiles,
@@ -57,7 +58,8 @@ DeltaResult computeDelta(const QJsonArray &current,
                          const QString &projectRoot = QString(),
                          const QSet<QString> &goneFiles = {},
                          const CutFiles &currentCut = {},
-                         const CutFiles &priorCut = {});
+                         const CutFiles &priorCut = {},
+                         const QSet<QString> &toolsNotInBaseline = {});
 
 // ANTS-6622 — the project-relative path of a finding's `file`: some tools
 // (ruff) report an absolute one, others (bandit) a `./` one.

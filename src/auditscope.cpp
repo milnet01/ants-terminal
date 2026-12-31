@@ -6,6 +6,7 @@
 #include "hostexec.h"   // ANTS-5527 — tools run on the host inside a Flatpak
 
 #include <QFileInfo>
+#include <QDir>
 #include <QProcess>
 #include <QSet>
 
@@ -118,17 +119,47 @@ QStringList uncommittedFiles(const QString &canonProject, bool *ok) {
     return parseChangedFiles(QString(), status, true, prefix);
 }
 
+bool hasRequirements(const QString &root) {
+    const QFileInfo file(QDir(root).filePath("requirements.txt"));
+    return file.isFile() && !file.isSymLink();
+}
+
 bool isFileScopedTool(const QString &tool) {
-    return tool != QLatin1String("gitleaks") && tool != QLatin1String("trivy");
+    return tool != QLatin1String("gitleaks") && tool != QLatin1String("trivy")
+        && tool != QLatin1String("deptry") && tool != QLatin1String("pip-audit");
+}
+
+bool isWorkflowTool(const QString &tool) {
+    return tool == "zizmor" || tool == "actionlint";
+}
+
+QStringList workflowFiles(const QString &root) {
+    const QString prefix = QStringLiteral(".github/workflows/");
+    const QDir dir(QDir(root).filePath(prefix));
+    if (dir.canonicalPath() != QDir(root).canonicalPath() + "/.github/workflows") return {};
+    QStringList files = dir.entryList({"*.yml", "*.yaml"},
+        QDir::Files | QDir::NoSymLinks | QDir::Hidden | QDir::CaseSensitive);
+    for (QString &file : files) file.prepend(prefix);
+    return files;
 }
 
 QStringList filterForTool(const QStringList &files, const QString &tool) {
+    if (isWorkflowTool(tool)) {
+        QStringList kept;
+        for (const QString &file : files) {
+            const QString path = QDir::cleanPath(file);
+            if (path.startsWith(".github/workflows/") && path.count('/') == 2
+                && (path.endsWith(".yml") || path.endsWith(".yaml")))
+                kept << file;
+        }
+        return kept;
+    }
     const QStringList *exts = nullptr;
     if (tool == QLatin1String("cppcheck") || tool == QLatin1String("clazy")
         || tool == QLatin1String("clang-tidy"))
         exts = &cppExts();
     else if (tool == QLatin1String("ruff") || tool == QLatin1String("bandit")
-             || tool == QLatin1String("mypy"))
+             || tool == QLatin1String("mypy") || tool == "vulture")
         exts = &pyExts();
     else if (tool == QLatin1String("shellcheck"))
         exts = &shExts();

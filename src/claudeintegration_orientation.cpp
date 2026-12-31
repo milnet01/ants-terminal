@@ -2082,7 +2082,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     // The description's and detail's tool names come from
                     // AuditRunner's own lists. The tools, scope, paths and
                     // exclude_paths descriptions below name tools by hand
-                    // ("EXCEPT eslint and mypy", gitleaks/trivy, the file-scoped and
+                    // (the opt-ins, project-wide tools, file-scoped and
                     // native-exclusion lists): adding a tool to AuditRunner
                     // means editing those too.
                     const QStringList &known = AuditRunner::kKnownTools();
@@ -2185,12 +2185,15 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     schema["type"] = "object";
                     QJsonObject toolsProp;
                     toolsProp["type"] = "array";
+                    toolsProp["items"] = QJsonObject{{"type", "string"}, {"description",
+                        "Only by name (+) — eslint and mypy run project code, deptry needs installed packages, typos needs a word list, pip-audit goes online."}};
                     // ANTS-3622 — a default sweep includes clang-tidy.
                     toolsProp["description"] = QStringLiteral("Subset of {")
                         + known.join(QStringLiteral(", "))
                         + QStringLiteral("} (%1 known). Empty / omitted = auto-detect "
-                        "every runnable tool EXCEPT eslint and mypy — %2 tools, "
-                        "clang-tidy included. eslint runs the project's own "
+                        "every runnable tool EXCEPT eslint, mypy, deptry, typos and pip-audit — %2 tools, "
+                        "clang-tidy included. Zizmor (offline) and actionlint need workflows. Vulture needs Python. "
+                        "pip-audit needs requirements.txt and goes online. eslint runs the project's own "
                         "config as code, so only a call naming it runs it: "
                         "node_modules/.bin/eslint first, then PATH "
                         "(ANTS-7860). mypy runs deps-less here so "
@@ -2212,8 +2215,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "tree — ANTS-1456 — so a no-diff tree can read "
                         "as total_raw:0 \"clean\" when the truth is "
                         "\"nothing to audit\"). The narrowing scopes "
-                        "(ANTS-1504) run each file-oriented tool against "
-                        "ONLY the changed files; gitleaks/trivy skip "
+                        "(ANTS-1504) select changed files. Vulture reads the whole project "
+                        "to find uses but reports only on selected files. gitleaks/trivy/deptry/pip-audit skip "
                         "(reason not_file_scoped) and a tool with no "
                         "matching changed file skips "
                         "(no_changed_files_for_languages): "
@@ -2275,8 +2278,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     QJsonObject pathsProp;
                     pathsProp["type"] = "array";
                     // ANTS-3622 — second stale string in this schema. It
-                    // named cppcheck + clang-tidy only; every tool but gitleaks
-                    // and trivy appends the scoped paths (verified against
+                    // named cppcheck + clang-tidy only; every file-scoped tool appends the scoped paths (verified against
                     // the toolArgv branches). Under-claiming here is not
                     // harmless: a caller who believes narrowing does not
                     // reach ruff/bandit/semgrep will avoid `paths` and pay
@@ -2287,7 +2289,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "\"gfx/\"]). Honoured as positional args by "
                         "every file-scoped tool: cppcheck, clazy, "
                         "clang-tidy, ruff, bandit, semgrep, shellcheck, "
-                        "eslint, mypy. gitleaks and trivy are repo-global and "
+                        "eslint, mypy, zizmor, actionlint, vulture and typos. "
+                        "gitleaks, trivy, deptry and pip-audit are repo-global and "
                         "ignore them (they skip entirely under a "
                         "narrowing scope — not_file_scoped). Each "
                         "entry is sanitised through isAuditArgSafe; "
@@ -2314,8 +2317,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "flag gets them on its whole-tree run (cppcheck -i, "
                         "ruff --extend-exclude, bandit -x, semgrep "
                         "--exclude, trivy --skip-dirs, eslint --ignore-pattern, "
-                        "mypy --exclude), and "
-                        "shellcheck's file list leaves them out. gitleaks, "
+                        "deptry --extend-exclude, vulture, typos and mypy --exclude), and "
+                        "shellcheck, zizmor and actionlint omit them from file lists. gitleaks, pip-audit, "
                         "clazy and clang-tidy have neither and CANNOT honour "
                         "it — when any of them ran, "
                         "the envelope's `exclude_paths_ignored_by` names "

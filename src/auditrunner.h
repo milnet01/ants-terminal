@@ -1,7 +1,8 @@
 // ANTS-1351 — server-side audit runner. Wraps the existing
 // AuditEngine pure-function pipeline (ANTS-1119) + QProcess
 // invocation of N external tools (cppcheck, clazy, clang-tidy, ruff,
-// bandit, semgrep, gitleaks, trivy, shellcheck, eslint, mypy — kKnownTools())
+// bandit, semgrep, gitleaks, trivy, shellcheck, eslint, mypy, zizmor, actionlint,
+// vulture, deptry, typos, pip-audit — kKnownTools())
 // behind a single MCP verb. Returns a structured envelope + SARIF file
 // path instead of shipping N raw tool outputs through parent context.
 //
@@ -40,7 +41,7 @@
 namespace AuditRunner {
 
 // Every tool audit_run can run, and the subset it runs when `tools` is empty
-// (all but mypy, ANTS-3418, and eslint, ANTS-7860). The audit_run schema text is built from these.
+// (all but mypy, eslint, deptry, typos and pip-audit). The audit_run schema text is built from these.
 const QStringList &kKnownTools();
 const QStringList &kAutoDetectTools();
 
@@ -97,8 +98,8 @@ struct RunRequest {
     // and the project's own sibling lanes. Applied two ways: every positional
     // file list is prefix-filtered, and the whole-tree invocation of each tool
     // with a native exclusion flag gets the entries as flags
-    // (`toolExclusionArgs`); shellcheck's file list leaves them out. Tools
-    // with neither (gitleaks, clazy, clang-tidy) are named in the envelope's
+    // while shellcheck and both workflow tools omit them from file lists. Tools
+    // with neither (gitleaks, clazy, clang-tidy, pip-audit) are named in the envelope's
     // `exclude_paths_ignored_by` —
     // a silent partial exclusion would be worse than the noise it removes.
     // Each entry is validated through `isAuditArgSafe`, like `paths`.
@@ -121,7 +122,7 @@ struct ToolResult {
     // and reported failure through its exit code. output_too_large (ANTS-5085): the tool
     // printed more than kMaxToolOutputBytes and was stopped. A tool that
     // could not be resolved on PATH never gets a ToolResult at all; it lands
-    // in RunResult::toolsSkipped instead.
+    // in RunResult::missingTools and toolsSkipped.
     QString    status;
     qint64     elapsedMs = 0;
     int        rawCount = 0;
@@ -144,7 +145,7 @@ struct ToolResult {
     // / internalError / … on a TU its frontend can't handle, e.g. C++23). A
     // file here got ZERO coverage. An eslint parse error counts too
     // (ANTS-7860), and so does a file ESLint ignored (ANTS-8076). Empty for
-    // other tools and clean runs.
+    // clean runs. Vulture reports syntax errors separately on stderr.
     QStringList parseFailureFiles;
     // ANTS-3706 — file → "<checkId>: <first diagnostic>", the reason that file
     // failed to parse. Same key set as parseFailureFiles. Distinguishes a
@@ -172,6 +173,8 @@ struct RunResult {
     // ANTS-6984 — set only when an asked-for HTML write failed: the path tried.
     QString                    htmlError;
     QVector<ToolSkip>          toolsSkipped;
+    QStringList                missingTools;        // binaries not on PATH
+    QJsonArray                 packagesNotChecked;  // pip-audit name and skip_reason
     qint64                     elapsedTotalMs = 0;
     bool                       samplesTruncated = false;
     QJsonArray                 topFindings;  // present iff topFindingsCount > 0
@@ -238,7 +241,7 @@ struct RunResult {
     QJsonArray                 parseFailuresDetail;
     // ANTS-1870 — since-last-run findings delta. `delta` carries
     // {added[], removed[], added_count, removed_count,
-    // carried_forward_count, not_compared_count?} and is present only for an
+    // carried_forward_count, tools_not_in_baseline?, not_compared_count?} and is present only for an
     // actually-narrowed, non-empty `since-last-run` with a readable prior
     // baseline that says what a cap cut from it. `deltaUnavailableReason` (no_prior_findings /
     // prior_findings_unreadable / findings_truncated) is the mutually

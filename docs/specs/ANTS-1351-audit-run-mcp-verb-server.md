@@ -57,14 +57,14 @@ saves the 2.9 K skill load). All figures are estimates (the 80 K is
 | Field | Required | Default | Notes |
 |---|---|---|---|
 | `caller_cwd` | yes | — | ANTS-1404 `Required` contract. Canonicalised with `QFileInfo::canonicalFilePath()` + an `isDir()` check — **not** through `PathValidation::validatePath`, which this verb never calls (the dispatch lambda's `resolveInflightCallerCwd`, then the engine's own guard). A non-existent directory refuses `cwd_bad` at the lambda, before the engine runs; see § 4. |
-| `tools` | no | `auto` | Subset of {cppcheck, clazy, clang-tidy, ruff, bandit, semgrep, gitleaks, trivy, shellcheck, eslint, mypy} (`kKnownTools()`). Unknown → `bad_tool`. Auto-detect (`kAutoDetectTools()`) is this set minus `mypy` (deps-less mypy is noise — ANTS-3418) and `eslint` (its config and plugins are the project's own code, so it runs only when named — ANTS-7860); clang-tidy is included. ANTS-3622 (shipped 2026-07-25) reconciled the two stale MCP schema strings that disagreed: the `tools` description claimed auto-detect also excluded clang-tidy, and the `paths` description claimed only cppcheck + clang-tidy honoured it. Both were fixed in the schema rather than the code, because spec and code already agreed — the strings were the outliers, and dropping clang-tidy from auto-detect to match one of them would have silently changed the coverage of every default sweep. |
+| `tools` | no | `auto` | Subset of {cppcheck, clazy, clang-tidy, ruff, bandit, semgrep, gitleaks, trivy, shellcheck, eslint, mypy, zizmor, actionlint, vulture, deptry, typos, pip-audit} (`kKnownTools()`). Unknown → `bad_tool`. Auto-detect (`kAutoDetectTools()`) is this set minus `deptry` (needs installed packages), `typos` (needs a tuned word list), `pip-audit` (online), `mypy` (deps-less mypy is noise — ANTS-3418) and `eslint` (its config and plugins are the project's own code, so it runs only when named — ANTS-7860); clang-tidy is included. ANTS-3622 (shipped 2026-07-25) reconciled the two stale MCP schema strings that disagreed: the `tools` description claimed auto-detect also excluded clang-tidy, and the `paths` description claimed only cppcheck + clang-tidy honoured it. Both were fixed in the schema rather than the code, because spec and code already agreed — the strings were the outliers, and dropping clang-tidy from auto-detect to match one of them would have silently changed the coverage of every default sweep. |
 | `scope` | no | `auto` | `auto` = full-tree minus exclusions; `full` = deterministic sweep over the tracked `src/` tree via `git ls-files` (git-**diff**-independent, ANTS-2015 — it still needs a git work tree, and sees only tracked files); `files` = `git merge-base HEAD origin/<default-branch>` (falls back HEAD~1 then full) **∪ working tree**; `since-tag:<t>` = `git diff --name-only <t>..HEAD` (sanitised per INV-15) **∪ working tree**; `branch-diff` = `git diff --name-only main..HEAD` (committed only — **no** working tree); `since-last-run` = changed files since the prior run's anchor commit **∪ working tree** (ANTS-1870 findings delta). The three working-tree unions mean uncommitted edits are audited; `branch-diff` alone sees only what is committed. |
 | `cap_per_tool_seconds` | no | `30` | Per-tool wall-clock cap, [5, 300] (ANTS-3585). Out of range → `bad_args` (INV-16). |
 | `suppressions` | no | `auto` | ANTS-3615 — honoured. `auto` applies both headless suppression sources (the learned-FP ledger + `.audit_allowlist.json`); `none` applies neither; `path:<file>` reads the allowlist from the named file, which must resolve under the project root (else `bad_path`). Any other value → `bad_args`. `.audit_suppress` stays GUI-only (INV-7). |
 | `formats` | no | `["sarif"]` | Subset of `["sarif", "html"]`. Default drops HTML (~50 KiB disk write skipped — loop 3 opt L12). **Validated** since ANTS-3626 (2026-07-25): each entry must be `"sarif"` or `"html"`, checked with the other cheap request fields — before the concurrency slot and before any tool spawns — else `bad_args` naming the offending value and the accepted set. An **empty** array is valid and keeps the `["sarif"]` default. Pre-fix an unrecognised non-empty value (e.g. `["json"]`) suppressed the default, wrote no artifact, omitted `sarif_path`, and still returned `ok:true` — the silent-no-op class ANTS-3615 fixed for `suppressions`, but costlier, since the discarded work was a whole sweep. |
 | `top_findings_count` | no | `0` | If > 0, inline the first N findings into the envelope as `top_findings[]`. Bounded by N ≤ 100 and the inherited 256 B/message cap — **not** by INV-13's 18/20 KiB envelope budget, which is measured and trimmed before `top_findings` is built (see § 2.2 and INV-13). Caller hint: avoids the orchestrator-Reads-SARIF token collapse (loop 3 token H4). Out of [0, 100] → `bad_args` (INV-16). |
-| `paths` | no | `[]` | ANTS-1512 scoped-check mode — project-relative paths appended as positionals so the tool sees only those files. Honoured by **every file-scoped tool**: cppcheck, clazy, clang-tidy, ruff, bandit, semgrep, shellcheck, eslint, mypy. gitleaks and trivy are repo-global and ignore them (they skip entirely under a narrowing scope — `not_file_scoped`). Each entry validated through `isAuditArgSafe`, then through `flagSafeScopedPathImpl` per INV-18. |
-| `exclude_paths` | no | `[]` | ANTS-3710 — the **negative** counterpart to `paths`, for code that is present but not ours (a vendored dependency tree, a staged cross-build SDK, a single-header library). Narrowing is not excluding: `paths` limits the file-scoped tools to the listed files and leaves the rest of the tree unchecked, which is why it is not a substitute. Applied twice — every positional file list is prefix-filtered at a **path-segment boundary** (so `src/vendor` does not swallow `src/vendorish.c`), and each tool with a native exclusion flag receives the entries on its whole-tree invocation via `toolExclusionArgs` (cppcheck `-i`, ruff `--extend-exclude`, bandit `-x`, semgrep `--exclude`, trivy `--skip-dirs`, eslint `--ignore-pattern`, mypy `--exclude`), and shellcheck's file list leaves them out (ANTS-7984). **cppcheck is in that list for caller entries only** — the hardcoded `kExclusions()` set stays off it, since adding build-output names unasked would change behaviour for every existing caller. gitleaks (config-filtered) and clazy / clang-tidy (compile DB) **cannot** honour it; when any of them ran, the envelope names them in `exclude_paths_ignored_by` beside `exclude_paths_applied`. Each entry validated through `isAuditArgSafe`; one bad entry refuses the whole call (`bad_args`), never a silent drop. |
+| `paths` | no | `[]` | ANTS-1512 scoped-check mode — project-relative paths appended as positionals so the tool sees only those files. Honoured by **every file-scoped tool**: cppcheck, clazy, clang-tidy, ruff, bandit, semgrep, shellcheck, eslint, mypy, zizmor, actionlint, vulture, typos. gitleaks, trivy, deptry and pip-audit are repo-global and ignore them (they skip entirely under a narrowing scope — `not_file_scoped`). Each entry validated through `isAuditArgSafe`, then through `flagSafeScopedPathImpl` per INV-18. |
+| `exclude_paths` | no | `[]` | ANTS-3710 — the **negative** counterpart to `paths`, for code that is present but not ours (a vendored dependency tree, a staged cross-build SDK, a single-header library). Narrowing is not excluding: `paths` limits the file-scoped tools to the listed files and leaves the rest of the tree unchecked, which is why it is not a substitute. Applied twice — every positional file list is prefix-filtered at a **path-segment boundary** (so `src/vendor` does not swallow `src/vendorish.c`), and each tool with a native exclusion flag receives the entries on its whole-tree invocation via `toolExclusionArgs` (cppcheck `-i`, ruff `--extend-exclude`, bandit `-x`, semgrep `--exclude`, trivy `--skip-dirs`, eslint `--ignore-pattern`, deptry `--extend-exclude`, vulture, typos and mypy `--exclude`), and shellcheck, actionlint and zizmor omit them from their file lists. **cppcheck is in that list for caller entries only** — the hardcoded `kExclusions()` set stays off it, since adding build-output names unasked would change behaviour for every existing caller. pip-audit, gitleaks (config-filtered) and clazy / clang-tidy (compile DB) **cannot** honour it; when any of them ran, the envelope names them in `exclude_paths_ignored_by` beside `exclude_paths_applied`. Each entry validated through `isAuditArgSafe`; one bad entry refuses the whole call (`bad_args`), never a silent drop. |
 | `checks` | no | `[]` | ANTS-1512 — constrains the enabled check set; only clang-tidy honours it (rendered `--checks=-*,<joined>`). A non-empty `checks` alongside an **explicitly-named** non-clang-tidy tool refuses `bad_args` (the guard iterates `req.tools`, not the auto-detect set). Under a `tools:[]` auto-detect sweep it is **not** refused — clang-tidy picks up the filter and the other auto-detected tools run unfiltered. Each entry validated through `isAuditCheckSafe`. |
 | `async` | no | `false` | ANTS-3396 — when `true`, start the sweep detached and return a job handle (`{ok:true, async:true, job_id, status:"running", poll_with:"audit_poll", started_at_ms, note}`) immediately instead of blocking; poll `audit_poll {job_id}`. Bypasses the client's ~60 s transport timer (INV-20) for `scope:"full"` / slow tool sets. The async job registry (cap `kAuditJobsMax=16` → `too_many_jobs`) is INV-9's second half. Full async contract: `docs/specs/ANTS-3396-opt-async-audit-run-job.md`. |
 
@@ -104,7 +104,9 @@ saves the 2.9 K skill load). All figures are estimates (the 80 K is
 | `cache_path` | The `<root>/.audit_cache/` SARIF path. **Omitted entirely** (not emitted empty) when the cache write fell back to XDG or `/tmp` — then read `sarif_path`. ANTS-1555. |
 | `html_path` | Present iff `"html" ∈ formats` **and** the HTML write succeeded; omitted otherwise. |
 | `html_error` | Present only when `"html" ∈ formats` and the HTML write failed: a string naming the path tried. ANTS-6984. |
-| `tools_skipped[]` | JSON objects `{tool, reason}` (engine type: `QVector<ToolSkip>` with explicit field names — not `QPair`, per loop 3 consistency). `reason` is one of exactly four strings: `not found on PATH`, `not_file_scoped`, `no_changed_files_for_languages`, and `an earlier run's in-process lane is still running` (an in-process lane skipped while an abandoned worker runs; ANTS-6981). |
+| `tools_skipped[]` | Each entry gives the tool and reason, including missing executables, unsuitable inputs and checks requiring explicit selection. |
+| `missing_tools[]` | Names of requested or automatic tools missing from PATH. Omitted when empty. |
+| `packages_not_checked[]` | pip-audit dependencies with a `name` and `skip_reason`, even on exit 0. The reply includes a bounded preview and `packages_not_checked_total`. |
 | `samples_truncated` | `true` iff the trim **cascade ran** — i.e. the 18 KiB soft cap was exceeded. It is *not* proof any sample was removed: the flag is raised before the trim loop, so a run whose tools already hold ≤ 3 samples each can report `true` having removed nothing (INV-13). Nor is `false` proof messages are intact — a 256 B per-message truncation never sets it (`capMessage` returns a string and cannot signal). Distinct semantics from ANTS-1397's pagination `truncated`. |
 | `top_findings[]` | Present iff `top_findings_count > 0` **and** the run produced at least one sample — the key is omitted, not emitted as `[]`, on a zero-finding sweep. Selection walks `byTool`, a `QHash`, so *which* tools' samples fill the quota is unordered and not stable across runs; treat it as "N representative findings", not "the N most severe". The first N `samples[]` objects, in the same `{file, line, rule, severity, message}` shape — **not** a fuller SARIF record (no `ruleId`/`level`/`regions`/`snippet`; the code calls this out as "v1: from samples, not full SARIF"). Built *after* the INV-13 trim cascade has run, from the already-trimmed samples, so it inherits the 256 B/message cap but is **not** itself counted toward or trimmed by the 18/20 KiB envelope budget. |
 
@@ -337,13 +339,15 @@ not a pool — see INV-9). Implementation:
   **overlapping superset** inline — it adds `static/images/*` and
   `static/videos/` media dirs that `kExclusions()` does not carry. **ANTS-3394 — the set is wired into each find-everything
   tool's whole-tree (non-scoped) invocation via
-  `toolExclusionArgs(tool)`: ruff `--extend-exclude`, bandit `-x`,
+  native flags including ruff `--extend-exclude`, bandit `-x`,
   semgrep `--exclude` (repeated), trivy `--skip-dirs **/<dir>`
-  (repeated), mypy `--exclude <regex>`. A `scope:"full"` sweep no
+  (repeated), deptry `--extend-exclude` (one regex per folder), typos and vulture `--exclude`,
+  mypy `--exclude <regex>`. A `scope:"full"` sweep no
   longer drowns the real findings in `dist/` / `node_modules/` /
-  scraped-media noise. Scoped invocations (an explicit `paths` /
-  changed-file set) deliberately omit the exclusions — those files
-  were chosen on purpose. cppcheck/clazy/clang-tidy run against
+  scraped-media noise. Vulture receives comma-separated absolute patterns
+  `<root>/<dir>/*` and `<root>/*/<dir>/*`, preserving folder globs.
+  Caller-named Vulture files receive no exclusion flags. Typos keeps its
+  repeated flags for named files. cppcheck/clazy/clang-tidy run against
   `src/` or the compile DB (never build output) and gitleaks is
   filtered via its generated `--config` (ANTS-2016), so none take
   exclusion args. ruff + semgrep additionally honour `.gitignore`
@@ -510,13 +514,37 @@ not a pool — see INV-9). Implementation:
   overflow notification either way. (`toolExecutionNotifications[]` is written for every tool that
   produced raw output — the writer guards on a non-empty excerpt, so a
   silent tool contributes none — and is unrelated to the cap.)
-- **INV-14 / explicit-tool refusal.** `tools:[X]` + X not runnable
-  → `no_tools_runnable` (caller intent honoured). ANTS-3605 — an
-  auto-detect sweep (empty `tools`) with no external tool on PATH is
-  **not** refused: it proceeds so the in-process drift lanes (INV-21),
-  which need no external binary, still run — matching the GUI Audit
-  dialog, which always runs them. The refusal now fires only for an
-  explicit named-but-unresolvable tool.
+- **INV-14 / explicit-tool refusal.** When no named tool resolves and a requested binary is missing,
+  return `no_tools_runnable`. Otherwise run the available tools and include
+  missing binaries in `missing_tools` and `tools_skipped`. Automatic sweeps
+  can still run the in-process checks with no external binaries.
+
+  | Tool | When it runs | Exit with findings |
+  |---|---|---|
+  | zizmor | Workflow YAML exists. Always offline. | 0 |
+  | actionlint | Workflow YAML exists. | 1 |
+  | vulture | Python detected. Minimum confidence 80%. | 3 |
+  | deptry | Named. Checks the whole project and writes JSON to the process output pipe. | 1 |
+  | typos | Named. Reads any file type. | 2 |
+  | pip-audit | Named with a root `requirements.txt`. Queries online with `--disable-pip --no-deps` to prevent installation. | 1 |
+
+  Both workflow tools receive the same selected YAML files. On a git diff,
+  Vulture scans the project with exclusions so it sees unchanged callers.
+  Only findings for selected Python files count. Exit 1 with only file parse
+  errors on stderr and exit 3 with findings on stdout both keep status
+  `ok`. The reply lists broken files in `parse_failures`. These errors
+  alone neither make the sweep partial nor prevent the anchor from advancing.
+
+  The manifest records successful checks in `last_run.findings_tools` next
+  to the findings file reference. `findings_empty` identifies a known empty
+  set without a file. A since-last-run comparison lists checks missing from
+  the earlier run in `delta.tools_not_in_baseline`, keeps their findings for
+  the next run and omits them from additions and removals. For older records,
+  only a tagged finding proves that a tool ran. The window saves the checks
+  that ran with its baseline hashes. In a baseline without that list, only the
+  six external checkers of INV-14 count as not run.
+  Vulture line moves keep the same window key.
+
 - **INV-15 / `scope:"since-tag:<X>"` argv-safe.** Tag must match
   `^[A-Za-z0-9._/+-]{1,128}$` AND not start with `-`. Rejected →
   `bad_scope`. Passed as a single QStringList argv element.
@@ -526,14 +554,18 @@ not a pool — see INV-9). Implementation:
   consistency.)
 - **INV-17 / JSON-tool output parsed as JSON only; aborts routed
   to `incomplete_tools[]`.** (ANTS-3395.) The JSON-emitting tools
-  (`ruff`, `bandit`, `semgrep`, `gitleaks`, `trivy`, `shellcheck`)
+  (`ruff`, `bandit`, `semgrep`, `gitleaks`, `trivy`, `shellcheck`, `eslint`,
+  `zizmor`, `actionlint`, `deptry`, `pip-audit`)
   carry a single JSON document, sometimes wrapped in progress-bar /
   log noise on the merged stdout+stderr stream. `parseToolOutput`
   extracts the JSON span (first `{`/`[` → matching last `}`/`]`) and
   parses **only** that; it **never** falls through to the line-based
   parser for these tools — that fallback would mint a phantom finding
   from bandit's Rich progress bar or a trivy timestamped log line.
-  The plain-text tools (`cppcheck`, `clazy`, `clang-tidy`, `mypy`)
+  The six external checkers in INV-14 use stdout alone for findings.
+  In the window a malformed non-empty structured report produces a tool warning.
+  `typos` emits one JSON object per line. Only `type: typo` counts.
+  The plain-text tools (`cppcheck`, `clazy`, `clang-tidy`, `mypy`, `vulture`)
   stay line-based. A JSON tool that emits no parseable findings doc
   **and** logs a fatal-abort marker (trivy `FATAL` + `run error:`/
   `scan error`) is promoted from `ok` to a `crashed` status, so the
@@ -640,7 +672,7 @@ not a pool — see INV-9). Implementation:
 | `too_many_jobs` | INV-9 | Async job registry full (`kAuditJobsMax = 16` concurrent) |
 | `server_busy` | INV-9 | ANTS-3612 — the engine's aggregate concurrency cap (`kMaxConcurrentRuns = 2`) is taken. Process-global, so it fires across *distinct* project roots too (unlike `already_running`). Carries `retry_after_ms: 5000` |
 | `already_running` | INV-11 | Same-project audit in flight (per-root gate) |
-| `no_tools_runnable` | INV-14 | Explicit tool named but not runnable (ANTS-3605 — an empty auto-detect sweep no longer refuses; it proceeds to the in-process lanes, INV-21) |
+| `no_tools_runnable` | INV-14 | No named binary available (ANTS-3605 — an empty auto-detect sweep no longer refuses; it proceeds to the in-process lanes, INV-21) |
 | `rate_limited` | — | Dispatcher-level, before the verb runs: `audit_run` is in the Expensive tier (cap 10/min). Carries `retry_after_ms` |
 | `mcp_disabled` | — | Dispatcher-level: the `claude.mcp_enabled` master gate is off, so no verb dispatches |
 | `ok:true, samples_truncated:true` | INV-13 | Caps hit |

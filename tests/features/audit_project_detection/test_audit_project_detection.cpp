@@ -300,3 +300,84 @@ TEST(AuditProjectDetection, ARuleKeptQuietIsNotShown) {
     EXPECT_TRUE(html.contains(QStringLiteral("still here"))) << "Claude may not silence a rule";
     EXPECT_TRUE(dlg.sarifForTest().contains(QStringLiteral("kept quiet in the project's settings")));
 }
+
+// INV-11
+TEST(AuditProjectDetection, WorkflowAndPythonCheckerDefaults) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(writeFile(project, ".github/workflows/a.yaml"));
+    ASSERT_TRUE(writeFile(project, "a.py"));
+    ASSERT_TRUE(writeFile(project, "requirements.txt"));
+    const QStringList automatic{"zizmor", "actionlint", "vulture"};
+    const QStringList optional{"typos", "deptry", "pip-audit"};
+    QTemporaryDir bin;
+    ASSERT_TRUE(bin.isValid());
+    for (const QString &tool : automatic + optional) {
+        ASSERT_TRUE(writeFile(bin, tool, "#!/bin/sh\nexit 0\n")) << tool.toStdString();
+        ASSERT_TRUE(QFile::setPermissions(bin.filePath(tool), QFileDevice::ReadOwner
+            | QFileDevice::WriteOwner | QFileDevice::ExeOwner)) << tool.toStdString();
+    }
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    expectOffered(offeredIds(dlg), automatic + optional, {});
+    for (const auto &check : dlg.checksForTest()) {
+        SCOPED_TRACE(check.id.toStdString());
+        if (automatic.contains(check.id) || optional.contains(check.id)) {
+            EXPECT_TRUE(check.available);
+        }
+        if (automatic.contains(check.id)) {
+            EXPECT_TRUE(check.autoSelect);
+        }
+        if (optional.contains(check.id)) {
+            EXPECT_FALSE(check.autoSelect);
+        }
+        if (check.id == "pip-audit") {
+            EXPECT_TRUE(check.name.contains("online"));
+        }
+    }
+}
+
+// INV-12
+TEST(AuditProjectDetection, BrokenReportsAndNewFindings) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(writeFile(project, "a.py", "pass\n"));
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    AuditCheck broken, typo, clean;
+    broken.id = "actionlint";
+    typo.id = "typos";
+    broken.command = typo.command = "echo malformed";
+    clean.id = "vulture";
+    clean.command = "echo 'a.py:1: unused foo' && exit 3";
+    dlg.runChecksForTest({broken, typo, clean});
+    QElapsedTimer timer;
+    timer.start();
+    while (!dlg.runFinishedForTest() && timer.elapsed() < 30000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    ASSERT_TRUE(dlg.runFinishedForTest());
+    ASSERT_EQ(dlg.resultsForTest().size(), 3);
+    for (const auto &result : dlg.resultsForTest())
+        EXPECT_EQ(result.warning, result.checkId != "vulture") << result.checkId.toStdString();
+    dlg.saveBaselineForTest();
+    const auto moved = AuditEngine::parseFindings("a.py:9: unused foo", clean).first();
+    EXPECT_EQ(moved.line, 9);
+    EXPECT_FALSE(dlg.findingIsNewForTest(moved));
+    EXPECT_TRUE(dlg.findingIsNewForTest(AuditEngine::parseFindings("a.py:9: unused bar", clean).first()));
+    const char *report = R"([{"kind":"syntax","message":"problem","filepath":"x.yml"}])";
+    const auto workflow = AuditEngine::parseFindings(report, broken).first();
+    EXPECT_TRUE(dlg.findingIsNewForTest(workflow)) << "its failed run must not hide later findings";
+    AuditCheck other;
+    other.id = "shellcheck";
+    const auto absent = AuditEngine::parseFindings("a.sh:1: warning", other).first();
+    EXPECT_FALSE(dlg.findingIsNewForTest(absent)) << "that check was not in the baseline's run";
+
+    // A baseline saved before the list of checks existed.
+    ASSERT_TRUE(writeFile(project, ".audit_cache/baseline.json",
+                          R"({"version":2,"fingerprints":["0123456789abcdef"]})"));
+    AuditDialog old(project.path(), nullptr, &cfg);
+    EXPECT_TRUE(old.findingIsNewForTest(absent));
+    EXPECT_FALSE(old.findingIsNewForTest(moved));
+    EXPECT_FALSE(old.findingIsNewForTest(workflow));
+}
